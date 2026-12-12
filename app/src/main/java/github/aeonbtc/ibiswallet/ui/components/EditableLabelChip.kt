@@ -64,7 +64,7 @@ fun EditableLabelChip(
                 color = if (hasLabel) accentColor else TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = verticalPadding),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = verticalPadding),
             )
         }
 

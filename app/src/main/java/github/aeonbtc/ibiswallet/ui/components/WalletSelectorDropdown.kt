@@ -2,7 +2,6 @@ package github.aeonbtc.ibiswallet.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -74,6 +73,10 @@ import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisMotion
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
+import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
@@ -134,7 +137,7 @@ fun WalletSelectorDropdown(
 ) {
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(200),
+        animationSpec = IbisMotion.quickSpec(),
         label = "chevron",
     )
 
@@ -150,7 +153,7 @@ fun WalletSelectorDropdown(
         Text(
             text = activeWallet?.name ?: "Ibis Wallet",
             style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 26.sp,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
             ),
             color = MaterialTheme.colorScheme.onBackground,
@@ -162,7 +165,7 @@ fun WalletSelectorDropdown(
         Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = Icons.Default.KeyboardArrowDown,
-            contentDescription = "Select wallet",
+            contentDescription = stringResource(R.string.multisig_wizard_select_wallet),
             tint = TextSecondary,
             modifier =
                 Modifier
@@ -192,13 +195,16 @@ fun WalletSelectorPanel(
     liquidLayer2Enabled: Boolean = layer2Enabled,
     sparkLayer2Enabled: Boolean = layer2Enabled,
     arkLayer2Enabled: Boolean = false,
+    lightningNodeLayer2Enabled: Boolean = false,
     isLiquidEnabledForWallet: (String) -> Boolean = { false },
     isSparkEnabledForWallet: (String) -> Boolean = { false },
     isArkEnabledForWallet: (String) -> Boolean = { false },
+    isLightningEnabledForWallet: (String) -> Boolean = { false },
     isLiquidWatchOnlyForWallet: (String) -> Boolean = { false },
     onSetLiquidEnabledForWallet: (String, Boolean) -> Unit = { _, _ -> },
     onSetSparkEnabledForWallet: (String, Boolean) -> Unit = { _, _ -> },
     onSetArkEnabledForWallet: (String, Boolean) -> Unit = { _, _ -> },
+    onSetLightningEnabledForWallet: (String, Boolean) -> Unit = { _, _ -> },
     isWalletLockAvailable: Boolean = false,
     onSetWalletLocked: (String, Boolean) -> Unit = { _, _ -> },
     lightningConfigForWallet: (String) -> LightningNodeConfig? = { null },
@@ -213,8 +219,8 @@ fun WalletSelectorPanel(
 
     AnimatedVisibility(
         visible = expanded,
-        enter = fadeIn(animationSpec = tween(220)),
-        exit = fadeOut(animationSpec = tween(180)),
+        enter = fadeIn(animationSpec = IbisMotion.quick),
+        exit = fadeOut(animationSpec = IbisMotion.quick),
         modifier =
             Modifier
                 .fillMaxSize()
@@ -261,23 +267,23 @@ fun WalletSelectorPanel(
                 enter =
                     slideInVertically(
                         initialOffsetY = { -it / 3 },
-                        animationSpec = tween(240),
+                        animationSpec = IbisMotion.standardSpec(),
                     ) +
                         expandVertically(
                             expandFrom = Alignment.Top,
-                            animationSpec = tween(240),
+                            animationSpec = IbisMotion.standardSpec(),
                         ) +
-                        fadeIn(animationSpec = tween(220)),
+                        fadeIn(animationSpec = IbisMotion.quick),
                 exit =
                     slideOutVertically(
                         targetOffsetY = { -it / 4 },
-                        animationSpec = tween(180),
+                        animationSpec = IbisMotion.quickSpec(),
                     ) +
                         shrinkVertically(
                             shrinkTowards = Alignment.Top,
-                            animationSpec = tween(180),
+                            animationSpec = IbisMotion.quickSpec(),
                         ) +
-                        fadeOut(animationSpec = tween(160)),
+                        fadeOut(animationSpec = IbisMotion.quick),
             ) {
                 Column(
                     modifier =
@@ -317,9 +323,11 @@ fun WalletSelectorPanel(
                                 liquidLayer2Enabled = liquidLayer2Enabled,
                                 sparkLayer2Enabled = sparkLayer2Enabled,
                                 arkLayer2Enabled = arkLayer2Enabled,
+                                lightningNodeLayer2Enabled = lightningNodeLayer2Enabled,
                                 isLiquidEnabled = isLiquidEnabledForWallet(wallet.id),
                                 isSparkEnabled = isSparkEnabledForWallet(wallet.id),
                                 isArkEnabled = isArkEnabledForWallet(wallet.id),
+                                isLightningEnabled = isLightningEnabledForWallet(wallet.id),
                                 isLiquidWatchOnly = isLiquidWatchOnlyForWallet(wallet.id),
                                 isWalletLockAvailable = isWalletLockAvailable,
                                 lightningTypeLabel = lnConfig?.listTypeLabel(lightningNodeTitle),
@@ -342,6 +350,9 @@ fun WalletSelectorPanel(
                                 onSetArkEnabled = { enabled ->
                                     onSetArkEnabledForWallet(wallet.id, enabled)
                                 },
+                                onSetLightningEnabled = { enabled ->
+                                    onSetLightningEnabledForWallet(wallet.id, enabled)
+                                },
                                 onSetWalletLocked = { locked ->
                                     onSetWalletLocked(wallet.id, locked)
                                 },
@@ -349,7 +360,7 @@ fun WalletSelectorPanel(
                             HorizontalDivider(
                                 color = BorderColor,
                                 thickness = 1.dp,
-                                modifier = Modifier.padding(horizontal = 20.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp),
                             )
                         }
                     }
@@ -364,7 +375,7 @@ fun WalletSelectorPanel(
                                     onDismiss()
                                     onManageWallets()
                                 }
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                                .padding(IbisSpacing.RowRoomy),
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
@@ -402,9 +413,11 @@ private fun WalletPanelItem(
     liquidLayer2Enabled: Boolean = layer2Enabled,
     sparkLayer2Enabled: Boolean = layer2Enabled,
     arkLayer2Enabled: Boolean = false,
+    lightningNodeLayer2Enabled: Boolean = false,
     isLiquidEnabled: Boolean = false,
     isSparkEnabled: Boolean = false,
     isArkEnabled: Boolean = false,
+    isLightningEnabled: Boolean = false,
     lightningTypeLabel: String? = null,
     lightningDetail: String? = null,
     lightningPort: String? = null,
@@ -416,12 +429,14 @@ private fun WalletPanelItem(
     onSetLiquidEnabled: (Boolean) -> Unit = {},
     onSetSparkEnabled: (Boolean) -> Unit = {},
     onSetArkEnabled: (Boolean) -> Unit = {},
+    onSetLightningEnabled: (Boolean) -> Unit = {},
     onSetWalletLocked: (Boolean) -> Unit = {},
 ) {
     val liquidToggleEnabled = !wallet.isLocked && !isLiquidWatchOnly
     val liquidChecked = isLiquidWatchOnly || isLiquidEnabled
     val sparkToggleEnabled = !wallet.isLocked
     val arkToggleEnabled = !wallet.isLocked
+    val lightningToggleEnabled = !wallet.isLocked
     val showWalletLockButton = isWalletLockAvailable || wallet.isLocked
     val lockedPrimaryTextColor = ErrorRed.copy(alpha = 0.85f)
     val lockedSecondaryTextColor = ErrorRed.copy(alpha = 0.6f)
@@ -443,12 +458,16 @@ private fun WalletPanelItem(
             !wallet.isWatchOnly &&
             wallet.derivationPath != "single" &&
             wallet.seedFormat == SeedFormat.BIP39
+    // Lightning Node entries carry their own connection config; the toggle only
+    // applies to them, mirroring Manage Wallets (F7).
+    val showLightningToggle =
+        lightningNodeLayer2Enabled && wallet.walletKind == WalletKind.LIGHTNING_NODE
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(IbisSpacing.RowRoomy),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -461,7 +480,7 @@ private fun WalletPanelItem(
                 tint = if (isActive) BitcoinOrange else Color.Transparent,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -523,7 +542,12 @@ private fun WalletPanelItem(
                         )
                         isWatchAddress || wallet.isWatchOnly -> Icon(
                             imageVector = Icons.Default.Visibility,
-                            contentDescription = if (isWatchAddress) "Watch Address" else "Watch Only",
+                            contentDescription =
+                                if (isWatchAddress) {
+                                    stringResource(R.string.loc_fd030147)
+                                } else {
+                                    stringResource(R.string.wallet_kind_watch_only)
+                                },
                             tint =
                                 if (wallet.isLocked) {
                                     lockedPrimaryTextColor
@@ -536,7 +560,12 @@ private fun WalletPanelItem(
                         )
                         else -> Icon(
                             imageVector = Icons.Default.Key,
-                            contentDescription = if (isPrivateKey) "Private Key" else "Seed Phrase",
+                            contentDescription =
+                                if (isPrivateKey) {
+                                    stringResource(R.string.wallet_kind_private_key)
+                                } else {
+                                    stringResource(R.string.loc_24d8d452)
+                                },
                             tint =
                                 if (wallet.isLocked) {
                                     lockedPrimaryTextColor
@@ -552,10 +581,12 @@ private fun WalletPanelItem(
 
                 val walletKind = when {
                     wallet.walletKind == WalletKind.LIGHTNING_NODE -> stringResource(R.string.ln_node_title)
-                    wallet.derivationPath == "single" && wallet.isWatchOnly -> "Watch Address"
-                    wallet.derivationPath == "single" && !wallet.isWatchOnly -> "Private Key"
-                    wallet.isWatchOnly -> "Watch Only"
-                    else -> "Seed Phrase"
+                    wallet.derivationPath == "single" && wallet.isWatchOnly ->
+                        stringResource(R.string.loc_fd030147)
+                    wallet.derivationPath == "single" && !wallet.isWatchOnly ->
+                        stringResource(R.string.wallet_kind_private_key)
+                    wallet.isWatchOnly -> stringResource(R.string.wallet_kind_watch_only)
+                    else -> stringResource(R.string.loc_24d8d452)
                 }
                 val detailColor =
                     if (wallet.isLocked) {
@@ -581,7 +612,7 @@ private fun WalletPanelItem(
                         } else {
                             "${wallet.addressType.displayName} - $walletKind"
                         },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                    style = IbisText.rowMeta,
                     color = detailColor,
                 )
                 if (wallet.walletKind == WalletKind.LIGHTNING_NODE) {
@@ -629,8 +660,12 @@ private fun WalletPanelItem(
                     wallet.masterFingerprint != null
                 ) {
                     Text(
-                        text = "Fingerprint: ${wallet.masterFingerprint}",
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        text =
+                        stringResource(
+                            R.string.common_fingerprint_format,
+                            wallet.masterFingerprint.orEmpty(),
+                        ),
+                        style = IbisText.rowSubtitle,
                         color = metaColor,
                     )
                 }
@@ -641,12 +676,12 @@ private fun WalletPanelItem(
                             formatBalanceDate(lastFullSyncTime, dateFormat),
                         )
                     } else {
-                        "Never fully synced"
+                        stringResource(R.string.common_never_synced)
                     }
                 if (wallet.walletKind != WalletKind.LIGHTNING_NODE) {
                     Text(
                         text = syncText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        style = IbisText.rowSubtitle,
                         color = metaColor,
                     )
                 }
@@ -663,7 +698,7 @@ private fun WalletPanelItem(
                         .clip(RoundedCornerShape(6.dp))
                         .background(DarkBackground.copy(alpha = 0.6f))
                         .clickable(enabled = !isSyncing) { onSync() }
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.loc_f08db23b),
@@ -688,10 +723,10 @@ private fun WalletPanelItem(
             }
         }
 
-        if (showLiquidToggle || showSparkToggle || showArkToggle) {
+        if (showLiquidToggle || showSparkToggle || showArkToggle || showLightningToggle) {
             Spacer(modifier = Modifier.height(8.dp))
             // Full-width row so all L2 toggles stay on one line.
-            // Order matches Layer 2 settings: Ark → Spark → Liquid
+            // Order matches Layer 2 settings - Ark → Spark → Liquid
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -705,7 +740,7 @@ private fun WalletPanelItem(
                                 Modifier.clickable(enabled = arkToggleEnabled) {
                                     onSetArkEnabled(!isArkEnabled)
                                 },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                            style = IbisText.rowSubtitle,
                             color =
                                 if (wallet.isLocked) {
                                     lockedSecondaryTextColor
@@ -728,6 +763,37 @@ private fun WalletPanelItem(
                         )
                     }
                 }
+                if (showLightningToggle) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = stringResource(R.string.ln_node_title),
+                            modifier =
+                                Modifier.clickable(enabled = lightningToggleEnabled) {
+                                    onSetLightningEnabled(!isLightningEnabled)
+                                },
+                            style = IbisText.rowSubtitle,
+                            color =
+                                if (wallet.isLocked) {
+                                    lockedSecondaryTextColor
+                                } else if (isLightningEnabled) {
+                                    LightningYellow
+                                } else {
+                                    TextSecondary.copy(alpha = 0.8f)
+                                },
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        SquareToggle(
+                            checked = isLightningEnabled,
+                            onCheckedChange = onSetLightningEnabled,
+                            enabled = lightningToggleEnabled,
+                            checkedColor = LightningYellow,
+                            trackWidth = 36.dp,
+                            trackHeight = 20.dp,
+                            thumbSize = 14.dp,
+                            thumbPadding = 3.dp,
+                        )
+                    }
+                }
                 if (showSparkToggle) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -736,7 +802,7 @@ private fun WalletPanelItem(
                                 Modifier.clickable(enabled = sparkToggleEnabled) {
                                     onSetSparkEnabled(!isSparkEnabled)
                                 },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                            style = IbisText.rowSubtitle,
                             color =
                                 if (wallet.isLocked) {
                                     lockedSecondaryTextColor
@@ -769,7 +835,7 @@ private fun WalletPanelItem(
                                         onSetLiquidEnabled(!liquidChecked)
                                     }
                                 },
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                            style = IbisText.rowSubtitle,
                             color =
                                 if (liquidChecked) {
                                     LiquidTeal

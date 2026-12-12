@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,11 +40,12 @@ import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.localization.ProvideLocalizedResources
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
 /**
  * One-line hardening for plain `Dialog{}` call sites (enlarged QR, seed views,
- * certificate approvals): enables tapjacking protection and propagates
+ * certificate approvals) - enables tapjacking protection and propagates
  * FLAG_SECURE from the host activity window. Call as the first child of any
  * `Dialog { ... }` content.
  */
@@ -70,8 +69,8 @@ fun ScrollableDialogSurface(
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
     containerColor: Color = DarkSurface,
     shape: Shape = RoundedCornerShape(12.dp),
-    contentPadding: PaddingValues = PaddingValues(16.dp),
-    bottomSpacing: Dp = 24.dp,
+    contentPadding: PaddingValues = PaddingValues(IbisSpacing.DialogPadding),
+    bottomSpacing: Dp = IbisSpacing.Xl,
     maxWidth: Dp = 560.dp,
     actions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -159,7 +158,6 @@ fun ScrollableAlertDialog(
         shape = shape,
         bottomSpacing = bottomSpacing,
         actions = {
-            @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -219,8 +217,8 @@ fun IbisConfirmDialog(
     onNeutralAction: (() -> Unit)? = null,
     neutralEnabled: Boolean = true,
     maxWidth: Dp = 560.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-    bottomSpacing: Dp = 16.dp,
+    contentPadding: PaddingValues = PaddingValues(IbisSpacing.DialogPadding),
+    bottomSpacing: Dp = IbisSpacing.Xl,
     actionHeight: Dp = 40.dp,
     /** Drops the 96dp minimum width and tightens padding so three actions fit on one row. */
     compactActions: Boolean = false,
@@ -261,7 +259,6 @@ fun IbisConfirmDialog(
         contentPadding = contentPadding,
         bottomSpacing = bottomSpacing,
         actions = {
-            @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -314,22 +311,18 @@ fun IbisConfirmDialog(
                     }
                 }
 
-                Button(
+                IbisPrimaryButton(
                     onClick = onConfirm,
                     enabled = confirmEnabled,
+                    accentColor = confirmColor,
                     modifier = actionModifier,
                     shape = RoundedCornerShape(8.dp),
                     contentPadding =
                         if (compactActions) {
                             PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         } else {
-                            PaddingValues(horizontal = 18.dp, vertical = 8.dp)
+                            PaddingValues(horizontal = 16.dp, vertical = 8.dp)
                         },
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = confirmColor,
-                            disabledContainerColor = confirmColor.copy(alpha = 0.3f),
-                        ),
                 ) {
                     Text(
                         text = confirmText,

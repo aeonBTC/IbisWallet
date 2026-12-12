@@ -18,6 +18,7 @@ import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
@@ -59,7 +60,7 @@ fun IbisInfoDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = TextPrimary,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(IbisSpacing.RowStandard),
                     )
                 }
             }

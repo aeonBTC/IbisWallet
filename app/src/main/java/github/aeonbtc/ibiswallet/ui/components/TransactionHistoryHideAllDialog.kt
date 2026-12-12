@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.R
@@ -34,7 +35,11 @@ fun TransactionHistoryHideAllDialog(
     IbisConfirmDialog(
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.transaction_history_hide_all_title),
-        message = stringResource(R.string.transaction_history_hide_all_message, entryCount),
+        message = pluralStringResource(
+            R.plurals.transaction_history_hide_all_message,
+            entryCount,
+            entryCount,
+        ),
         confirmText = stringResource(R.string.transaction_history_hide_all_confirm),
         confirmEnabled = acknowledged && entryCount > 0,
         confirmColor = ErrorRed,

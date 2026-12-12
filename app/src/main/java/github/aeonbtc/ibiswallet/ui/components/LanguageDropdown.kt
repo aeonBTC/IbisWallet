@@ -3,7 +3,6 @@ package github.aeonbtc.ibiswallet.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -74,6 +73,11 @@ fun LanguageDropdown(
                 name = stringResource(R.string.settings_language_simplified_chinese),
                 description = stringResource(R.string.settings_language_simplified_chinese_description),
             ),
+            LanguageOption(
+                locale = AppLocale.INDONESIAN,
+                name = stringResource(R.string.settings_language_indonesian),
+                description = stringResource(R.string.settings_language_indonesian_description),
+            ),
         )
     val selectedOption = options.find { it.locale == currentLocale } ?: options.first()
 
@@ -97,7 +101,7 @@ fun LanguageDropdown(
                     .background(DarkSurface),
         ) {
             options.forEach { option ->
-                DropdownMenuItem(
+                IbisDropdownMenuItem(
                     text = {
                         DropdownOptionText(
                             title = option.name,
@@ -118,6 +122,7 @@ fun LanguageDropdown(
                             )
                         }
                     },
+                    twoLine = true,
                 )
             }
         }

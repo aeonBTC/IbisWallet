@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -39,21 +40,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.model.WalletLayer
-import github.aeonbtc.ibiswallet.ui.theme.AccentBlue
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
+import github.aeonbtc.ibiswallet.ui.theme.IbisMotion
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * Pill-style layer switcher with transfer/channels control in the center.
- * Layout: [ Layer 1 ] [ Swap | Channels ] [ Layer 2 ]
- * Selected tab is highlighted with the layer's accent color.
+ * Layout - [ Layer 1 ] [ Swap | Channels ] [ Layer 2 ]
+ * The container carries a static gray outline; each pill fills with a horizontal
+ * gradient of its accent so the selected tab reads as a lit surface rather than a
+ * flat block.
  *
  * [centerMode] = [LayerSwitcherCenterMode.SWAP] (default) or [LayerSwitcherCenterMode.CHANNELS]
  * for Lightning Node wallets (no L1↔L2 swap UI).
@@ -63,6 +67,12 @@ enum class LayerSwitcherCenterMode {
     CHANNELS,
 }
 
+/** Alpha at the trailing edge of a selected pill's gradient - the fill fades left to right. */
+private const val PILL_GRADIENT_END_ALPHA = 0.70f
+
+/** Corner radius of the pillbox container and its outline. */
+private val CONTAINER_RADIUS = 24.dp
+
 @Composable
 fun LayerSwitcher(
     activeLayer: WalletLayer,
@@ -71,6 +81,7 @@ fun LayerSwitcher(
     isSwapSelected: Boolean = false,
     isSwapEnabled: Boolean = true,
     isLayer1Enabled: Boolean = true,
+    isLayer2Enabled: Boolean = true,
     layer2Color: Color = LiquidTeal,
     layer2Label: String = stringResource(R.string.loc_2f73501f),
     centerMode: LayerSwitcherCenterMode = LayerSwitcherCenterMode.SWAP,
@@ -78,6 +89,7 @@ fun LayerSwitcher(
 ) {
     val scope = rememberCoroutineScope()
     var layerSwitchLocked by remember { mutableStateOf(false) }
+    val containerShape = RoundedCornerShape(CONTAINER_RADIUS)
 
     Box(
         modifier = modifier.fillMaxWidth(),
@@ -85,10 +97,11 @@ fun LayerSwitcher(
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(24.dp))
+                .clip(containerShape)
                 .background(DarkSurfaceVariant)
+                .border(width = 1.dp, color = BorderColor.copy(alpha = 0.5f), shape = containerShape)
                 .padding(2.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LayerPill(
@@ -97,11 +110,13 @@ fun LayerSwitcher(
                 selectedColor = BitcoinOrange,
                 enabled = isLayer1Enabled,
                 onClick = {
-                    if (isLayer1Enabled && !layerSwitchLocked && (isSwapSelected || activeLayer != WalletLayer.LAYER1)) {
+                    if (isLayer1Enabled && !layerSwitchLocked &&
+                        (isSwapSelected || activeLayer != WalletLayer.LAYER1)
+                    ) {
                         layerSwitchLocked = true
                         onLayerSelected(WalletLayer.LAYER1)
                         scope.launch {
-                            delay(250)
+                            delay(250.milliseconds)
                             layerSwitchLocked = false
                         }
                     }
@@ -129,12 +144,15 @@ fun LayerSwitcher(
                 label = layer2Label,
                 isSelected = !isSwapSelected && activeLayer == WalletLayer.LAYER2,
                 selectedColor = layer2Color,
+                enabled = isLayer2Enabled,
                 onClick = {
-                    if (!layerSwitchLocked && (isSwapSelected || activeLayer != WalletLayer.LAYER2)) {
+                    if (isLayer2Enabled && !layerSwitchLocked &&
+                        (isSwapSelected || activeLayer != WalletLayer.LAYER2)
+                    ) {
                         layerSwitchLocked = true
                         onLayerSelected(WalletLayer.LAYER2)
                         scope.launch {
-                            delay(250)
+                            delay(250.milliseconds)
                             layerSwitchLocked = false
                         }
                     }
@@ -152,14 +170,25 @@ private fun SwapPill(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
-    val bgColor by animateColorAsState(
+    val bgStart by animateColorAsState(
         targetValue =
             when {
-                isSelected -> AccentBlue.copy(alpha = 0.28f)
-                enabled -> TextSecondary.copy(alpha = 0.10f)
+                isSelected -> layer2Accent.copy(alpha = 0.36f)
+                enabled -> TextSecondary.copy(alpha = 0.11f)
                 else -> TextSecondary.copy(alpha = 0.05f)
             },
-        label = "swapPillBg",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "BgStart",
+    )
+    val bgEnd by animateColorAsState(
+        targetValue =
+            when {
+                isSelected -> layer2Accent.copy(alpha = 0.14f)
+                enabled -> TextSecondary.copy(alpha = 0.04f)
+                else -> TextSecondary.copy(alpha = 0.05f)
+            },
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "BgEnd",
     )
     val textColor by animateColorAsState(
         targetValue =
@@ -168,7 +197,8 @@ private fun SwapPill(
                 enabled -> TextSecondary
                 else -> TextSecondary.copy(alpha = 0.4f)
             },
-        label = "swapPillText",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "Text",
     )
     val borderColor by animateColorAsState(
         targetValue =
@@ -177,16 +207,17 @@ private fun SwapPill(
                 enabled -> BorderColor.copy(alpha = 0.45f)
                 else -> BorderColor.copy(alpha = 0.10f)
             },
-        label = "swapPillBorder",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "Border",
     )
     Row(
         modifier = Modifier
             .heightIn(min = 32.dp)
             .clip(shape)
-            .background(bgColor)
+            .background(Brush.horizontalGradient(listOf(bgStart, bgEnd)))
             .border(width = 1.dp, color = borderColor, shape = shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -194,24 +225,24 @@ private fun SwapPill(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
             contentDescription = null,
             tint = textColor,
-            modifier = Modifier.size(13.dp),
+            modifier = Modifier.size(14.dp),
         )
-        Spacer(modifier = Modifier.width(3.dp))
+        Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = stringResource(R.string.loc_85a12a5f),
             color = textColor,
-            style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             softWrap = false,
         )
-        Spacer(modifier = Modifier.width(3.dp))
+        Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
             contentDescription = null,
             tint = textColor,
-            modifier = Modifier.size(13.dp),
+            modifier = Modifier.size(14.dp),
         )
     }
 }
@@ -225,14 +256,25 @@ private fun ChannelsPill(
 ) {
     val shape = RoundedCornerShape(16.dp)
     val accent = if (layer2Accent == LiquidTeal) LightningYellow else layer2Accent
-    val bgColor by animateColorAsState(
+    val bgStart by animateColorAsState(
         targetValue =
             when {
-                isSelected -> accent.copy(alpha = 0.28f)
-                enabled -> TextSecondary.copy(alpha = 0.10f)
+                isSelected -> accent.copy(alpha = 0.36f)
+                enabled -> TextSecondary.copy(alpha = 0.11f)
                 else -> TextSecondary.copy(alpha = 0.05f)
             },
-        label = "channelsPillBg",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "BgStart",
+    )
+    val bgEnd by animateColorAsState(
+        targetValue =
+            when {
+                isSelected -> accent.copy(alpha = 0.14f)
+                enabled -> TextSecondary.copy(alpha = 0.04f)
+                else -> TextSecondary.copy(alpha = 0.05f)
+            },
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "BgEnd",
     )
     val textColor by animateColorAsState(
         targetValue =
@@ -241,7 +283,8 @@ private fun ChannelsPill(
                 enabled -> TextSecondary
                 else -> TextSecondary.copy(alpha = 0.4f)
             },
-        label = "channelsPillText",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "Text",
     )
     val borderColor by animateColorAsState(
         targetValue =
@@ -250,16 +293,17 @@ private fun ChannelsPill(
                 enabled -> BorderColor.copy(alpha = 0.45f)
                 else -> BorderColor.copy(alpha = 0.10f)
             },
-        label = "channelsPillBorder",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "Border",
     )
     Row(
         modifier = Modifier
             .heightIn(min = 32.dp)
             .clip(shape)
-            .background(bgColor)
+            .background(Brush.horizontalGradient(listOf(bgStart, bgEnd)))
             .border(width = 1.dp, color = borderColor, shape = shape)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -267,13 +311,13 @@ private fun ChannelsPill(
             imageVector = Icons.Default.Hub,
             contentDescription = null,
             tint = textColor,
-            modifier = Modifier.size(13.dp),
+            modifier = Modifier.size(14.dp),
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
             text = stringResource(R.string.ln_node_channels_title),
             color = textColor,
-            style = MaterialTheme.typography.labelMedium.copy(lineHeight = 16.sp),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 18.sp),
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -290,9 +334,15 @@ private fun LayerPill(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val bgColor by animateColorAsState(
+    val bgStart by animateColorAsState(
         targetValue = if (isSelected) selectedColor else DarkSurfaceVariant,
-        label = "pillBg",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "BgStart",
+    )
+    val bgEnd by animateColorAsState(
+        targetValue = if (isSelected) selectedColor.copy(alpha = PILL_GRADIENT_END_ALPHA) else DarkSurfaceVariant,
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "BgEnd",
     )
     val textColor by animateColorAsState(
         targetValue =
@@ -301,7 +351,8 @@ private fun LayerPill(
                 enabled -> TextSecondary
                 else -> TextSecondary.copy(alpha = 0.4f)
             },
-        label = "pillText",
+        animationSpec = IbisMotion.settleSpec<Color>(),
+        label = "Text",
     )
 
     Box(
@@ -309,15 +360,15 @@ private fun LayerPill(
             .heightIn(min = 36.dp)
             .widthIn(min = 76.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(bgColor)
+            .background(Brush.horizontalGradient(listOf(bgStart, bgEnd)))
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             color = textColor,
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 14.sp, lineHeight = 16.sp),
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 16.sp, lineHeight = 20.sp),
             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

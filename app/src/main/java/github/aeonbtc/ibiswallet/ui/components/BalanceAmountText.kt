@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import github.aeonbtc.ibiswallet.R
 
 /**
  * Main balance amount on Layer cards.
@@ -103,7 +105,7 @@ fun BalanceAmountText(
                         color = color,
                         maxLines = 1,
                         softWrap = false,
-                        // Slight lift — glyph center sits low vs bold digits in app fonts.
+                        // Slight lift - glyph center sits low vs bold digits in app fonts.
                         modifier =
                             Modifier
                                 .wrapContentHeight(align = Alignment.CenterVertically)
@@ -121,7 +123,7 @@ fun BalanceAmountText(
             )
             if (showSatsUnit) {
                 Text(
-                    text = " sats",
+                    text = " " + stringResource(R.string.loc_9384ed0d),
                     style = amountStyle,
                     color = color,
                     maxLines = 1,

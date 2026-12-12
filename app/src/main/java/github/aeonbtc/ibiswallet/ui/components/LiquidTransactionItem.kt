@@ -2,12 +2,12 @@ package github.aeonbtc.ibiswallet.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,9 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CurrencyBitcoin
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -34,7 +32,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +49,7 @@ import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
-import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import java.util.Locale
@@ -126,6 +123,7 @@ fun LiquidTransactionItem(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .cardGlow(if (tx.height == null) BitcoinOrange else null)
                     .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -151,7 +149,7 @@ fun LiquidTransactionItem(
             }
 
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Row(
@@ -159,12 +157,12 @@ fun LiquidTransactionItem(
                 ) {
                     Text(
                         text = stringResource(defaultTitleRes),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
+                        style = IbisText.rowTitle,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                     )
                     if (showNetworkBadge) {
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier =
@@ -182,7 +180,7 @@ fun LiquidTransactionItem(
                         }
                     }
                     if (showAssetBadge) {
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier =
@@ -211,51 +209,58 @@ fun LiquidTransactionItem(
                 if (!displayLabel.isNullOrBlank()) {
                     Text(
                         text = displayLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        style = IbisText.rowSubtitle,
                         color = AccentTeal,
                         maxLines = 1,
                     )
                 }
                 Text(
                     text = formattedTimestamp,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    style = IbisText.rowMeta,
                     color = TextSecondary,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                if (nonLbtcDelta != null) {
-                    val asset = LiquidAsset.resolve(nonLbtcDelta.key)
-                    val assetAmount = abs(nonLbtcDelta.value)
-                    val divisor = 10.0.pow(asset.precision.toDouble())
-                    val displayValue = assetAmount.toDouble() / divisor
-                    val assetPrefix = if (nonLbtcDelta.value >= 0) "+" else "-"
-                    Text(
-                        text = if (privacyMode) "****" else "$assetPrefix${String.format(Locale.US, "%.2f", displayValue)} ${asset.ticker}",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (nonLbtcDelta.value >= 0) AccentGreen else AccentRed,
-                        textAlign = TextAlign.End,
-                    )
-                } else {
-                    val amountText = if (privacyMode) {
-                        "****"
-                    } else {
-                        val prefix = if (isReceive) "+" else "-"
-                        if (denomination == "SATS") {
-                            "$prefix${"%,d".format(displayAmountSats)} sats"
-                        } else {
-                            "$prefix${"%.8f".format(displayAmountSats / 100_000_000.0)}"
-                        }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (tx.height == null) {
+                        TxPendingIcon()
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
+                    if (nonLbtcDelta != null) {
+                        val asset = LiquidAsset.resolve(nonLbtcDelta.key)
+                        val assetAmount = abs(nonLbtcDelta.value)
+                        val divisor = 10.0.pow(asset.precision.toDouble())
+                        val displayValue = assetAmount.toDouble() / divisor
+                        val assetPrefix = if (nonLbtcDelta.value >= 0) "+" else "-"
+                        Text(
+                            text = if (privacyMode) "****" else "$assetPrefix${String.format(Locale.US, "%.2f", displayValue)} ${asset.ticker}",
+                            style = IbisText.rowTitle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (nonLbtcDelta.value >= 0) AccentGreen else AccentRed,
+                            textAlign = TextAlign.End,
+                        )
+                    } else {
+                        val amountText = if (privacyMode) {
+                            "****"
+                        } else {
+                            val prefix = if (isReceive) "+" else "-"
+                            if (denomination == "SATS") {
+                                "$prefix${"%,d".format(displayAmountSats)} sats"
+                            } else {
+                                "$prefix${"%.8f".format(displayAmountSats / 100_000_000.0)}"
+                            }
+                        }
 
-                    Text(
-                        text = amountText,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        color = amountColor,
-                        textAlign = TextAlign.End,
-                    )
+                        Text(
+                            text = amountText,
+                            style = IbisText.rowTitle,
+                            fontWeight = FontWeight.SemiBold,
+                            color = amountColor,
+                            textAlign = TextAlign.End,
+                        )
+                    }
                 }
 
                 val fiatText =
@@ -270,58 +275,15 @@ fun LiquidTransactionItem(
                         null
                     }
                 fiatText?.let {
+                    Spacer(modifier = Modifier.height(2.dp))
                     HistoricalFiatText(
                         text = it,
                         isHistorical = historicalBtcPrice != null && historicalBtcPrice > 0,
-                    )
-                }
-                if (tx.height == null) {
-                    StatusBadge(
-                        label = stringResource(R.string.loc_1b684325),
-                        color = BitcoinOrange,
-                        modifier = Modifier.align(Alignment.End),
+                        iconSize = 13.dp,
                     )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HistoricalFiatText(
-    text: String,
-    isHistorical: Boolean,
-    large: Boolean = false,
-) {
-    val style =
-        if (large) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Normal,
-            )
-        } else {
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
-        }
-    val iconSize = if (large) 15.dp else 13.dp
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (isHistorical) {
-            Icon(
-                imageVector = Icons.Default.Schedule,
-                contentDescription = null,
-                tint = BitcoinOrange,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-        Text(
-            text = text,
-            color = TextSecondary,
-            style = style,
-            textAlign = TextAlign.End,
-        )
     }
 }
 
@@ -330,7 +292,7 @@ private fun defaultTransactionTitleRes(
     isReceive: Boolean,
 ): Int =
     when {
-        // Chain swap (Swap screen): direction via in/out arrow only.
+        // Chain swap (Swap screen) - direction via in/out arrow only.
         tx.source == LiquidTxSource.CHAIN_SWAP -> R.string.loc_85a12a5f
         tx.balanceSatoshi >= 0 -> R.string.loc_301a5b91
         tx.type == LiquidTxType.SEND -> R.string.loc_1af68597
@@ -352,14 +314,7 @@ private fun networkBadge(source: LiquidTxSource): TransactionNetworkBadge =
             icon = Icons.Default.CurrencyBitcoin,
             iconSize = 21.dp,
         )
-        LiquidTxSource.LIGHTNING_RECEIVE_SWAP,
-        LiquidTxSource.LIGHTNING_SEND_SWAP,
-        -> TransactionNetworkBadge(
-            labelRes = R.string.loc_03b82433,
-            color = LightningYellow,
-            icon = Icons.Default.Bolt,
-            iconSize = 20.dp,
-        )
+
         LiquidTxSource.NATIVE -> TransactionNetworkBadge(
             labelRes = R.string.loc_22236665,
             color = LiquidTeal,

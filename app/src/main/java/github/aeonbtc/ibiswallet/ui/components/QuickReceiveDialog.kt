@@ -56,12 +56,13 @@ import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Shared quick-receive popup: title, close X, QR, full chunked payload, copy.
+ * Shared quick-receive popup - title, close X, QR, full chunked payload, copy.
  * [payload] is the address/invoice shown and copied; omit while loading.
  */
 @Composable
@@ -92,7 +93,7 @@ fun QuickReceiveDialog(
 
     LaunchedEffect(showCopied) {
         if (showCopied) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopied = false
         }
     }

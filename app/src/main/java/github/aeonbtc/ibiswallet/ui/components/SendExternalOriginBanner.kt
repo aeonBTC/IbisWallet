@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel
 
@@ -55,7 +56,7 @@ fun SendExternalOriginBanner(
         border = BorderStroke(1.dp, WarningYellow.copy(alpha = 0.35f)),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+            modifier = Modifier.padding(IbisSpacing.RowCompact),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(

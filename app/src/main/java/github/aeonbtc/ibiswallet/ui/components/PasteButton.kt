@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +26,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.util.SecureClipboard
@@ -51,8 +53,15 @@ private fun readClipboardOrToast(
  * typed text and both controls share one [tint] so they follow the screen's rail
  * accent (orange L1, teal Liquid, purple Spark, etc.).
  *
+ * As a field's `trailingIcon` the field supplies the border inset. When overlaid on a
+ * multi-line field (aligned `BottomEnd`), pair it with [fieldCornerInset] so its opaque chip
+ * stays clear of the field's rounded corner.
+ *
  * [onPaste] receives the trimmed clipboard text and must run the same logic as the
  * field's typed input. Never log the clipboard text.
+ *
+ * [onImportFile] adds an optional leading action (a save/floppy icon) for fields
+ * that can also be filled from a file, e.g. a BSMS/Caravan export.
  */
 @Composable
 fun ScanPasteIcons(
@@ -64,16 +73,34 @@ fun ScanPasteIcons(
     enabled: Boolean = true,
     iconSize: Dp = 22.dp,
     scanIcon: ImageVector = Icons.Default.QrCodeScanner,
+    onImportFile: (() -> Unit)? = null,
+    importFileContentDescription: String? = null,
 ) {
     val context = LocalContext.current
     val emptyMessage = stringResource(R.string.paste_clipboard_empty)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        // Keep the pair off the field's trailing border; IconButton used to supply
-        // this inset through its own padding.
-        modifier = modifier.padding(end = 8.dp),
+        // The field supplies the inset from its trailing border (IbisFieldDefaults.IconInset).
+        // The opaque chip keeps the icons readable when a long value wraps underneath them in a
+        // multi-line field.
+        modifier =
+            modifier
+                .zIndex(1f)
+                .clip(RoundedCornerShape(6.dp))
+                .background(DarkSurfaceVariant)
+                .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
+        if (onImportFile != null && importFileContentDescription != null) {
+            FieldActionIcon(
+                imageVector = Icons.Default.Save,
+                contentDescription = importFileContentDescription,
+                tint = tint,
+                iconSize = iconSize,
+                enabled = enabled,
+                onClick = onImportFile,
+            )
+        }
         FieldActionIcon(
             imageVector = Icons.Default.ContentPaste,
             contentDescription = stringResource(R.string.paste_cd),
@@ -125,7 +152,8 @@ private fun FieldActionIcon(
 /**
  * Tile variant for multi-line fields where the QR control is a rounded tile pinned to the
  * bottom-end corner. Mirrors that tile's size, corner radius and background so the two
- * read as a pair.
+ * read as a pair. Callers align it `BottomEnd` and add [fieldCornerInset] so the tile clears
+ * the field's rounded border.
  */
 @Composable
 fun PasteTileButton(
@@ -136,6 +164,7 @@ fun PasteTileButton(
     cornerRadius: Dp = 8.dp,
     withBackground: Boolean = true,
     enabled: Boolean = true,
+    iconSize: Dp = 22.dp,
 ) {
     val context = LocalContext.current
     val emptyMessage = stringResource(R.string.paste_clipboard_empty)
@@ -155,7 +184,32 @@ fun PasteTileButton(
             imageVector = Icons.Default.ContentPaste,
             contentDescription = stringResource(R.string.paste_cd),
             tint = tint,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(iconSize),
         )
+    }
+}
+
+/**
+ * Compact icon action for a text field's leading/trailing slot.
+ *
+ * Material's [androidx.compose.material3.IconButton] carries a 48dp container, and the field sizes
+ * itself to `max(icon slot, text)`, so an IconButton in a field silently forces the whole field to
+ * 48dp. This keeps the slot at icon size + 4dp so the field stays on its 40dp row height.
+ */
+@Composable
+fun FieldIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(4.dp),
+    ) {
+        content()
     }
 }

@@ -63,7 +63,6 @@ fun AnimatedQrScannerDialog(
 fun ImportQrScannerDialog(
     preferredAddressType: AddressType = AddressType.SEGWIT,
     sequentialScan: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") scanHint: String? = null,
     scanError: String? = null,
     onCodeScanned: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -116,7 +115,7 @@ fun LabelsQrScannerDialog(
     onDismiss: () -> Unit,
 ) {
     CameraPermissionGate(onDismiss = onDismiss) { lifecycleOwner ->
-        val bbqrJoiner = remember { github.aeonbtc.ibiswallet.util.Bbqr.ContinuousJoiner() }
+        val bbqrJoiner = remember { Bbqr.ContinuousJoiner() }
         var scanProgress by remember { mutableFloatStateOf(0f) }
         var isComplete by remember { mutableStateOf(false) }
 
@@ -201,13 +200,13 @@ private fun handleImportQrData(
 
 private fun handleLabelsQrData(
     scannedText: String,
-    bbqrJoiner: github.aeonbtc.ibiswallet.util.Bbqr.ContinuousJoiner,
+    bbqrJoiner: Bbqr.ContinuousJoiner,
     onProgress: (Float, String) -> Unit,
     onComplete: (String) -> Unit,
 ) {
     val trimmed = scannedText.trim()
 
-    if (github.aeonbtc.ibiswallet.util.Bbqr.isBbqrPart(trimmed)) {
+    if (Bbqr.isBbqrPart(trimmed)) {
         try {
             bbqrJoiner.addPart(trimmed)
             val progress = bbqrJoiner.progress

@@ -33,10 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
 private val ReceiveActionShape = RoundedCornerShape(8.dp)
-private val DefaultContentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+private val DefaultContentPadding = IbisSpacing.RowStandard
 private val DefaultIconSlotWidth = 20.dp
 private val DefaultIconSlotHeight = 20.dp
 

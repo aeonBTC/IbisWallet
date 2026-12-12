@@ -55,12 +55,13 @@ import com.google.zxing.common.HybridBinarizer
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import androidx.camera.core.Preview as CameraPreview
 
 /**
- * QR Scanner Dialog — large centered camera preview with a close control only.
+ * QR Scanner Dialog - large centered camera preview with a close control only.
  */
 @Composable
 fun QrScannerDialog(
@@ -166,7 +167,7 @@ internal fun QrScannerDialogShell(
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
                                 .background(Color.Black.copy(alpha = 0.55f))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .padding(IbisSpacing.RowStandard),
                     ) {
                         if (showProgress) {
                             LinearProgressIndicator(
@@ -191,7 +192,7 @@ internal fun QrScannerDialogShell(
 }
 
 /**
- * Camera preview with QR decoding. Fills the parent — use inside [QrScannerDialogShell].
+ * Camera preview with QR decoding. Fills the parent - use inside [QrScannerDialogShell].
  */
 @Composable
 internal fun QrCameraPreview(
@@ -269,7 +270,7 @@ internal fun QrCameraPreview(
                 )
                 cameraControl = camera.cameraControl
                 zoomStateLiveData = camera.cameraInfo.zoomState
-                zoomStateLiveData?.observe(lifecycleOwner, zoomObserver)
+                zoomStateLiveData.observe(lifecycleOwner, zoomObserver)
             } catch (_: Exception) {
                 cameraControl = null
                 hasZoom = false

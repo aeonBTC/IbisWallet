@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.BuildConfig
@@ -42,6 +43,7 @@ import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DrawerIconColor
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.viewmodel.AppUpdateStatus
 
@@ -108,10 +110,10 @@ fun DrawerContent(
     onItemClick: (DrawerItem) -> Unit,
     appUpdateStatus: AppUpdateStatus,
     onDownloadUpdateClick: (String) -> Unit,
+    updateCheckEnabled: Boolean,
+    onUpdateCheckEnabledChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val footerTextColor = TextSecondary.copy(alpha = 0.6f)
-
     ModalDrawerSheet(
         modifier = modifier.width(300.dp),
         drawerContainerColor = DarkSurface,
@@ -133,7 +135,7 @@ fun DrawerContent(
 
                 Text(
                     text = stringResource(R.string.loc_6bf5da9c),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
             }
@@ -169,22 +171,64 @@ fun DrawerContent(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
+                        .padding(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = stringResource(R.string.drawer_version_short_format, BuildConfig.VERSION_NAME),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = footerTextColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.drawer_version_short_format, BuildConfig.VERSION_NAME),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
 
-                if (appUpdateStatus is AppUpdateStatus.UpdateAvailable) {
-                    Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
+                // App update check sits at the right of the version footer.
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onUpdateCheckEnabledChange(!updateCheckEnabled) }
+                            .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_update_check_title_short),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    SquareToggle(
+                        checked = updateCheckEnabled,
+                        onCheckedChange = onUpdateCheckEnabledChange,
+                        trackWidth = 36.dp,
+                        trackHeight = 20.dp,
+                        thumbSize = 14.dp,
+                        thumbPadding = 3.dp,
+                        trackCornerRadius = 3.dp,
+                        thumbCornerRadius = 2.dp,
+                    )
+                }
+            }
+
+            if (appUpdateStatus is AppUpdateStatus.UpdateAvailable) {
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                ) {
                     DrawerUpdateLabel(
                         appUpdateStatus = appUpdateStatus,
                         onDownloadUpdateClick = onDownloadUpdateClick,
@@ -255,7 +299,7 @@ private fun DrawerMenuItem(
 
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = IbisText.rowTitle,
             color = MaterialTheme.colorScheme.onBackground,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

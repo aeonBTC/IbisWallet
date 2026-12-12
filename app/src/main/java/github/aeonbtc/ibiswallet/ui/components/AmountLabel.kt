@@ -21,12 +21,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
 @Composable
@@ -129,7 +131,16 @@ fun AvailableBalanceMaxRow(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = if (stackFiat) Alignment.Top else Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            // Tapping the available balance fills the amount field with max, matching the Max button.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(
+                        enabled = maxEnabled && !isMaxMode,
+                        role = Role.Button,
+                        onClick = onMaxClick,
+                    ),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = availableLabel,
@@ -173,7 +184,7 @@ fun AvailableBalanceMaxRow(
                     text = maxLabel,
                     style = maxTextStyle,
                     color = maxTextColor,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(IbisSpacing.RowCompact),
                 )
             }
         }

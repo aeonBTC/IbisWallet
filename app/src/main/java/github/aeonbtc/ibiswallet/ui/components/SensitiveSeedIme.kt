@@ -6,7 +6,6 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
@@ -24,7 +23,6 @@ fun sensitiveSeedKeyboardOptions(
         keyboardType = keyboardType,
     )
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun SensitiveSeedIme(content: @Composable () -> Unit) {
     val interceptor =

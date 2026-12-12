@@ -2,7 +2,6 @@ package github.aeonbtc.ibiswallet.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
+import github.aeonbtc.ibiswallet.ui.theme.IbisMotion
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
 /**
@@ -54,7 +54,7 @@ fun SquareToggle(
     // Animate thumb position
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) trackWidth - thumbSize - thumbPadding * 2 else 0.dp,
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = IbisMotion.settleSpec(),
         label = "thumbOffset",
     )
 
@@ -67,7 +67,7 @@ fun SquareToggle(
                 checked -> checkedColor.copy(alpha = 0.3f)
                 else -> uncheckedColor
             },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = IbisMotion.settleSpec(),
         label = "trackColor",
     )
 
@@ -80,7 +80,7 @@ fun SquareToggle(
                 checked -> checkedColor
                 else -> uncheckedBorderColor
             },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = IbisMotion.settleSpec(),
         label = "borderColor",
     )
 
@@ -93,7 +93,7 @@ fun SquareToggle(
                 checked -> checkedColor
                 else -> uncheckedThumbColor
             },
-        animationSpec = tween(durationMillis = 150),
+        animationSpec = IbisMotion.settleSpec(),
         label = "thumbColor",
     )
 

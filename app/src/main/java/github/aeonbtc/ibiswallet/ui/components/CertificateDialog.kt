@@ -2,7 +2,6 @@ package github.aeonbtc.ibiswallet.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,8 +13,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +37,8 @@ import github.aeonbtc.ibiswallet.viewmodel.CertDialogState
 
 /**
  * Dialog shown when connecting to a server whose certificate needs user approval.
- * - First use: informational, user must explicitly trust the certificate
- * - Cert changed: warning, indicates possible MITM attack
+ * - First use - informational, user must explicitly trust the certificate
+ * - Cert changed - warning, indicates possible MITM attack
  */
 @Composable
 fun CertificateDialog(
@@ -62,7 +59,7 @@ fun CertificateDialog(
             Column(
                 modifier =
                     Modifier
-                        .padding(20.dp)
+                        .padding(16.dp)
                         .verticalScroll(rememberScrollState()),
             ) {
                 // Title
@@ -114,10 +111,9 @@ fun CertificateDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 CertField("Valid Until", state.certInfo.validUntil)
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Buttons - wraps to vertical stack on narrow screens / large fonts.
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -134,14 +130,10 @@ fun CertificateDialog(
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Button(
+                    IbisPrimaryButton(
                         onClick = onAccept,
                         modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = if (state.isFirstUse) BitcoinOrange else ErrorRed,
-                            ),
+                        accentColor = if (state.isFirstUse) BitcoinOrange else ErrorRed,
                     ) {
                         Text(
                             if (state.isFirstUse) "Trust" else "Accept New Certificate",

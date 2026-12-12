@@ -46,6 +46,7 @@ import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.Bbqr
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
 import github.aeonbtc.ibiswallet.util.resolveQrVersion
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -143,7 +144,7 @@ fun AnimatedQrCode(
         LaunchedEffect(qrParts, effectiveFrameDelayMs) {
             partIndex = clampAnimatedPartIndex(partIndex, totalParts)
             while (true) {
-                delay(effectiveFrameDelayMs)
+                delay(effectiveFrameDelayMs.milliseconds)
                 partIndex = (partIndex + 1) % totalParts
             }
         }
@@ -236,13 +237,13 @@ fun AnimatedQrCode(
                                 .heightIn(max = 360.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color.White)
-                                .padding(20.dp),
+                                .padding(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         qrBitmap?.let { bitmap ->
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "Enlarged PSBT QR Code",
+                                contentDescription = stringResource(R.string.wc_qr_enlarged_psbt),
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Fit,
                             )
@@ -292,7 +293,7 @@ fun AnimatedQrCode(
             qrBitmap?.let { bitmap ->
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "PSBT QR Code - Tap to enlarge",
+                    contentDescription = stringResource(R.string.wc_qr_psbt_tap_enlarge),
                     modifier = Modifier.size(qrSize),
                     contentScale = ContentScale.Fit,
                 )
@@ -324,7 +325,7 @@ internal fun buildAnimatedQrEncodingPlan(
             exportProfile = exportProfile,
         )
 
-    // CryptoPSBT wraps arbitrary bytes as ur:crypto-psbt — works for both PSBT and PSET.
+    // CryptoPSBT wraps arbitrary bytes as ur:crypto-psbt - works for both PSBT and PSET.
     // Keep the UR encoder shared, but separate the sizing policy per export profile.
     val cryptoPsbt = CryptoPSBT(dataBytes)
     val ur = cryptoPsbt.toUR()
@@ -484,7 +485,7 @@ fun AnimatedQrCodeBytes(
         LaunchedEffect(bbqrParts, frameDelayMs) {
             partIndex = clampAnimatedPartIndex(partIndex, totalParts)
             while (true) {
-                delay(frameDelayMs)
+                delay(frameDelayMs.milliseconds)
                 partIndex = (partIndex + 1) % totalParts
             }
         }
@@ -578,13 +579,13 @@ fun AnimatedQrCodeBytes(
                                 .size(360.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Color.White)
-                                .padding(20.dp),
+                                .padding(16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         qrBitmap?.let { bitmap ->
                             Image(
                                 bitmap = bitmap.asImageBitmap(),
-                                contentDescription = "Enlarged QR Code",
+                                contentDescription = stringResource(R.string.loc_ef73e5ab),
                                 modifier = Modifier.fillMaxSize(),
                                 contentScale = ContentScale.Fit,
                             )
@@ -633,7 +634,7 @@ fun AnimatedQrCodeBytes(
             qrBitmap?.let { bitmap ->
                 Image(
                     bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "QR Code - Tap to enlarge",
+                    contentDescription = stringResource(R.string.wc_qr_tap_enlarge),
                     modifier = Modifier.size(qrSize),
                     contentScale = ContentScale.Fit,
                 )

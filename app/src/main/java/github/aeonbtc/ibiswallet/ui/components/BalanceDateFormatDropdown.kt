@@ -3,7 +3,6 @@ package github.aeonbtc.ibiswallet.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -76,7 +75,7 @@ fun BalanceDateFormatDropdown(
                     .background(DarkSurface),
         ) {
             options.forEach { option ->
-                DropdownMenuItem(
+                IbisDropdownMenuItem(
                     text = {
                         DropdownOptionText(
                             title = option.name,

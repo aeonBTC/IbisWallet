@@ -63,7 +63,7 @@ fun AppLaunchLoadingScreen(
             )
 
             if (showVersion) {
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.version_format, BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.labelMedium,

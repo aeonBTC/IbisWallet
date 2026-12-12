@@ -21,7 +21,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,11 +44,13 @@ import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.model.FeeEstimateSource
 import github.aeonbtc.ibiswallet.data.model.FeeEstimationResult
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
 import java.util.Locale
@@ -58,7 +59,7 @@ import java.util.Locale
  *  but a warning is shown and the value is clamped when applied. */
 const val MAX_FEE_RATE_SAT_VB = BitcoinUtils.MAX_FEE_RATE_SAT_VB
 
-/** Absolute minimum custom input — below typical minrelay; protects against free/zero dust spam. */
+/** Absolute minimum custom input - below typical minrelay; protects against free/zero dust spam. */
 const val ABSOLUTE_MIN_FEE_RATE_SAT_VB = 0.01
 
 enum class FeeRateOption {
@@ -73,7 +74,7 @@ fun formatFeeRate(rate: Double): String {
     return formatted.trimEnd('0').trimEnd('.')
 }
 
-// Float overload removed — all fee rates are now Double throughout the pipeline
+// Float overload removed - all fee rates are now Double throughout the pipeline
 
 @Composable
 fun FeeRateSection(
@@ -123,7 +124,7 @@ fun FeeRateSection(
     }
 
     val estimates = (feeEstimationState as? FeeEstimationResult.Success)?.estimates
-    // Floor for pickup + custom entry: relay min, and when estimates load also their economy
+    // Floor for pickup + custom entry - relay min, and when estimates load also their economy
     // rate so sub-sat pickers work for LN / fee-API paths without Electrum relayfee.
     val effectiveMinFeeRate =
         remember(minFeeRate, estimates?.minimumFee) {
@@ -179,7 +180,7 @@ fun FeeRateSection(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh fees",
+                        contentDescription = stringResource(R.string.fee_rate_refresh),
                         tint =
                             if (feeEstimationState is FeeEstimationResult.Loading) {
                                 TextSecondary.copy(alpha = 0.5f)
@@ -205,14 +206,17 @@ fun FeeRateSection(
                 }
             Text(
                 text =
-                    if (privacyMode && hiddenAmount != null) {
-                        "Est. fee: $hiddenAmount ($vBytesDisplay vB)"
-                    } else {
-                        "Est. fee: ${formatAmount(
-                            estimatedFeeSats.toULong(),
-                            useSats,
-                        )} ${if (useSats) "sats" else "BTC"}$usdFee ($vBytesDisplay vB)"
-                    },
+                    stringResource(
+                        R.string.fee_rate_est_fee_format,
+                        if (privacyMode && hiddenAmount != null) {
+                            "$hiddenAmount ($vBytesDisplay vB)"
+                        } else {
+                            "${formatAmount(
+                                estimatedFeeSats.toULong(),
+                                useSats,
+                            )} ${if (useSats) "sats" else "BTC"}$usdFee ($vBytesDisplay vB)"
+                        },
+                    ),
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
             )
@@ -277,7 +281,7 @@ fun FeeRateSection(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                horizontalArrangement = Arrangement.spacedBy(IbisSpacing.Md),
             ) {
                 FeeTargetButton(
                     label = fastLabel,
@@ -432,7 +436,7 @@ internal fun FeeTargetButton(
                 )
             } else {
                 Text(
-                    text = feeRate?.let { formatFeeRate(it) } ?: "—",
+                    text = feeRate?.let { formatFeeRate(it) } ?: "-",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor,
@@ -467,15 +471,15 @@ private fun ManualFeeInput(
     val isOverCap = parsedRate != null && parsedRate > MAX_FEE_RATE_SAT_VB
     val isBelowMin = parsedRate != null && parsedRate > 0.0 && parsedRate < minFeeRate
 
-    OutlinedTextField(
+    IbisTextField(
         value = value,
         onValueChange = { input ->
             if (input.isEmpty()) {
                 onValueChange(input)
-                return@OutlinedTextField
+                return@IbisTextField
             }
 
-            val isValidFormat = input.matches(Regex("^\\d*\\.?\\d{0,2}$"))
+            val isValidFormat = input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)
             val hasInvalidLeadingZeros =
                 input.length > 1 &&
                     input.startsWith("0") &&
@@ -492,24 +496,35 @@ private fun ManualFeeInput(
                 color = TextSecondary.copy(alpha = 0.7f),
             )
         },
-        placeholder = { Text(formatFeeRate(minFeeRate), color = TextSecondary.copy(alpha = 0.5f)) },
+        placeholder = { Text(formatFeeRate(minFeeRate), color = TextSecondary.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         isError = isOverCap || isBelowMin,
         supportingText = {
             if (isOverCap) {
                 Text(
-                    text = "Maximum: ${formatFeeRate(MAX_FEE_RATE_SAT_VB)} sat/vB",
-                    style = MaterialTheme.typography.bodySmall,
+                    text =
+                        stringResource(
+                            R.string.fee_rate_maximum_format,
+                            formatFeeRate(MAX_FEE_RATE_SAT_VB),
+                        ),
                     color = WarningYellow,
                 )
             } else if (isBelowMin) {
                 Text(
-                    text = "Fee rate is below the minimum (${formatFeeRate(minFeeRate)} sat/vB)",
+                    text =
+                        stringResource(
+                            R.string.fee_rate_below_min_format,
+                            formatFeeRate(minFeeRate),
+                        ),
                     style = MaterialTheme.typography.bodySmall,
                     color = WarningYellow,
                 )
             } else {
                 Text(
-                    text = "Minimum: ${formatFeeRate(minFeeRate)} sat/vB",
+                    text =
+                        stringResource(
+                            R.string.fee_rate_minimum_format,
+                            formatFeeRate(minFeeRate),
+                        ),
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary.copy(alpha = 0.7f),
                 )

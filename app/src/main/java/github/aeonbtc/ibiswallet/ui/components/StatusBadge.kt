@@ -24,7 +24,7 @@ fun StatusBadge(
             modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(color.copy(alpha = 0.18f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Text(
             text = label,
