@@ -8,6 +8,7 @@ plugins {
 android {
     namespace = "github.aeonbtc.ibiswallet"
     compileSdk = 37
+    compileSdkMinor = 2
     val sparkApiKey = providers
         .gradleProperty("SPARK_API_KEY")
         .orElse(providers.environmentVariable("SPARK_API_KEY"))
@@ -17,8 +18,8 @@ android {
         applicationId = "github.aeonbtc.ibiswallet"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "5.1.0-beta"
+        versionCode = 25
+        versionName = "1.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -29,7 +30,7 @@ android {
             .replace("\"", "\\\"")
         buildConfigField("String", "SPARK_API_KEY", "\"$escapedSparkApiKey\"")
 
-        // ARM only — x86/x86_64 emulators have native-lib compatibility issues
+        // ARM only - x86/x86_64 emulators have native-lib compatibility issues
         ndk {
             //noinspection ChromeOsAbiSupport
             abiFilters += listOf("armeabi-v7a", "arm64-v8a")
@@ -109,6 +110,7 @@ tasks.register<JacocoReport>("jacocoUnitTestReport") {
         "**/databinding/**",
         "**/ui/**",
         "**/theme/**",
+        "org/payjoindevkit/**",
     )
     classDirectories.setFrom(
         fileTree("${layout.buildDirectory.get().asFile}/intermediates/javac/debug/classes") { exclude(excludes) },

@@ -61,6 +61,11 @@
 -keep class tech.second.bark.** { *; }
 -keep interface tech.second.bark.** { *; }
 
+# ==================== Payjoin Dev Kit (BIP 77) ====================
+# UniFFI/JNA-generated bindings for payjoin-ffi 0.26.0.
+-keep class org.payjoindevkit.** { *; }
+-keep interface org.payjoindevkit.** { *; }
+
 # ==================== Layer 2 enums persisted via .name/valueOf() ====================
 -keepclassmembers enum github.aeonbtc.ibiswallet.data.model.WalletLayer { *; }
 -keepclassmembers enum github.aeonbtc.ibiswallet.data.model.Layer2Provider { *; }
@@ -79,7 +84,7 @@
 -keepclassmembers class * extends com.sun.jna.Structure {
     public *;
 }
-# JNA bundles desktop AWT helpers that reference java.awt.* — not available on Android
+# JNA bundles desktop AWT helpers that reference java.awt.*: not available on Android
 -dontwarn java.awt.**
 
 # ==================== Tor ====================
@@ -94,7 +99,7 @@
 -dontwarn okio.**
 
 # ==================== Compose ====================
-# Compose ships its own consumer rules — no blanket keep needed.
+# Compose ships its own consumer rules: no blanket keep needed.
 
 # ==================== Crypto ====================
 # javax.crypto/java.security are platform classes and are not packaged; keeping
@@ -102,7 +107,7 @@
 -keep class androidx.security.crypto.** { *; }
 
 # ==================== CameraX ====================
-# CameraX ships its own consumer rules — no blanket keep needed.
+# CameraX ships its own consumer rules: no blanket keep needed.
 
 # ==================== Biometric ====================
 # Defensive: BiometricFragment is instantiated via reflection internally
