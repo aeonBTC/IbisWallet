@@ -45,4 +45,26 @@ class SpScanStartPolicyTest : FunSpec({
                 SpScanStartPolicy.Selection.Invalid
         }
     }
+
+    context("resolveScanStartHeight") {
+        test("falls back to the taproot floor with no scan state and no birthday") {
+            SpScanStartPolicy.resolveScanStartHeight(0, null, min) shouldBe min
+        }
+
+        test("uses the birthday when the wallet has never scanned") {
+            SpScanStartPolicy.resolveScanStartHeight(0, 820000, min) shouldBe 820000
+        }
+
+        test("keeps the reorg window when a scan height is stored") {
+            SpScanStartPolicy.resolveScanStartHeight(850000, 820000, min) shouldBe 849900
+        }
+
+        test("never narrows below the taproot floor") {
+            SpScanStartPolicy.resolveScanStartHeight(0, 600000, min) shouldBe min
+        }
+
+        test("ignores a stored height that does not clear the reorg window") {
+            SpScanStartPolicy.resolveScanStartHeight(min + 100, 830000, min) shouldBe 830000
+        }
+    }
 })

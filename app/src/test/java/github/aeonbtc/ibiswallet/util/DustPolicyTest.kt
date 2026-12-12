@@ -115,7 +115,7 @@ class DustPolicyTest : FunSpec({
         }
 
         test("sub-floor amounts stay dust even at minimum fee quotes") {
-            // 500 sats P2PKH is under the 546 relay floor: dust at any rate,
+            // 500 sats P2PKH is under the 546 relay floor - dust at any rate,
             // so a near-zero fee quote can never clear it.
             DustPolicy.isSuspectedDust(
                 amountSats = 500L,
@@ -164,6 +164,22 @@ class DustPolicyTest : FunSpec({
                 isChange = false,
                 feeRateSatPerVb = 100.0,
             ) shouldBe false
+        }
+
+        test("input size override prices heavier taproot multisig inputs") {
+            DustPolicy.isSuspectedDust(
+                amountSats = 900L,
+                scriptType = DustPolicy.ScriptType.P2TR,
+                isChange = false,
+                feeRateSatPerVb = 10.0,
+            ) shouldBe false
+            DustPolicy.isSuspectedDust(
+                amountSats = 900L,
+                scriptType = DustPolicy.ScriptType.P2TR,
+                isChange = false,
+                feeRateSatPerVb = 10.0,
+                inputVSizeVbOverride = 110.0,
+            ) shouldBe true
         }
     }
 })

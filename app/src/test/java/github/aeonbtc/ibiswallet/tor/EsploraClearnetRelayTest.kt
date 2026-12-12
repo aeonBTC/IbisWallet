@@ -3,6 +3,8 @@ package github.aeonbtc.ibiswallet.tor
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 
 class EsploraClearnetRelayTest : FunSpec({
 
@@ -22,6 +24,27 @@ class EsploraClearnetRelayTest : FunSpec({
         target!!.port shouldBe 3000
         target.useTls shouldBe false
         target.pathPrefix shouldBe "/api"
+    }
+
+    test("rewrites Host to a valid header line") {
+        val relay = EsploraClearnetRelay("mempool.second.tech", 443, true, "/api")
+        val rewritten =
+            relay.rewriteHostHeader(
+                "GET /api/blocks/tip/hash HTTP/1.1\r\nHost: 127.0.0.1:5000\r\n\r\n",
+                "mempool.second.tech",
+            )
+        rewritten shouldContain "Host: mempool.second.tech\r\n"
+        rewritten shouldNotContain "Host - "
+    }
+
+    test("inserts Host when the client sent none") {
+        val relay = EsploraClearnetRelay("rbitcoin.space", 443, true, "/api")
+        val rewritten =
+            relay.rewriteHostHeader(
+                "GET /api/blocks/tip/hash HTTP/1.1\r\n\r\n",
+                "rbitcoin.space",
+            )
+        rewritten shouldContain "Host: rbitcoin.space"
     }
 
     test("skips onion and loopback") {

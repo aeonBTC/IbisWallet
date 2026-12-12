@@ -7,10 +7,10 @@ import io.kotest.matchers.shouldNotBe
 import javax.crypto.AEADBadTagException
 
 /**
- * Tests for CryptoUtils — AES-256-GCM + PBKDF2 encryption used for backup files.
+ * Tests for CryptoUtils - AES-256-GCM + PBKDF2 encryption used for backup files.
  * A bug here means users can't restore encrypted backups or data corruption.
  *
- * Uses low iteration count (1000) for fast test execution — the PBKDF2 logic
+ * Uses low iteration count (1000) for fast test execution - the PBKDF2 logic
  * is identical regardless of iteration count; production uses 600,000.
  */
 class CryptoUtilsTest : FunSpec({
@@ -18,7 +18,7 @@ class CryptoUtilsTest : FunSpec({
     val TEST_ITERATIONS = 1000 // Fast for testing; production uses 600,000
 
     // ══════════════════════════════════════════════════════════════════
-    // Round-trip: encrypt then decrypt should return original plaintext
+    // Round-trip - encrypt then decrypt should return original plaintext
     // ══════════════════════════════════════════════════════════════════
 
     context("encrypt/decrypt round-trip") {
@@ -86,7 +86,7 @@ class CryptoUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // Wrong password must fail — critical for security
+    // Wrong password must fail - critical for security
     // ══════════════════════════════════════════════════════════════════
 
     context("wrong password") {
@@ -109,7 +109,7 @@ class CryptoUtilsTest : FunSpec({
             }
         }
 
-        test("case-sensitive password: 'Password' != 'password'") {
+        test("case-sensitive password - 'Password' != 'password'") {
             val plaintext = "data".toByteArray()
             val encrypted = CryptoUtils.encrypt(plaintext, "Password", TEST_ITERATIONS)
 
@@ -120,7 +120,7 @@ class CryptoUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // Corrupted data must fail — GCM authentication tag catches tampering
+    // Corrupted data must fail - GCM authentication tag catches tampering
     // ══════════════════════════════════════════════════════════════════
 
     context("corrupted data") {
@@ -179,7 +179,7 @@ class CryptoUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // Encryption properties — randomness, payload structure
+    // Encryption properties - randomness, payload structure
     // ══════════════════════════════════════════════════════════════════
 
     context("encryption properties") {

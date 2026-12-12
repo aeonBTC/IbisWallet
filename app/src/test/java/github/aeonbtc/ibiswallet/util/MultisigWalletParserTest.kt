@@ -1,4 +1,4 @@
-package github.aeonbtc.ibiswallet.util
+﻿package github.aeonbtc.ibiswallet.util
 
 import github.aeonbtc.ibiswallet.data.model.MultisigScriptType
 import io.kotest.core.spec.style.FunSpec
@@ -10,6 +10,14 @@ class MultisigWalletParserTest : FunSpec({
     val xpub1 = "xpub661MyMwAqRbcF1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     val xpub2 = "xpub661MyMwAqRbcF2bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
     val xpub3 = "xpub661MyMwAqRbcF3cccccccccccccccccccccccccccccccccccccccccccccccccccc"
+
+    // fingerprint, BIP87 account path, xpub - order is meaningful for multi_a.
+    val cosigners =
+        listOf(
+            Triple("aaaaaaaa", "87'/0'/0'", xpub1),
+            Triple("bbbbbbbb", "87'/0'/0'", xpub2),
+            Triple("cccccccc", "87'/0'/0'", xpub3),
+        )
 
     test("parses native descriptor pair") {
         val config =
@@ -48,6 +56,90 @@ class MultisigWalletParserTest : FunSpec({
         config!!.name shouldBe "Vault"
         config.policyLabel shouldBe "2-of-3 P2WSH"
         config.externalDescriptor shouldContain "sortedmulti(2,"
+    }
+
+    fun taprootPair(internalOrder: List<Triple<String, String, String>> = cosigners) =
+        buildString {
+            appendLine(
+                "tr(${TaprootMultisigPolicy.NUMS_INTERNAL_KEY},multi_a(2," +
+                    internalOrder.joinToString(",") { (fp, path, key) -> "[$fp/$path]$key/0/*" } +
+                    "))",
+            )
+            append(
+                "tr(${TaprootMultisigPolicy.NUMS_INTERNAL_KEY},multi_a(2," +
+                    internalOrder.joinToString(",") { (fp, path, key) -> "[$fp/$path]$key/1/*" } +
+                    "))",
+            )
+        }
+
+    test("parses a taproot multi_a descriptor pair") {
+        val config = MultisigWalletParser.parse(taprootPair())
+
+        config shouldNotBe null
+        config!!.threshold shouldBe 2
+        config.totalCosigners shouldBe 3
+        config.scriptType shouldBe MultisigScriptType.P2TR
+        config.isSorted shouldBe false
+        config.externalDescriptor shouldContain "tr(${TaprootMultisigPolicy.NUMS_INTERNAL_KEY},multi_a(2,"
+        config.internalDescriptor shouldContain "/1/*"
+    }
+
+    test("rejects sortedmulti_a") {
+        val descriptor =
+            "tr(${TaprootMultisigPolicy.NUMS_INTERNAL_KEY},sortedmulti_a(2," +
+                cosigners.joinToString(",") { (fp, path, key) -> "[$fp/$path]$key/0/*" } + "))"
+        MultisigWalletParser.parse(descriptor) shouldBe null
+    }
+
+    test("rejects a taproot internal key that is not the NUMS point") {
+        val otherKey = "1111111111111111111111111111111111111111111111111111111111111111"
+        val descriptor =
+            "tr($otherKey,multi_a(2," +
+                cosigners.joinToString(",") { (fp, path, key) -> "[$fp/$path]$key/0/*" } + "))"
+        MultisigWalletParser.parse(descriptor) shouldBe null
+    }
+
+    test("rejects a taproot script tree") {
+        val descriptor =
+            "tr(${TaprootMultisigPolicy.NUMS_INTERNAL_KEY},{multi_a(2," +
+                cosigners.joinToString(",") { (fp, path, key) -> "[$fp/$path]$key/0/*" } + ")})"
+        MultisigWalletParser.parse(descriptor) shouldBe null
+    }
+
+    test("parses a taproot descriptor json record") {
+        val (external, internal) = taprootPair().lineSequence().toList()
+        val config =
+            MultisigWalletParser.parse(
+                """{"name":"Cold","recv_descriptor":"$external","change_descriptor":"$internal"}""",
+            )
+        config!!.scriptType shouldBe MultisigScriptType.P2TR
+        config.name shouldBe "Cold"
+    }
+
+    test("detects a taproot descriptor as multisig for import routing") {
+        MultisigWalletParser.looksLikeMultisig(taprootPair()) shouldBe true
+    }
+
+    test("rejects a zero threshold") {
+        val descriptor =
+            "tr(${TaprootMultisigPolicy.NUMS_INTERNAL_KEY},multi_a(0," +
+                cosigners.joinToString(",") { (fp, path, key) -> "[$fp/$path]$key/0/*" } + "))"
+        MultisigWalletParser.parse(descriptor) shouldBe null
+    }
+
+    test("rejects a reordered taproot change descriptor") {
+        val config = MultisigWalletParser.parse(taprootPair())
+        config shouldNotBe null
+        val reordered =
+            taprootPair().lineSequence().toList().let { lines ->
+                lines[1].replace("[cccccccc/87'/0'/0']$xpub3", "TMP")
+                    .replace("[bbbbbbbb/87'/0'/0']$xpub2", "[cccccccc/87'/0'/0']$xpub3")
+                    .replace("TMP", "[bbbbbbbb/87'/0'/0']$xpub2")
+            }
+        MultisigWalletParser.descriptorsMatch(
+            config!!.externalDescriptor,
+            reordered,
+        ) shouldBe false
     }
 
     test("parses bsms text") {
@@ -204,15 +296,37 @@ class MultisigWalletParserTest : FunSpec({
         config shouldBe null
     }
 
-    test("rejects legacy sh(multi) descriptors") {
+    test("parses legacy sh(multi) descriptors as P2SH") {
         val config =
             MultisigWalletParser.parse(
                 """
-                sh(multi(2,[aaaaaaaa/48'/0'/0'/2']$xpub1/0/*,[bbbbbbbb/48'/0'/0'/2']$xpub2/0/*))
-                sh(multi(2,[aaaaaaaa/48'/0'/0'/2']$xpub1/1/*,[bbbbbbbb/48'/0'/0'/2']$xpub2/1/*))
+                sh(multi(2,[aaaaaaaa/48'/0'/0'/0']$xpub1/0/*,[bbbbbbbb/48'/0'/0'/0']$xpub2/0/*))
+                sh(multi(2,[aaaaaaaa/48'/0'/0'/0']$xpub1/1/*,[bbbbbbbb/48'/0'/0'/0']$xpub2/1/*))
                 """.trimIndent(),
             )
-        config shouldBe null
+        config shouldNotBe null
+        config!!.scriptType shouldBe MultisigScriptType.P2SH
+        config.threshold shouldBe 2
+        config.externalDescriptor.startsWith("sh(multi(") shouldBe true
+    }
+
+    test("distinguishes nested sh(wsh) from legacy sh(multi)") {
+        val nested =
+            MultisigWalletParser.parse(
+                """
+                sh(wsh(sortedmulti(2,[aaaaaaaa/48'/0'/0'/1']$xpub1/0/*,[bbbbbbbb/48'/0'/0'/1']$xpub2/0/*))
+                sh(wsh(sortedmulti(2,[aaaaaaaa/48'/0'/0'/1']$xpub1/1/*,[bbbbbbbb/48'/0'/0'/1']$xpub2/1/*))
+                """.trimIndent(),
+            )
+        val legacy =
+            MultisigWalletParser.parse(
+                """
+                sh(multi(2,[aaaaaaaa/48'/0'/0'/0']$xpub1/0/*,[bbbbbbbb/48'/0'/0'/0']$xpub2/0/*))
+                sh(multi(2,[aaaaaaaa/48'/0'/0'/0']$xpub1/1/*,[bbbbbbbb/48'/0'/0'/0']$xpub2/1/*))
+                """.trimIndent(),
+            )
+        nested!!.scriptType shouldBe MultisigScriptType.P2SH_P2WSH
+        legacy!!.scriptType shouldBe MultisigScriptType.P2SH
     }
 
     test("accepts single bip389 multipath descriptor") {
@@ -223,6 +337,25 @@ class MultisigWalletParserTest : FunSpec({
         config shouldNotBe null
         config!!.externalDescriptor shouldContain "/0/*"
         config.internalDescriptor shouldContain "/1/*"
+    }
+
+    test("canonicalizes pasted descriptor formatting for wallet creation") {
+        // Pasted exports carry spaces, a checksum suffix, and per-key multipath
+        // wildcards. BDK only ever sees the canonical pair rebuilt from the keys.
+        val config =
+            MultisigWalletParser.parse(
+                "wsh(sortedmulti(2, [aaaaaaaa/48'/0'/0'/2']$xpub1/<0;1>/*, " +
+                    "[bbbbbbbb/48'/0'/0'/2']$xpub2/<0;1>/*, " +
+                    "[cccccccc/48'/0'/0'/2']$xpub3/<0;1>/*))#abcd1234",
+            )
+
+        config shouldNotBe null
+        config!!.externalDescriptor shouldBe
+            "wsh(sortedmulti(2,[aaaaaaaa/48'/0'/0'/2']$xpub1/0/*," +
+            "[bbbbbbbb/48'/0'/0'/2']$xpub2/0/*,[cccccccc/48'/0'/0'/2']$xpub3/0/*))"
+        config.internalDescriptor shouldBe
+            "wsh(sortedmulti(2,[aaaaaaaa/48'/0'/0'/2']$xpub1/1/*," +
+            "[bbbbbbbb/48'/0'/0'/2']$xpub2/1/*,[cccccccc/48'/0'/0'/2']$xpub3/1/*))"
     }
 
     test("accepts two-line multipath descriptor pair") {

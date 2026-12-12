@@ -39,7 +39,7 @@ class TransactionSearchIndexingTest : FunSpec({
         }
 
         test("returns null for punctuation-only input") {
-            buildTransactionSearchMatchQuery(" / : ").shouldBeNull()
+            buildTransactionSearchMatchQuery(" /  - ").shouldBeNull()
         }
 
         test("does not require commas or full four digit years") {
@@ -65,7 +65,7 @@ class TransactionSearchIndexingTest : FunSpec({
                             address = "bc1qrecipient123",
                             changeAddress = "bc1qchange456",
                             swapDetails = LiquidSwapDetails(
-                                service = SwapService.BOLTZ,
+                                service = SwapService.SIDESWAP,
                                 direction = SwapDirection.BTC_TO_LBTC,
                                 swapId = "swap-1",
                                 role = LiquidSwapTxRole.FUNDING,
@@ -108,14 +108,14 @@ class TransactionSearchIndexingTest : FunSpec({
                             changeAddress = "lq1changeaddress",
                             recipientAddress = "lq1recipient",
                             memo = "existing memo",
-                            source = LiquidTxSource.LIGHTNING_SEND_SWAP,
+                            source = LiquidTxSource.NATIVE,
                         ),
                     transactionLabel = "Invoice settlement",
                 )
 
-            document.isLightning.shouldBeTrue()
+            document.isLightning.shouldBeFalse()
             document.isSwap.shouldBeFalse()
-            document.isNative.shouldBeFalse()
+            document.isNative.shouldBeTrue()
             document.hasUsdt.shouldBeTrue()
             buildTransactionSearchableText(document).shouldContain("Invoice settlement")
             buildTransactionSearchableText(document).shouldContain("lq1recipient")

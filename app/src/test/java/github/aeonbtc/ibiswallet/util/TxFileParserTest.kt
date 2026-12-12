@@ -8,7 +8,7 @@ import io.mockk.mockkStatic
 class TxFileParserTest : FunSpec({
 
     beforeSpec {
-        // android.util.Base64 throws in JVM tests — mock it
+        // android.util.Base64 throws in JVM tests - mock it
         mockkStatic(android.util.Base64::class)
         every { android.util.Base64.encodeToString(any(), any()) } answers {
             val bytes = firstArg<ByteArray>()
@@ -28,7 +28,7 @@ class TxFileParserTest : FunSpec({
 
     context("PSBT binary detection") {
         test("detects PSBT magic bytes and returns base64") {
-            // PSBT magic: 0x70 0x73 0x62 0x74 0xFF followed by some data
+            // PSBT magic - 0x70 0x73 0x62 0x74 0xFF followed by some data
             val psbtBytes = byteArrayOf(
                 0x70, 0x73, 0x62, 0x74, 0xFF.toByte(),
                 0x01, 0x02, 0x03,
@@ -41,7 +41,7 @@ class TxFileParserTest : FunSpec({
         }
 
         test("PSBT requires all 5 magic bytes") {
-            // Only 4 bytes of the magic — not a PSBT
+            // Only 4 bytes of the magic - not a PSBT
             val notPsbt = byteArrayOf(0x70, 0x73, 0x62, 0x74)
             val result = parseTxFileBytes(notPsbt)
             // Should be treated as text (valid UTF-8 "psbt")
@@ -53,7 +53,7 @@ class TxFileParserTest : FunSpec({
 
     context("PSET binary detection") {
         test("detects PSET magic bytes and returns base64") {
-            // PSET magic: 0x70 0x73 0x65 0x74 0xFF followed by some data
+            // PSET magic - 0x70 0x73 0x65 0x74 0xFF followed by some data
             val psetBytes = byteArrayOf(
                 0x70, 0x73, 0x65, 0x74, 0xFF.toByte(),
                 0x0A, 0x0B, 0x0C,

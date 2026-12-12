@@ -102,4 +102,18 @@ class ServerUrlValidatorTest : FunSpec({
             ServerUrlValidator.normalize("  https://mempool.space  ") shouldBe "https://mempool.space"
         }
     }
+
+    context("stripSpaces") {
+        test("removes surrounding and inner whitespace") {
+            ServerUrlValidator.stripSpaces("  192.168. 1.6\t") shouldBe "192.168.1.6"
+        }
+
+        test("removes non-breaking spaces") {
+            ServerUrlValidator.stripSpaces("500\u00A002") shouldBe "50002"
+        }
+
+        test("leaves clean input unchanged") {
+            ServerUrlValidator.stripSpaces("192.168.1.6") shouldBe "192.168.1.6"
+        }
+    }
 })

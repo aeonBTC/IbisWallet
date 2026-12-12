@@ -8,11 +8,11 @@ class QrFormatParserTest : FunSpec({
     // ── parseServerQr ──
 
     context("parseServerQr") {
-        test("plain host:port") {
+        test("plain host:port does not infer SSL from the port") {
             val result = QrFormatParser.parseServerQr("electrum.example.com:50002")
             result.host shouldBe "electrum.example.com"
             result.port shouldBe 50002
-            result.ssl shouldBe true // port 50002 implies SSL
+            result.ssl shouldBe null
         }
 
         test("ssl:// prefix sets SSL true") {
@@ -47,7 +47,7 @@ class QrFormatParserTest : FunSpec({
             val result = QrFormatParser.parseServerQr("electrum://electrum.example.com:50002")
             result.host shouldBe "electrum.example.com"
             result.port shouldBe 50002
-            result.ssl shouldBe true
+            result.ssl shouldBe null
         }
 
         test("Electrum-style :s suffix means SSL") {
@@ -64,25 +64,25 @@ class QrFormatParserTest : FunSpec({
             result.ssl shouldBe false
         }
 
-        test("port 443 implies SSL") {
+        test("bare port 443 does not imply SSL") {
             val result = QrFormatParser.parseServerQr("electrum.example.com:443")
             result.host shouldBe "electrum.example.com"
             result.port shouldBe 443
-            result.ssl shouldBe true
+            result.ssl shouldBe null
         }
 
-        test("port 50001 implies no SSL") {
+        test("bare port 50001 does not imply a transport") {
             val result = QrFormatParser.parseServerQr("electrum.example.com:50001")
             result.host shouldBe "electrum.example.com"
             result.port shouldBe 50001
-            result.ssl shouldBe false
+            result.ssl shouldBe null
         }
 
         test("onion address with port") {
             val result = QrFormatParser.parseServerQr("abcdef1234567890.onion:50001")
             result.host shouldBe "abcdef1234567890.onion"
             result.port shouldBe 50001
-            result.ssl shouldBe false
+            result.ssl shouldBe null
         }
 
         test("host-only (no port) returns null port") {
@@ -229,7 +229,39 @@ class QrFormatParserTest : FunSpec({
         }
 
         test("handles empty input") {
+            QrFormatParser.completeSeedWord("abandon ab", "abandon") shouldBe "abandon abandon "
             QrFormatParser.completeSeedWord("", "abandon") shouldBe "abandon "
+        }
+    }
+
+    // ── completeSeedWordAt / seedWordSpanAt ──
+
+    context("completeSeedWordAt") {
+        test("completing the last word appends a space and moves the cursor past it") {
+            QrFormatParser.completeSeedWordAt("abandon abi", 11, "ability") shouldBe
+                ("abandon ability " to 16)
+        }
+
+        test("completing a middle word keeps the following words and lands on the separator") {
+            val (text, cursor) =
+                QrFormatParser.completeSeedWordAt("abandon abi about", 11, "ability")
+            text shouldBe "abandon ability about"
+            cursor shouldBe 15
+        }
+
+        test("cursor mid-word replaces the whole word span") {
+            val (text, _) = QrFormatParser.completeSeedWordAt("abandxn ability", 4, "abandon")
+            text shouldBe "abandon ability"
+        }
+
+        test("span at a word boundary covers the preceding word") {
+            QrFormatParser.seedWordSpanAt("abandon ability", 7) shouldBe (0 to 7)
+            QrFormatParser.seedWordSpanAt("abandon ability", 8) shouldBe (8 to 15)
+            QrFormatParser.seedWordSpanAt("abandon ability", 11) shouldBe (8 to 15)
+        }
+
+        test("span at end of text after a trailing space is empty") {
+            QrFormatParser.seedWordSpanAt("abandon ", 8) shouldBe (8 to 8)
         }
     }
 

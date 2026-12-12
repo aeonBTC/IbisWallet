@@ -38,7 +38,7 @@ class SpeedUpTransactionErrorsTest : FunSpec({
         val message =
             SpeedUpTransactionErrors.mapCpfpFailure(
                 localizer,
-                RuntimeException("electrum broadcast failed: min relay fee not met"),
+                RuntimeException("electrum broadcast failed - min relay fee not met"),
             )
         message shouldBe "res:${R.string.speed_up_error_cpfp_broadcast_rejected}"
     }

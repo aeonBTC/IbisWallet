@@ -48,14 +48,14 @@ class SendRecipientParserTest : FunSpec({
             val parsed = parseSendRecipient("ark1qqqqq?amount=0.001")
 
             parsed.shouldBeInstanceOf<ParsedSendRecipient.Ark>()
-            (parsed as ParsedSendRecipient.Ark).amountSats shouldBe 100_000L
+            (parsed).amountSats shouldBe 100_000L
         }
 
         test("negative amount is rejected") {
             val parsed = parseSendRecipient("ark1qqqqq?amount=-0.001")
 
             parsed.shouldBeInstanceOf<ParsedSendRecipient.Ark>()
-            (parsed as ParsedSendRecipient.Ark).amountSats shouldBe null
+            (parsed).amountSats shouldBe null
         }
     }
 
@@ -475,7 +475,7 @@ class SendRecipientParserTest : FunSpec({
                 val parsed = parseSendRecipient("liquid:$address?amount=0.5")
 
                 parsed.shouldBeInstanceOf<ParsedSendRecipient.Unknown>()
-                (parsed as ParsedSendRecipient.Unknown).errorMessage shouldBe
+                (parsed).errorMessage shouldBe
                     BitcoinUtils.UNSUPPORTED_NON_MAINNET_LIQUID_MESSAGE
                 isRecognizedSendInput("liquid:$address?amount=0.5") shouldBe false
             }
@@ -494,7 +494,7 @@ class SendRecipientParserTest : FunSpec({
             val parsed = parseSendRecipient("liquid:$mainnetConfidential?amount=0.5")
 
             parsed.shouldBeInstanceOf<ParsedSendRecipient.Liquid>()
-            (parsed as ParsedSendRecipient.Liquid).address shouldBe mainnetConfidential
+            (parsed).address shouldBe mainnetConfidential
             isRecognizedSendInput("liquid:$mainnetConfidential?amount=0.5") shouldBe true
         }
 

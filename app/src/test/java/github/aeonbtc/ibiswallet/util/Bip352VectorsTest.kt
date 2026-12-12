@@ -14,7 +14,7 @@ import org.json.JSONObject
  * vectors (`bip-0340/test-vectors.csv`).
  *
  * Input classification mirrors the reference implementation
- * (`get_pubkey_from_input`): P2PKH via sliding-window hash160 match (handles
+ * (`get_pubkey_from_input`) - P2PKH via sliding-window hash160 match (handles
  * malleated scriptSigs), P2WPKH via witness pubkey, P2TR key-path via the
  * output x-only key, script-path NUMS inputs skipped, P2SH skipped (our
  * wallets never hold P2SH inputs), uncompressed keys skipped. `input_hash`
@@ -124,7 +124,22 @@ private data class ClassifiedInput(
     val outpoint: String,
     val privateKey: ByteArray,
     val isTaproot: Boolean,
-)
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ClassifiedInput) return false
+        return outpoint == other.outpoint &&
+            privateKey.contentEquals(other.privateKey) &&
+            isTaproot == other.isTaproot
+    }
+
+    override fun hashCode(): Int {
+        var result = outpoint.hashCode()
+        result = 31 * result + privateKey.contentHashCode()
+        result = 31 * result + isTaproot.hashCode()
+        return result
+    }
+}
 
 private fun runSendingVector(entry: JSONObject) {
     val given = entry.getJSONObject("given")
@@ -172,7 +187,7 @@ private fun runSendingVector(entry: JSONObject) {
         allVinOutpoints = allOutpoints,
     )
     val ours = created.sortedBy { it.recipientIndex }.map { it.xOnlyPublicKey.toHex() }
-    // Reference returns list(set(outputs)): sets, in arbitrary order. Compare
+    // Reference returns list(set(outputs)) - sets, in arbitrary order. Compare
     // as sets (k-order is pinned by the receiving vectors instead).
     expectedSets.any { it.size == ours.size && it.toSet() == ours.toSet() } shouldBe true
 }
@@ -213,7 +228,7 @@ private fun runReceivingVector(entry: JSONObject) {
             val output = expectedOutputs.getJSONObject(i)
             expectedByPub[output.getString("pub_key").lowercase()] = output
             // Reference signatures are BIP-340 sigs over SHA256("message") with
-            // the derived (even-Y) spend key: independent verify coverage.
+            // the derived (even-Y) spend key - independent verify coverage.
             SilentPayment.schnorrVerify(
                 output.getString("pub_key").hexToBytes(),
                 message,
@@ -243,11 +258,11 @@ private fun runReceivingVector(entry: JSONObject) {
         found.size shouldBe expectedCount
         found.forEach { it.isChange shouldBe false }
     } else if (labelList.size == 1 && labelList[0] == 0) {
-        // Sender-change recovery: every output uses the label-0 tweak.
+        // Sender-change recovery - every output uses the label-0 tweak.
         found.size shouldBe expectedCount
         found.forEach { it.isChange shouldBe true }
     }
-    // Custom labels (m >= 1) are a documented non-goal: senders cannot create
+    // Custom labels (m >= 1) are a documented non-goal - senders cannot create
     // them for our keys (we never publish labeled addresses), and the BIP-352
     // stop rule means a label-unaware scan may legitimately stop early. Only
     // the no-false-positive + spend-key proofs above apply.

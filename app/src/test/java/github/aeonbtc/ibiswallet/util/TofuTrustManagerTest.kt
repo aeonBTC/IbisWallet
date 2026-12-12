@@ -80,7 +80,7 @@ class TofuTrustManagerTest : FunSpec({
                 port = 50002,
                 storedFingerprint = "AA:BB:CC:DD", // wrong fingerprint
             )
-            // Should not throw — Tor provides transport auth
+            // Should not throw - Tor provides transport auth
             tm.checkServerTrusted(arrayOf(cert), "RSA")
         }
     }

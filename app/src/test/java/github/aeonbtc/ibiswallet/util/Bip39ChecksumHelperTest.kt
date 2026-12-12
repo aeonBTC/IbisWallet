@@ -60,6 +60,13 @@ class Bip39ChecksumHelperTest : FunSpec({
             Bip39ChecksumHelper.isValidMnemonic(List(11) { wordlist[0] }, wordlist) shouldBe false
         }
 
+        test("rejects sub-12 lengths even when checksum-shaped") {
+            // 3/6/9 words satisfy totalBits % 33 == 0 but are not BIP39 lengths (L9).
+            Bip39ChecksumHelper.isValidMnemonic(List(3) { wordlist[0] }, wordlist) shouldBe false
+            Bip39ChecksumHelper.isValidMnemonic(List(6) { wordlist[0] }, wordlist) shouldBe false
+            Bip39ChecksumHelper.isValidMnemonic(List(9) { wordlist[0] }, wordlist) shouldBe false
+        }
+
         test("rejects unknown word") {
             Bip39ChecksumHelper.isValidMnemonic(List(12) { "nope" }, wordlist) shouldBe false
         }
@@ -72,7 +79,7 @@ class Bip39ChecksumHelperTest : FunSpec({
     }
 
     context("real BIP39 English wordlist") {
-        // Official BIP39 test vector: entropy 7f7f...7f
+        // Official BIP39 test vector - entropy 7f7f...7f
         val vector = "legal winner thank year wave sausage worth useful legal winner thank yellow".split(" ")
 
         test("wordlist loads 2048 words") {
@@ -178,7 +185,7 @@ class Bip39ChecksumHelperTest : FunSpec({
         }
 
         test("covers all candidate indices without bias gaps") {
-            // Deterministic d6 inputs: base-6 counter mapped to digits 1-6.
+            // Deterministic d6 inputs - base-6 counter mapped to digits 1-6.
             fun rollsFor(n: Int): String {
                 var value = n
                 val chars = CharArray(8)
@@ -193,6 +200,37 @@ class Bip39ChecksumHelperTest : FunSpec({
                 seen.add(Bip39ChecksumHelper.diceRollsToIndex(rollsFor(n), 128)!!)
             }
             seen.size shouldBe 128
+        }
+    }
+
+    context("expandAbbreviatedPrefixes") {
+        test("expands unique abbreviations in an 11-word prefix") {
+            val real = loadRealWordlist()
+            val abbreviated = listOf(
+                "aban", "abil", "able", "abou", "abov", "abse",
+                "abso", "abst", "absu", "abus", "acce",
+            )
+            val expanded = Bip39ChecksumHelper.expandAbbreviatedPrefixes(abbreviated, real)
+            expanded.size shouldBe 11
+            expanded.forEach { word -> (word in real) shouldBe true }
+            expanded.first() shouldBe "abandon"
+        }
+
+        test("leaves full words, ambiguous and short tokens unchanged") {
+            val real = loadRealWordlist()
+            val tokens = Bip39ChecksumHelper.expandAbbreviatedPrefixes(
+                listOf("abandon", "ab", "zzzz", "abil"),
+                real,
+            )
+            tokens[0] shouldBe "abandon"
+            tokens[1] shouldBe "ab"
+            tokens[2] shouldBe "zzzz"
+            tokens[3] shouldBe "ability"
+        }
+
+        test("non-2048 wordlist passes tokens through") {
+            Bip39ChecksumHelper.expandAbbreviatedPrefixes(listOf("aban"), listOf("abandon")) shouldBe
+                listOf("aban")
         }
     }
 })

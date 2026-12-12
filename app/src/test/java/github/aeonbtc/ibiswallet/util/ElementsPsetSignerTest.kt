@@ -16,7 +16,7 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Regression tests for #23: passphrase Liquid path must sign real LWK PSETv2
+ * Regression tests for #23 - passphrase Liquid path must sign real LWK PSETv2
  * (no global PSBT_GLOBAL_UNSIGNED_TX / key type 0x00).
  */
 class ElementsPsetSignerTest : FunSpec({
@@ -39,7 +39,7 @@ class ElementsPsetSignerTest : FunSpec({
     val passphrase = "TREZOR"
     val seed = ElectrumSeedUtil.bip39MnemonicToSeed(mnemonic, passphrase)
 
-    // m/84'/1776'/0'/0/0 — standard Liquid singlesig external address index 0
+    // m/84'/1776'/0'/0/0 - standard Liquid singlesig external address index 0
     val path = listOf(
         84L or 0x8000_0000L,
         1776L or 0x8000_0000L,
@@ -61,7 +61,7 @@ class ElementsPsetSignerTest : FunSpec({
             val assetId = ByteArray(32) { 0xAB.toByte() }
             val scriptPubkey = byteArrayOf(0x00, 0x14) + ElectrumSeedUtil.hash160(pubKey)
 
-            // Witness UTXO: explicit asset + explicit value + null nonce + script
+            // Witness UTXO - explicit asset + explicit value + null nonce + script
             val witnessUtxo = ByteArrayOutputStream().apply {
                 write(0x01)
                 write(assetId)
@@ -88,7 +88,7 @@ class ElementsPsetSignerTest : FunSpec({
                 feeAmount = 300L,
             )
 
-            // Sanity: global map has no 0x00
+            // Sanity - global map has no 0x00
             val raw = Base64.getDecoder().decode(pset)
             val globalKeys = readGlobalKeyTypes(raw)
             globalKeys.contains(0x00) shouldBe false
@@ -164,7 +164,7 @@ class ElementsPsetSignerTest : FunSpec({
     }
 
     // Ported from rust-elements src/sighash.rs test_segwit_sighashes
-    // (issue #23 follow-up: NULLFAIL from wrong field order / null-issuance encoding).
+    // (issue #23 follow-up - NULLFAIL from wrong field order / null-issuance encoding).
     context("Elements segwit-v0 sighash vectors") {
         // Exact vectors from rust-elements (single-line originals).
         val txExplicitNoIssuance =
@@ -338,13 +338,13 @@ private fun buildMinimalPsetV2(
     writeKv(out, byteArrayOf(0x10), uint32LE(sequence)) // SEQUENCE
     out.write(0x00)
 
-    // output 0 — payment
+    // output 0 - payment
     writeKv(out, byteArrayOf(0x03), uint64LE(outputAmount)) // AMOUNT
     writeKv(out, byteArrayOf(0x04), outputScript) // SCRIPT
     writeKv(out, propKey(0x02), outputAsset) // ELEMENTS_OUT_ASSET
     out.write(0x00)
 
-    // output 1 — fee (empty script)
+    // output 1 - fee (empty script)
     writeKv(out, byteArrayOf(0x03), uint64LE(feeAmount))
     writeKv(out, byteArrayOf(0x04), ByteArray(0))
     writeKv(out, propKey(0x02), feeAsset)

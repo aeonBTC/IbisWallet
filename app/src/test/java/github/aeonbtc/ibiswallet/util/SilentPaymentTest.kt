@@ -296,7 +296,7 @@ class SilentPaymentTest : FunSpec({
             val once = SilentPayment.psbtInjectTapKeySigs(minimalPsbt(), 1, mapOf(0 to (xonly to sig)))
             val otherSig = ByteArray(64) { 6 }
             val twice = SilentPayment.psbtInjectTapKeySigs(once, 1, mapOf(0 to (xonly to otherSig)))
-            // Same size as a single injection: no duplicate map keys appended.
+            // Same size as a single injection - no duplicate map keys appended.
             (twice.size - minimalPsbt().size) shouldBe 171
             findMapValue(twice, 0, 0x13.toByte())?.toList() shouldBe otherSig.toList()
             SilentPayment.psbtVerifyTapInjection(twice, 1, 0) shouldBe true
@@ -377,7 +377,7 @@ class SilentPaymentTest : FunSpec({
         }
 
         test("preimage must not be the compressed public key") {
-            // Regression: the tweak previously hashed the 33-byte compressed
+            // Regression - the tweak previously hashed the 33-byte compressed
             // scan public key, which no compliant sender ever produces, so
             // genuine label-0 change outputs were never detected.
             val seed = ByteArray(64) { 3 }
@@ -398,7 +398,7 @@ class SilentPaymentTest : FunSpec({
         // Pins the full mnemonic -> seed -> m/352' -> sp1 pipeline for both
         // wallet styles. A salt swap (mnemonic vs electrum) or a path change
         // silently derives a *valid-looking* sp1 that no sender-paid output
-        // can ever match, burning receives — these must fail loudly.
+        // can ever match, burning receives - these must fail loudly.
         test("BIP39 abandon mnemonic derives the pinned sp1") {
             val mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
             val seed = ElectrumSeedUtil.bip39MnemonicToSeed(mnemonic, null)

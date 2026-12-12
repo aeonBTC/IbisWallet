@@ -12,8 +12,8 @@ class SignerInputPolicyTest : FunSpec({
         }
 
         test("raw transaction hex is RAW_HEX") {
-            // 202 hex chars: even length but length % 4 == 2, so it is not
-            // valid unpadded base64 — unambiguous hex.
+            // 202 hex chars - even length but length % 4 == 2, so it is not
+            // valid unpadded base64 - unambiguous hex.
             val hex = "02" + "ab".repeat(100)
             SignerInputPolicy.classify(hex) shouldBe SignerInputKind.RAW_HEX
         }

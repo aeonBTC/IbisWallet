@@ -40,9 +40,9 @@ class BackupJsonAdaptersTest : FunSpec({
                 "electrumServerSelectedByUser": true,
                 "liquidExplorer": "LIQUID_EXPLORER_CUSTOM",
                 "liquidExplorerCustomUrl": "https://liquid.example.com/explorer",
-                "boltzApiSource": "BOLTZ_API_TOR",
+                "arkExplorer": "ARK_EXPLORER_CUSTOM",
+                "arkExplorerCustomUrl": "https://ark.example.com",
                 "sideSwapApiSource": "SIDESWAP_API_TOR",
-                "preferredSwapService": "SIDESWAP"
               }
             }
             """.trimIndent(),
@@ -61,9 +61,9 @@ class BackupJsonAdaptersTest : FunSpec({
         settings.getBoolean("electrumServerSelectedByUser") shouldBe true
         settings.getBoolean("liquidServerSelectedByUser") shouldBe true
         settings.getString("liquidExplorerCustomUrl") shouldBe "https://liquid.example.com/explorer"
-        settings.getString("boltzApiSource") shouldBe "BOLTZ_API_TOR"
+        settings.getString("arkExplorer") shouldBe "ARK_EXPLORER_CUSTOM"
+        settings.getString("arkExplorerCustomUrl") shouldBe "https://ark.example.com"
         settings.getString("sideSwapApiSource") shouldBe "SIDESWAP_API_TOR"
-        settings.getString("preferredSwapService") shouldBe "SIDESWAP"
     }
 
     test("server settings block takes precedence over app settings") {
@@ -73,12 +73,12 @@ class BackupJsonAdaptersTest : FunSpec({
               "serverSettings": {
                 "blockExplorer": {"source":"MEMPOOL_CUSTOM","customUrl":"https://server-settings.example.com"},
                 "feeSource": {"source":"CUSTOM","customUrl":"https://fees-server-settings.example.com"},
-                "boltzApiSource": "BOLTZ_API_CLEARNET"
+                "sideSwapApiSource": "SIDESWAP_CLEARNET"
               },
               "appSettings": {
                 "mempoolCustomUrl": "https://app-settings.example.com",
                 "feeSourceCustomUrl": "https://fees-app-settings.example.com",
-                "boltzApiSource": "BOLTZ_API_TOR"
+                "sideSwapApiSource": "SIDESWAP_TOR"
               }
             }
             """.trimIndent(),
@@ -88,7 +88,7 @@ class BackupJsonAdaptersTest : FunSpec({
 
         settings.getJSONObject("blockExplorer").getString("customUrl") shouldBe "https://server-settings.example.com"
         settings.getJSONObject("feeSource").getString("customUrl") shouldBe "https://fees-server-settings.example.com"
-        settings.getString("boltzApiSource") shouldBe "BOLTZ_API_CLEARNET"
+        settings.getString("sideSwapApiSource") shouldBe "SIDESWAP_CLEARNET"
     }
 
     test("round-trips Bitcoin transaction source and swap metadata") {
@@ -220,7 +220,7 @@ class BackupJsonAdaptersTest : FunSpec({
 
 private fun sampleSwapDetails(): LiquidSwapDetails =
     LiquidSwapDetails(
-        service = SwapService.BOLTZ,
+        service = SwapService.SIDESWAP,
         direction = SwapDirection.BTC_TO_LBTC,
         swapId = "swap-1",
         role = LiquidSwapTxRole.FUNDING,
@@ -229,13 +229,5 @@ private fun sampleSwapDetails(): LiquidSwapDetails =
         refundAddress = "bc1qrefund",
         sendAmountSats = 10_000L,
         expectedReceiveAmountSats = 9_900L,
-        paymentInput = "payment-input",
-        resolvedPaymentInput = "resolved-payment-input",
-        invoice = "invoice",
         status = "completed",
-        timeoutBlockHeight = 900_000,
-        refundPublicKey = "refund-pubkey",
-        claimPublicKey = "claim-pubkey",
-        swapTree = "swap-tree",
-        blindingKey = "blinding-key",
     )

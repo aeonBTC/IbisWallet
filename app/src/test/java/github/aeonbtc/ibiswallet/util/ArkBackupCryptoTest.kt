@@ -123,7 +123,7 @@ class ArkWalletDataPackTest : FunSpec({
 
     context("atomic install") {
         test("failed unpack leaves original intact") {
-            val root = createTempDir(prefix = "ark-pack-")
+            val root = java.nio.file.Files.createTempDirectory("ark-pack-").toFile()
             try {
                 val target = java.io.File(root, "wallet")
                 target.mkdirs()
@@ -144,7 +144,7 @@ class ArkWalletDataPackTest : FunSpec({
         }
 
         test("valid zip installs db.sqlite") {
-            val root = createTempDir(prefix = "ark-pack-ok-")
+            val root = java.nio.file.Files.createTempDirectory("ark-pack-ok-").toFile()
             try {
                 val target = java.io.File(root, "wallet")
                 val dbBytes =
@@ -289,7 +289,7 @@ class ArkWalletDataPackTest : FunSpec({
         }
 
         test("blank fingerprint is unbound-but-allowed regardless of wallet id") {
-            // Pre-manifest era: install proceeds, caller must force a mailbox scan.
+            // Pre-manifest era - install proceeds, caller must force a mailbox scan.
             ArkWalletDataPack.isManifestBoundToWallet(
                 boundManifest("", "wallet-2"),
                 "abcdef0123456789",

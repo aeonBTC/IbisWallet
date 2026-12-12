@@ -71,7 +71,7 @@ class SparkServiceErrorsTest : FunSpec({
     test("maps self-payment rejection to consolidation guidance") {
         SparkServiceErrors.mapFailure(
             localizer,
-            RuntimeException("Service error: cannot send to self"),
+            RuntimeException("Service error - cannot send to self"),
             fallback = "Spark send failed",
         ) shouldBe "SELF_PAYMENT_GUIDANCE"
     }
@@ -82,5 +82,37 @@ class SparkServiceErrorsTest : FunSpec({
             RuntimeException("   "),
             fallback = "Spark receive failed",
         ) shouldBe "Spark receive failed"
+    }
+
+    test("maps SyncError.Network to localized connection failure even when detail is generic") {
+        SparkServiceErrors.mapSyncFailure(
+            localizer,
+            isNetworkError = true,
+            detail = "dns lookup failed",
+        ) shouldBe "Spark connection failed"
+    }
+
+    test("maps SyncError.Network with CloudFront 403 body to unavailable") {
+        SparkServiceErrors.mapSyncFailure(
+            localizer,
+            isNetworkError = true,
+            detail = "The Amazon CloudFront distribution is configured to block access from your country.",
+        ) shouldBe "Spark service unavailable"
+    }
+
+    test("maps blank SyncError.Generic to localized generic failure") {
+        SparkServiceErrors.mapSyncFailure(
+            localizer,
+            isNetworkError = false,
+            detail = "   ",
+        ) shouldBe "Spark request failed"
+    }
+
+    test("maps SyncError.Generic with transport error to connection failure") {
+        SparkServiceErrors.mapSyncFailure(
+            localizer,
+            isNetworkError = false,
+            detail = "status: Unavailable, message: deadline exceeded",
+        ) shouldBe "Spark connection failed"
     }
 })

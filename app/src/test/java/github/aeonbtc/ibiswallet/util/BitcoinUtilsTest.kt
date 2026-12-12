@@ -25,7 +25,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // detectAddressType — determines how the app interprets addresses.
+    // detectAddressType - determines how the app interprets addresses.
     // A bug here could send funds to the wrong address type.
     // ══════════════════════════════════════════════════════════════════
 
@@ -37,8 +37,9 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.detectAddressType("1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2") shouldBe AddressType.LEGACY
         }
 
-        test("returns null for unsupported nested SegWit address starting with 3") {
-            BitcoinUtils.detectAddressType("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy") shouldBe null
+        test("P2SH (Nested SegWit) - starts with 3") {
+            BitcoinUtils.detectAddressType("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy") shouldBe
+                AddressType.NESTED_SEGWIT
         }
 
         test("P2WPKH (SegWit) - starts with bc1q") {
@@ -49,7 +50,7 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.detectAddressType("bc1p5cyxnuxmeuwuvkwfem96lqzszee02v05nflt6jd3hl97e8m50m3sardyj6p") shouldBe AddressType.TAPROOT
         }
 
-        test("returns null for unsupported nested SegWit testnet address starting with 2") {
+        test("returns null for testnet P2SH address starting with 2") {
             BitcoinUtils.detectAddressType("2MzQwSSnBHWHqSAqtTVQ6v47XtaisrJa1Vc") shouldBe null
         }
 
@@ -90,13 +91,18 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.detectDescriptorAddressType("wpkh([73c5da0a/84'/0'/0']xpub6CUG.../0/*)#deadbeef") shouldBe AddressType.SEGWIT
         }
 
+        test("detects sh(wpkh) descriptor as Nested SegWit") {
+            BitcoinUtils.detectDescriptorAddressType("sh(wpkh([73c5da0a/49'/0'/0']xpub6CUG.../0/*))") shouldBe
+                AddressType.NESTED_SEGWIT
+        }
+
         test("returns null for unsupported descriptors") {
-            BitcoinUtils.detectDescriptorAddressType("sh(wpkh([73c5da0a/49'/0'/0']xpub6CUG.../0/*))") shouldBe null
+            BitcoinUtils.detectDescriptorAddressType("p2sh([73c5da0a/49'/0'/0']xpub6CUG.../0/*)") shouldBe null
         }
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // isWatchOnlyInput — determines if key material is watch-only.
+    // isWatchOnlyInput - determines if key material is watch-only.
     // A mistake here could reject valid watch-only keys or treat a
     // private key as watch-only (preventing spending).
     // ══════════════════════════════════════════════════════════════════
@@ -113,8 +119,8 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.isWatchOnlyInput("zpub6rFR7y4Q2AijBEqTUqoBDZJ2vCdV2LfVKKbvaC9HUi7rFLzakpmivC9RAfMbGRsAUPG2uB1y5XP1KCPBsqCDuKa") shouldBe true
         }
 
-        test("bare ypub is rejected") {
-            BitcoinUtils.isWatchOnlyInput("ypub6Ww3ibxVfGzLrAH1PNcjyAWenMTbbAoFN4w2EFaUS8fEaaDEDfCUKB3Tusi32mNx37Z7VBmwSCmbrGMKFAGKS19hVuL5B33v6TxTJ6BPNXkp") shouldBe false
+        test("bare ypub is watch-only") {
+            BitcoinUtils.isWatchOnlyInput("ypub6Ww3ibxVfGzLrAH1PNcjyAWenMTbbAoFN4w2EFaUS8fEaaDEDfCUKB3Tusi32mNx37Z7VBmwSCmbrGMKFAGKS19hVuL5B33v6TxTJ6BPNXkp") shouldBe true
         }
 
         test("bare tpub is rejected") {
@@ -159,8 +165,8 @@ class BitcoinUtilsTest : FunSpec({
             ) shouldBe true
         }
 
-        test("sh(wpkh) descriptor with xpub is rejected") {
-            BitcoinUtils.isWatchOnlyInput("sh(wpkh([73c5da0a/49'/0'/0']xpub6CUG.../0/*))") shouldBe false
+        test("sh(wpkh) descriptor with xpub is watch-only") {
+            BitcoinUtils.isWatchOnlyInput("sh(wpkh([73c5da0a/49'/0'/0']xpub6CUG.../0/*))") shouldBe true
         }
 
         // ── Negative cases ──
@@ -196,19 +202,46 @@ class BitcoinUtilsTest : FunSpec({
         }
     }
 
-    context("unsupportedNestedSegwitReason") {
-        test("returns message for bare ypub") {
-            BitcoinUtils.unsupportedNestedSegwitReason("ypub6Test") shouldBe
-                BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE
+    context("nested SegWit import support") {
+        test("buildDescriptorStrings wraps P2SH-P2WPKH") {
+            BitcoinUtils.buildDescriptorStrings(
+                "[73c5da0a/49'/0'/0']xpub6ABC",
+                AddressType.NESTED_SEGWIT,
+            ) shouldBe Pair(
+                "sh(wpkh([73c5da0a/49'/0'/0']xpub6ABC/0/*))",
+                "sh(wpkh([73c5da0a/49'/0'/0']xpub6ABC/1/*))",
+            )
         }
 
-        test("returns message for sh(wpkh) descriptor") {
-            BitcoinUtils.unsupportedNestedSegwitReason("sh(wpkh([fp]xpub/0/*))") shouldBe
-                BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE
+        test("convertToXpub re-encodes ypub as xpub") {
+            val xpub =
+                "xpub6CUGRUonZSQ4TWtTMmzXdrXDtypWKiKrhko4egpiMZbpiaQL2jkwSB1icqYh2cfDf" +
+                    "Vxdx4df189oLKnC5fSwqPfgyP3hooxujYzAu3fDVmz"
+            val payload = BitcoinUtils.Base58.decodeChecked(xpub)
+            val ypubVersion = byteArrayOf(0x04, 0x9D.toByte(), 0x7C, 0xB2.toByte())
+            val ypub =
+                BitcoinUtils.Base58.encodeChecked(
+                    ypubVersion + payload.copyOfRange(4, payload.size),
+                )
+            BitcoinUtils.convertToXpub(ypub) shouldBe xpub
         }
 
-        test("returns null for P2SH address (valid single-address watch-only import)") {
-            BitcoinUtils.unsupportedNestedSegwitReason("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy") shouldBe null
+        test("nested SegWit input weight includes the P2SH scriptSig") {
+            BitcoinUtils.inputWeightWU(AddressType.NESTED_SEGWIT) shouldBe 364L
+        }
+
+        test("nested SegWit output script length is P2SH-sized") {
+            BitcoinUtils.outputScriptLength("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy") shouldBe 23
+        }
+
+        test("yprv is recognized as spend-capable key material") {
+            BitcoinUtils.isExtendedPrivateKeyMaterial("yprvAB1234567890") shouldBe true
+        }
+
+        test("origin-prefixed yprv descriptor is spend-capable") {
+            BitcoinUtils.isExtendedPrivateKeyMaterial(
+                "sh(wpkh([73c5da0a/49'/0'/0']yprvAB1234567890/0/*))",
+            ) shouldBe true
         }
     }
 
@@ -235,7 +268,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // isWifPrivateKey — validates WIF-encoded private keys.
+    // isWifPrivateKey - validates WIF-encoded private keys.
     // A false positive could allow importing invalid keys (no funds).
     // A false negative could reject valid keys (can't sweep).
     // ══════════════════════════════════════════════════════════════════
@@ -250,7 +283,7 @@ class BitcoinUtilsTest : FunSpec({
         }
 
         test("valid compressed mainnet WIF starting with L") {
-            // Private key = 2 (compressed, mainnet) — well-known test vector
+            // Private key = 2 (compressed, mainnet) - well-known test vector
             BitcoinUtils.isWifPrivateKey("KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU74sHUHy8S") shouldBe true
         }
 
@@ -311,7 +344,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // extractFingerprint — critical for hardware wallet PSBT signing.
+    // extractFingerprint - critical for hardware wallet PSBT signing.
     // Wrong fingerprint = hardware wallet can't sign transactions.
     // ══════════════════════════════════════════════════════════════════
 
@@ -355,7 +388,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // parseKeyOrigin — parses key origin for descriptor construction.
+    // parseKeyOrigin - parses key origin for descriptor construction.
     // Wrong parsing = wrong descriptors = wrong addresses = lost funds.
     // ══════════════════════════════════════════════════════════════════
 
@@ -401,7 +434,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // Base58 — foundation of Bitcoin address/key encoding.
+    // Base58 - foundation of Bitcoin address/key encoding.
     // A bug here could produce invalid addresses or reject valid ones.
     // ══════════════════════════════════════════════════════════════════
 
@@ -434,12 +467,12 @@ class BitcoinUtilsTest : FunSpec({
 
         // ── Known Bitcoin test vector ──
 
-        test("known Base58 vector: 'Hello World' encodes correctly") {
+        test("known Base58 vector - 'Hello World' encodes correctly") {
             val encoded = BitcoinUtils.Base58.encode("Hello World".toByteArray(Charsets.US_ASCII))
             encoded shouldBe "JxF12TrwUP45BMd"
         }
 
-        test("known Base58 vector: decodes back to 'Hello World'") {
+        test("known Base58 vector - decodes back to 'Hello World'") {
             val decoded = BitcoinUtils.Base58.decode("JxF12TrwUP45BMd")
             String(decoded, Charsets.US_ASCII) shouldBe "Hello World"
         }
@@ -488,7 +521,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // convertToXpub — converts SLIP-132 extended keys to standard xpub.
+    // convertToXpub - converts SLIP-132 extended keys to standard xpub.
     // Wrong conversion = BDK gets wrong key = wrong addresses generated.
     // ══════════════════════════════════════════════════════════════════
 
@@ -558,7 +591,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // feeRateToSatPerKwu — converts sat/vB to sat/kWU for BDK FeeRate.
+    // feeRateToSatPerKwu - converts sat/vB to sat/kWU for BDK FeeRate.
     // A bug here means wrong fee rates on every transaction.
     // ══════════════════════════════════════════════════════════════════
 
@@ -597,16 +630,16 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.feeRateToSatPerKwu(-5.0) shouldBe 1UL
         }
 
-        test("fractional rounding: 0.3 sat/vB = round(75.0) = 75 sat/kWU") {
+        test("fractional rounding - 0.3 sat/vB = round(75.0) = 75 sat/kWU") {
             // 0.3 * 250 = 75.0
             BitcoinUtils.feeRateToSatPerKwu(0.3) shouldBe 75UL
         }
 
-        test("fractional rounding: 1.1 sat/vB = round(275.0) = 275 sat/kWU") {
+        test("fractional rounding - 1.1 sat/vB = round(275.0) = 275 sat/kWU") {
             BitcoinUtils.feeRateToSatPerKwu(1.1) shouldBe 275UL
         }
 
-        test("large fee rate: 500.0 sat/vB = 125000 sat/kWU") {
+        test("large fee rate - 500.0 sat/vB = 125000 sat/kWU") {
             BitcoinUtils.feeRateToSatPerKwu(500.0) shouldBe 125000UL
         }
 
@@ -616,7 +649,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // computeExactFeeSats — fee = round(rate * vsize).
+    // computeExactFeeSats - fee = round(rate * vsize).
     // A bug means paying wrong fee on every transaction.
     // ══════════════════════════════════════════════════════════════════
 
@@ -634,11 +667,11 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.computeExactFeeSats(1.0, 141.0) shouldBe 141UL
         }
 
-        test("rounding: 1.5 sat/vB * 141.0 vsize = round(211.5) = 212 sats") {
+        test("rounding - 1.5 sat/vB * 141.0 vsize = round(211.5) = 212 sats") {
             BitcoinUtils.computeExactFeeSats(1.5, 141.0) shouldBe 212UL
         }
 
-        test("rounding: 3.3 sat/vB * 100.0 vsize = round(330.0) = 330 sats") {
+        test("rounding - 3.3 sat/vB * 100.0 vsize = round(330.0) = 330 sats") {
             BitcoinUtils.computeExactFeeSats(3.3, 100.0) shouldBe 330UL
         }
 
@@ -654,17 +687,17 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.computeExactFeeSats(0.0, 140.0) shouldBe null
         }
 
-        test("large transaction: 50 sat/vB * 10000 vsize = 500000 sats") {
+        test("large transaction - 50 sat/vB * 10000 vsize = 500000 sats") {
             BitcoinUtils.computeExactFeeSats(50.0, 10000.0) shouldBe 500000UL
         }
 
-        test("sub-sat/vB rate: 0.5 sat/vB * 200 vsize = 100 sats") {
+        test("sub-sat/vB rate - 0.5 sat/vB * 200 vsize = 100 sats") {
             BitcoinUtils.computeExactFeeSats(0.5, 200.0) shouldBe 100UL
         }
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // computeScriptHash — Electrum script hash from raw bytes.
+    // computeScriptHash - Electrum script hash from raw bytes.
     // A bug means address subscription failures / missed transactions.
     // ══════════════════════════════════════════════════════════════════
 
@@ -672,14 +705,14 @@ class BitcoinUtilsTest : FunSpec({
 
         test("P2WPKH scriptPubKey produces correct reversed-SHA256 hex") {
             // Known P2WPKH scriptPubKey for bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4
-            // scriptPubKey: 0014751e76e8199196d454941c45d1b3a323f1433bd6
+            // scriptPubKey - 0014751e76e8199196d454941c45d1b3a323f1433bd6
             val scriptBytes = hexToBytes("0014751e76e8199196d454941c45d1b3a323f1433bd6")
             val scriptHash = BitcoinUtils.computeScriptHash(scriptBytes)
 
             // Verify it's 64 hex chars (32 bytes as hex)
             scriptHash.length shouldBe 64
 
-            // Independently compute: SHA-256 of scriptBytes, reversed, hex-encoded
+            // Independently compute - SHA-256 of scriptBytes, reversed, hex-encoded
             val digest = java.security.MessageDigest.getInstance("SHA-256")
             val hash = digest.digest(scriptBytes)
             val expected = hash.reversedArray().joinToString("") { "%02x".format(it) }
@@ -717,7 +750,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // buildKeyWithOrigin — assembles [fp/path]xpub key expression.
+    // buildKeyWithOrigin - assembles [fp/path]xpub key expression.
     // A bug means hardware wallets can't sign PSBTs.
     // ══════════════════════════════════════════════════════════════════
 
@@ -774,7 +807,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // buildDescriptorStrings — wraps key in descriptor function.
+    // buildDescriptorStrings - wraps key in descriptor function.
     // A bug means descriptor won't parse or wrong address type.
     // ══════════════════════════════════════════════════════════════════
 
@@ -810,7 +843,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // stripDescriptorChecksum — removes #checksum suffix.
+    // stripDescriptorChecksum - removes #checksum suffix.
     // ══════════════════════════════════════════════════════════════════
 
     context("stripDescriptorChecksum") {
@@ -894,7 +927,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // isFullDescriptor — detects full output descriptor strings.
+    // isFullDescriptor - detects full output descriptor strings.
     // ══════════════════════════════════════════════════════════════════
 
     context("isFullDescriptor") {
@@ -911,8 +944,8 @@ class BitcoinUtilsTest : FunSpec({
             BitcoinUtils.isFullDescriptor("tr([fp]xpub/0/*)") shouldBe true
         }
 
-        test("sh(wpkh()) is NOT a supported full descriptor") {
-            BitcoinUtils.isFullDescriptor("sh(wpkh([fp]xpub/0/*))") shouldBe false
+        test("sh(wpkh()) is a supported full descriptor") {
+            BitcoinUtils.isFullDescriptor("sh(wpkh([fp]xpub/0/*))") shouldBe true
         }
 
         test("sh() is NOT a supported full descriptor") {
@@ -933,7 +966,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // isBip389Multipath / isBip389Reversed — BIP 389 detection.
+    // isBip389Multipath / isBip389Reversed - BIP 389 detection.
     // ══════════════════════════════════════════════════════════════════
 
     context("BIP 389 multipath detection") {
@@ -960,7 +993,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // deriveDescriptorPair — splits a single descriptor into ext/int.
+    // deriveDescriptorPair - splits a single descriptor into ext/int.
     // A bug means change addresses go to wrong derivation path.
     // ══════════════════════════════════════════════════════════════════
 
@@ -1004,7 +1037,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // inputWeightWU — reference input weights per address type.
+    // inputWeightWU - reference input weights per address type.
     // A bug means wrong fee estimation for watch-only wallets.
     // ══════════════════════════════════════════════════════════════════
 
@@ -1024,16 +1057,16 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // estimateVsizeFromComponents — weight estimation for watch-only.
+    // estimateVsizeFromComponents - weight estimation for watch-only.
     // A bug means paying wrong fees when hardware wallet can't sign.
     // ══════════════════════════════════════════════════════════════════
 
     context("estimateVsizeFromComponents") {
 
-        test("typical P2WPKH: 1 input, 2 outputs (P2WPKH + P2WPKH change)") {
+        test("typical P2WPKH - 1 input, 2 outputs (P2WPKH + P2WPKH change)") {
             // overhead = 42 WU (segwit)
             // 1 input * 272 WU = 272 WU
-            // 2 outputs: (9+22)*4 = 124 each = 248 WU
+            // 2 outputs - (9+22)*4 = 124 each = 248 WU
             // total = 42 + 272 + 248 = 562 WU -> ceil(562/4) = 141 vB
             val vsize = BitcoinUtils.estimateVsizeFromComponents(
                 numInputs = 1,
@@ -1044,10 +1077,10 @@ class BitcoinUtilsTest : FunSpec({
             vsize shouldBe 141.0
         }
 
-        test("typical P2PKH: 1 input, 2 outputs (P2PKH + P2PKH change)") {
+        test("typical P2PKH - 1 input, 2 outputs (P2PKH + P2PKH change)") {
             // overhead = 40 WU (non-segwit, inputWU >= 500)
             // 1 input * 592 WU = 592 WU
-            // 2 outputs: (9+25)*4 = 136 each = 272 WU
+            // 2 outputs - (9+25)*4 = 136 each = 272 WU
             // total = 40 + 592 + 272 = 904 WU -> ceil(904/4) = 226 vB
             val vsize = BitcoinUtils.estimateVsizeFromComponents(
                 numInputs = 1,
@@ -1058,10 +1091,10 @@ class BitcoinUtilsTest : FunSpec({
             vsize shouldBe 226.0
         }
 
-        test("P2TR: 1 input, 2 outputs (P2TR + P2TR change)") {
+        test("P2TR - 1 input, 2 outputs (P2TR + P2TR change)") {
             // overhead = 42 WU (segwit)
             // 1 input * 230 WU = 230 WU
-            // 2 outputs: (9+34)*4 = 172 each = 344 WU
+            // 2 outputs - (9+34)*4 = 172 each = 344 WU
             // total = 42 + 230 + 344 = 616 WU -> ceil(616/4) = 154 vB
             val vsize = BitcoinUtils.estimateVsizeFromComponents(
                 numInputs = 1,
@@ -1072,10 +1105,10 @@ class BitcoinUtilsTest : FunSpec({
             vsize shouldBe 154.0
         }
 
-        test("multiple inputs: 3 P2WPKH inputs, 2 outputs") {
+        test("multiple inputs - 3 P2WPKH inputs, 2 outputs") {
             // overhead = 42 WU
             // 3 inputs * 272 WU = 816 WU
-            // 2 outputs: 124 + 124 = 248 WU
+            // 2 outputs - 124 + 124 = 248 WU
             // total = 42 + 816 + 248 = 1106 WU -> ceil(1106/4) = 277 vB
             val vsize = BitcoinUtils.estimateVsizeFromComponents(
                 numInputs = 3,
@@ -1086,10 +1119,10 @@ class BitcoinUtilsTest : FunSpec({
             vsize shouldBe 277.0
         }
 
-        test("mixed output types: P2WPKH input, P2TR output + P2WPKH change") {
+        test("mixed output types - P2WPKH input, P2TR output + P2WPKH change") {
             // overhead = 42 WU
             // 1 input * 272 WU = 272 WU
-            // outputs: (9+34)*4=172 + (9+22)*4=124 = 296 WU
+            // outputs - (9+34)*4=172 + (9+22)*4=124 = 296 WU
             // total = 42 + 272 + 296 = 610 WU -> ceil(610/4) = 153 vB
             val vsize = BitcoinUtils.estimateVsizeFromComponents(
                 numInputs = 1,
@@ -1142,7 +1175,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // parseBackupJson — backup import field extraction.
+    // parseBackupJson - backup import field extraction.
     // A bug means restoring wrong wallet type or losing funds.
     // ══════════════════════════════════════════════════════════════════
 
@@ -1330,7 +1363,7 @@ class BitcoinUtilsTest : FunSpec({
             }.message shouldContain "Unsupported address type"
         }
 
-        test("nested SegWit addressType is rejected") {
+        test("nested SegWit addressType is accepted for recovery") {
             val wallet = org.json.JSONObject().apply {
                 put("name", "Test")
                 put("addressType", "NESTED_SEGWIT")
@@ -1339,11 +1372,8 @@ class BitcoinUtilsTest : FunSpec({
                 put("mnemonic", "test words")
             }
 
-            val error =
-                shouldThrow<IllegalArgumentException> {
-                    BitcoinUtils.parseBackupJson(wallet, keyMaterial)
-                }
-            error.message shouldBe BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE
+            val result = BitcoinUtils.parseBackupJson(wallet, keyMaterial)
+            result.addressType shouldBe AddressType.NESTED_SEGWIT
         }
 
         test("blank mnemonic and blank xpub throws") {
@@ -1428,7 +1458,7 @@ class BitcoinUtilsTest : FunSpec({
     }
 
     // ══════════════════════════════════════════════════════════════════
-    // parseFeeEstimatesJson — mempool.space JSON parsing.
+    // parseFeeEstimatesJson - mempool.space JSON parsing.
     // A bug means displaying wrong fee rates to the user.
     // ══════════════════════════════════════════════════════════════════
 

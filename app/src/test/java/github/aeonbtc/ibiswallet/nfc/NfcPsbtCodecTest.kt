@@ -105,7 +105,7 @@ class NfcPsbtCodecTest : FunSpec({
         test("psbt is preferred over txn when both present") {
             val psbt = fakePsbt(64)
             val rawTx = byteArrayOf(0x02, 0x00, 0x00, 0x00)
-            // Rebuild manually: label + psbt (no checksum) + txn
+            // Rebuild manually - label + psbt (no checksum) + txn
             val message =
                 encodeRecord(0x01, "T", textRecordPayload("Partly signed PSBT"), true, false) +
                     encodeRecord(0x04, "bitcoin.org:psbt", psbt, false, false) +
