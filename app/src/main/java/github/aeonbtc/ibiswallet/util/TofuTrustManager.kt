@@ -44,10 +44,10 @@ class CertificateFirstUseException(
  * TOFU (Trust-On-First-Use) X509TrustManager for Electrum server connections.
  *
  * Behavior:
- * - .onion hosts: trust all (Tor provides transport authentication)
- * - No stored fingerprint: throw CertificateFirstUseException (caller shows approval dialog)
- * - Stored fingerprint matches: accept silently
- * - Stored fingerprint mismatch: throw CertificateMismatchException (caller shows warning)
+ * - .onion hosts - trust all (Tor provides transport authentication)
+ * - No stored fingerprint - throw CertificateFirstUseException (caller shows approval dialog)
+ * - Stored fingerprint matches - accept silently
+ * - Stored fingerprint mismatch - throw CertificateMismatchException (caller shows warning)
  *
  * The caller is responsible for:
  * 1. Catching CertificateFirstUseException and showing the cert for approval
@@ -94,7 +94,7 @@ class TofuTrustManager(
             )
         presentedCertInfo = certInfo
 
-        // .onion addresses: Tor provides transport-level authentication
+        // .onion addresses - Tor provides transport-level authentication
         // The .onion address itself is a public key commitment
         if (isOnionHost) return
 
@@ -121,7 +121,7 @@ class TofuTrustManager(
     companion object {
         /**
          * Compute SHA-256 fingerprint of a certificate's DER encoding.
-         * Returns colon-separated hex string: "AB:CD:EF:..."
+         * Returns colon-separated hex string - "AB:CD:EF:..."
          */
         fun computeFingerprint(cert: X509Certificate): String {
             val digest = MessageDigest.getInstance("SHA-256")

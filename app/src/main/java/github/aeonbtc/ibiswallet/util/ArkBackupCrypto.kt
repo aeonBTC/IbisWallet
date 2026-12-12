@@ -6,15 +6,14 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
-import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
  * Seed-derived AES-256-GCM encryption for Ark (Bark) DB backups.
  *
- * Format: MAGIC(8) || VERSION(1) || NONCE(12) || CIPHERTEXT+TAG
- * Key: HKDF-SHA256(bip39Seed, info="ibis-ark-backup-v1") → 32-byte AES key.
+ * Format - MAGIC(8) || VERSION(1) || NONCE(12) || CIPHERTEXT+TAG
+ * Key - HKDF-SHA256(bip39Seed, info="ibis-ark-backup-v1") → 32-byte AES key.
  *
  * Only the wallet's seed can decrypt. Wrong seed → [WrongWalletException].
  * Legacy plaintext zip backups remain supported by callers that check [isEncrypted].
@@ -90,7 +89,7 @@ object ArkBackupCrypto {
         }
         val version = payload[8]
         if (version != VERSION) {
-            throw InvalidPayloadException("Unsupported Ark backup version: $version")
+            throw InvalidPayloadException("Unsupported Ark backup version - $version")
         }
         require(bip39Seed.isNotEmpty()) { "Empty seed" }
         val nonce = payload.copyOfRange(9, 9 + NONCE_SIZE)
@@ -106,7 +105,7 @@ object ArkBackupCrypto {
             if (e is WrongWalletException || e is InvalidPayloadException) throw e
             // Non-AEAD failures (truncation edge, provider error, corrupt block
             // surfacing as BadPadding/IllegalBlockSize) are corruption, not proof
-            // of a foreign wallet — report invalid so the user re-copies the file
+            // of a foreign wallet - report invalid so the user re-copies the file
             // instead of retrying other wallets.
             throw InvalidPayloadException("Invalid Ark backup payload")
         } finally {
@@ -143,12 +142,4 @@ object ArkBackupCrypto {
         return okm
     }
 
-    private fun hmacSha256(
-        key: ByteArray,
-        data: ByteArray,
-    ): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key, "HmacSHA256"))
-        return mac.doFinal(data)
-    }
 }

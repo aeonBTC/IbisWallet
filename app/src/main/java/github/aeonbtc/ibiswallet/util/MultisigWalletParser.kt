@@ -7,7 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 object MultisigWalletParser {
-    private val descriptorPrefixRegex = Regex("""^(wsh|sh\s*\(\s*wsh)\(""", RegexOption.IGNORE_CASE)
+    // Matches wsh(...), sh(wsh(...)), legacy sh(...) and Taproot tr(...) so
+    // existing vaults of every multisig script type can be parsed.
+    private val descriptorPrefixRegex = Regex("""^(wsh|sh|tr)\s*\(""", RegexOption.IGNORE_CASE)
     // Includes uppercase Ypub/Zpub (SLIP-132 multisig versions used by
     // Electrum/Specter exports) alongside lowercase xpub/ypub/zpub.
     private val xpubRegex = Regex("""[xyzYZ]pub[1-9A-HJ-NP-Za-km-z]+""")
@@ -19,20 +21,24 @@ object MultisigWalletParser {
         val trimmed = input.trim()
         if (trimmed.isBlank()) return false
         val lowered = trimmed.lowercase()
-        return lowered.contains("sortedmulti(") ||
+        val hasMultisigFunction =
             lowered.contains("multi(") ||
+                lowered.contains("sortedmulti(") ||
+                lowered.contains("multi_a(") ||
+                lowered.contains("sortedmulti_a(")
+        return hasMultisigFunction ||
             lowered.contains("bsms") ||
             lowered.contains("\"quorum\"") ||
             lowered.contains("\"extendedpublickeys\"") ||
             lowered.contains("\"recv_descriptor\"") ||
             lowered.contains("\"receive_descriptor\"") ||
-            lowered.contains("\"descriptor\"") && lowered.contains("multi(") ||
+            lowered.contains("\"descriptor\"") && hasMultisigFunction ||
             lowered.contains("policy:") && lowered.contains(" of ")
     }
 
     /**
-     * Parse any supported multisig format. Never throws: malformed JSON, bad
-     * key versions, and broken descriptors all return null — several callers
+     * Parse any supported multisig format. Never throws - malformed JSON, bad
+     * key versions, and broken descriptors all return null - several callers
      * invoke this during Compose composition where an exception crashes the app.
      */
     fun parse(input: String): MultisigWalletConfig? {
@@ -43,6 +49,11 @@ object MultisigWalletParser {
             if (trimmed.startsWith("{")) {
                 parseJson(trimmed)?.let { return@runCatching it }
             }
+            // Real BIP-129 descriptor records must be handled before the generic
+            // descriptor parser (their `/**` template is not a concrete descriptor).
+            if (trimmed.startsWith("BSMS 1.0", ignoreCase = true)) {
+                parseBsmsDescriptorRecord(trimmed)?.let { return@runCatching it }
+            }
             parseDescriptorInput(trimmed) ?: parseBsms(trimmed)
         }.getOrNull()
     }
@@ -51,6 +62,27 @@ object MultisigWalletParser {
         parseDescriptorPair(input)?.let { (external, internal) ->
             normalizeDescriptor(external) to normalizeDescriptor(internal)
         }
+
+    /**
+     * Build a quorum config from already-collected cosigners (multisig wizard).
+     * Returns null when the threshold/size cannot form a valid quorum or any two
+     * cosigners share an extended public key.
+     */
+    fun buildConfig(
+        name: String?,
+        threshold: Int,
+        scriptType: MultisigScriptType,
+        cosigners: List<MultisigCosigner>,
+        sorted: Boolean = true,
+    ): MultisigWalletConfig? =
+        fromCosigners(
+            threshold = threshold,
+            scriptType = scriptType,
+            sorted = sorted,
+            cosigners = cosigners,
+            name = name,
+            sourceFormat = "wizard",
+        )
 
     private fun parseJson(json: String): MultisigWalletConfig? {
         val obj = JSONObject(json)
@@ -199,6 +231,42 @@ object MultisigWalletParser {
         return deriveDescriptorPair(descriptors.single())
     }
 
+    /**
+     * BIP-129 descriptor record - version, descriptor template with per-key branch
+     * wildcards, path restrictions such as the receive/change pair, and the first address.
+     */
+    private fun parseBsmsDescriptorRecord(input: String): MultisigWalletConfig? {
+        val lines = input.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
+        if (lines.size < 2) return null
+        if (!lines.first().equals("BSMS 1.0", ignoreCase = true)) return null
+        val template = BitcoinUtils.stripDescriptorChecksum(lines[1])
+        if (!isMultisigDescriptor(template)) return null
+
+        val constraints =
+            lines.getOrNull(2)
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.startsWith("/") }
+                .orEmpty()
+
+        val pair =
+            if (template.contains("/**")) {
+                if (constraints.size < 2) return null
+                val receive = constraints.firstOrNull { it == "/0/*" } ?: constraints[0]
+                val change = constraints.firstOrNull { it == "/1/*" } ?: constraints[1]
+                template.replace("/**", receive) to template.replace("/**", change)
+            } else {
+                deriveDescriptorPair(template)
+            }
+
+        return fromDescriptors(
+            externalDescriptor = normalizeDescriptor(pair.first),
+            internalDescriptor = normalizeDescriptor(pair.second),
+            name = null,
+            sourceFormat = "bsms",
+        )
+    }
+
     private fun parseBsms(input: String): MultisigWalletConfig? {
         val lines = input.lineSequence().map { it.trim() }.filter { it.isNotBlank() }.toList()
         val policy = lines.firstNotNullOfOrNull { line ->
@@ -247,23 +315,52 @@ object MultisigWalletParser {
         name: String?,
         sourceFormat: String,
     ): MultisigWalletConfig? {
+        val scriptType = detectScriptType(externalDescriptor)
+        if (scriptType == MultisigScriptType.P2TR) {
+            // Only one Taproot shape is supported; anything else would need a
+            // tree editor and a label for each recovery path.
+            if (!TaprootMultisigPolicy.isSupportedDescriptor(externalDescriptor)) return null
+            if (!TaprootMultisigPolicy.isSupportedDescriptor(internalDescriptor)) return null
+        }
         val threshold = extractThreshold(externalDescriptor) ?: return null
         val total = extractTotalCosigners(externalDescriptor)
-        if (total < threshold || total <= 1) return null
+        if (threshold <= 0 || total < threshold || total <= 1) return null
         // A repeated key degrades the quorum (dup-key sortedmulti is
-        // effectively a lower threshold) — reject instead of weakening.
+        // effectively a lower threshold) - reject instead of weakening.
         val cosigners = extractCosigners(externalDescriptor)
         if (cosigners.size != total || hasDuplicateKeys(cosigners)) return null
-        // Fail closed: the change (internal) descriptor must mirror the receive
-        // (external) descriptor — same policy, same key set, differing only in
+        // Fail closed - the change (internal) descriptor must mirror the receive
+        // (external) descriptor - same policy, same key set, differing only in
         // branch (0 vs 1). Otherwise change outputs are silently routed away.
         if (!descriptorsMatch(externalDescriptor, internalDescriptor)) return null
+        val sorted = externalDescriptor.contains("sortedmulti(", ignoreCase = true)
+        if (scriptType == MultisigScriptType.P2TR && sorted) {
+            // Miniscript 12.x (bdk 3.1.1) does not parse sortedmulti_a.
+            return null
+        }
+        // Rebuild the pair from the parsed cosigners so BDK always receives a
+        // canonical descriptor (normalized xpub versions, no stray whitespace or
+        // stale checksum). Pasted exports vary by wallet and some variants that
+        // parse fine here are rejected by BDK.
+        val hasPrivateMaterial =
+            externalDescriptor.contains("prv", ignoreCase = true) ||
+                internalDescriptor.contains("prv", ignoreCase = true)
+        if (!hasPrivateMaterial) {
+            return fromCosigners(
+                threshold = threshold,
+                scriptType = scriptType,
+                sorted = sorted,
+                cosigners = cosigners,
+                name = name,
+                sourceFormat = sourceFormat,
+            )
+        }
         return MultisigWalletConfig(
             name = name,
             threshold = threshold,
             totalCosigners = total,
-            scriptType = detectScriptType(externalDescriptor),
-            isSorted = externalDescriptor.contains("sortedmulti(", ignoreCase = true),
+            scriptType = scriptType,
+            isSorted = sorted,
             externalDescriptor = externalDescriptor,
             internalDescriptor = internalDescriptor,
             cosigners = cosigners,
@@ -273,7 +370,7 @@ object MultisigWalletParser {
 
     /**
      * Returns true when the internal (change) descriptor mirrors the external
-     * (receive) descriptor: same threshold, same total, same script wrapper,
+     * (receive) descriptor - same threshold, same total, same script wrapper,
      * same sorted/unsorted policy, same cosigner set (fingerprint + path + xpub),
      * differing only in branch (0 vs 1). Never throws.
      */
@@ -289,6 +386,13 @@ object MultisigWalletParser {
             if (externalTotal < externalThreshold || externalTotal <= 1) return false
 
             if (detectScriptType(externalDescriptor) != detectScriptType(internalDescriptor)) return false
+            if (detectScriptType(externalDescriptor) == MultisigScriptType.P2TR) {
+                // Pins the NUMS internal key and the single-leaf multi_a shape on
+                // both branches, so a change descriptor can never redirect funds
+                // through a different tree.
+                if (!TaprootMultisigPolicy.isSupportedDescriptor(externalDescriptor)) return false
+                if (!TaprootMultisigPolicy.isSupportedDescriptor(internalDescriptor)) return false
+            }
 
             val externalSorted = externalDescriptor.contains("sortedmulti(", ignoreCase = true)
             val internalSorted = internalDescriptor.contains("sortedmulti(", ignoreCase = true)
@@ -297,7 +401,6 @@ object MultisigWalletParser {
             val externalCosigners = extractCosigners(externalDescriptor)
             val internalCosigners = extractCosigners(internalDescriptor)
             if (externalCosigners.size != externalTotal || internalCosigners.size != internalTotal) return false
-            if (externalCosigners.isEmpty()) return false
 
             val toTriple = { c: MultisigCosigner -> Triple(c.fingerprint, c.derivationPath, c.xpub) }
             if (externalSorted) {
@@ -306,7 +409,7 @@ object MultisigWalletParser {
                 if (externalCosigners.map(toTriple) != internalCosigners.map(toTriple)) return false
             }
 
-            // Branch markers must be disjoint: external on /0/*, internal on /1/*.
+            // Branch markers must be disjoint - external on /0/*, internal on /1/*.
             val externalHas0 = externalDescriptor.contains("/0/*")
             val externalHas1 = externalDescriptor.contains("/1/*")
             val internalHas0 = internalDescriptor.contains("/0/*")
@@ -351,7 +454,7 @@ object MultisigWalletParser {
 
     /**
      * Returns true when a local-signer descriptor pair (already normalized to
-     * public form) describes the SAME quorum as [config]: same threshold,
+     * public form) describes the SAME quorum as [config] - same threshold,
      * total, script wrapper, sorted policy, and same cosigner key set
      * (fingerprint + path + xpub, branch ignored). Guards the repository
      * override path so signer material from a different wallet can never
@@ -369,7 +472,8 @@ object MultisigWalletParser {
             if (extractTotalCosigners(externalDescriptor) != config.totalCosigners) return false
             if (detectScriptType(externalDescriptor) != config.scriptType) return false
             val sorted = externalDescriptor.contains("sortedmulti(", ignoreCase = true)
-            if (sorted != config.isSorted) return false
+            // Taproot is always multi_a regardless of the stored flag.
+            if (config.scriptType != MultisigScriptType.P2TR && sorted != config.isSorted) return false
 
             val toTriple = { c: MultisigCosigner -> Triple(c.fingerprint, c.derivationPath, c.xpub) }
             val overrideKeys = extractCosigners(externalDescriptor).map(toTriple)
@@ -395,7 +499,7 @@ object MultisigWalletParser {
 
     /**
      * Fingerprints (lowercased) of every `[fingerprint/path]xprv...` origin in
-     * [text] — i.e. the cosigner slots backed by private key material. Never
+     * [text] - i.e. the cosigner slots backed by private key material. Never
      * throws; returns an empty set when there is no private key material.
      */
     fun privateKeyFingerprints(text: String): Set<String> {
@@ -427,7 +531,9 @@ object MultisigWalletParser {
     ): MultisigWalletConfig? {
         if (threshold <= 0 || cosigners.size < threshold || cosigners.size <= 1) return null
         if (hasDuplicateKeys(cosigners)) return null
-        val functionName = if (sorted) "sortedmulti" else "multi"
+        // Tapscript stays in cosigner order: multi_a, never sortedmulti_a.
+        val useSorted = sorted && scriptType != MultisigScriptType.P2TR
+        val functionName = TaprootMultisigPolicy.multisigFunction(useSorted, scriptType)
         val externalKeys = cosigners.joinToString(",") { it.keyExpression(branch = 0) }
         val internalKeys = cosigners.joinToString(",") { it.keyExpression(branch = 1) }
         val externalInner = "$functionName($threshold,$externalKeys)"
@@ -439,7 +545,7 @@ object MultisigWalletParser {
             threshold = threshold,
             totalCosigners = cosigners.size,
             scriptType = scriptType,
-            isSorted = sorted,
+            isSorted = useSorted,
             externalDescriptor = external,
             internalDescriptor = internal,
             cosigners = cosigners,
@@ -451,10 +557,7 @@ object MultisigWalletParser {
         "[${fingerprint.lowercase()}/${normalizePath(derivationPath)}]${BitcoinUtils.convertToXpub(xpub)}/$branch/*"
 
     private fun wrapMultisig(inner: String, scriptType: MultisigScriptType): String =
-        when (scriptType) {
-            MultisigScriptType.P2WSH -> "wsh($inner)"
-            MultisigScriptType.P2SH_P2WSH -> "sh(wsh($inner))"
-        }
+        TaprootMultisigPolicy.wrap(inner, scriptType)
 
     private fun deriveDescriptorPair(descriptor: String): Pair<String, String> {
         val normalized = normalizeDescriptor(descriptor)
@@ -484,12 +587,15 @@ object MultisigWalletParser {
 
     private fun isMultisigDescriptor(value: String): Boolean {
         val trimmed = BitcoinUtils.stripDescriptorChecksum(value).trim()
-        return descriptorPrefixRegex.containsMatchIn(trimmed) &&
-            (trimmed.contains("multi(", ignoreCase = true) || trimmed.contains("sortedmulti(", ignoreCase = true))
+        if (!descriptorPrefixRegex.containsMatchIn(trimmed)) return false
+        return trimmed.contains("multi_a(", ignoreCase = true) ||
+            trimmed.contains("sortedmulti_a(", ignoreCase = true) ||
+            trimmed.contains("multi(", ignoreCase = true) ||
+            trimmed.contains("sortedmulti(", ignoreCase = true)
     }
 
     private fun extractThreshold(descriptor: String): Int? =
-        Regex("""(?:sortedmulti|multi)\s*\(\s*(\d+)""", RegexOption.IGNORE_CASE)
+        Regex("""(?:sortedmulti_a|multi_a|sortedmulti|multi)\s*\(\s*(\d+)""", RegexOption.IGNORE_CASE)
             .find(descriptor)
             ?.groupValues
             ?.get(1)
@@ -509,19 +615,26 @@ object MultisigWalletParser {
         }.toList()
     }
 
-    private fun detectScriptType(descriptor: String): MultisigScriptType =
-        if (descriptor.trim().lowercase().startsWith("sh(")) {
-            MultisigScriptType.P2SH_P2WSH
-        } else {
-            MultisigScriptType.P2WSH
+    private fun detectScriptType(descriptor: String): MultisigScriptType {
+        val trimmed = descriptor.trim().lowercase()
+        return when {
+            trimmed.startsWith("tr(") -> MultisigScriptType.P2TR
+            trimmed.startsWith("sh(wsh(") -> MultisigScriptType.P2SH_P2WSH
+            trimmed.startsWith("sh(") -> MultisigScriptType.P2SH
+            else -> MultisigScriptType.P2WSH
         }
+    }
 
     private fun scriptTypeFromJson(value: String?): MultisigScriptType {
         val normalized = value?.uppercase()?.replace("-", "_") ?: return MultisigScriptType.P2WSH
-        return if (normalized.contains("P2SH") || normalized.contains("NESTED")) {
-            MultisigScriptType.P2SH_P2WSH
-        } else {
-            MultisigScriptType.P2WSH
+        return when {
+            normalized.contains("P2TR") || normalized.contains("TAPROOT") ->
+                MultisigScriptType.P2TR
+            normalized.contains("P2SH_P2WSH") || normalized.contains("NESTED") ->
+                MultisigScriptType.P2SH_P2WSH
+            normalized.contains("P2SH") || normalized.contains("LEGACY") ->
+                MultisigScriptType.P2SH
+            else -> MultisigScriptType.P2WSH
         }
     }
 
@@ -551,10 +664,10 @@ object MultisigWalletParser {
     }
 
     /**
-     * Extracts cosigner lines (`fingerprint: xpub`) from a single scanned QR payload.
+     * Extracts cosigner lines (`fingerprint - xpub`) from a single scanned QR payload.
      * Supports BSMS key lines, full multisig configs, key-origin strings, and descriptors.
      */
-    /** Never throws — called from QR scanner callbacks; bad input yields an empty list. */
+    /** Never throws - called from QR scanner callbacks; bad input yields an empty list. */
     fun parseCosignerScanLines(input: String): List<String> {
         val trimmed = input.trim()
         if (trimmed.isBlank()) return emptyList()

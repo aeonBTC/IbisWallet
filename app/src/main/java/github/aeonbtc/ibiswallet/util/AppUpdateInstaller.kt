@@ -49,8 +49,8 @@ object AppUpdateInstaller {
     fun installIntent(context: Context, apkFile: File): Intent {
         val uri = FileProvider.getUriForFile(context, authority(context), apkFile)
         val installBase =
-            Intent(Intent.ACTION_INSTALL_PACKAGE)
-                .setData(uri)
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, APK_MIME_TYPE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // Prefer the platform installer explicitly. An implicit ACTION_VIEW
@@ -64,14 +64,7 @@ object AppUpdateInstaller {
                     0,
                 ) != null
             }
-        return if (installer != null) {
-            installBase.setPackage(installer)
-        } else {
-            Intent(Intent.ACTION_VIEW)
-                .setDataAndType(uri, APK_MIME_TYPE)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        return if (installer != null) installBase.setPackage(installer) else installBase
     }
 
     /**
@@ -166,7 +159,7 @@ object AppUpdateInstaller {
 }
 
 /**
- * Update gating shared with the release-version prompt: a higher versionCode
+ * Update gating shared with the release-version prompt - a higher versionCode
  * always wins; an equal one is accepted only when the APK's versionName is
  * strictly newer, so a development build that shares the just-bumped
  * versionCode can still be updated. Lower versionCodes are never accepted

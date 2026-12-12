@@ -31,8 +31,31 @@ object SparkServiceErrors {
             isGeoOrCdnBlocked(lower) -> localizer.get(R.string.spark_error_unavailable)
             isConnectionFailure(lower) -> localizer.get(R.string.spark_error_connection)
             isRawTransportPayload(details, lower) -> localizer.get(R.string.spark_error_connection)
-            else -> sanitizeDetail(details) ?: localizer.get(R.string.spark_error_generic)
+            else -> sanitizeDetail(details) ?: fallback.ifBlank { localizer.get(R.string.spark_error_generic) }
         }
+    }
+
+    fun mapSyncFailure(
+        localizer: Localizer,
+        isNetworkError: Boolean,
+        detail: String?,
+    ): String {
+        val trimmed = detail?.trim().orEmpty()
+        if (isNetworkError) {
+            return if (isGeoOrCdnBlocked(trimmed.lowercase())) {
+                localizer.get(R.string.spark_error_unavailable)
+            } else {
+                localizer.get(R.string.spark_error_connection)
+            }
+        }
+        if (trimmed.isBlank()) {
+            return localizer.get(R.string.spark_error_generic)
+        }
+        return mapFailure(
+            localizer = localizer,
+            error = RuntimeException(trimmed),
+            fallback = localizer.get(R.string.spark_error_generic),
+        )
     }
 
     fun collectErrorText(error: Throwable): String =
@@ -46,7 +69,7 @@ object SparkServiceErrors {
     /**
      * The SDK rejects sends to the wallet's own identity/address (Spark has
      * no self-transfer). Surfaced with consolidation guidance instead of the
-     * raw SDK text: withdrawing everything to L1 and re-depositing in one
+     * raw SDK text - withdrawing everything to L1 and re-depositing in one
      * on-chain deposit collapses dust leaves into a single fresh leaf.
      */
     private fun isSelfPayment(lower: String): Boolean =
@@ -66,8 +89,8 @@ object SparkServiceErrors {
             lower.contains("geo") && lower.contains("block") ||
             lower.contains("403 error") ||
             lower.contains(">403 ") ||
-            lower.contains("http status: 403") ||
-            lower.contains("status code: 403")
+            lower.contains("http status - 403") ||
+            lower.contains("status code - 403")
 
     private fun isConnectionFailure(lower: String): Boolean =
         lower.contains("permissiondenied") ||

@@ -31,10 +31,10 @@ object WalletNotificationHelper {
         val channel =
             NotificationChannel(
                 CHANNEL_ID_ACTIVITY,
-                "Activity Alerts",
+                context.getString(R.string.notification_channel_activity_name),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply {
-                description = "App activity alerts"
+                description = context.getString(R.string.notification_channel_activity_description)
             }
         manager.createNotificationChannel(channel)
         val connectivityChannel =
@@ -167,6 +167,9 @@ object WalletNotificationHelper {
         }
         if (snapshot.arkConnected) {
             statusParts += context.getString(R.string.foreground_connectivity_status_ark)
+        }
+        if (snapshot.payjoinActive) {
+            statusParts += "Payjoin"
         }
         if (snapshot.hasAnyTorRequirement) {
             statusParts += context.getString(R.string.foreground_connectivity_status_tor)

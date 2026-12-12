@@ -26,7 +26,7 @@ enum class TxFileFormat {
     /** Text content (base64 PSBT/PSET, hex tx, or plain text), returned as-is trimmed */
     TEXT,
 
-    /** Input is ambiguous (valid as both hex and base64) — caller must reject. */
+    /** Input is ambiguous (valid as both hex and base64) - caller must reject. */
     AMBIGUOUS,
 }
 
@@ -41,26 +41,26 @@ enum class TxFileNetwork {
  * Parse raw file bytes into a broadcast/import-ready string.
  *
  * Handles:
- * - **Binary PSBT** (.psbt) — detected by magic bytes `psbt\xff` (0x70736274FF).
+ * - **Binary PSBT** (.psbt) - detected by magic bytes `psbt\xff` (0x70736274FF).
  *   Returned as base64 string.
- * - **Binary PSET** (.pset) — detected by magic bytes `pset\xff` (0x70736574FF).
+ * - **Binary PSET** (.pset) - detected by magic bytes `pset\xff` (0x70736574FF).
  *   Returned as base64 string (Liquid / Elements).
- * - **Binary raw transaction** (.txn) — detected when content is not valid UTF-8 text
+ * - **Binary raw transaction** (.txn) - detected when content is not valid UTF-8 text
  *   or when valid UTF-8 but not plausible hex/base64 (contains control chars, etc.).
  *   Returned as hex string.
- * - **Text files** (.txt, or any text-encoded .psbt/.pset/.txn) — base64 PSBT/PSET, hex raw tx,
+ * - **Text files** (.txt, or any text-encoded .psbt/.pset/.txn) - base64 PSBT/PSET, hex raw tx,
  *   or other text. Returned as-is (trimmed).
  */
 fun parseTxFileBytes(bytes: ByteArray): TxFileResult? {
     if (bytes.isEmpty()) return null
 
-    // Bitcoin PSBT magic: "psbt" + 0xFF (70 73 62 74 FF)
+    // Bitcoin PSBT magic - "psbt" + 0xFF (70 73 62 74 FF)
     if (bytes.hasMagicPrefix(0x70, 0x73, 0x62, 0x74, 0xFF)) {
         val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
         return TxFileResult(base64, TxFileFormat.PSBT_BINARY)
     }
 
-    // Elements PSET magic: "pset" + 0xFF (70 73 65 74 FF)
+    // Elements PSET magic - "pset" + 0xFF (70 73 65 74 FF)
     if (bytes.hasMagicPrefix(0x70, 0x73, 0x65, 0x74, 0xFF)) {
         val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
         return TxFileResult(base64, TxFileFormat.PSET_BINARY)
@@ -70,7 +70,7 @@ fun parseTxFileBytes(bytes: ByteArray): TxFileResult? {
     val text =
         try {
             val decoded = String(bytes, Charsets.UTF_8)
-            // Check if it's plausible text: no control chars other than whitespace/newline
+            // Check if it's plausible text - no control chars other than whitespace/newline
             val trimmed = decoded.trim()
             if (trimmed.isEmpty()) return null
             val hasControlChars =
@@ -83,8 +83,8 @@ fun parseTxFileBytes(bytes: ByteArray): TxFileResult? {
         }
 
     if (text != null) {
-        // Fail closed on ambiguous encodings: a payload that decodes as both
-        // plausible hex and plausible base64 must not be guessed — the caller
+        // Fail closed on ambiguous encodings - a payload that decodes as both
+        // plausible hex and plausible base64 must not be guessed - the caller
         // rejects AMBIGUOUS and asks the user to re-export in a single format.
         // This prevents a crafted file/QR from flipping between BTC and Liquid
         // parsing or between PSBT and raw-tx handling.
@@ -94,7 +94,7 @@ fun parseTxFileBytes(bytes: ByteArray): TxFileResult? {
         return TxFileResult(text, TxFileFormat.TEXT)
     }
 
-    // Not valid text — treat as binary raw transaction, return as hex
+    // Not valid text - treat as binary raw transaction, return as hex
     val hex = bytes.joinToString("") { "%02x".format(it) }
     return TxFileResult(hex, TxFileFormat.RAW_TX_BINARY)
 }

@@ -158,6 +158,15 @@ object PsbtExportOptimizer {
     ) {
         val keyType: Byte
             get() = key.firstOrNull() ?: error("PSBT entry key cannot be empty")
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is PsbtEntry) return false
+            return key.contentEquals(other.key) &&
+                value.contentEquals(other.value)
+        }
+
+        override fun hashCode(): Int = 31 * key.contentHashCode() + value.contentHashCode()
     }
 
     private class ByteArrayReader(private val bytes: ByteArray) {

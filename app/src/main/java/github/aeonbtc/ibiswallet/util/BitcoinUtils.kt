@@ -7,14 +7,12 @@ import kotlin.math.roundToLong
 /**
  * Pure-logic Bitcoin utility functions extracted from WalletRepository
  * for testability. These functions handle address validation, key format
- * detection, Base58 encoding, and key conversion — all critical paths
+ * detection, Base58 encoding, and key conversion - all critical paths
  * where a bug could cause fund loss.
  *
  * No Android dependencies. No BDK dependencies. Pure Kotlin + JDK crypto.
  */
 object BitcoinUtils {
-    const val UNSUPPORTED_NESTED_SEGWIT_MESSAGE =
-        "Nested SegWit is not supported. Use Legacy, SegWit, or Taproot."
     const val UNSUPPORTED_NON_MAINNET_MESSAGE =
         "Only Bitcoin mainnet is supported."
     const val UNSUPPORTED_NON_MAINNET_LIQUID_MESSAGE =
@@ -29,7 +27,8 @@ object BitcoinUtils {
     private val LIQUID_NON_MAINNET_VERSION_BYTES = setOf(36, 19, 23, 235, 75, 4)
 
     private const val BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-    private val supportedDescriptorPrefixes = listOf("pkh(", "wpkh(", "tr(", "wsh(", "sh(wsh(")
+    private val supportedDescriptorPrefixes =
+        listOf("pkh(", "wpkh(", "sh(wpkh(", "tr(", "wsh(", "sh(wsh(")
     private val liquidDescriptorBranchRegex = Regex("""/([01])/\*(\)+)$""")
 
     fun parseSupportedAddressType(
@@ -41,9 +40,9 @@ object BitcoinUtils {
             null, "" -> default
             AddressType.LEGACY.name -> AddressType.LEGACY
             AddressType.SEGWIT.name -> AddressType.SEGWIT
+            AddressType.NESTED_SEGWIT.name -> AddressType.NESTED_SEGWIT
             AddressType.TAPROOT.name -> AddressType.TAPROOT
-            "NESTED_SEGWIT" -> throw IllegalArgumentException(UNSUPPORTED_NESTED_SEGWIT_MESSAGE)
-            else -> throw IllegalArgumentException("Unsupported address type: $rawAddressType")
+            else -> throw IllegalArgumentException("Unsupported address type - $rawAddressType")
         }
     }
 
@@ -56,35 +55,7 @@ object BitcoinUtils {
             null, "" -> default
             WalletNetwork.BITCOIN.name -> WalletNetwork.BITCOIN
             "TESTNET", "SIGNET", "REGTEST" -> throw IllegalArgumentException(UNSUPPORTED_NON_MAINNET_MESSAGE)
-            else -> throw IllegalArgumentException("Unsupported wallet network: $rawNetwork")
-        }
-    }
-
-    fun unsupportedNestedSegwitReason(input: String): String? {
-        val trimmed = input.trim()
-        if (trimmed.isBlank()) return null
-
-        val lowered = trimmed.lowercase()
-        return when {
-            lowered.contains("\"p2sh_p2wpkh\"") -> UNSUPPORTED_NESTED_SEGWIT_MESSAGE
-            trimmed.startsWith("ypub") || trimmed.startsWith("upub") ->
-                UNSUPPORTED_NESTED_SEGWIT_MESSAGE
-            trimmed.startsWith("yprv") || trimmed.startsWith("uprv") ->
-                UNSUPPORTED_NESTED_SEGWIT_MESSAGE
-            trimmed.startsWith("[") &&
-                trimmed.contains("]") &&
-                trimmed.substringAfter("]").let { it.startsWith("ypub") || it.startsWith("upub") } ->
-                UNSUPPORTED_NESTED_SEGWIT_MESSAGE
-            trimmed.startsWith("[") &&
-                trimmed.contains("]") &&
-                trimmed.substringAfter("]").let { it.startsWith("yprv") || it.startsWith("uprv") } ->
-                UNSUPPORTED_NESTED_SEGWIT_MESSAGE
-            lowered.startsWith("sh(wpkh(") -> UNSUPPORTED_NESTED_SEGWIT_MESSAGE
-            // Note: "3..." P2SH addresses are NOT rejected here — they are valid
-            // single-address watch-only imports. Nested SegWit keys are caught
-            // above via their ypub/upub/yprv/uprv prefixes. "2..." testnet P2SH
-            // addresses are rejected by unsupportedNonMainnetReason instead.
-            else -> null
+            else -> throw IllegalArgumentException("Unsupported wallet network - $rawNetwork")
         }
     }
 
@@ -101,17 +72,20 @@ object BitcoinUtils {
                 lowered.contains("\"network\":\"regtest\"") ||
                 lowered.contains("\"network\": \"regtest\"") ->
                 UNSUPPORTED_NON_MAINNET_MESSAGE
-            trimmed.startsWith("tpub") || trimmed.startsWith("vpub") ->
-                UNSUPPORTED_NON_MAINNET_MESSAGE
-            trimmed.startsWith("tprv") || trimmed.startsWith("uprv") ->
+            // SLIP-132 testnet versions (tpub/vpub = BIP44/84 single-sig,
+            // upub = BIP49 nested SegWit, Upub/Vpub = multisig). Checked
+            // case-insensitively so upper-case exports cannot slip through.
+            lowered.startsWith("tpub") || lowered.startsWith("vpub") ||
+                lowered.startsWith("upub") || lowered.startsWith("tprv") ||
+                lowered.startsWith("uprv") ->
                 UNSUPPORTED_NON_MAINNET_MESSAGE
             trimmed.startsWith("[") &&
                 trimmed.contains("]") &&
-                trimmed.substringAfter("]").let { it.startsWith("tpub") || it.startsWith("vpub") } ->
-                UNSUPPORTED_NON_MAINNET_MESSAGE
-            trimmed.startsWith("[") &&
-                trimmed.contains("]") &&
-                trimmed.substringAfter("]").let { it.startsWith("tprv") || it.startsWith("uprv") } ->
+                trimmed.substringAfter("]").lowercase().let {
+                    it.startsWith("tpub") || it.startsWith("vpub") ||
+                        it.startsWith("upub") || it.startsWith("tprv") ||
+                        it.startsWith("uprv")
+                } ->
                 UNSUPPORTED_NON_MAINNET_MESSAGE
             lowered.startsWith("bitcoin:tb1") ||
                 lowered.startsWith("bitcoin:m") ||
@@ -143,7 +117,7 @@ object BitcoinUtils {
     }
 
     /**
-     * True only for Liquid mainnet addresses: bech32 ex1/lq1 or
+     * True only for Liquid mainnet addresses - bech32 ex1/lq1 or
      * Base58Check with version byte 57/39/12. Everything else
      * (including testnet tex1/tlq1 and regtest ert1/el1) returns false
      * so cross-network drains can never be built.
@@ -166,7 +140,7 @@ object BitcoinUtils {
     /**
      * Explicit reject reason for cross-network Liquid input, mirroring
      * [unsupportedNonMainnetReason] on the Bitcoin side. Handles
-     * liquid:/liquidnetwork: URIs plus bare testnet/regtest addresses.
+     * liquid:/liquidnetwork - URIs plus bare testnet/regtest addresses.
      */
     fun unsupportedNonMainnetLiquidReason(input: String): String? {
         val trimmed = input.trim()
@@ -204,6 +178,7 @@ object BitcoinUtils {
         val trimmed = address.trim()
         return when {
             trimmed.startsWith("1") -> AddressType.LEGACY
+            trimmed.startsWith("3") -> AddressType.NESTED_SEGWIT
             trimmed.startsWith("bc1q") -> AddressType.SEGWIT
             trimmed.startsWith("bc1p") -> AddressType.TAPROOT
             else -> null
@@ -218,6 +193,7 @@ object BitcoinUtils {
         return when {
             trimmed.startsWith("pkh(") -> AddressType.LEGACY
             trimmed.startsWith("wpkh(") -> AddressType.SEGWIT
+            trimmed.startsWith("sh(wpkh(") -> AddressType.NESTED_SEGWIT
             trimmed.startsWith("wsh(") || trimmed.startsWith("sh(wsh(") -> AddressType.SEGWIT
             trimmed.startsWith("tr(") -> AddressType.TAPROOT
             else -> null
@@ -230,8 +206,8 @@ object BitcoinUtils {
      * Check if input string represents a watch-only key material.
      * Supports:
      * - Bare xpub/zpub
-     * - Origin-prefixed: "[fingerprint/path]xpub..."
-     * - Full output descriptors: wpkh([fingerprint/path]xpub.../0/wildcard)
+     * - Origin-prefixed - "[fingerprint/path]xpub..."
+     * - Full output descriptors - wpkh([fingerprint/path]xpub.../0/wildcard)
      */
     fun isWatchOnlyInput(input: String): Boolean {
         val trimmed = input.trim()
@@ -239,22 +215,21 @@ object BitcoinUtils {
         if (unsupportedNonMainnetReason(trimmed) != null) {
             return false
         }
-        if (unsupportedNestedSegwitReason(trimmed) != null) {
-            return false
-        }
 
-        // Bare xpub/zpub
+        // Bare xpub/zpub/ypub
         if (trimmed.startsWith("xpub") ||
-            trimmed.startsWith("zpub")
+            trimmed.startsWith("zpub") ||
+            trimmed.startsWith("ypub")
         ) {
             return true
         }
 
-        // Origin-prefixed: [fingerprint/path]xpub
+        // Origin-prefixed - [fingerprint/path]xpub
         if (trimmed.startsWith("[") && trimmed.contains("]")) {
             val afterBracket = trimmed.substringAfter("]")
             if (afterBracket.startsWith("xpub") ||
-                afterBracket.startsWith("zpub")
+                afterBracket.startsWith("zpub") ||
+                afterBracket.startsWith("ypub")
             ) {
                 return true
             }
@@ -263,8 +238,10 @@ object BitcoinUtils {
         // Full output descriptor with public key
         if (supportedDescriptorPrefixes.any { trimmed.lowercase().startsWith(it) }) {
             val hasPublicKey =
-                trimmed.contains("xpub") || trimmed.contains("zpub")
-            val hasPrivateKey = trimmed.contains("xprv") || trimmed.contains("zprv")
+                trimmed.contains("xpub") || trimmed.contains("zpub") ||
+                    trimmed.contains("ypub")
+            val hasPrivateKey = trimmed.contains("xprv") || trimmed.contains("zprv") ||
+                trimmed.contains("yprv")
             return hasPublicKey && !hasPrivateKey
         }
 
@@ -275,8 +252,8 @@ object BitcoinUtils {
 
     /**
      * Check if input string is a WIF (Wallet Import Format) private key.
-     * Mainnet: starts with 'K' or 'L' (compressed, 52 chars) or '5' (uncompressed, 51 chars)
-     * Validates via Base58Check decode: version byte 0x80 (mainnet).
+     * Mainnet - starts with 'K' or 'L' (compressed, 52 chars) or '5' (uncompressed, 51 chars)
+     * Validates via Base58Check decode - version byte 0x80 (mainnet).
      */
     fun isWifPrivateKey(input: String): Boolean {
         val trimmed = input.trim()
@@ -356,12 +333,11 @@ object BitcoinUtils {
      * xpub passes through unchanged.
      *
      * Version byte mappings:
-     * - xpub: 0x0488B21E (mainnet)
-     * - zpub: 0x04B24746 (mainnet BIP84)
+     * - xpub - 0x0488B21E (mainnet)
+     * - zpub - 0x04B24746 (mainnet BIP84)
      */
     fun convertToXpub(extendedKey: String): String {
         unsupportedNonMainnetReason(extendedKey)?.let { throw IllegalArgumentException(it) }
-        unsupportedNestedSegwitReason(extendedKey)?.let { throw IllegalArgumentException(it) }
 
         if (extendedKey.startsWith("xpub")) {
             return extendedKey
@@ -380,6 +356,7 @@ object BitcoinUtils {
      * xprv passes through unchanged.
      */
     fun convertToXprv(extendedKey: String): String {
+        unsupportedNonMainnetReason(extendedKey)?.let { throw IllegalArgumentException(it) }
         if (extendedKey.startsWith("xprv")) {
             return extendedKey
         }
@@ -396,14 +373,16 @@ object BitcoinUtils {
     fun isExtendedPrivateKeyMaterial(input: String): Boolean {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return false
-        if (trimmed.contains('(')) return trimmed.contains("xprv") || trimmed.contains("zprv")
+        if (trimmed.contains('(')) {
+            return trimmed.contains("xprv") || trimmed.contains("zprv") || trimmed.contains("yprv")
+        }
         val bare =
             if (trimmed.startsWith("[")) {
                 trimmed.substringAfter(']', missingDelimiterValue = trimmed)
             } else {
                 trimmed
             }.substringBefore('/')
-        return bare.startsWith("xprv") || bare.startsWith("zprv")
+        return bare.startsWith("xprv") || bare.startsWith("zprv") || bare.startsWith("yprv")
     }
 
     // ── Base58 Encoding/Decoding ─────────────────────────────────────
@@ -452,7 +431,7 @@ object BitcoinUtils {
             var bi = java.math.BigInteger.ZERO
             for (c in input) {
                 val digit = INDEXES[c.code]
-                require(digit >= 0) { "Invalid Base58 character: $c" }
+                require(digit >= 0) { "Invalid Base58 character - $c" }
                 bi = bi.multiply(java.math.BigInteger.valueOf(58))
                     .add(java.math.BigInteger.valueOf(digit.toLong()))
             }
@@ -507,7 +486,7 @@ object BitcoinUtils {
      * Result is clamped to at least 1 (minimum relay fee).
      */
     fun feeRateToSatPerKwu(satPerVb: Double): ULong {
-        // Fail closed on non-finite / out-of-range rates: NaN must not become 1,
+        // Fail closed on non-finite / out-of-range rates - NaN must not become 1,
         // Inf must not become Long.MAX. Clamp to relay minimum .. max policy.
         if (!satPerVb.isFinite() || satPerVb <= 0.0) return 1UL
         if (satPerVb > MAX_FEE_RATE_SAT_VB) return (MAX_FEE_RATE_SAT_VB * 250.0).roundToLong().toULong()
@@ -534,11 +513,11 @@ object BitcoinUtils {
     /**
      * Upper fee bound for the fail-closed broadcast guard.
      *
-     * The intended child fee is `max(targetFee + feeOffset, relayFloor)`: a
+     * The intended child fee is `max(targetFee + feeOffset, relayFloor)` - a
      * CPFP parent that already overpays makes the package offset negative, but
      * the child must still pay at least 1 sat/vB for its own vsize. The cap is
      * 10x that intended package fee. Clamping **after** applying a negative
-     * offset is essential — clamping the raw offset to 1 sat would cap CPFP at
+     * offset is essential - clamping the raw offset to 1 sat would cap CPFP at
      * 10 sats and reject every valid child.
      */
     fun packageFeeCapSats(
@@ -564,7 +543,7 @@ object BitcoinUtils {
     }
 
     /**
-     * Sanitize externally-supplied label/memo text for display: replaces control
+     * Sanitize externally-supplied label/memo text for display - replaces control
      * characters (including newlines) with spaces and collapses whitespace so a
      * crafted label (BIP21 URI, BIP329 import, backup, invoice memo) can't
      * inject line breaks or control sequences into the UI.
@@ -583,9 +562,10 @@ object BitcoinUtils {
 
     /**
      * Build a descriptor key expression with origin info.
-     * Produces: [fingerprint/path]xpub
+     * Produces - [fingerprint/path]xpub
      * Uses "00000000" as fallback fingerprint when none is provided
-     * (triggers SeedSigner's missing-fingerprint fallback).
+     * (lenient signers derive the key and compare pubkeys; strict ones
+     * need the real master fingerprint to match it to their own key).
      */
     fun buildKeyWithOrigin(
         xpubKey: String,
@@ -618,6 +598,10 @@ object BitcoinUtils {
             AddressType.SEGWIT -> Pair(
                 "wpkh($keyWithOrigin/0/*)",
                 "wpkh($keyWithOrigin/1/*)",
+            )
+            AddressType.NESTED_SEGWIT -> Pair(
+                "sh(wpkh($keyWithOrigin/0/*))",
+                "sh(wpkh($keyWithOrigin/1/*))",
             )
             AddressType.TAPROOT -> Pair(
                 "tr($keyWithOrigin/0/*)",
@@ -776,6 +760,7 @@ object BitcoinUtils {
         return when (addressType) {
             AddressType.LEGACY -> 592L
             AddressType.SEGWIT -> 272L
+            AddressType.NESTED_SEGWIT -> 364L
             AddressType.TAPROOT -> 230L
         }
     }
@@ -842,6 +827,7 @@ object BitcoinUtils {
         return when (type) {
             AddressType.LEGACY -> 25
             AddressType.SEGWIT -> 22
+            AddressType.NESTED_SEGWIT -> 23
             AddressType.TAPROOT -> 34
         }
     }
@@ -903,7 +889,7 @@ object BitcoinUtils {
     }
 
     /**
-     * LND WalletKit / btcwallet fee: floor(weightWU * satPerKw / 1000).
+     * LND WalletKit / btcwallet fee - floor(weightWU * satPerKw / 1000).
      * Matches chainfee.SatPerKWeight.FeeForWeight style used by SendOutputs.
      */
     fun lndFeeForWeight(
@@ -915,7 +901,7 @@ object BitcoinUtils {
     }
 
     /**
-     * Fee for a sweep/send sized the way LND SendOutputs does — via sat/kWU on weight,
+     * Fee for a sweep/send sized the way LND SendOutputs does - via sat/kWU on weight,
      * not ceil(sat/vB * vsize). Adds +1 sat cushion for DER / estimate drift.
      */
     fun estimateOnchainSendFeeSats(
@@ -942,7 +928,7 @@ object BitcoinUtils {
     // ── Backup JSON Parsing ──────────────────────────────────────────
 
     /**
-     * Parsed wallet backup data — pure data extracted from JSON,
+     * Parsed wallet backup data - pure data extracted from JSON,
      * before any BDK/Android operations.
      */
     data class BackupWalletData(
@@ -1032,7 +1018,7 @@ object BitcoinUtils {
     // ── Fee Estimation JSON Parsing ──────────────────────────────────
 
     /**
-     * Parsed fee estimates — pure data from mempool.space JSON.
+     * Parsed fee estimates - pure data from mempool.space JSON.
      */
     data class ParsedFeeEstimates(
         val fastestFee: Double,
@@ -1070,7 +1056,7 @@ object BitcoinUtils {
                 throw IllegalArgumentException("Fee response has non-numeric $name")
             }
             if (value <= 0.0 || value > MAX_FEE_RATE_SAT_VB) {
-                throw IllegalArgumentException("Fee response has out-of-range $name: $value")
+                throw IllegalArgumentException("Fee response has out-of-range $name - $value")
             }
             return value
         }
@@ -1118,10 +1104,10 @@ object BitcoinUtils {
         if (normalized == "m") return "m"
         val segments = normalized.removePrefix("m/").split("/")
         require(segments.isNotEmpty() && segments.all { it.matches(Regex("^\\d+'?$")) }) {
-            "Invalid derivation path: $rawPath"
+            "Invalid derivation path - $rawPath"
         }
         require(segments.size <= 16) {
-            "Invalid derivation path: $rawPath"
+            "Invalid derivation path - $rawPath"
         }
         val accountSegments =
             if (segments.last() == "0" || segments.last() == "1") {

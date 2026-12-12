@@ -3,7 +3,7 @@ package github.aeonbtc.ibiswallet.util
 import kotlin.math.roundToLong
 
 /**
- * Shared Ark amount parsing: commas/spaces stripped, overflow-guarded, finite-checked.
+ * Shared Ark amount parsing - commas/spaces stripped, overflow-guarded, finite-checked.
  * Single source of truth for Send / Transfer / Receive / Lifecycle paths.
  */
 object ArkAmountUtils {
@@ -43,9 +43,9 @@ object ArkAmountUtils {
         var v = value
         val pattern =
             when {
-                isUsdMode -> Regex("^\\d*\\.?\\d{0,2}$")
-                useSats -> Regex("^\\d*$")
-                else -> Regex("^\\d*\\.?\\d{0,8}$")
+                isUsdMode -> AmountInputPatterns.TWO_DECIMAL_REGEX
+                useSats -> AmountInputPatterns.INTEGER_REGEX
+                else -> AmountInputPatterns.EIGHT_DECIMAL_REGEX
             }
         while (v.isNotEmpty() && !v.matches(pattern)) {
             v = v.dropLast(1)

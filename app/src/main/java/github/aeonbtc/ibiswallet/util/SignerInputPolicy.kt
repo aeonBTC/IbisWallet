@@ -2,7 +2,7 @@ package github.aeonbtc.ibiswallet.util
 
 /**
  * Fail-closed classification for payloads imported into the offline PSBT
- * signer (Sign Transaction screen). The signer only accepts Bitcoin PSBTs —
+ * signer (Sign Transaction screen). The signer only accepts Bitcoin PSBTs -
  * never raw transaction hex (nothing to sign), never Liquid PSETs, and never
  * ambiguous encodings that are valid as both hex and base64.
  *
@@ -11,19 +11,19 @@ package github.aeonbtc.ibiswallet.util
  * `WalletRepository.isAmbiguousHexBase64`.
  */
 enum class SignerInputKind {
-    /** Blank input — nothing to do. */
+    /** Blank input - nothing to do. */
     EMPTY,
 
-    /** Valid as both hex and base64 — must be rejected, never guessed. */
+    /** Valid as both hex and base64 - must be rejected, never guessed. */
     AMBIGUOUS,
 
-    /** Raw transaction hex — already final, there is nothing to sign. */
+    /** Raw transaction hex - already final, there is nothing to sign. */
     RAW_HEX,
 
     /** Liquid Elements PSET (binary magic `pset\xff` as base64). */
     LIQUID_PSET,
 
-    /** Candidate Bitcoin PSBT base64 — still needs a BDK parse to confirm. */
+    /** Candidate Bitcoin PSBT base64 - still needs a BDK parse to confirm. */
     PSBT_CANDIDATE,
 
     /** Not recognizable as any supported encoding. */
@@ -32,7 +32,7 @@ enum class SignerInputKind {
 
 object SignerInputPolicy {
     /**
-     * Base64 of binary PSET magic `pset\xff`, without padding: real PSET
+     * Base64 of binary PSET magic `pset\xff`, without padding - real PSET
      * payloads continue past the 5 magic bytes, so the padded 8-char form
      * (`cHNldP8=`) only ever matches a bare 5-byte magic and never a real
      * payload. The first 7 chars fully determine the first 5 decoded bytes,
@@ -45,8 +45,8 @@ object SignerInputPolicy {
      * - Raw hex is checked BEFORE ambiguity. Every even-length hex string is
      *   technically also valid base64, so an ambiguity-first order would
      *   report every raw-transaction paste as "ambiguous" instead of telling
-     *   the user the actionable truth (a transaction is already final —
-     *   there is nothing to sign). Refusal is identical either way: only
+     *   the user the actionable truth (a transaction is already final -
+     *   there is nothing to sign). Refusal is identical either way - only
      *   [SignerInputKind.PSBT_CANDIDATE] ever reaches the BDK parser, so an
      *   ambiguous payload can never be signed under any interpretation.
      * - [SignerInputKind.AMBIGUOUS] remains as a defense-in-depth backstop
@@ -88,11 +88,10 @@ object SignerInputPolicy {
     }
 
     private fun isAmbiguousHexBase64(trimmed: String): Boolean {
-        if (trimmed.length < 16 || trimmed.length > 300_000) return false
+        if (trimmed.length !in 16..300_000) return false
         val noWs = trimmed.replace("\\s".toRegex(), "")
         if (noWs.length % 2 != 0) return false
         if (!noWs.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
-        if (noWs.length % 4 == 1) return false
         if (!noWs.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' }) {
             return false
         }

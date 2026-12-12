@@ -7,20 +7,20 @@ import kotlin.math.ceil
  *
  * A dusting attack sends tiny unsolicited outputs to victim addresses. When
  * the victim later co-spends that dust with other coins, the common-input
- * ownership heuristic links the addresses. Defense: detect suspected dust,
+ * ownership heuristic links the addresses. Defense - detect suspected dust,
  * keep it out of automatic coin selection, and warn before manual spends.
  *
  * A UTXO is suspected dust when ALL hold:
  * - it is NOT change (internal keychain outputs are self-created),
- * - its value is at or under [maxDustSats] (default 1,000 sats — the same
+ * - its value is at or under [maxDustSats] (default 1,000 sats - the same
  *   reference value BIP 451 uses for its configurable disposal threshold),
- * - it is uneconomical to spend alone: value < inputVSize × feeRate, where
+ * - it is uneconomical to spend alone - value < inputVSize × feeRate, where
  *   the fee rate never drops below [DUST_RELAY_FEE_RATE] (3 sat/vB, the
  *   Bitcoin Core `-dustrelayfee` default), and values under the per-type
- *   relay dust floor (Core `GetDustThreshold`: 294 P2WPKH, 330 P2TR/P2WSH,
+ *   relay dust floor (Core `GetDustThreshold` - 294 P2WPKH, 330 P2TR/P2WSH,
  *   540 P2SH, 546 P2PKH) are always dust.
  *
- * Pure JVM — no Android or BDK dependency, unit tested on the local JVM.
+ * Pure JVM - no Android or BDK dependency, unit tested on the local JVM.
  */
 object DustPolicy {
     /** Default small-value cap in sats (BIP 451 reference value). */
@@ -32,7 +32,7 @@ object DustPolicy {
     /** Upper bound for a user-entered custom cap (sats). */
     const val MAX_CUSTOM_DUST_SATS: Long = 10_000L
 
-    /** Bitcoin Core `-dustrelayfee` default: floor for the fee-aware check. */
+    /** Bitcoin Core `-dustrelayfee` default - floor for the fee-aware check. */
     const val DUST_RELAY_FEE_RATE: Double = 3.0
 
     /** Fallback rate when no fee estimates are available. */
@@ -77,9 +77,11 @@ object DustPolicy {
     fun spendCostSats(
         scriptType: ScriptType,
         feeRateSatPerVb: Double,
+        inputVSizeVbOverride: Double? = null,
     ): Long {
         val rate = feeRateSatPerVb.takeIf { it > 0.0 } ?: FALLBACK_FEE_RATE_SAT_PER_VB
-        return ceil(inputVSizeVb(scriptType) * rate).toLong().coerceAtLeast(1L)
+        val vsize = inputVSizeVbOverride?.takeIf { it > 0.0 } ?: inputVSizeVb(scriptType)
+        return ceil(vsize * rate).toLong().coerceAtLeast(1L)
     }
 
     /**
@@ -129,7 +131,7 @@ object DustPolicy {
      *
      * @param amountSats output value.
      * @param scriptType classified output script.
-     * @param isChange true for internal-keychain (change) outputs — never dust.
+     * @param isChange true for internal-keychain (change) outputs - never dust.
      * @param feeRateSatPerVb current fee rate, or null when unknown (fallback used).
      * @param maxDustSats user-configured small-value cap.
      */
@@ -139,15 +141,16 @@ object DustPolicy {
         isChange: Boolean,
         feeRateSatPerVb: Double?,
         maxDustSats: Long = DEFAULT_MAX_DUST_SATS,
+        inputVSizeVbOverride: Double? = null,
     ): Boolean {
         if (isChange) return false
         if (amountSats <= 0L) return false
         if (amountSats > maxDustSats) return false
-        // Under the relay dust floor: always dust, whatever the fee market does.
+        // Under the relay dust floor - always dust, whatever the fee market does.
         if (amountSats < relayDustFloorSats(scriptType)) return true
         val effectiveRate = (feeRateSatPerVb?.takeIf { it > 0.0 } ?: FALLBACK_FEE_RATE_SAT_PER_VB)
             .coerceAtLeast(DUST_RELAY_FEE_RATE)
         // Uneconomical to spend alone at current rates.
-        return amountSats < spendCostSats(scriptType, effectiveRate)
+        return amountSats < spendCostSats(scriptType, effectiveRate, inputVSizeVbOverride)
     }
 }

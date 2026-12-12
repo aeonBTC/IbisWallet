@@ -6,6 +6,7 @@ import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.model.Layer2Provider
 import github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType
 import github.aeonbtc.ibiswallet.data.model.WalletLayer
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinUriParser
 import github.aeonbtc.ibiswallet.viewmodel.SendScreenDraft
 import lwk.Payment
 import lwk.PaymentKind
@@ -27,6 +28,8 @@ internal sealed interface ParsedSendRecipient {
         val amountSats: Long? = null,
         val label: String? = null,
         val message: String? = null,
+        val payjoinUri: String? = null,
+        val payjoinRequired: Boolean = false,
     ) : ParsedSendRecipient
 
     data class Liquid(
@@ -113,7 +116,10 @@ internal fun parseSendRecipient(
     } catch (e: Exception) {
         ParsedSendRecipient.Unknown(
             rawInput = input.trim(),
-            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Invalid payment URI",
+            errorMessage =
+                e.message?.takeIf { it.isNotBlank() }
+                    ?: context?.getString(R.string.send_err_invalid_payment_uri)
+                    ?: "Invalid payment URI",
         )
     }
 }
@@ -122,6 +128,7 @@ private fun parseSendRecipientInternal(
     input: String,
     context: Context? = null,
 ): ParsedSendRecipient {
+    fun s(id: Int, fallback: String): String = context?.getString(id) ?: fallback
     val trimmed = normalizePaymentUriInput(input.trim())
     if (trimmed.isEmpty()) {
         return ParsedSendRecipient.Empty()
@@ -175,14 +182,25 @@ private fun parseSendRecipientInternal(
         )
     }
 
+    val needsUriQueryParams =
+        trimmed.startsWith("bitcoin:", ignoreCase = true) ||
+            trimmed.startsWith("liquid:", ignoreCase = true) ||
+            trimmed.startsWith("liquidnetwork:", ignoreCase = true) ||
+            trimmed.startsWith("spark:", ignoreCase = true) ||
+            trimmed.startsWith("spark1", ignoreCase = true) ||
+            trimmed.startsWith("sparkinvoice", ignoreCase = true)
     val queryParams =
-        try {
-            parseUriQueryParameters(trimmed)
-        } catch (e: IllegalArgumentException) {
-            return ParsedSendRecipient.Unknown(
-                rawInput = trimmed,
-                errorMessage = e.message ?: "Invalid payment URI",
-            )
+        if (needsUriQueryParams) {
+            try {
+                parseUriQueryParameters(trimmed, context)
+            } catch (e: IllegalArgumentException) {
+                return ParsedSendRecipient.Unknown(
+                    rawInput = trimmed,
+                    errorMessage = e.message ?: s(R.string.send_err_invalid_payment_uri, "Invalid payment URI"),
+                )
+            }
+        } else {
+            emptyMap()
         }
     parseSilentPaymentUri(trimmed, queryParams)?.let { return it }
     val payment = parsePayment(trimmed)
@@ -198,9 +216,25 @@ private fun parseSendRecipientInternal(
                 kind = LightningKind.BOLT12,
             )
         }
+        // South African Money Badger merchant QRs (Bark 0.9.1): bridge to LNURL-pay,
+        // and keep already-resolved cryptoqr.net LNURL URLs idempotent across UI re-parses.
+        if (MoneyBadgerMerchantQr.isResolvedLnurlUrl(trimmed)) {
+            return ParsedSendRecipient.Lightning(
+                rawInput = trimmed,
+                paymentInput = trimmed,
+                kind = LightningKind.LNURL,
+            )
+        }
+        MoneyBadgerMerchantQr.lnurlForMerchantQr(trimmed)?.let { lnurl ->
+            return ParsedSendRecipient.Lightning(
+                rawInput = trimmed,
+                paymentInput = lnurl,
+                kind = LightningKind.LNURL,
+            )
+        }
         return ParsedSendRecipient.Unknown(
             rawInput = trimmed,
-            errorMessage = "Unsupported payment format",
+            errorMessage = s(R.string.send_err_unsupported_format, "Unsupported payment format"),
         )
     }
 
@@ -219,7 +253,10 @@ private fun parseSendRecipientInternal(
         }
         PaymentKind.BIP21 -> {
             val bip21 = payment.bip21()
-                ?: return ParsedSendRecipient.Unknown(trimmed, "Invalid Bitcoin address")
+                ?: return ParsedSendRecipient.Unknown(
+                    trimmed,
+                    s(R.string.loc_04536bb4, "Invalid Bitcoin address"),
+                )
             val bip21Address = bip21.address().toString()
             BitcoinUtils.unsupportedNonMainnetReason(bip21Address)?.let {
                 return ParsedSendRecipient.Unknown(
@@ -227,6 +264,7 @@ private fun parseSendRecipientInternal(
                     errorMessage = it,
                 )
             }
+            val pjParsed = PayjoinUriParser.parse(trimmed)
             val fallbackBitcoin =
                 ParsedSendRecipient.Bitcoin(
                     rawInput = trimmed,
@@ -234,6 +272,8 @@ private fun parseSendRecipientInternal(
                     amountSats = bip21.amount().toLongFitting(),
                     label = bip21.label(),
                     message = bip21.message(),
+                    payjoinUri = pjParsed?.takeIf { it.hasPayjoin }?.rawUri,
+                    payjoinRequired = pjParsed?.payjoinRequired == true,
                 )
 
             val bolt12Offer =
@@ -275,7 +315,10 @@ private fun parseSendRecipientInternal(
         }
         PaymentKind.LIQUID_BIP21 -> {
             val liquidBip21 = payment.liquidBip21()
-                ?: return ParsedSendRecipient.Unknown(trimmed, "Invalid Liquid address")
+                ?: return ParsedSendRecipient.Unknown(
+                    trimmed,
+                    s(R.string.loc_90285d1b, "Invalid Liquid address"),
+                )
             val address = liquidBip21.address.toString()
             BitcoinUtils.unsupportedNonMainnetLiquidReason(address)?.let {
                 return ParsedSendRecipient.Unknown(
@@ -294,7 +337,10 @@ private fun parseSendRecipientInternal(
         }
         PaymentKind.LIGHTNING_INVOICE -> {
             val invoice = payment.lightningInvoice()
-                ?: return ParsedSendRecipient.Unknown(trimmed, "Unsupported payment format")
+                ?: return ParsedSendRecipient.Unknown(
+                    trimmed,
+                    s(R.string.send_err_unsupported_format, "Unsupported payment format"),
+                )
             ParsedSendRecipient.Lightning(
                 rawInput = trimmed,
                 paymentInput = invoice.toString(),
@@ -304,7 +350,10 @@ private fun parseSendRecipientInternal(
         }
         PaymentKind.LIGHTNING_OFFER -> {
             val offer = payment.lightningOffer()
-                ?: return ParsedSendRecipient.Unknown(trimmed, "Unsupported payment format")
+                ?: return ParsedSendRecipient.Unknown(
+                    trimmed,
+                    s(R.string.send_err_unsupported_format, "Unsupported payment format"),
+                )
             ParsedSendRecipient.Lightning(
                 rawInput = trimmed,
                 paymentInput = offer,
@@ -323,7 +372,7 @@ private fun parseSendRecipientInternal(
             } else {
                 ParsedSendRecipient.UnsupportedLightning(
                     rawInput = trimmed,
-                    errorMessage = "Invalid LNURL",
+                    errorMessage = s(R.string.send_err_invalid_lnurl, "Invalid LNURL"),
                 )
             }
         }
@@ -337,7 +386,7 @@ private fun parseSendRecipientInternal(
         PaymentKind.BIP321 -> {
             ParsedSendRecipient.Unknown(
                 rawInput = trimmed,
-                errorMessage = "Unsupported payment URI",
+                errorMessage = s(R.string.send_err_unsupported_uri, "Unsupported payment URI"),
             )
         }
     }
@@ -601,15 +650,19 @@ internal fun lightningNodeRecipientHint(
 
 internal fun lightningNodeRecipientPlaceholder(
     connectionType: LightningNodeConnectionType?,
+    context: Context? = null,
 ): String =
     when (connectionType) {
         LightningNodeConnectionType.CLN_REST ->
-            "BOLT11 / BOLT12 / LN Address"
+            context?.getString(R.string.send_placeholder_ln_bolt12)
+                ?: "BOLT11 / BOLT12 / LN Address"
         LightningNodeConnectionType.LND_REST,
         LightningNodeConnectionType.NWC,
         LightningNodeConnectionType.NONE,
         null,
-        -> "BOLT11 / LN Address"
+        ->
+            context?.getString(R.string.send_placeholder_ln_default)
+                ?: "BOLT11 / LN Address"
     }
 
 private fun ParsedSendRecipient.Bitcoin.toLayer1Draft(useSats: Boolean): SendScreenDraft {
@@ -617,6 +670,8 @@ private fun ParsedSendRecipient.Bitcoin.toLayer1Draft(useSats: Boolean): SendScr
         recipientAddress = address,
         amountInput = amountSats?.let { formatSatsForDraft(it, useSats) }.orEmpty(),
         label = label.orEmpty(),
+        payjoinUri = payjoinUri,
+        payjoinRequired = payjoinRequired,
     )
 }
 
@@ -679,9 +734,9 @@ private fun formatSatsForDraft(amountSats: Long, useSats: Boolean): String {
     return if (useSats) {
         amountSats.toString()
     } else {
-        // Exact decimals: a Double round-trip can print 0.30000000 for some
+        // Exact decimals - a Double round-trip can print 0.30000000 for some
         // amounts and drift the field by a sat when it is parsed again.
-        java.math.BigDecimal.valueOf(amountSats, 8)
+        BigDecimal.valueOf(amountSats, 8)
             .stripTrailingZeros()
             .toPlainString()
     }
@@ -722,32 +777,26 @@ private fun parseSilentPaymentUri(
     if (!input.startsWith("bitcoin:", ignoreCase = true)) {
         return null
     }
-    val address = input.substringAfter(':').substringBefore('?').trim()
+    val address = input.substringAfter(':').substringBefore('?').substringBefore('#').trim()
     if (!address.lowercase(Locale.US).startsWith("sp1") || !SilentPayment.isSilentPaymentAddress(address)) {
         return null
     }
+    val pjParsed = PayjoinUriParser.parse(input)
     return ParsedSendRecipient.Bitcoin(
         rawInput = input,
         address = address,
-        amountSats = queryParams["amount"]?.let(::parseBitcoinAmountToSats),
-        label = queryParams["label"]?.takeIf { it.isNotBlank() },
-        message = queryParams["message"]?.takeIf { it.isNotBlank() },
+        amountSats = pjParsed?.amountSats ?: queryParams["amount"]?.let(::parseBitcoinAmountToSats),
+        label = pjParsed?.label ?: queryParams["label"]?.takeIf { it.isNotBlank() },
+        message = pjParsed?.message ?: queryParams["message"]?.takeIf { it.isNotBlank() },
+        payjoinUri = pjParsed?.takeIf { it.hasPayjoin }?.rawUri,
+        payjoinRequired = pjParsed?.payjoinRequired == true,
     )
 }
 
 private fun isValidBitcoinAddress(input: String): Boolean {
     val trimmed = input.trim()
-    return when {
-        SilentPayment.isSilentPaymentAddress(trimmed) -> true
-        trimmed.startsWith("1") ||
-            trimmed.startsWith("3") -> isValidBase58Address(trimmed)
-        else -> false
-    }
-}
-
-private fun isValidBase58Address(address: String): Boolean {
-    if (address.length !in 25..35) return false
-    return runCatching { BitcoinUtils.Base58.decodeChecked(address) }.isSuccess
+    if (trimmed.isEmpty()) return false
+    return github.aeonbtc.ibiswallet.ui.screens.validateBitcoinAddress(trimmed) == null
 }
 
 private fun normalizedLightningPayload(input: String): String? {
@@ -780,17 +829,23 @@ private fun parseOpaqueBitcoinRecipient(
         return null
     }
 
-    val address = input.substringAfter(':').substringBefore('?').trim()
+    val address = input.substringAfter(':').substringBefore('?').substringBefore('#').trim()
     if (!isRecognizedBitcoinAddress(address)) {
         return null
     }
+    BitcoinUtils.unsupportedNonMainnetReason(address)?.let {
+        return null
+    }
+    val pjParsed = PayjoinUriParser.parse(input)
 
     return ParsedSendRecipient.Bitcoin(
         rawInput = input,
         address = address,
-        amountSats = queryParams["amount"]?.let(::parseBitcoinAmountToSats),
-        label = queryParams["label"]?.takeIf { it.isNotBlank() },
-        message = queryParams["message"]?.takeIf { it.isNotBlank() },
+        amountSats = pjParsed?.amountSats ?: queryParams["amount"]?.let(::parseBitcoinAmountToSats),
+        label = pjParsed?.label ?: queryParams["label"]?.takeIf { it.isNotBlank() },
+        message = pjParsed?.message ?: queryParams["message"]?.takeIf { it.isNotBlank() },
+        payjoinUri = pjParsed?.takeIf { it.hasPayjoin }?.rawUri,
+        payjoinRequired = pjParsed?.payjoinRequired == true,
     )
 }
 
@@ -801,7 +856,7 @@ private fun isRecognizedBitcoinAddress(address: String): Boolean {
     return parsePayment(address)?.kind() == PaymentKind.BITCOIN_ADDRESS
 }
 
-private fun parseUriQueryParameters(input: String): Map<String, String> {
+private fun parseUriQueryParameters(input: String, context: Context? = null): Map<String, String> {
     val queryIndex = input.indexOf('?')
     if (queryIndex == -1 || queryIndex == input.lastIndex) {
         return emptyMap()
@@ -814,14 +869,24 @@ private fun parseUriQueryParameters(input: String): Map<String, String> {
             if (entry.isBlank()) return@forEach
             val keyValue = entry.split("=", limit = 2)
             val key = keyValue[0].lowercase(Locale.US)
-            require(key.isNotBlank()) { "Payment URI has a blank query key" }
-            require(!params.containsKey(key)) { "Payment URI contains duplicate '$key' parameter" }
+            require(key.isNotBlank()) {
+                context?.getString(R.string.send_err_uri_blank_key)
+                    ?: "Payment URI has a blank query key"
+            }
+            require(!params.containsKey(key)) {
+                context?.getString(R.string.send_err_uri_duplicate_key_format, key)
+                    ?: "Payment URI contains duplicate '$key' parameter"
+            }
             val value = keyValue.getOrElse(1) { "" }
             params[key] =
                 try {
                     URLDecoder.decode(value, "UTF-8")
                 } catch (e: IllegalArgumentException) {
-                    throw IllegalArgumentException("Payment URI contains invalid percent encoding", e)
+                    throw IllegalArgumentException(
+                        context?.getString(R.string.send_err_uri_percent_encoding)
+                            ?: "Payment URI contains invalid percent encoding",
+                        e,
+                    )
                 }
         }
     return params

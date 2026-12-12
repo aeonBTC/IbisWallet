@@ -15,7 +15,7 @@ import java.util.zip.ZipOutputStream
 object ArkWalletDataPack {
     const val MANIFEST_ENTRY = "ibis-ark-manifest.json"
     /**
-     * Ibis movement history JSON array. Not part of Bark's DB — mailbox recovery only
+     * Ibis movement history JSON array. Not part of Bark's DB - mailbox recovery only
      * restores VTXOs. Written beside db.sqlite in export/auto-backup zips and restored
      * into SecureStorage on import.
      */
@@ -37,7 +37,7 @@ object ArkWalletDataPack {
     data class Manifest(
         val version: Int = 1,
         val seedFingerprint: String,
-        /** Diagnostic only — never used for ownership checks (reimports get a new id). */
+        /** Diagnostic only - never used for ownership checks (reimports get a new id). */
         val walletId: String,
         val movementCount: Int,
         val maxMovementId: Int,
@@ -153,11 +153,11 @@ object ArkWalletDataPack {
     }
 
     /**
-     * True when [manifest] belongs to this seed: only the seed fingerprint binds.
-     * walletId is informational/diagnostic only and is never enforced — a reimport
+     * True when [manifest] belongs to this seed - only the seed fingerprint binds.
+     * walletId is informational/diagnostic only and is never enforced - a reimport
      * of the same seed creates a new wallet id, and the wallet display name may
      * also change. Returns true for manifests with no usable binding (pre-manifest
-     * era) — callers must force a mailbox scan instead of trusting the DB.
+     * era) - callers must force a mailbox scan instead of trusting the DB.
      */
     fun isManifestBoundToWallet(
         manifest: Manifest,
@@ -228,7 +228,7 @@ object ArkWalletDataPack {
                 require(++count <= MAX_ENTRIES)
                 require(names.add(entry.name)) { "Duplicate Ark backup entry" }
                 if (!entry.isDirectory) {
-                    // Manifest / history / claims are Ibis metadata only — not Bark files.
+                    // Manifest / history / claims are Ibis metadata only - not Bark files.
                     if (
                         isMetaEntry(entry.name, MANIFEST_ENTRY) ||
                         isMetaEntry(entry.name, HISTORY_ENTRY) ||
@@ -309,13 +309,12 @@ object ArkWalletDataPack {
         if (!isZipMagic(bytes)) return false
         return runCatching {
             ZipInputStream(ByteArrayInputStream(bytes)).use { zis ->
-                var entries = 0
-                while (zis.nextEntry != null) {
-                    entries++
+                if (zis.nextEntry == null) {
+                    false
+                } else {
                     zis.closeEntry()
-                    if (entries > 0) return@use true
+                    true
                 }
-                false
             }
         }.getOrDefault(false)
     }
@@ -362,7 +361,7 @@ object ArkWalletDataPack {
                 copyDir(tempDir, targetDir)
                 tempDir.deleteRecursively()
             }
-            // Success — drop the previous copy.
+            // Success - drop the previous copy.
             if (preImportDir.exists()) {
                 preImportDir.deleteRecursively()
             }
@@ -376,7 +375,7 @@ object ArkWalletDataPack {
                     }
                 }
             } else if (preImportDir.exists() && targetDir.exists()) {
-                // Partial target — prefer previous.
+                // Partial target - prefer previous.
                 runCatching { targetDir.deleteRecursively() }
                 runCatching {
                     if (!preImportDir.renameTo(targetDir)) {
@@ -389,7 +388,7 @@ object ArkWalletDataPack {
             throw e
         } finally {
             runCatching { if (tempDir.exists()) tempDir.deleteRecursively() }
-            // Do NOT delete preImportDir here: on failure paths above it is the
+            // Do NOT delete preImportDir here - on failure paths above it is the
             // last good copy (restored or awaiting restore). Success already
             // dropped it; failure must keep it for forensics/retry.
         }

@@ -11,17 +11,17 @@ import java.security.MessageDigest
  * Parses QR code content into structured wallet import or server config data.
  *
  * Supported seed/key formats:
- * - Standard SeedQR: 48 or 96 digits (BIP39 word indices, 4 digits each, zero-padded)
- * - CompactSeedQR: 16 or 32 raw bytes (BIP39 entropy as binary QR)
- * - Plain BIP39 mnemonic: space-separated words
- * - Extended public keys: xpub/zpub (bare or with origin info)
- * - Output descriptors: wpkh(...), tr(...), etc.
- * - ColdCard JSON: {"xfp": "...", "p2wpkh": "zpub...", ...}
- * - Specter JSON: {"MasterFingerprint": "...", "ExtPubKey": "xpub...", ...}
+ * - Standard SeedQR - 48 or 96 digits (BIP39 word indices, 4 digits each, zero-padded)
+ * - CompactSeedQR - 16 or 32 raw bytes (BIP39 entropy as binary QR)
+ * - Plain BIP39 mnemonic - space-separated words
+ * - Extended public keys - xpub/zpub (bare or with origin info)
+ * - Output descriptors - wpkh(...), tr(...), etc.
+ * - ColdCard JSON - {"xfp": "...", "p2wpkh": "zpub...", ...}
+ * - Specter JSON - {"MasterFingerprint": "...", "ExtPubKey": "xpub...", ...}
  *
  * Supported server formats:
- * - Plain: host:port
- * - Protocol-prefixed: ssl://host:port, tcp://host:port
+ * - Plain - host:port
+ * - Protocol-prefixed - ssl://host:port, tcp://host:port
  */
 object QrFormatParser {
     private const val TAG = "QrFormatParser"
@@ -56,13 +56,13 @@ object QrFormatParser {
     ): String {
         val trimmed = raw.trim()
 
-        // 1. Standard SeedQR: all digits, length 48 (12 words) or 96 (24 words)
+        // 1. Standard SeedQR - all digits, length 48 (12 words) or 96 (24 words)
         if (trimmed.all { it.isDigit() } && trimmed.length in listOf(48, 96)) {
             val mnemonic = decodeSeedQr(context, trimmed)
             if (mnemonic != null) return mnemonic
         }
 
-        // 2. CompactSeedQR: raw binary, 16 bytes (12 words) or 32 bytes (24 words)
+        // 2. CompactSeedQR - raw binary, 16 bytes (12 words) or 32 bytes (24 words)
         //    ZXing may deliver this as a string with raw byte values.
         //    Check for non-printable chars as a heuristic.
         if (trimmed.length in listOf(16, 32) && trimmed.any { it.code !in 32..126 }) {
@@ -74,26 +74,29 @@ object QrFormatParser {
         if (trimmed.startsWith("{")) {
             val parsed = parseColdCardJson(trimmed, addressType)
             if (parsed != null) {
-                BitcoinUtils.unsupportedNestedSegwitReason(parsed)?.let { throw IllegalArgumentException(it) }
                 BitcoinUtils.unsupportedNonMainnetReason(parsed)?.let { throw IllegalArgumentException(it) }
                 return parsed
             }
         }
 
-        // 4. Abbreviated mnemonic: ColdCard exports seed words truncated to first 4 letters.
+        // 4. Abbreviated mnemonic - ColdCard exports seed words truncated to first 4 letters.
         //    BIP39 guarantees the first 4 chars uniquely identify each word.
         val expanded = expandAbbreviatedMnemonic(context, trimmed)
         if (expanded != trimmed) return expanded
 
-        // 5. Already a plain mnemonic, xpub, descriptor, or origin-prefixed key — pass through
+        // 5. Already a plain mnemonic, xpub, descriptor, or origin-prefixed key - pass through
         BitcoinUtils.unsupportedNonMainnetReason(trimmed)?.let { throw IllegalArgumentException(it) }
-        BitcoinUtils.unsupportedNestedSegwitReason(trimmed)?.let { throw IllegalArgumentException(it) }
         return trimmed
     }
 
     /**
      * Parse QR content intended for Electrum server configuration.
      * Strips protocol prefixes and extracts host, port, and SSL flag.
+     *
+     * `ssl` is only set when the payload actually states a transport (a
+     * `ssl://`/`tcp://`/`http(s)://` prefix or the Electrum `:s`/`:t` suffix).
+     * A bare `host:port` returns null so the caller keeps whatever the user has
+     * chosen - ports are not transport hints (50002 is not necessarily TLS).
      */
     fun parseServerQr(raw: String): ServerConfig {
         var trimmed = raw.trim()
@@ -142,12 +145,11 @@ object QrFormatParser {
             val port = potentialPort.toIntOrNull()
             if (port != null && port in 1..65535) {
                 val host = trimmed.take(lastColon)
-                val useSsl = ssl ?: (port == 50002 || port == 443)
-                return ServerConfig(host, port, useSsl)
+                return ServerConfig(host, port, ssl)
             }
         }
 
-        // No valid port — return host only with best-guess SSL
+        // No valid port - return host only, transport only when stated
         return ServerConfig(trimmed, null, ssl)
     }
 
@@ -200,7 +202,7 @@ object QrFormatParser {
         val sha256 = MessageDigest.getInstance("SHA-256").digest(bytes)
         val checksumByte = sha256[0].toInt() and 0xFF
 
-        // Build full bitstream: entropy bits + checksum bits
+        // Build full bitstream - entropy bits + checksum bits
         val bits = BooleanArray(totalBits)
 
         // Entropy bits
@@ -260,14 +262,14 @@ object QrFormatParser {
 
             null
         } catch (e: Exception) {
-            SecureLog.d(TAG, "Failed to parse JSON wallet export: ${e.message}", e)
+            SecureLog.d(TAG, "Failed to parse JSON wallet export - ${e.message}", e)
             null
         }
     }
 
     /**
      * Parse ColdCard JSON export format.
-     * Keys are named by script type: p2wpkh, p2sh_p2wpkh, p2pkh, p2tr
+     * Keys are named by script type - p2wpkh, p2sh_p2wpkh, p2pkh, p2tr
      * Derivation paths are in matching *_deriv fields.
      */
     private fun parseColdCardFormat(
@@ -280,39 +282,37 @@ object QrFormatParser {
         val (keyField, derivField) =
             when (addressType) {
                 AddressType.SEGWIT -> "p2wpkh" to "p2wpkh_deriv"
+                AddressType.NESTED_SEGWIT -> "p2sh_p2wpkh" to "p2sh_p2wpkh_deriv"
                 AddressType.LEGACY -> "p2pkh" to "p2pkh_deriv"
                 AddressType.TAPROOT -> "p2tr" to "p2tr_deriv"
             }
 
-        // Only the key matching the selected address type is usable — falling back
+        // Only the key matching the selected address type is usable - falling back
         // to a different type would wrap it in the wrong script function and derive
         // addresses no standard wallet would ever produce.
-        var key = obj.optString(keyField, "").takeIf { it.isNotBlank() }
-        var deriv = obj.optString(derivField, "").takeIf { it.isNotBlank() }
+        val key = obj.optString(keyField, "").takeIf { it.isNotBlank() }
+        val deriv = obj.optString(derivField, "").takeIf { it.isNotBlank() }
 
         if (key == null) {
             val available =
                 listOf(
                     "p2wpkh" to "Native SegWit",
+                    "p2sh_p2wpkh" to "Nested SegWit",
                     "p2tr" to "Taproot",
                     "p2pkh" to "Legacy",
                 ).filter { (field, _) -> obj.optString(field, "").isNotBlank() }
             if (available.isNotEmpty()) {
                 throw IllegalArgumentException(
                     "Wallet JSON has no key for the selected address type " +
-                        "(found: ${available.joinToString { it.second }}). " +
+                        "(found - ${available.joinToString { it.second }}). " +
                         "Select the matching address type.",
                 )
             }
         }
 
-        if (key == null && obj.optString("p2sh_p2wpkh", "").isNotBlank()) {
-            throw IllegalArgumentException(BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE)
-        }
-
         if (key == null) return null
 
-        // Build key-origin string: [fingerprint/path]key — sanitize both fields
+        // Build key-origin string - [fingerprint/path]key - sanitize both fields
         // so a crafted JSON can't inject characters into the key-origin string.
         val fingerprint = sanitizeFingerprint(xfp) ?: return null
         val path = deriv?.let { sanitizeDerivationPath(it) } ?: addressType.accountPath
@@ -339,7 +339,7 @@ object QrFormatParser {
         }
     }
 
-    /** Fingerprints must be exactly 8 hex chars — anything else is dropped, not embedded. */
+    /** Fingerprints must be exactly 8 hex chars - anything else is dropped, not embedded. */
     private fun sanitizeFingerprint(raw: String): String? =
         raw.trim().lowercase().takeIf { it.matches(Regex("^[0-9a-f]{8}$")) }
 
@@ -423,10 +423,48 @@ object QrFormatParser {
     fun completeSeedWord(
         currentInput: String,
         fullWord: String,
-    ): String {
-        val lastSpace = currentInput.lastIndexOf(' ')
-        val prefix = if (lastSpace >= 0) currentInput.take(lastSpace + 1) else ""
-        return "$prefix$fullWord "
+    ): String = completeSeedWordAt(currentInput, currentInput.length, fullWord).first
+
+    /**
+     * The `[start, end)` span of the whitespace-delimited word containing [cursor].
+     * When the cursor sits on a separator, the span is the preceding word; when it sits
+     * at the start of a word, the span is that word.
+     */
+    fun seedWordSpanAt(
+        text: String,
+        cursor: Int,
+    ): Pair<Int, Int> {
+        val safeCursor = cursor.coerceIn(0, text.length)
+        var start = safeCursor
+        while (start > 0 && !text[start - 1].isWhitespace()) {
+            start--
+        }
+        var end = safeCursor
+        while (end < text.length && !text[end].isWhitespace()) {
+            end++
+        }
+        return start to end
+    }
+
+    /**
+     * Replace the word at [cursor] (see [seedWordSpanAt]) with [fullWord]. Returns the
+     * completed text and the new cursor position: just after a trailing space when the
+     * word was the last one (so typing continues with the next word), otherwise just
+     * after the completed word, on the existing separator.
+     */
+    fun completeSeedWordAt(
+        currentInput: String,
+        cursor: Int,
+        fullWord: String,
+    ): Pair<String, Int> {
+        val (start, end) = seedWordSpanAt(currentInput, cursor)
+        val replaced = currentInput.substring(0, start) + fullWord + currentInput.substring(end)
+        val wordEnd = start + fullWord.length
+        return if (end == currentInput.length) {
+            (replaced + " ") to (wordEnd + 1)
+        } else {
+            replaced to wordEnd
+        }
     }
 
     data class ServerConfig(

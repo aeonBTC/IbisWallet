@@ -100,7 +100,7 @@ internal object Blech32Util {
         isMainnet: Boolean,
     ): String {
         require(blindingPubKey.size == 33) { "Blinding public key must be 33 bytes" }
-        require(witnessVersion in 0..16) { "Invalid witness version: $witnessVersion" }
+        require(witnessVersion in 0..16) { "Invalid witness version - $witnessVersion" }
 
         val hrp = if (isMainnet) "lq" else "tlq"
         val payload = blindingPubKey + witnessProgram

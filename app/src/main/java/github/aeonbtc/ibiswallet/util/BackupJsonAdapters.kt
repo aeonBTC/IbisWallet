@@ -77,9 +77,9 @@ object BackupJsonAdapters {
                 "historicalTxFiatEnabled",
                 "liquidExplorer",
                 "liquidExplorerCustomUrl",
-                "boltzApiSource",
+                "arkExplorer",
+                "arkExplorerCustomUrl",
                 "sideSwapApiSource",
-                "preferredSwapService",
             ).forEach { name ->
                 if (!serverSettings.has(name) && appSettings.has(name)) {
                     serverSettings.put(name, appSettings.get(name))
@@ -271,16 +271,7 @@ object BackupJsonAdapters {
                         put("refundAddress", details.refundAddress)
                         put("sendAmountSats", details.sendAmountSats)
                         put("expectedReceiveAmountSats", details.expectedReceiveAmountSats)
-                        put("paymentInput", details.paymentInput)
-                        put("resolvedPaymentInput", details.resolvedPaymentInput)
-                        put("invoice", details.invoice)
                         put("status", details.status)
-                        put("failureReason", details.failureReason)
-                        put("timeoutBlockHeight", details.timeoutBlockHeight)
-                        put("refundPublicKey", details.refundPublicKey)
-                        put("claimPublicKey", details.claimPublicKey)
-                        put("swapTree", details.swapTree)
-                        put("blindingKey", details.blindingKey)
                     },
                 )
             }
@@ -312,19 +303,7 @@ object BackupJsonAdapters {
                 refundAddress = detailsJson.optString("refundAddress").takeIf { it.isNotBlank() },
                 sendAmountSats = detailsJson.optLong("sendAmountSats", 0L),
                 expectedReceiveAmountSats = detailsJson.optLong("expectedReceiveAmountSats", 0L),
-                paymentInput = detailsJson.optString("paymentInput").takeIf { it.isNotBlank() },
-                resolvedPaymentInput = detailsJson.optString("resolvedPaymentInput").takeIf { it.isNotBlank() },
-                invoice = detailsJson.optString("invoice").takeIf { it.isNotBlank() },
                 status = detailsJson.optString("status").takeIf { it.isNotBlank() },
-                failureReason = detailsJson.optString("failureReason").takeIf { it.isNotBlank() },
-                timeoutBlockHeight =
-                    detailsJson.optInt("timeoutBlockHeight").takeIf {
-                        !detailsJson.isNull("timeoutBlockHeight")
-                    },
-                refundPublicKey = detailsJson.optString("refundPublicKey").takeIf { it.isNotBlank() },
-                claimPublicKey = detailsJson.optString("claimPublicKey").takeIf { it.isNotBlank() },
-                swapTree = detailsJson.optString("swapTree").takeIf { it.isNotBlank() },
-                blindingKey = detailsJson.optString("blindingKey").takeIf { it.isNotBlank() },
             )
         }.getOrNull()
 }

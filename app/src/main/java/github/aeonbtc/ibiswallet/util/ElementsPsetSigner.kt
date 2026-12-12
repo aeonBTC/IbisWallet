@@ -3,9 +3,6 @@ package github.aeonbtc.ibiswallet.util
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.math.BigInteger
-import java.security.MessageDigest
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Minimal Elements PSET signer for wallets with a BIP39 passphrase.
@@ -105,7 +102,7 @@ object ElementsPsetSigner {
         val globalMap = readKeyValueMap(buf)
 
         // PSBTv0 embeds the full unsigned tx at global key 0x00. Elements PSET
-        // (PSBTv2) removes that field — reconstruct tx fields from global + per-
+        // (PSBTv2) removes that field - reconstruct tx fields from global + per-
         // input/output maps (BIP 370 / Elements proprietary keys).
         val unsignedTx = globalMap.firstOrNull { it.keyType == PSBT_GLOBAL_UNSIGNED_TX }?.value
         val inputCountFromGlobal = globalMap
@@ -515,7 +512,7 @@ object ElementsPsetSigner {
     }
 
     /**
-     * Elements proprietary keys: type 0xFC, key = compactSize("pset") || subtype || rest.
+     * Elements proprietary keys - type 0xFC, key = compactSize("pset") || subtype || rest.
      */
     private fun findElementsProp(map: List<KvEntry>, type: Int, subtype: Int): ByteArray? {
         for (entry in map) {
@@ -541,7 +538,7 @@ object ElementsPsetSigner {
     /**
      * Parse an Elements transaction serialization for sighash purposes.
      *
-     * Elements wire format (unlike Bitcoin): always `version || wit_flag(0|1) ||
+     * Elements wire format (unlike Bitcoin) - always `version || wit_flag(0|1) ||
      * inputs || outputs || locktime [|| witnesses]`. There is no separate 0x00
      * marker before the flag. Vout high bits encode pegin (bit 30) / issuance
      * (bit 31); the outpoint used in BIP143 hashes drops those bits.
@@ -552,7 +549,7 @@ object ElementsPsetSigner {
 
         val witFlag = buf.read()
         require(witFlag == 0 || witFlag == 1) {
-            "Invalid Elements witness flag: $witFlag"
+            "Invalid Elements witness flag - $witFlag"
         }
 
         val inputCount = readCompactSize(buf)
@@ -581,7 +578,7 @@ object ElementsPsetSigner {
             } else {
                 ByteArray(0)
             }
-            // rust-elements: has_issuance() is !issuance.is_null() (null amount AND null inflation keys).
+            // rust-elements - has_issuance() is !issuance.is_null() (null amount AND null inflation keys).
             val hasIssuance = flaggedIssuance && !isNullIssuance(issuanceData)
 
             inputs.add(TxInput(outpoint, seq, hasIssuance, if (hasIssuance) issuanceData else ByteArray(0)))
@@ -598,7 +595,7 @@ object ElementsPsetSigner {
         return TxInfo(version, locktime, inputs, outputs)
     }
 
-    /** Null AssetIssuance: both amount and inflation_keys are Null (prefix 0x00). */
+    /** Null AssetIssuance - both amount and inflation_keys are Null (prefix 0x00). */
     private fun isNullIssuance(issuanceData: ByteArray): Boolean {
         if (issuanceData.size < 66) return true
         // nonce(32) + entropy(32) + amount_prefix + inflation_prefix
@@ -674,7 +671,7 @@ object ElementsPsetSigner {
     }
 
     /**
-     * Elements BIP143 issuances prefimage: each input contributes either its
+     * Elements BIP143 issuances prefimage - each input contributes either its
      * full `AssetIssuance` serialization, or a single 0x00 when absent
      * (rust-elements `common_cache.issuances`, not a null issuance struct).
      */
@@ -725,14 +722,14 @@ object ElementsPsetSigner {
         val out = ByteArrayOutputStream()
         out.write(version)
 
-        // hashPrevouts — zero if ANYONECANPAY
+        // hashPrevouts - zero if ANYONECANPAY
         out.write(if (anyoneCanPay) zeroHash else hashPrevouts)
 
-        // hashSequences — zero if ANYONECANPAY or SINGLE or NONE
+        // hashSequences - zero if ANYONECANPAY or SINGLE or NONE
         val includeSequences = !anyoneCanPay && baseType != SIGHASH_SINGLE && baseType != SIGHASH_NONE
         out.write(if (includeSequences) hashSequences else zeroHash)
 
-        // hashIssuances (Elements) — zero if ANYONECANPAY
+        // hashIssuances (Elements) - zero if ANYONECANPAY
         out.write(if (anyoneCanPay) zeroHash else hashIssuances)
 
         // input-specific
@@ -745,7 +742,7 @@ object ElementsPsetSigner {
             out.write(inputIssuance)
         }
 
-        // hashOutputs — for SINGLE/NONE the caller supplies the preimage hash
+        // hashOutputs - for SINGLE/NONE the caller supplies the preimage hash
         // (single-output hash or zero). For ALL it is hash of all outputs.
         out.write(hashOutputs)
 
@@ -1018,17 +1015,6 @@ object ElementsPsetSigner {
             if (n < 0) error("Unexpected end of PSET stream")
             pos += n
         }
-    }
-
-    private fun sha256(data: ByteArray): ByteArray =
-        MessageDigest.getInstance("SHA-256").digest(data)
-
-    private fun sha256d(data: ByteArray): ByteArray = sha256(sha256(data))
-
-    private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key, "HmacSHA256"))
-        return mac.doFinal(data)
     }
 
     private fun ByteArray.toHex(): String =

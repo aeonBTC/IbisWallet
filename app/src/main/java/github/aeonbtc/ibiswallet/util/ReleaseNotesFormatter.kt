@@ -11,7 +11,7 @@ import androidx.compose.ui.text.withStyle
 
 /**
  * Lightweight GitHub-flavored release-notes formatter.
- * Handles the common subset used in release bodies: headings, lists, bold/italic/code, links.
+ * Handles the common subset used in release bodies - headings, lists, bold/italic/code, links.
  */
 object ReleaseNotesFormatter {
     fun toAnnotatedString(markdown: String): AnnotatedString {

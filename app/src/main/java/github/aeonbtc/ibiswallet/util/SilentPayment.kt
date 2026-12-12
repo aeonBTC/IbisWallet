@@ -8,9 +8,9 @@ internal object SilentPayment {
     private const val MAINNET_HRP = "sp"
     private const val BECH32M_CONST = 0x2bc830a3
     private const val CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-    // BIP-352 recipient-group cap: at most one output per tweak index k per
+    // BIP-352 recipient-group cap - at most one output per tweak index k per
     // scan key, and receivers scan k = 0..K_MAX. Kept in sync with
-    // RECEIVE_K_MAX below — a send with more recipients per scan key would
+    // RECEIVE_K_MAX below - a send with more recipients per scan key would
     // produce outputs the receiver never scans for.
     private const val K_MAX = 2323
 
@@ -132,6 +132,8 @@ internal object SilentPayment {
         val tweakIndex: Int,
         val isChange: Boolean,
         val spendPrivateKey: ByteArray,
+        /** BIP-352 label this output was found under. Null = unlabeled, 0 = change. */
+        val label: Int? = null,
     ) {
         override fun equals(other: Any?): Boolean {
             if (this === other) return true
@@ -142,7 +144,8 @@ internal object SilentPayment {
                 xOnlyPublicKey.contentEquals(other.xOnlyPublicKey) &&
                 tweakIndex == other.tweakIndex &&
                 isChange == other.isChange &&
-                spendPrivateKey.contentEquals(other.spendPrivateKey)
+                spendPrivateKey.contentEquals(other.spendPrivateKey) &&
+                label == other.label
         }
 
         override fun hashCode(): Int {
@@ -153,6 +156,7 @@ internal object SilentPayment {
             result = 31 * result + tweakIndex
             result = 31 * result + isChange.hashCode()
             result = 31 * result + spendPrivateKey.contentHashCode()
+            result = 31 * result + (label ?: 0)
             return result
         }
     }
@@ -180,7 +184,7 @@ internal object SilentPayment {
             val (hrp, data) = decodeBech32m(trimmed)
             require(hrp == MAINNET_HRP) { "Only mainnet silent payment addresses are supported" }
             require(data.isNotEmpty()) { "Unsupported silent payment version" }
-            // BIP-352 forward compatibility: v0 requires exactly 66 bytes;
+            // BIP-352 forward compatibility - v0 requires exactly 66 bytes;
             // v1-v30 readers use the first 66 bytes and ignore the rest; v31
             // is reserved for backwards-incompatible changes and must fail.
             val version = data.first()
@@ -247,9 +251,9 @@ internal object SilentPayment {
         serializeCompressed(multiplyGenerator(scalarFromBytes(privateKey)))
 
     /**
-     * BIP-352 label preimage: `ser256(b_scan) || ser32(m)` — the 32-byte scan
+     * BIP-352 label preimage - `ser256(b_scan) || ser32(m)` - the 32-byte scan
      * *private* key concatenated with the big-endian label index. Exposed so
-     * a regression test pins the format: hashing the compressed *public* key
+     * a regression test pins the format - hashing the compressed *public* key
      * here instead scans for a tweak no compliant sender ever produces, which
      * silently hides genuine change outputs.
      */
@@ -263,13 +267,43 @@ internal object SilentPayment {
     }
 
     /**
+     * BIP-352 labeled addresses. `B_m = B_spend + hash_BIP0352/Label(
+     * ser256(b_scan) || ser32(m)) * G`. Label 0 is reserved for change and
+     * must never be handed out as a receive address.
+     */
+    fun labelTweakScalar(
+        scanPrivateKey: ByteArray,
+        label: Int,
+    ): BigInteger {
+        require(scanPrivateKey.size == 32) { "Scan private key must be 32 bytes" }
+        require(label > 0) { "Label 0 is reserved for change" }
+        return taggedHashScalar("BIP0352/Label", labelPreimage(scanPrivateKey, label))
+    }
+
+    fun labeledSpendPublicKey(
+        scanPrivateKey: ByteArray,
+        spendPublicKey: ByteArray,
+        label: Int,
+    ): ByteArray {
+        val spendPoint = decodePublicKey(spendPublicKey)
+            ?: throw IllegalArgumentException("Invalid silent payment spend key")
+        val tweakPoint = multiplyGenerator(labelTweakScalar(scanPrivateKey, label))
+        val labeled = addPoints(spendPoint, tweakPoint)
+            ?: throw IllegalArgumentException("Invalid labeled spend key")
+        return serializeCompressed(labeled)
+    }
+
+    fun labeledAddress(
+        keys: ReceiverKeys,
+        label: Int,
+    ): String = encodeAddress(keys.scanPublicKey, labeledSpendPublicKey(keys.scanPrivateKey, keys.spendPublicKey, label))
+
+    /**
      * Scan transaction outputs for payments to our silent payment address.
      *
-     * Matches plain outputs (key `m = 0`) and change outputs (label `m = 0`
-     * tweak on the scan key). Custom BIP-352 labels (`m = 1, 2, ...`) are NOT
-     * scanned — a sender paying a labeled address derived from our keys will
-     * not be detected. This is a documented limitation, not a silent bug:
-     * our displayed receive address never carries labels.
+     * Matches plain outputs (key `m = 0`), every label in [labels] (label ->
+     * labeled spend public key), and change outputs (label `m = 0` tweak on the
+     * scan key). Label 0 must never appear in [labels].
      */
     fun scanOutputs(
         tweakKey: ByteArray,
@@ -277,6 +311,7 @@ internal object SilentPayment {
         spendPrivateKey: ByteArray,
         spendPublicKey: ByteArray,
         outputs: List<TxOutput>,
+        labels: Map<Int, ByteArray> = emptyMap(),
         maxK: Int = RECEIVE_K_MAX,
     ): List<FoundOutput> {
         val tweakPoint =
@@ -287,8 +322,8 @@ internal object SilentPayment {
         val spendPoint =
             decodePublicKey(spendPublicKey)
                 ?: throw IllegalArgumentException("Invalid spend public key")
-        // BIP-352 labels tweak with ser256(b_scan) — the 32-byte scan
-        // *private* key — concatenated with the label index. Using the
+        // BIP-352 labels tweak with ser256(b_scan) - the 32-byte scan
+        // *private* key - concatenated with the label index. Using the
         // compressed public key here instead scans for a tweak no compliant
         // sender ever produces, so genuine label-0 change outputs (e.g. from
         // another wallet recovering the same seed) would be missed.
@@ -319,6 +354,7 @@ internal object SilentPayment {
             baseSpend: EcPoint,
             baseScalar: BigInteger,
             isChange: Boolean,
+            label: Int? = null,
         ) {
             var k = 0
             while (k < maxK && remaining.isNotEmpty()) {
@@ -345,6 +381,7 @@ internal object SilentPayment {
                             tweakIndex = k,
                             isChange = isChange,
                             spendPrivateKey = outputScalar.toByteArray32(),
+                            label = label,
                         )
                     k += 1
                 } else {
@@ -354,7 +391,16 @@ internal object SilentPayment {
         }
 
         matchAgainst(spendPoint, spendScalar, isChange = false)
-        matchAgainst(changeSpendPoint, changeSpendScalar, isChange = true)
+        labels
+            .filterKeys { it > 0 }
+            .toSortedMap()
+            .forEach { (label, labeledSpendPublicKey) ->
+                val labeledPoint = decodePublicKey(labeledSpendPublicKey)
+                    ?: throw IllegalArgumentException("Invalid labeled spend key")
+                val labelScalar = spendScalar.add(labelTweakScalar(scanPrivateKey, label)).mod(curveOrder)
+                matchAgainst(labeledPoint, labelScalar, isChange = false, label = label)
+            }
+        matchAgainst(changeSpendPoint, changeSpendScalar, isChange = true, label = 0)
         return found.sortedBy { it.vout }
     }
 
@@ -372,7 +418,7 @@ internal object SilentPayment {
         return byteArrayOf(0x51, 0x20) + xOnlyPublicKey
     }
 
-    // BIP-352: `allVinOutpoints` must be EVERY input of the transaction, not just
+    // BIP-352 - `allVinOutpoints` must be EVERY input of the transaction, not just
     // the eligible subset. It is a required parameter (no default) so future
     // callers cannot silently hash only eligible outpoints and burn outputs.
     fun createOutputKeys(
@@ -399,7 +445,7 @@ internal object SilentPayment {
         val inputPubKeySum = multiplyGenerator(inputScalarSum)
         // BIP-352 hashes the lexicographically smallest outpoint of EVERY
         // transaction input (eligible or not). Never fall back to the eligible
-        // subset: hashing the wrong outpoint set produces outputs the
+        // subset - hashing the wrong outpoint set produces outputs the
         // receiver can never find, burning funds.
         require(allVinOutpoints.isNotEmpty()) { "Silent payments require all transaction outpoints" }
         val inputHash = inputHash(allVinOutpoints, inputPubKeySum)
@@ -470,10 +516,10 @@ internal object SilentPayment {
      *
      * A derivation mismatch (wrong seed, stale custom path, cross-wallet
      * race) would otherwise produce outputs the receiver can never find while
-     * the transaction itself broadcasts fine — silent fund burning. Callers
+     * the transaction itself broadcasts fine - silent fund burning. Callers
      * must refuse to build the transaction when this returns false.
      *
-     * [privateKey] is the key as used in the scalar sum: the raw key for
+     * [privateKey] is the key as used in the scalar sum - the raw key for
      * P2PKH/P2WPKH, the tweaked output key for P2TR (even-Y normalized here).
      */
     fun inputKeyMatchesScript(
@@ -581,13 +627,7 @@ internal object SilentPayment {
     // Hand-rolled because BDK's miniscript cannot parse rawtr() descriptors,
     // the only descriptor form matching a BIP-352 output key. Every signature
     // produced here is re-verified (self-check + miniscript interpreter in
-    // finalize()), so a bug fails the send — it can never move funds wrongly.
-
-    private fun hmacSha256(key: ByteArray, data: ByteArray): ByteArray {
-        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
-        mac.init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA256"))
-        return mac.doFinal(data)
-    }
+    // finalize()), so a bug fails the send - it can never move funds wrongly.
 
     private fun hasEvenY(point: EcPoint): Boolean = !point.y.testBit(0)
 
@@ -613,9 +653,9 @@ internal object SilentPayment {
         auxRand: ByteArray? = null,
     ): ByteArray {
         require(message.size == 32) { "BIP-340 message must be 32 bytes" }
-        var dPrime = scalarFromBytes(privateKey)
-        var point = multiplyGenerator(dPrime)
-        var d = if (hasEvenY(point)) dPrime else curveOrder.subtract(dPrime)
+        val dPrime = scalarFromBytes(privateKey)
+        val point = multiplyGenerator(dPrime)
+        val d = if (hasEvenY(point)) dPrime else curveOrder.subtract(dPrime)
         val random = java.security.SecureRandom()
         while (true) {
             val aux = auxRand ?: ByteArray(32).also { random.nextBytes(it) }
@@ -690,12 +730,40 @@ internal object SilentPayment {
         val sequence: UInt,
         val prevScriptPubKey: ByteArray,
         val prevValueSats: ULong,
-    )
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is SighashTxIn) return false
+            return txidHex == other.txidHex &&
+                vout == other.vout &&
+                sequence == other.sequence &&
+                prevScriptPubKey.contentEquals(other.prevScriptPubKey) &&
+                prevValueSats == other.prevValueSats
+        }
+
+        override fun hashCode(): Int {
+            var result = txidHex.hashCode()
+            result = 31 * result + vout.hashCode()
+            result = 31 * result + sequence.hashCode()
+            result = 31 * result + prevScriptPubKey.contentHashCode()
+            result = 31 * result + prevValueSats.hashCode()
+            return result
+        }
+    }
 
     data class SighashTxOut(
         val valueSats: ULong,
         val scriptPubKey: ByteArray,
-    )
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is SighashTxOut) return false
+            return valueSats == other.valueSats &&
+                scriptPubKey.contentEquals(other.scriptPubKey)
+        }
+
+        override fun hashCode(): Int = 31 * valueSats.hashCode() + scriptPubKey.contentHashCode()
+    }
 
     fun taprootKeySpendSighash(
         version: Int,
@@ -778,7 +846,7 @@ internal object SilentPayment {
     // BDK exposes no API to set per-input fields, so taproot key-path data
     // is injected at the byte level. Miniscript finalize requires
     // tap_key_origins to build a descriptor for foreign P2TR, which BIP-352
-    // outputs never have — so we also write final_script_witness (0x08) and
+    // outputs never have - so we also write final_script_witness (0x08) and
     // skip the interpreter for those inputs.
 
     private const val PSBT_IN_FINAL_SCRIPTWITNESS = 0x08
@@ -923,7 +991,7 @@ internal object SilentPayment {
             val withSigs =
                 if (extra != null) {
                     // Replace any pre-existing taproot fields instead of
-                    // appending duplicates: duplicate map keys are invalid
+                    // appending duplicates - duplicate map keys are invalid
                     // BIP174 for strict parsers (e.g. re-injection into an
                     // already-signed input, or a BDK-signed P2TR input).
                     val base =
@@ -1165,9 +1233,6 @@ internal object SilentPayment {
         require(scalar > BigInteger.ZERO && scalar < curveOrder) { "Invalid private key" }
         return scalar
     }
-
-    private fun sha256(data: ByteArray): ByteArray =
-        MessageDigest.getInstance("SHA-256").digest(data)
 
     private fun Int.toUInt32Bytes(): ByteArray {
         require(this >= 0) { "Negative uint32" }

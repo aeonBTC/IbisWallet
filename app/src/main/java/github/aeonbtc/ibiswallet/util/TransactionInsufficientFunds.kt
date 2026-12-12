@@ -11,7 +11,7 @@ fun Throwable.isTransactionInsufficientFundsError(): Boolean {
         details.contains("coin selection", ignoreCase = true) ||
         details.contains("insufficientfunds", ignoreCase = true) ||
         details.contains("missing_sats", ignoreCase = true) ||
-        // Breez 0.25 exit underfunding: `InsufficientCpfpFunds(requiredSat=N)`
+        // Breez 0.25 exit underfunding - `InsufficientCpfpFunds(requiredSat=N)`
         // carries no "insufficient" prose, only the required amount.
         details.contains("requiredsat", ignoreCase = true)
     ) {

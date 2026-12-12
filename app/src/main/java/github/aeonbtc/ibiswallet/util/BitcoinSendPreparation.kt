@@ -20,6 +20,7 @@ internal data class BitcoinSendPreparationCacheKey(
     val recipientAddresses: List<String>,
     val recipientAmounts: List<ULong>,
     val isMaxSend: Boolean,
+    val excludeSilentPaymentUtxos: Boolean = false,
 )
 
 internal fun buildSingleBitcoinSendPreparationKey(
@@ -29,6 +30,7 @@ internal fun buildSingleBitcoinSendPreparationKey(
     feeRateSatPerVb: Double,
     selectedOutpoints: List<String>,
     isMaxSend: Boolean,
+    excludeSilentPaymentUtxos: Boolean = false,
 ): BitcoinSendPreparationCacheKey =
     BitcoinSendPreparationCacheKey(
         state = state,
@@ -37,6 +39,7 @@ internal fun buildSingleBitcoinSendPreparationKey(
         recipientAddresses = listOf(recipientAddress),
         recipientAmounts = listOf(if (isMaxSend) 0UL else amountSats),
         isMaxSend = isMaxSend,
+        excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
     )
 
 internal fun buildMultiBitcoinSendPreparationKey(

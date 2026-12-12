@@ -28,7 +28,7 @@ class BiometricKeyUnavailableException(cause: Throwable?) :
 
 object BiometricCrypto {
     /**
-     * Enrollment cipher: may create or (for a legacy invalidated key) replace the
+     * Enrollment cipher - may create or (for a legacy invalidated key) replace the
      * key. This is only used from an already-unlocked session (PIN verified), so
      * replacing the key cannot orphan a wrap that the user cannot otherwise
      * recover. Never call this from the unlock/prewarm path.
@@ -37,7 +37,7 @@ object BiometricCrypto {
         BiometricPrompt.CryptoObject(getOrCreateBiometricCipherForEnrollment())
 
     /**
-     * Unlock cipher: uses ONLY an existing key. It never creates or deletes a
+     * Unlock cipher - uses ONLY an existing key. It never creates or deletes a
      * key, so a missing/invalidated key can never silently destroy the only
      * copy of the biometric wrap.
      */
@@ -133,7 +133,7 @@ object BiometricCrypto {
 
     /**
      * Canary key with setInvalidatedByBiometricEnrollment(true). It wraps NOTHING,
-     * so its invalidation can never destroy wallet data — it only signals that the
+     * so its invalidation can never destroy wallet data - it only signals that the
      * device's fingerprint enrollment changed since [armTripwire] last ran.
      */
     fun isEnrollmentChanged(): Boolean = tripwireStatus() == TripwireStatus.CHANGED
@@ -157,7 +157,7 @@ object BiometricCrypto {
         } catch (e: KeyPermanentlyInvalidatedException) {
             TripwireStatus.CHANGED
         } catch (e: Exception) {
-            // Fail closed — callers decide whether to block or retry. Never report
+            // Fail closed - callers decide whether to block or retry. Never report
             // a possibly-changed enrollment as OK.
             TripwireStatus.UNKNOWN
         }

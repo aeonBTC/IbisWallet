@@ -26,7 +26,7 @@ object Bbqr {
     const val ENCODING_BASE32 = '2'
     const val ENCODING_ZLIB = 'Z'
 
-    /** Fixed 8-char header: "B$" + encoding + fileType + 2-digit count + 2-digit index */
+    /** Fixed 8-char header - "B$" + encoding + fileType + 2-digit count + 2-digit index */
     private const val HEADER_LEN = 8
 
     /** RFC 4648 Base32 alphabet (uppercase, no padding) */
@@ -45,7 +45,7 @@ object Bbqr {
     )
 
     /**
-     * Split modulus per encoding — each QR frame's encoded data length must be
+     * Split modulus per encoding - each QR frame's encoded data length must be
      * a multiple of this value (except possibly the last frame) so that the
      * frame decodes to an integer number of bytes.
      */
@@ -69,7 +69,7 @@ object Bbqr {
      *
      * @param data       Raw binary data to encode
      * @param fileType   One-char file type code (J, U, P, T, etc.)
-     * @param encoding   Preferred encoding: '2' (Base32, default), 'Z' (Zlib+Base32), 'H' (Hex)
+     * @param encoding   Preferred encoding - '2' (Base32, default), 'Z' (Zlib+Base32), 'H' (Hex)
      * @param minVersion Minimum QR version to consider (1-40, default 5)
      * @param maxVersion Maximum QR version to consider (1-40, default 40)
      * @param minSplit   Minimum number of QR codes (default 1)
@@ -299,7 +299,7 @@ object Bbqr {
         }
 
         if (options.isEmpty()) {
-            // Fallback: use max version with whatever split count needed
+            // Fallback - use max version with whatever split count needed
             val baseCap = QR_ALNUM_CAPACITY[maxVersion] - HEADER_LEN
             val adjustedCap = baseCap - (baseCap % mod)
             val count = numQrNeeded(encodedLen, baseCap, adjustedCap)
@@ -369,7 +369,7 @@ object Bbqr {
         for (i in 0 until len) {
             val hi = Character.digit(hex[i * 2], 16)
             val lo = Character.digit(hex[i * 2 + 1], 16)
-            // Strict: invalid hex must fail the whole decode, not silently
+            // Strict - invalid hex must fail the whole decode, not silently
             // become 0xFF bytes that corrupt the payload.
             require(hi >= 0 && lo >= 0) { "Invalid hex character in BBQr payload" }
             result[i] = ((hi shl 4) or lo).toByte()
@@ -407,9 +407,9 @@ object Bbqr {
 
         for (c in encoded) {
             val value = BASE32_ALPHABET.indexOf(c.uppercaseChar())
-            // Strict: invalid chars must fail the whole decode, not silently
+            // Strict - invalid chars must fail the whole decode, not silently
             // shift every subsequent bit group.
-            require(value >= 0) { "Invalid base32 character in BBQr payload: '$c'" }
+            require(value >= 0) { "Invalid base32 character in BBQr payload - '$c'" }
 
             buffer = (buffer shl 5) or value
             bitsLeft += 5

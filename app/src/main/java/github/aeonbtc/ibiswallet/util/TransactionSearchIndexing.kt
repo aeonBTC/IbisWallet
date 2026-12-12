@@ -155,9 +155,7 @@ fun buildLiquidTransactionSearchDocument(
         sortTimestampSeconds = transaction.timestamp,
         sortHeight = transaction.height?.toLong(),
         isSwap = source == LiquidTxSource.CHAIN_SWAP,
-        isLightning =
-            source == LiquidTxSource.LIGHTNING_RECEIVE_SWAP ||
-                source == LiquidTxSource.LIGHTNING_SEND_SWAP,
+        isLightning = false,
         isNative = source == LiquidTxSource.NATIVE,
         hasUsdt = transaction.deltaForAsset(LiquidAsset.USDT_ASSET_ID) != 0L,
         label = transactionLabel ?: transaction.memo,

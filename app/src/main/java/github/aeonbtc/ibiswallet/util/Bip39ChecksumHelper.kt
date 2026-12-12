@@ -6,7 +6,7 @@ import java.security.MessageDigest
  * BIP39 checksum-word helper for dice-generated seeds.
  *
  * When the first 11 (of 12) or 23 (of 24) words are fixed, the last word is
- * constrained by the BIP39 checksum: 11 known words leave 128 valid
+ * constrained by the BIP39 checksum - 11 known words leave 128 valid
  * completions (7 free entropy bits + 4 checksum bits), 23 known words leave
  * 8 (3 free entropy bits + 8 checksum bits).
  *
@@ -25,7 +25,7 @@ object Bip39ChecksumHelper {
         when (wordCount) {
             12 -> 50
             24 -> 100
-            else -> throw IllegalArgumentException("Unsupported word count: $wordCount")
+            else -> throw IllegalArgumentException("Unsupported word count - $wordCount")
         }
 
     /**
@@ -79,7 +79,7 @@ object Bip39ChecksumHelper {
             when (wordCount) {
                 12 -> 16
                 24 -> 32
-                else -> throw IllegalArgumentException("Unsupported word count: $wordCount")
+                else -> throw IllegalArgumentException("Unsupported word count - $wordCount")
             }
         return diceOnlyEntropy(diceText, sizeBytes)
     }
@@ -115,6 +115,29 @@ object Bip39ChecksumHelper {
     }
 
     /**
+     * Expand abbreviated tokens (ColdCard-style, 4+ chars) that uniquely prefix exactly
+     * one wordlist word. Full words, ambiguous prefixes, short tokens and unknown words
+     * pass through unchanged so validation can flag them. Unlike
+     * `QrFormatParser.expandAbbreviatedMnemonic` this has no word-count gate, which makes
+     * it usable for the 11/23-word checksum prefixes (M4).
+     */
+    fun expandAbbreviatedPrefixes(
+        tokens: List<String>,
+        wordlist: List<String>,
+    ): List<String> {
+        if (wordlist.size != 2048) return tokens
+        val wordSet = wordlist.toSet()
+        return tokens.map { token ->
+            if (token in wordSet || token.length < 4) {
+                token
+            } else {
+                val matches = wordlist.filter { it.startsWith(token) }
+                if (matches.size == 1) matches[0] else token
+            }
+        }
+    }
+
+    /**
      * Validate a full BIP39 mnemonic against [wordlist] (word membership +
      * checksum). Supports 12/15/18/21/24-word lengths.
      */
@@ -123,6 +146,7 @@ object Bip39ChecksumHelper {
         wordlist: List<String>,
     ): Boolean {
         if (wordlist.size != 2048 || words.isEmpty()) return false
+        if (words.size !in setOf(12, 15, 18, 21, 24)) return false
         val totalBits = words.size * 11
         if (totalBits % 33 != 0) return false
         val indexOf = wordlist.withIndex().associate { (index, word) -> word to index }
@@ -136,7 +160,7 @@ object Bip39ChecksumHelper {
      * [MIN_DICE_ROLLS] digits or any digit outside 1-6, or [candidateCount]
      * is not positive.
      *
-     * Modulo-bias note: the first 4 digest bytes form a uint32 reduced mod
+     * Modulo-bias note - the first 4 digest bytes form a uint32 reduced mod
      * [candidateCount]. This is unbiased only when [candidateCount] divides
      * 2^32 (e.g. 128 or 8, the checksum-candidate sizes used here). Do not
      * reuse with arbitrary counts without rejection sampling.
@@ -157,7 +181,7 @@ object Bip39ChecksumHelper {
     }
 
     /**
-     * Check BIP39 checksum: first [entropyBits] bits are entropy, the rest must
+     * Check BIP39 checksum - first [entropyBits] bits are entropy, the rest must
      * equal the leading bits of SHA-256(entropy).
      */
     private fun checkBits(

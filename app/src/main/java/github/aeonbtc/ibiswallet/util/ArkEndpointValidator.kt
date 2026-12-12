@@ -47,7 +47,7 @@ object ArkEndpointValidator {
 
     /**
      * Non-mainnet marker in the URL host (`testnet`/`signet`/`regtest`/…), or null
-     * when the host looks like mainnet (or is unparseable, e.g. a bare host:port —
+     * when the host looks like mainnet (or is unparseable, e.g. a bare host:port -
      * callers treat unknown as mainnet and only block on a positive marker mismatch).
      */
     fun networkMarker(url: String): String? {
@@ -60,7 +60,7 @@ object ArkEndpointValidator {
     }
 
     /**
-     * ASP and Esplora must target the same Bitcoin network — Bark always opens
+     * ASP and Esplora must target the same Bitcoin network - Bark always opens
      * `Network.BITCOIN`, so a testnet URL paired with a mainnet URL passes per-URL
      * validation but can never open. Reject with a clear reason instead of a
      * cryptic handshake failure.
@@ -76,7 +76,7 @@ object ArkEndpointValidator {
         val esploraMark = networkMarker(esploraUrl)
         if (aspMark != esploraMark) {
             return "ASP and Esplora look like different networks " +
-                "(ASP: ${aspMark ?: "mainnet"}, Esplora: ${esploraMark ?: "mainnet"})"
+                "(ASP - ${aspMark ?: "mainnet"}, Esplora - ${esploraMark ?: "mainnet"})"
         }
         return null
     }

@@ -1,5 +1,7 @@
 package github.aeonbtc.ibiswallet.util
 
+import android.content.Context
+import github.aeonbtc.ibiswallet.R
 import java.net.InetAddress
 import java.net.URI
 import java.net.URISyntaxException
@@ -13,43 +15,53 @@ object ServerUrlValidator {
     private val dnsLabelRegex = Regex("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
     private val onionServiceRegex = Regex("^(?:[a-z2-7]{16}|[a-z2-7]{56})$")
 
-    fun validate(url: String): String? {
+    fun validate(url: String, context: Context? = null): String? {
         val trimmed = url.trim()
-        if (trimmed.isEmpty()) return "URL cannot be empty"
+        if (trimmed.isEmpty()) return msg(context, R.string.server_url_err_empty, "URL cannot be empty")
 
         val uri =
             try {
                 URI(trimmed)
             } catch (_: URISyntaxException) {
-                return "URL is invalid"
+                return msg(context, R.string.server_url_err_invalid, "URL is invalid")
             } catch (_: IllegalArgumentException) {
-                return "URL is invalid"
+                return msg(context, R.string.server_url_err_invalid, "URL is invalid")
             }
 
         val scheme = uri.scheme?.lowercase(Locale.US)
         if (scheme != "http" && scheme != "https") {
-            return "URL must start with http:// or https://"
+            return msg(context, R.string.server_url_err_scheme, "URL must start with http:// or https://")
         }
 
         val serverUri =
             try {
                 uri.parseServerAuthority()
             } catch (_: URISyntaxException) {
-                return "URL host or port is invalid"
+                return msg(context, R.string.server_url_err_host_port, "URL host or port is invalid")
             }
 
-        if (serverUri.rawUserInfo != null) return "URL cannot include credentials"
-        if (serverUri.rawQuery != null) return "URL cannot include query parameters"
-        if (serverUri.rawFragment != null) return "URL cannot include a fragment"
+        if (serverUri.rawUserInfo != null) {
+            return msg(context, R.string.server_url_err_credentials, "URL cannot include credentials")
+        }
+        if (serverUri.rawQuery != null) {
+            return msg(context, R.string.server_url_err_query, "URL cannot include query parameters")
+        }
+        if (serverUri.rawFragment != null) {
+            return msg(context, R.string.server_url_err_fragment, "URL cannot include a fragment")
+        }
 
         val rawAuthority = serverUri.rawAuthority
-        if (rawAuthority.isNullOrBlank()) return "URL must include a host"
-        if (hasInvalidPort(rawAuthority, serverUri.port)) return "URL port is invalid"
+        if (rawAuthority.isNullOrBlank()) {
+            return msg(context, R.string.server_url_err_host_required, "URL must include a host")
+        }
+        if (hasInvalidPort(rawAuthority, serverUri.port)) {
+            return msg(context, R.string.server_url_err_port, "URL port is invalid")
+        }
 
-        val host = serverUri.host ?: return "URL host is invalid"
-        if (!isValidHost(host)) return "URL host is invalid"
+        val host = serverUri.host ?: return msg(context, R.string.server_url_err_host, "URL host is invalid")
+        if (!isValidHost(host)) return msg(context, R.string.server_url_err_host, "URL host is invalid")
 
-        return validatePath(serverUri)
+        return validatePath(serverUri, context)
     }
 
     fun normalize(url: String): String = url.trim()
@@ -92,16 +104,30 @@ object ServerUrlValidator {
      * whitespace, control characters, embedded credentials, and ports outside
      * 1..65535.
      */
-    fun validateHostAndPort(host: String, port: Int): String? {
+    fun validateHostAndPort(host: String, port: Int, context: Context? = null): String? {
         val trimmed = host.trim()
-        if (trimmed.isEmpty()) return "Host cannot be empty"
-        if (port !in 1..MAX_PORT) return "Port is invalid"
-        if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return "Host contains invalid characters"
-        if (trimmed.contains('/') || trimmed.contains('@') || trimmed.contains('\\') || trimmed.contains('?') || trimmed.contains('#')) {
-            return "Host must not contain path, credentials, or query"
+        if (trimmed.isEmpty()) return msg(context, R.string.server_host_err_empty, "Host cannot be empty")
+        if (port !in 1..MAX_PORT) return msg(context, R.string.server_host_err_port, "Port is invalid")
+        if (trimmed.any { it.isWhitespace() || it.isISOControl() }) {
+            return msg(context, R.string.server_host_err_chars, "Host contains invalid characters")
         }
-        return if (isValidHost(trimmed)) null else "Host is invalid"
+        if (trimmed.contains('/') || trimmed.contains('@') || trimmed.contains('\\') || trimmed.contains('?') || trimmed.contains('#')) {
+            return msg(
+                context,
+                R.string.server_host_err_path,
+                "Host must not contain path, credentials, or query",
+            )
+        }
+        return if (isValidHost(trimmed)) null else msg(context, R.string.server_host_err_invalid, "Host is invalid")
     }
+
+    /**
+     * Remove whitespace from a host or port field. Server addresses and ports
+     * never contain spaces, so pasted values (and legacy entries) should be
+     * usable instead of failing validation after the fact.
+     */
+    fun stripSpaces(value: String): String =
+        value.filterNot { it.isWhitespace() || Character.isSpaceChar(it) }
 
     private fun isValidHost(host: String): Boolean {
         val normalized = host.trim().removeSurrounding("[", "]").removeSuffix(".")
@@ -184,30 +210,41 @@ object ServerUrlValidator {
         return port !in 1..MAX_PORT
     }
 
-    private fun validatePath(uri: URI): String? {
+    private fun validatePath(uri: URI, context: Context?): String? {
         val rawPath = uri.rawPath ?: return null
         if (rawPath.isEmpty()) return null
-        if (!rawPath.startsWith("/")) return "URL path is invalid"
-        if (rawPath.contains('\\')) return "URL path is invalid"
+        if (!rawPath.startsWith("/")) {
+            return msg(context, R.string.server_url_err_path, "URL path is invalid")
+        }
+        if (rawPath.contains('\\')) {
+            return msg(context, R.string.server_url_err_path, "URL path is invalid")
+        }
 
         rawPath.split("/").forEach { segment ->
             val decodedSegment =
                 try {
                     URLDecoder.decode(segment, Charsets.UTF_8.name())
                 } catch (_: IllegalArgumentException) {
-                    return "URL path is invalid"
+                    return msg(context, R.string.server_url_err_path, "URL path is invalid")
                 }
 
             if (decodedSegment == "." || decodedSegment == "..") {
-                return "URL path cannot contain traversal segments"
+                return msg(
+                    context,
+                    R.string.server_url_err_path_traversal,
+                    "URL path cannot contain traversal segments",
+                )
             }
             if (decodedSegment.contains('/') || decodedSegment.contains('\\')) {
-                return "URL path is invalid"
+                return msg(context, R.string.server_url_err_path, "URL path is invalid")
             }
         }
 
         return null
     }
+
+    private fun msg(context: Context?, resId: Int, fallback: String): String =
+        context?.getString(resId) ?: fallback
 
     private const val MAX_DNS_LABEL_LENGTH = 63
     private const val MAX_DNS_HOST_LENGTH = 253

@@ -65,7 +65,7 @@ data class Bip329LabelCounts(
  * - Export/Import of JSONL (newline-delimited JSON) label files
  * - Import of Electrum CSV history files (txid,label,...)
  *
- * Record types: tx, addr, pubkey, input, output, xpub
+ * Record types - tx, addr, pubkey, input, output, xpub
  * Ibis stores tx and addr labels; other types are parsed but only tx/addr are persisted.
  */
 object Bip329Labels {
@@ -94,18 +94,22 @@ object Bip329Labels {
     /**
      * Build the BIP 329 `origin` field for a wallet.
      * Returns an abbreviated output descriptor with key origin but no actual keys.
-     * Example: "wpkh([d34db33f/84'/0'/0'])"
+     * Example - "wpkh([d34db33f/84'/0'/0'])"
      */
     fun buildOrigin(
         addressType: AddressType,
         fingerprint: String?,
+        derivationPath: String? = null,
     ): String? {
         if (fingerprint.isNullOrBlank() || fingerprint.length != 8) return null
         val fp = fingerprint.lowercase()
-        val path = addressType.accountPath
+        // Multisig wallets pass the first cosigner's path; single-sig uses the
+        // address type's account path.
+        val path = derivationPath?.trim()?.takeIf { it.isNotBlank() } ?: addressType.accountPath
         return when (addressType) {
             AddressType.LEGACY -> "pkh([$fp/$path])"
             AddressType.SEGWIT -> "wpkh([$fp/$path])"
+            AddressType.NESTED_SEGWIT -> "sh(wpkh([$fp/$path]))"
             AddressType.TAPROOT -> "tr([$fp/$path])"
         }
     }
@@ -167,9 +171,9 @@ object Bip329Labels {
 
     /**
      * Parse BIP 329 JSONL content or Electrum CSV and return imported labels.
-     * Handles mixed content gracefully — invalid lines are counted but skipped.
+     * Handles mixed content gracefully - invalid lines are counted but skipped.
      *
-     * Merge semantics: imported labels overwrite existing labels for matching refs,
+     * Merge semantics - imported labels overwrite existing labels for matching refs,
      * but do not delete labels not present in the import.
      */
     fun import(
@@ -221,7 +225,7 @@ object Bip329Labels {
                     }
 
                     Type.OUTPUT -> {
-                        // Validate the outpoint ref before honoring spendable flags —
+                        // Validate the outpoint ref before honoring spendable flags -
                         // an imported file/QR must not be able to freeze arbitrary
                         // garbage refs (or non-outpoint strings).
                         if (parsed.spendable != null &&
@@ -267,7 +271,7 @@ object Bip329Labels {
         )
     }
 
-    /** BIP329 output refs are outpoints: 64-hex txid + ":" + numeric vout. */
+    /** BIP329 output refs are outpoints - 64-hex txid + ":" + numeric vout. */
     private fun isValidOutputRef(ref: String): Boolean {
         val txid = ref.substringBefore(':', "")
         val vout = ref.substringAfter(':', "")
@@ -350,6 +354,9 @@ object Bip329Labels {
 
             // Mainnet Ark addresses (Ibis is mainnet-only for Ark).
             normalized.startsWith("ark1") -> Bip329LabelNetwork.ARK
+
+            // Silent Payments addresses are Bitcoin-layer metadata.
+            normalized.startsWith("sp1") -> Bip329LabelNetwork.BITCOIN
 
             normalized.startsWith("bc1") || normalized.startsWith("1") ||
                 normalized.startsWith("3") ||

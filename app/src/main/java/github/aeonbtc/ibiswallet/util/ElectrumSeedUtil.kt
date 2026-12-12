@@ -2,7 +2,6 @@ package github.aeonbtc.ibiswallet.util
 
 import github.aeonbtc.ibiswallet.data.model.AddressType
 import java.math.BigInteger
-import java.security.MessageDigest
 import java.text.Normalizer
 import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
@@ -20,7 +19,7 @@ import javax.crypto.spec.SecretKeySpec
  * 3. **Derivation paths**: Standard uses m/ (P2PKH), Segwit uses m/0'/ (P2WPKH).
  *    NOT BIP44/84 paths.
  *
- * Reference: https://electrum.readthedocs.io/en/latest/seedphrase.html
+ * Reference - https://electrum.readthedocs.io/en/latest/seedphrase.html
  */
 object ElectrumSeedUtil {
 
@@ -183,7 +182,7 @@ object ElectrumSeedUtil {
      * Derive a standard BIP39 seed using PBKDF2-HMAC-SHA512 with salt
      * "mnemonic" + normalized passphrase.
      *
-     * BIP-352 fund safety: the input MUST already be canonicalized through
+     * BIP-352 fund safety - the input MUST already be canonicalized through
      * BDK's `Mnemonic` parser (see `WalletRepository.bip39SeedCanonical`):
      * rust-bip39 normalizes whitespace/case on parse, so feeding the raw
      * stored string here instead would derive a different seed and burn SP
@@ -207,7 +206,7 @@ object ElectrumSeedUtil {
 
     /**
      * Derive the master BIP32 key from a root seed.
-     * Returns (privateKey: 32 bytes, chainCode: 32 bytes).
+     * Returns (privateKey - 32 bytes, chainCode - 32 bytes).
      */
     fun masterKeyFromSeed(seed: ByteArray): Pair<ByteArray, ByteArray> {
         val i = hmacSha512("Bitcoin seed".toByteArray(), seed)
@@ -414,6 +413,10 @@ object ElectrumSeedUtil {
             when (addressType) {
                 AddressType.LEGACY -> "pkh"
                 AddressType.TAPROOT -> "tr"
+                AddressType.NESTED_SEGWIT ->
+                    throw IllegalArgumentException(
+                        "Nested SegWit is not available for Electrum seed phrases",
+                    )
                 AddressType.SEGWIT, null ->
                     when (seedType) {
                         ElectrumSeedType.STANDARD -> "pkh"
@@ -435,7 +438,7 @@ object ElectrumSeedUtil {
 
         return when (seedType) {
             ElectrumSeedType.STANDARD -> {
-                // Master key at m — encode as xpub
+                // Master key at m - encode as xpub
                 val pubKey = publicKeyFromPrivate(masterKey)
                 encodeXpub(
                     version = XPUB_VERSION,
@@ -447,7 +450,7 @@ object ElectrumSeedUtil {
                 )
             }
             ElectrumSeedType.SEGWIT -> {
-                // Child key at m/0' — encode as zpub (SLIP-132, signals P2WPKH)
+                // Child key at m/0': encode as zpub (SLIP-132, signals P2WPKH)
                 val masterPubKey = publicKeyFromPrivate(masterKey)
                 val parentFp = hash160(masterPubKey).copyOfRange(0, 4)
                 val (childKey, childChainCode) = deriveHardenedChild(
@@ -584,7 +587,7 @@ object ElectrumSeedUtil {
     }
 
     /**
-     * EC point multiplication: k * G on secp256k1.
+     * EC point multiplication - k * G on secp256k1.
      * Uses double-and-add algorithm.
      */
     private fun ecMultiply(k: BigInteger): Pair<BigInteger, BigInteger> {
@@ -717,12 +720,8 @@ object ElectrumSeedUtil {
     /**
      * SHA-256 single hash.
      */
-    private fun sha256(data: ByteArray): ByteArray {
-        return MessageDigest.getInstance("SHA-256").digest(data)
-    }
-
     /**
-     * RIPEMD-160(SHA-256(data)) — "hash160".
+     * RIPEMD-160(SHA-256(data)) - "hash160".
      */
     internal fun hash160(data: ByteArray): ByteArray {
         val sha = sha256(data)
@@ -733,7 +732,7 @@ object ElectrumSeedUtil {
      * Pure Kotlin RIPEMD-160 implementation.
      *
      * Android removed Bouncy Castle's RIPEMD160 provider in newer API levels,
-     * so we implement it directly. Reference: ISO/IEC 10118-3:2004.
+     * so we implement it directly. Reference - ISO/IEC 10118-3:2004.
      * https://homes.esat.kuleuven.be/~bosMDer/ripemd160/pdf/AB-9601/AB-9601.pdf
      */
     private fun ripemd160(message: ByteArray): ByteArray {
@@ -744,7 +743,7 @@ object ElectrumSeedUtil {
         var h3 = 0x10325476
         var h4 = 0xC3D2E1F0.toInt()
 
-        // Pre-processing: add padding
+        // Pre-processing - add padding
         val bitLength = message.size.toLong() * 8
         // message + 0x80 + zeros + 8-byte length
         val paddedLength = ((message.size + 9 + 63) / 64) * 64

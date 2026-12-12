@@ -2,8 +2,11 @@ package github.aeonbtc.ibiswallet.util
 
 import okhttp3.ResponseBody
 import java.io.ByteArrayOutputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.Reader
 
 object InputLimits {
     const val SMALL_JSON_BYTES: Int = 256 * 1024
@@ -39,4 +42,40 @@ fun InputStream.readBytesWithLimit(maxBytes: Int): ByteArray {
         out.write(buffer, 0, read)
     }
     return out.toByteArray()
+}
+
+/**
+ * Streams [this] as UTF-8 text while refusing to read past [maxBytes]. For callers that
+ * parse incrementally and may stop early, unlike [readBytesWithLimit] which drains first.
+ */
+fun InputStream.readerWithLimit(maxBytes: Int): Reader =
+    InputStreamReader(BoundedInputStream(this, maxBytes), Charsets.UTF_8)
+
+private class BoundedInputStream(
+    input: InputStream,
+    private val maxBytes: Int,
+) : FilterInputStream(input) {
+    private var total = 0
+
+    override fun read(): Int {
+        val value = super.read()
+        if (value != -1) {
+            total += 1
+            if (total > maxBytes) throw IOException("Input exceeds ${maxBytes} bytes")
+        }
+        return value
+    }
+
+    override fun read(
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+    ): Int {
+        val read = super.read(buffer, offset, length)
+        if (read > 0) {
+            total += read
+            if (total > maxBytes) throw IOException("Input exceeds ${maxBytes} bytes")
+        }
+        return read
+    }
 }

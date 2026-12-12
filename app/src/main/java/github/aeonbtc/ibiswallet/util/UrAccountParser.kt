@@ -13,7 +13,6 @@ import com.sparrowwallet.hummingbird.registry.pathcomponent.IndexPathComponent
 import github.aeonbtc.ibiswallet.BuildConfig
 import github.aeonbtc.ibiswallet.data.model.AddressType
 import java.math.BigInteger
-import java.security.MessageDigest
 
 /**
  * Parses Blockchain Commons UR types (crypto-account, crypto-hdkey, crypto-output)
@@ -22,7 +21,7 @@ import java.security.MessageDigest
  * Supports both v1 (crypto-account/crypto-hdkey/crypto-output) and v2
  * (account-descriptor/hdkey/output-descriptor) UR types from Hummingbird.
  *
- * Used by hardware wallets: Keystone, Foundation Passport, SeedSigner, Jade.
+ * Used by hardware wallets - Keystone, Foundation Passport, SeedSigner, Jade.
  */
 object UrAccountParser {
     private const val TAG = "UrAccountParser"
@@ -62,7 +61,7 @@ object UrAccountParser {
                 "crypto-output" -> parseCryptoOutputV1(ur)
                 "output-descriptor" -> parseOutputDescriptorV2(ur)
                 else -> {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "Unsupported UR type: ${ur.type}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Unsupported UR type - ${ur.type}")
                     null
                 }
             }
@@ -271,7 +270,7 @@ object UrAccountParser {
         }
         val version = byteArrayOf(0x04, 0x88.toByte(), 0xB2.toByte(), 0x1E) // xpub
 
-        // Depth: number of derivation steps in origin path
+        // Depth - number of derivation steps in origin path
         val origin = hdKey.origin
         val depth =
             origin?.depth
@@ -284,7 +283,7 @@ object UrAccountParser {
             hdKey.parentFingerprint
                 ?: byteArrayOf(0x00, 0x00, 0x00, 0x00)
 
-        // Child number: last IndexPathComponent of the derivation path
+        // Child number - last IndexPathComponent of the derivation path
         val lastComponent =
             origin?.components?.lastOrNull { it is IndexPathComponent }
                 as? IndexPathComponent
@@ -313,7 +312,7 @@ object UrAccountParser {
     }
 
     /**
-     * Build a key-origin string: [fingerprint/derivation]xpub
+     * Build a key-origin string - [fingerprint/derivation]xpub
      * Falls back to bare xpub if no origin info available.
      */
     private fun hdKeyToKeyOriginString(
@@ -358,7 +357,7 @@ object UrAccountParser {
             if (childrenPath != null) {
                 "$keyOrigin/$childrenPath"
             } else {
-                // Default: add /0/* for receive derivation
+                // Default - add /0/* for receive derivation
                 "$keyOrigin/0/*"
             }
 
@@ -374,7 +373,7 @@ object UrAccountParser {
             return keyOrigin
         }
 
-        // Build nested descriptor: expressions list is [outermost, ..., innermost]
+        // Build nested descriptor - expressions list is [outermost, ..., innermost]
         // Wrap from innermost outward
         var result = keyWithChildren
         for (expr in scriptExpressions.reversed()) {
@@ -438,7 +437,7 @@ object UrAccountParser {
                 ScriptExpression.SCRIPT_HASH,
                 ScriptExpression.WITNESS_PUBLIC_KEY_HASH,
             ) ->
-                throw IllegalArgumentException(BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE)
+                AddressType.NESTED_SEGWIT
             listOf(ScriptExpression.PUBLIC_KEY_HASH) ->
                 AddressType.LEGACY
             listOf(ScriptExpression.TAPROOT) ->
@@ -455,7 +454,7 @@ object UrAccountParser {
             source.startsWith("wpkh(") -> AddressType.SEGWIT
             source.startsWith("wsh(") -> AddressType.SEGWIT
             source.startsWith("sh(wsh(") -> AddressType.SEGWIT
-            source.startsWith("sh(wpkh(") -> throw IllegalArgumentException(BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE)
+            source.startsWith("sh(wpkh(") -> AddressType.NESTED_SEGWIT
             source.startsWith("pkh(") -> AddressType.LEGACY
             source.startsWith("tr(") -> AddressType.TAPROOT
             else -> null
@@ -493,10 +492,6 @@ object UrAccountParser {
         }
 
         return sb.reverse().toString()
-    }
-
-    private fun sha256(data: ByteArray): ByteArray {
-        return MessageDigest.getInstance("SHA-256").digest(data)
     }
 
     private fun ByteArray.toHexString(): String {

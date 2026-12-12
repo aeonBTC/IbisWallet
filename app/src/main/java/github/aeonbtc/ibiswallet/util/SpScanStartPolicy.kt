@@ -37,4 +37,22 @@ internal object SpScanStartPolicy {
         val parsed = parseCustomHeight(customInput, minHeight, tipHeight)
         return if (parsed != null) Selection.Height(parsed) else Selection.Invalid
     }
+
+    /**
+     * First height a Silent Payments backfill may start from.
+     *
+     * Priority is deliberately "widest wins": a persisted scan height that is
+     * past the floor resumes from a 100-block reorg window before it, then the
+     * wallet birthday, then the Taproot activation floor. A birthday set after
+     * a scan has already run can therefore never narrow existing coverage.
+     */
+    fun resolveScanStartHeight(
+        storedScanStartHeight: Int,
+        birthdayHeight: Int?,
+        taprootActivationHeight: Int,
+    ): Int {
+        val resumeFrom = (storedScanStartHeight - 100).takeIf { it > taprootActivationHeight }
+        val candidate = resumeFrom ?: birthdayHeight ?: taprootActivationHeight
+        return maxOf(candidate, taprootActivationHeight)
+    }
 }

@@ -11,7 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
  * Document pickers that prefer the public Downloads tree as the initial location.
  *
  * Default [ActivityResultContracts.OpenDocument] / [CreateDocument] reuse the system’s last
- * browsed SAF folder — often the Ark auto-backup tree after choosing that folder — which is
+ * browsed SAF folder - often the Ark auto-backup tree after choosing that folder - which is
  * wrong for full Ibis JSON backup export/restore.
  */
 object DocumentPickerContracts {
