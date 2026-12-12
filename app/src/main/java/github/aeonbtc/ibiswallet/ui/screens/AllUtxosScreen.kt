@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,18 +24,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +48,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -66,6 +61,7 @@ import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.LiquidAsset
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
 import github.aeonbtc.ibiswallet.ui.theme.AccentBlue
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
@@ -74,17 +70,61 @@ import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TorPurple
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.ui.theme.scaledBy
 import github.aeonbtc.ibiswallet.util.SecureClipboard
+import kotlin.time.Duration.Companion.milliseconds
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.pow
 
 @Composable
 fun AllUtxosScreen(
+    utxos: List<UtxoInfo>,
+    denomination: String = SecureStorage.DENOMINATION_BTC,
+    btcPrice: Double? = null,
+    fiatCurrency: String = SecureStorage.DEFAULT_PRICE_CURRENCY,
+    privacyMode: Boolean = false,
+    spendUnconfirmed: Boolean = true,
+    dateFormat: String = SecureStorage.DATE_FORMAT_MM_DD_YY,
+    addressEdgeCharacters: Int? = null,
+    onFreezeUtxo: (String, Boolean) -> Unit = { _, _ -> },
+    onSendFromUtxo: (UtxoInfo) -> Unit = {},
+    onSaveLabel: (address: String, label: String) -> Unit = { _, _ -> },
+    onDeleteLabel: (address: String) -> Unit = {},
+) {
+    val baseTypography = MaterialTheme.typography
+    val scaledTypography = remember(baseTypography) {
+        baseTypography.scaledBy(1.1f)
+    }
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        typography = scaledTypography,
+        shapes = MaterialTheme.shapes,
+    ) {
+        AllUtxosContent(
+            utxos = utxos,
+            denomination = denomination,
+            btcPrice = btcPrice,
+            fiatCurrency = fiatCurrency,
+            privacyMode = privacyMode,
+            spendUnconfirmed = spendUnconfirmed,
+            dateFormat = dateFormat,
+            addressEdgeCharacters = addressEdgeCharacters,
+            onFreezeUtxo = onFreezeUtxo,
+            onSendFromUtxo = onSendFromUtxo,
+            onSaveLabel = onSaveLabel,
+            onDeleteLabel = onDeleteLabel,
+        )
+    }
+}
+
+@Composable
+private fun AllUtxosContent(
     utxos: List<UtxoInfo>,
     denomination: String = SecureStorage.DENOMINATION_BTC,
     btcPrice: Double? = null,
@@ -152,7 +192,7 @@ fun AllUtxosScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
+                        .padding(16.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -218,14 +258,16 @@ fun AllUtxosScreen(
                 Text(
                     text =
                         if (searchQuery.isBlank()) {
-                            stringResource(
-                                R.string.utxo_list_summary_with_frozen,
+                            pluralStringResource(
+                                R.plurals.utxo_list_summary_with_frozen,
+                                localUtxos.size,
                                 localUtxos.size,
                                 localUtxos.count { it.isFrozen },
                             )
                         } else {
-                            stringResource(
-                                R.string.utxo_list_search_matches,
+                            pluralStringResource(
+                                R.plurals.utxo_list_search_matches,
+                                filteredUtxos.size,
                                 filteredUtxos.size,
                                 localUtxos.size,
                             )
@@ -236,49 +278,14 @@ fun AllUtxosScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = {
-                Text(
-                    text = stringResource(R.string.loc_ff1e339d),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = stringResource(R.string.loc_2470de02),
-                            tint = TextSecondary,
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors =
-                OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = DarkCard,
-                    focusedContainerColor = DarkCard,
-                    unfocusedBorderColor = DarkCard,
-                    focusedBorderColor = BitcoinOrange,
-                ),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
+        IbisSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = stringResource(R.string.loc_ff1e339d),
+            accent = BitcoinOrange,
+            modifier = Modifier.fillMaxWidth(),
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -397,13 +404,13 @@ private fun UtxoCard(
     // Auto-dismiss copy notifications after 3 seconds
     LaunchedEffect(showCopiedAddress) {
         if (showCopiedAddress) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAddress = false
         }
     }
     LaunchedEffect(showCopiedOutpoint) {
         if (showCopiedOutpoint) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedOutpoint = false
         }
     }
@@ -433,7 +440,7 @@ private fun UtxoCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(IbisSpacing.RowStandard),
         ) {
             val assetId = utxo.assetId
             val isNonLbtcAsset = assetId != null && !LiquidAsset.isPolicyAsset(assetId)
@@ -501,7 +508,7 @@ private fun UtxoCard(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(AccentTeal.copy(alpha = 0.16f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                         ) {
                             Text(
                                 text = resolvedAsset.ticker,
@@ -515,6 +522,10 @@ private fun UtxoCard(
                 Column(horizontalAlignment = Alignment.End) {
                     if (utxo.isSilentPayment) {
                         SpBadge()
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    if (utxo.isPayjoinReserved) {
+                        PayjoinReservedBadge()
                         Spacer(modifier = Modifier.height(4.dp))
                     }
                     if (utxo.isSuspectedDust) {
@@ -533,7 +544,7 @@ private fun UtxoCard(
                                         BitcoinOrange.copy(alpha = 0.2f)
                                     },
                                 )
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
                         Text(
                             text = if (utxo.isConfirmed) stringResource(R.string.loc_4ab75d7f) else stringResource(R.string.loc_1b684325),
@@ -556,7 +567,7 @@ private fun UtxoCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CompactInfoRow(
                     label = stringResource(R.string.loc_c2f3561d),
@@ -607,14 +618,17 @@ private fun UtxoCard(
             ) {
                 Box(modifier = Modifier.weight(1f)) {
                     if (isEditingLabel) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
                             BasicTextField(
                                 value = labelDraft,
                                 onValueChange = { if (it.length <= 50) labelDraft = it },
                                 singleLine = true,
                                 textStyle = TextStyle(
                                     color = MaterialTheme.colorScheme.onBackground,
-                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                                 ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 keyboardActions = KeyboardActions(
@@ -631,20 +645,20 @@ private fun UtxoCard(
                                                 BorderColor.copy(alpha = 0.3f),
                                                 RoundedCornerShape(4.dp),
                                             )
-                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
                                         if (labelDraft.isEmpty()) {
                                             Text(
                                                 text = stringResource(R.string.loc_822c6f45),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = TextSecondary.copy(alpha = 0.5f),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = TextSecondary,
                                             )
                                         }
                                         innerTextField()
                                     }
                                 },
                                 modifier = Modifier
-                                    .widthIn(max = 180.dp)
+                                    .weight(1f)
                                     .focusRequester(focusRequester),
                             )
                             Box(
@@ -682,7 +696,7 @@ private fun UtxoCard(
                     }
                 }
 
-                val canSend = !utxo.isFrozen && (utxo.isConfirmed || spendUnconfirmed)
+                val canSend = !utxo.isFrozen && !utxo.isPayjoinReserved && (utxo.isConfirmed || spendUnconfirmed)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = onFreeze,
@@ -694,7 +708,7 @@ private fun UtxoCard(
                             tint = if (utxo.isFrozen) AccentGreen else AccentBlue,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (utxo.isFrozen) stringResource(R.string.loc_543e40ca) else stringResource(R.string.loc_413df12c),
                             color = if (utxo.isFrozen) AccentGreen else AccentBlue,
@@ -712,7 +726,7 @@ private fun UtxoCard(
                             tint = if (canSend) AccentGreen else TextSecondary,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.loc_074195f3),
                             color = if (canSend) AccentGreen else TextSecondary,
@@ -730,7 +744,7 @@ private fun SpBadge() {
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(TorPurple.copy(alpha = 0.16f))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = "SP",
@@ -747,13 +761,34 @@ private fun DustBadge() {
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(WarningYellow.copy(alpha = 0.2f))
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = stringResource(R.string.dust_badge),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = WarningYellow,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun PayjoinReservedBadge() {
+    Box(
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(BitcoinOrange.copy(alpha = 0.2f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.utxo_payjoin_reserved_badge),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = BitcoinOrange,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -785,7 +820,7 @@ private fun CompactInfoRow(
                 contentAlignment = Alignment.Center,
                 modifier =
                     Modifier
-                        .size(28.dp)
+                        .size(30.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(DarkSurfaceVariant)
                         .clickable(onClick = onCopy),
@@ -793,8 +828,8 @@ private fun CompactInfoRow(
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
                     contentDescription = stringResource(R.string.common_copy_with_label, label),
-                    tint = if (copied) BitcoinOrange else TextSecondary,
-                    modifier = Modifier.size(14.dp),
+                    tint = if (copied) BitcoinOrange else MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(16.dp),
                 )
             }
         }

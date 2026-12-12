@@ -1,15 +1,8 @@
-@file:Suppress("AssignedValueIsNeverRead")
-
 package github.aeonbtc.ibiswallet.ui.screens
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,42 +23,31 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -79,46 +60,44 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.model.AddressType
-import github.aeonbtc.ibiswallet.data.model.MultisigScriptType
-import github.aeonbtc.ibiswallet.data.model.MultisigWalletConfig
 import github.aeonbtc.ibiswallet.data.model.SeedFormat
 import github.aeonbtc.ibiswallet.data.model.StoredWallet
 import github.aeonbtc.ibiswallet.data.model.WalletImportConfig
 import github.aeonbtc.ibiswallet.data.model.WalletNetwork
-import github.aeonbtc.ibiswallet.ui.components.Bip39SuggestionRow
+import github.aeonbtc.ibiswallet.ui.components.Bip39SuggestionOverlay
+import github.aeonbtc.ibiswallet.ui.components.ExpandableSectionHeader
+import github.aeonbtc.ibiswallet.ui.components.FieldIconButton
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.ImportQrScannerDialog
-import github.aeonbtc.ibiswallet.ui.components.PasteTileButton
+import github.aeonbtc.ibiswallet.ui.components.fieldCornerInset
+import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
+import github.aeonbtc.ibiswallet.ui.components.ScriptTypeDropdown
+import github.aeonbtc.ibiswallet.ui.components.ScriptTypeOption
 import github.aeonbtc.ibiswallet.ui.components.SensitiveSeedIme
-import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
 import github.aeonbtc.ibiswallet.ui.components.sensitiveSeedKeyboardOptions
 import github.aeonbtc.ibiswallet.ui.localization.descriptionText
 import github.aeonbtc.ibiswallet.ui.localization.localizedTitle
+import github.aeonbtc.ibiswallet.ui.localization.selectorTitleText
 import github.aeonbtc.ibiswallet.ui.localization.seedVariantLabel
-import github.aeonbtc.ibiswallet.ui.localization.titleText
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
-import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
 import github.aeonbtc.ibiswallet.util.ElectrumSeedUtil
-import github.aeonbtc.ibiswallet.util.InputLimits
+import github.aeonbtc.ibiswallet.util.ImportInputPolicy
 import github.aeonbtc.ibiswallet.util.MultisigWalletParser
 import github.aeonbtc.ibiswallet.util.QrFormatParser
-import github.aeonbtc.ibiswallet.util.readBytesWithLimit
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.bitcoindevkit.Descriptor
 import org.bitcoindevkit.DescriptorSecretKey
@@ -127,11 +106,11 @@ import org.bitcoindevkit.Mnemonic
 import org.bitcoindevkit.Network
 import org.bitcoindevkit.NetworkKind
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ImportWalletScreen(
     onImport: (config: WalletImportConfig) -> Unit,
     onImportLiquidWatchOnly: (name: String, ctDescriptor: String, gapLimit: Int) -> Unit = { _, _, _ -> },
+    onOpenMultisigWizard: () -> Unit = {},
     onBack: () -> Unit,
     prefillResult: String? = null,
     onChecksumResultConsumed: () -> Unit = {},
@@ -142,16 +121,13 @@ fun ImportWalletScreen(
     var walletName by remember { mutableStateOf("") }
     var selectedAddressType by remember { mutableStateOf(AddressType.SEGWIT) }
     var keyMaterialField by remember { mutableStateOf(TextFieldValue("")) }
+    var keyMaterialFocused by remember { mutableStateOf(false) }
     val keyMaterial = keyMaterialField.text
 
     // QR scanner state
     var showQrScanner by remember { mutableStateOf(false) }
     var scannerError by remember { mutableStateOf<String?>(null) }
-    var showManualMultisigDialog by remember { mutableStateOf(false) }
-    var manualMultisigLocalCosignerMaterial by remember { mutableStateOf<String?>(null) }
-    var multisigLocalCosignerField by remember { mutableStateOf("") }
-    var multisigLocalCosignerPassphrase by remember { mutableStateOf("") }
-    var showMultisigLocalCosignerPassphrase by remember { mutableStateOf(false) }
+    val qrParseError = stringResource(R.string.import_qr_parse_error)
 
     // Prefill from the checksum helper screen (consumed once applied)
     LaunchedEffect(prefillResult) {
@@ -162,48 +138,13 @@ fun ImportWalletScreen(
                     text = result,
                     selection = TextRange(result.length),
                 )
-            manualMultisigLocalCosignerMaterial = null
-            multisigLocalCosignerField = ""
-            multisigLocalCosignerPassphrase = ""
             scannerError = null
             onChecksumResultConsumed()
         }
     }
 
-    // File picker state (multisig config import)
-    val filePickerScope = rememberCoroutineScope()
+    // Multisig wallets are imported by the dedicated wizard, never here.
     val context = LocalContext.current
-    val mainActivity = context as? MainActivity
-    val walletConfigFileReadError = stringResource(R.string.loc_e61e3fea)
-
-    val walletConfigFilePickerLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocument(),
-        ) { uri: Uri? ->
-            if (uri != null) {
-                filePickerScope.launch {
-                    try {
-                        val content =
-                            withContext(Dispatchers.IO) {
-                                context.contentResolver.openInputStream(uri)?.use { stream ->
-                                    stream.readBytesWithLimit(InputLimits.BACKUP_FILE_BYTES).toString(Charsets.UTF_8)
-                                }.orEmpty()
-                            }
-                        keyMaterialField =
-                            TextFieldValue(
-                                text = content.trim(),
-                                selection = TextRange(content.trim().length),
-                            )
-                        manualMultisigLocalCosignerMaterial = null
-                        multisigLocalCosignerField = ""
-                        multisigLocalCosignerPassphrase = ""
-                        scannerError = null
-                    } catch (_: Exception) {
-                        scannerError = walletConfigFileReadError
-                    }
-                }
-            }
-        }
 
     // Advanced
     var showAdvancedOptions by remember { mutableStateOf(false) }
@@ -216,6 +157,7 @@ fun ImportWalletScreen(
     var masterFingerprint by remember { mutableStateOf("") }
     var useCustomGapLimit by remember { mutableStateOf(false) }
     var gapLimitText by remember { mutableStateOf("") }
+    var birthdayText by remember { mutableStateOf("") }
     val advancedOptionsBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(showAdvancedOptions, "import_advanced")
     val customFingerprintBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(useCustomFingerprint, "import_fingerprint")
     val passphraseBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(usePassphrase, "import_passphrase")
@@ -227,10 +169,6 @@ fun ImportWalletScreen(
     val unsupportedNonMainnetReason =
         remember(keyMaterial) {
             BitcoinUtils.unsupportedNonMainnetReason(trimmedInput)
-        }
-    val unsupportedNestedSegwitReason =
-        remember(keyMaterial) {
-            BitcoinUtils.unsupportedNestedSegwitReason(trimmedInput)
         }
     val isExtendedKey =
         trimmedInput.let {
@@ -247,10 +185,11 @@ fun ImportWalletScreen(
                     it.startsWith("zpub") || it.startsWith("upub")
             }
     val isOutputDescriptor =
-        listOf("pkh(", "wpkh(", "tr(", "wsh(", "sh(wsh(").any {
+        listOf("pkh(", "wpkh(", "sh(wpkh(", "tr(", "wsh(", "sh(wsh(").any {
             trimmedInput.lowercase().startsWith(it)
         } && (
-            trimmedInput.contains("xpub") || trimmedInput.contains("zpub")
+            trimmedInput.contains("xpub") || trimmedInput.contains("zpub") ||
+                trimmedInput.contains("ypub")
         )
     // Detect ColdCard/Specter JSON format
     val isJsonFormat = trimmedInput.startsWith("{") && trimmedInput.endsWith("}")
@@ -270,33 +209,17 @@ fun ImportWalletScreen(
             BitcoinUtils.normalizeLiquidDescriptorInput(trimmedInput)
         }
     val isLiquidCtDescriptor = normalizedLiquidDescriptor != null
-    val multisigConfig =
-        remember(keyMaterial) {
-            if (MultisigWalletParser.looksLikeMultisig(trimmedInput)) {
-                MultisigWalletParser.parse(trimmedInput)
-            } else {
-                null
-            }
-        }
-    val isMultisigConfig = multisigConfig != null
-    val isMultisigMismatch =
-        remember(keyMaterial) {
-            multisigConfig == null &&
-                MultisigWalletParser.looksLikeMultisig(trimmedInput) &&
-                trimmedInput.contains("multi(", ignoreCase = true)
-        }
-    val importedMultisigLocalCosignerMaterial =
-        remember(multisigConfig, multisigLocalCosignerField, multisigLocalCosignerPassphrase) {
-            multisigConfig?.let {
-                buildMultisigLocalCosignerMaterial(
-                    config = it,
-                    localCosignerKey = multisigLocalCosignerField,
-                    localCosignerPassphrase = multisigLocalCosignerPassphrase,
+    // Multisig configs are only accepted by the dedicated import wizard. Detect
+    // every format the parser can accept so this screen can refuse them with a
+    // pointer instead of importing a quorum it cannot sign for.
+    val isMultisigInput =
+        remember(trimmedInput) {
+            trimmedInput.isNotBlank() &&
+                (
+                    MultisigWalletParser.looksLikeMultisig(trimmedInput) ||
+                        MultisigWalletParser.parse(trimmedInput) != null
                 )
-            }
         }
-    val multisigLocalCosignerValid =
-        multisigLocalCosignerField.isBlank() || importedMultisigLocalCosignerMaterial != null
     val liquidDescriptorError =
         when {
             liquidDescriptorLines.size > 1 && looksLikeLiquidDescriptorInput && normalizedLiquidDescriptor == null ->
@@ -310,7 +233,7 @@ fun ImportWalletScreen(
 
     val isWatchOnlyKey =
         isExtendedKey || isOriginPrefixed || isOutputDescriptor || isJsonFormat ||
-            looksLikeLiquidDescriptorInput || isMultisigConfig
+            looksLikeLiquidDescriptorInput
     val isWatchOnly =
         isWatchOnlyKey &&
             !BitcoinUtils.isExtendedPrivateKeyMaterial(trimmedInput)
@@ -364,6 +287,7 @@ fun ImportWalletScreen(
             val t = keyMaterial.trim()
             when {
                 t.startsWith("1") -> AddressType.LEGACY
+                t.startsWith("3") -> AddressType.NESTED_SEGWIT
                 t.startsWith("bc1q") -> AddressType.SEGWIT
                 t.startsWith("bc1p") -> AddressType.TAPROOT
                 else -> null
@@ -376,7 +300,7 @@ fun ImportWalletScreen(
     }
 
     // Detect the key prefix for the bare key (after origin bracket if present)
-    // zpub signal SegWit derivation — Legacy is inappropriate
+    // zpub implies native SegWit, ypub implies nested SegWit.
     val bareKeyPrefix =
         if (isOriginPrefixed) {
             trimmedInput.substringAfter("]").take(4)
@@ -384,11 +308,26 @@ fun ImportWalletScreen(
             trimmedInput.take(4)
         }
     val isSegwitVersionKey = bareKeyPrefix == "zpub"
-    val isLegacyDisabled = isWatchOnly && isSegwitVersionKey
+    val isNestedSegwitVersionKey = bareKeyPrefix == "ypub"
+    val versionKeyAllowedType =
+        when {
+            isSegwitVersionKey -> AddressType.SEGWIT
+            isNestedSegwitVersionKey -> AddressType.NESTED_SEGWIT
+            else -> null
+        }
 
-    // Auto-switch away from Legacy if a SegWit-versioned key is entered
-    if (isLegacyDisabled && selectedAddressType == AddressType.LEGACY) {
-        selectedAddressType = AddressType.SEGWIT
+    // Auto-switch to the script type implied by a full descriptor or SLIP-132 prefix.
+    val detectedDescriptorType =
+        remember(keyMaterial) {
+            if (isOutputDescriptor) BitcoinUtils.detectDescriptorAddressType(trimmedInput) else null
+        }
+    when {
+        detectedDescriptorType != null && selectedAddressType != detectedDescriptorType ->
+            selectedAddressType = detectedDescriptorType
+        isNestedSegwitVersionKey && selectedAddressType != AddressType.NESTED_SEGWIT ->
+            selectedAddressType = AddressType.NESTED_SEGWIT
+        isSegwitVersionKey && selectedAddressType != AddressType.SEGWIT ->
+            selectedAddressType = AddressType.SEGWIT
     }
 
     // Auto-extract fingerprint from origin-prefixed or descriptor input
@@ -419,7 +358,7 @@ fun ImportWalletScreen(
 
     // Validate words against BIP39 wordlist using the 4-character prefix rule.
     // BIP39 guarantees the first 4 chars uniquely identify each word, so we can
-    // check validity as soon as 4 characters are typed — no need to wait for space.
+    // check validity as soon as 4 characters are typed - no need to wait for space.
     // Words with <4 chars are skipped (still being typed).
     val bip39WordList = remember { QrFormatParser.getWordlist(context) }
     val bip39WordSet = remember { bip39WordList.toSet() }
@@ -462,7 +401,7 @@ fun ImportWalletScreen(
             wordCount in 1..11 ->
                 pluralStringResource(R.plurals.import_seed_words_entered, wordCount, wordCount) to TextSecondary
             wordCount > 11 ->
-                stringResource(R.string.import_seed_wrong_word_count, wordCount) to ErrorRed
+                pluralStringResource(R.plurals.import_seed_wrong_word_count, wordCount, wordCount) to ErrorRed
             else -> null
         }
 
@@ -471,7 +410,7 @@ fun ImportWalletScreen(
         words.isNotEmpty() && invalidWords.isEmpty() &&
             words.all { it in bip39WordSet }
 
-    // Full mnemonic validation: try BIP39 first, then Electrum native seed detection.
+    // Full mnemonic validation - try BIP39 first, then Electrum native seed detection.
     // Only runs when word count is valid and every word is a complete BIP39 word.
     val mnemonicValidation =
         remember(keyMaterial) {
@@ -480,7 +419,7 @@ fun ImportWalletScreen(
                     Mnemonic.fromString(keyMaterial.trim())
                     MnemonicValidation.Valid
                 } catch (_: Exception) {
-                    // BIP39 checksum failed — check if it's an Electrum native seed
+                    // BIP39 checksum failed - check if it's an Electrum native seed
                     val electrumType = ElectrumSeedUtil.getElectrumSeedType(keyMaterial.trim())
                     if (electrumType != null) {
                         MnemonicValidation.ValidElectrum(electrumType)
@@ -497,17 +436,13 @@ fun ImportWalletScreen(
 
     val isValidInput =
         unsupportedNonMainnetReason == null &&
-            unsupportedNestedSegwitReason == null &&
-            multisigLocalCosignerValid &&
-            !isMultisigMismatch &&
-            (isWatchOnlyKey || isExtendedKey || isValidMnemonic || isWifKey || isBitcoinAddress || isLiquidCtDescriptor || isMultisigConfig)
+            !isMultisigInput &&
+            (isWatchOnlyKey || isExtendedKey || isValidMnemonic || isWifKey || isBitcoinAddress || isLiquidCtDescriptor)
 
     // Auto-generate wallet name based on input type with incremental suffix
     val addressTypeTitle = selectedAddressType.localizedTitle(context)
     val autoWalletBase =
         when {
-            isMultisigConfig ->
-                requireNotNull(multisigConfig).name ?: stringResource(R.string.loc_6dfe3462)
             isLiquidCtDescriptor -> stringResource(R.string.loc_c821b501)
             isBitcoinAddress ->
                 stringResource(R.string.wallet_auto_name_watch_format, addressTypeTitle)
@@ -573,6 +508,7 @@ fun ImportWalletScreen(
                                 when (selectedAddressType) {
                                     AddressType.LEGACY -> Descriptor.newBip44(secretKey, KeychainKind.EXTERNAL, NetworkKind.MAIN)
                                     AddressType.SEGWIT -> Descriptor.newBip84(secretKey, KeychainKind.EXTERNAL, NetworkKind.MAIN)
+                                    AddressType.NESTED_SEGWIT -> Descriptor.newBip49(secretKey, KeychainKind.EXTERNAL, NetworkKind.MAIN)
                                     AddressType.TAPROOT -> Descriptor.newBip86(secretKey, KeychainKind.EXTERNAL, NetworkKind.MAIN)
                                 }
                             """\[([a-fA-F0-9]{8})/""".toRegex()
@@ -603,39 +539,14 @@ fun ImportWalletScreen(
                             text = parsedKeyMaterial,
                             selection = TextRange(parsedKeyMaterial.length),
                         )
-                    manualMultisigLocalCosignerMaterial = null
-                    multisigLocalCosignerField = ""
-                    multisigLocalCosignerPassphrase = ""
                     scannerError = null
                     showQrScanner = false
                 } catch (e: IllegalArgumentException) {
-                    scannerError = e.message ?: BitcoinUtils.UNSUPPORTED_NESTED_SEGWIT_MESSAGE
+                    scannerError = e.message ?: qrParseError
                     showQrScanner = false
                 }
             },
             onDismiss = { showQrScanner = false },
-        )
-    }
-
-    if (showManualMultisigDialog) {
-        ManualMultisigDialog(
-            existingWalletName = walletName,
-            onDismiss = { showManualMultisigDialog = false },
-            onApply = { name, bsmsText, localCosignerMaterial ->
-                if (walletName.isBlank() && name.isNotBlank()) {
-                    walletName = name
-                }
-                manualMultisigLocalCosignerMaterial = localCosignerMaterial
-                multisigLocalCosignerField = ""
-                multisigLocalCosignerPassphrase = ""
-                keyMaterialField =
-                    TextFieldValue(
-                        text = bsmsText,
-                        selection = TextRange(bsmsText.length),
-                    )
-                scannerError = null
-                showManualMultisigDialog = false
-            },
         )
     }
 
@@ -693,12 +604,12 @@ fun ImportWalletScreen(
                     style = MaterialTheme.typography.labelLarge,
                     color = TextSecondary,
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
+                Spacer(modifier = Modifier.height(4.dp))
+                IbisTextField(
                     value = walletName,
                     onValueChange = { walletName = it },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(autoWalletName, color = TextSecondary.copy(alpha = 0.5f)) },
+                    placeholder = { Text(autoWalletName, color = TextSecondary.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     singleLine = true,
                     shape = RoundedCornerShape(8.dp),
                     colors =
@@ -711,44 +622,43 @@ fun ImportWalletScreen(
                         ),
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Address Type Selection
+                // Script type selection (ordered legacy, nested, segwit, taproot).
                 Text(
-                    text = stringResource(R.string.loc_3213841a),
+                    text = stringResource(R.string.multisig_wizard_script_type),
                     style = MaterialTheme.typography.labelLarge,
                     color = TextSecondary,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                val addressTypes =
+                    listOf(
+                        AddressType.LEGACY,
+                        AddressType.NESTED_SEGWIT,
+                        AddressType.SEGWIT,
+                        AddressType.TAPROOT,
+                    )
+                ScriptTypeDropdown(
+                    options =
+                        addressTypes.map { addressType ->
+                            val enabled =
+                                !isElectrumSeed &&
+                                    (versionKeyAllowedType == null || addressType == versionKeyAllowedType) &&
+                                    !(detectedDescriptorType != null && addressType != detectedDescriptorType) &&
+                                    !(isBitcoinAddress && detectedAddressType != null && addressType != detectedAddressType)
+                            ScriptTypeOption(
+                                value = addressType,
+                                title = addressType.selectorTitleText(),
+                                subtitle = addressType.descriptionText(),
+                                enabled = enabled,
+                            )
+                        },
+                    selected = selectedAddressType,
+                    onSelect = { selectedAddressType = it },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AddressType.entries.forEach { addressType ->
-                        val enabled =
-                            !isElectrumSeed &&
-                                !(addressType == AddressType.LEGACY && isLegacyDisabled) &&
-                                !(isBitcoinAddress && detectedAddressType != null && addressType != detectedAddressType)
-                        AddressTypeButton(
-                            addressType = addressType,
-                            isSelected = selectedAddressType == addressType,
-                            enabled = enabled,
-                            onClick = { selectedAddressType = addressType },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Address type description
-                Text(
-                    text = selectedAddressType.descriptionText(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Seed Phrase / Extended Key / WIF / Address Input
                 Row(
@@ -773,24 +683,12 @@ fun ImportWalletScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 val onKeyMaterialInput: (TextFieldValue) -> Unit =
                     onKeyMaterialInput@{ input ->
-                        manualMultisigLocalCosignerMaterial = null
-                        multisigLocalCosignerField = ""
-                        multisigLocalCosignerPassphrase = ""
                         scannerError = null
                         val trimmed = input.text.trim()
-                        val isKeyOrDescriptor =
-                            trimmed.let { text ->
-                                text.startsWith("xpub") || text.startsWith("ypub") ||
-                                    text.startsWith("zpub") || text.startsWith("upub") ||
-                                    text.startsWith("xprv") || text.startsWith("yprv") ||
-                                    text.startsWith("zprv") ||
-                                    text.startsWith("[") || // Origin-prefixed key
-                                    text.startsWith("{") || // JSON format (ColdCard, Specter)
-                                    listOf("pkh(", "wpkh(", "tr(", "sh(", "ct(").any {
-                                        text.lowercase().startsWith(it)
-                                    } // Output descriptor
-                            }
-                        // WIF private keys: K/L/5 (mainnet)
+                        // Keys, output descriptors, and JSON exports are case-sensitive
+                        // (Base58); only seed phrases get lowercased and expanded.
+                        val isKeyOrDescriptor = ImportInputPolicy.preservesCase(trimmed)
+                        // WIF private keys - K/L/5 (mainnet)
                         val isWifInput =
                             trimmed.let { text ->
                                 (
@@ -832,13 +730,14 @@ fun ImportWalletScreen(
                     }
                 Box(modifier = Modifier.fillMaxWidth()) {
                     SensitiveSeedIme {
-                        OutlinedTextField(
+                        IbisTextField(
                             value = keyMaterialField,
                             onValueChange = onKeyMaterialInput,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(120.dp),
+                                    .height(120.dp)
+                                    .onFocusChanged { keyMaterialFocused = it.isFocused },
                             shape = RoundedCornerShape(8.dp),
                             placeholder = {
                                 Text(
@@ -857,7 +756,8 @@ fun ImportWalletScreen(
                                 ),
                         )
                     }
-                    PasteTileButton(
+                    ScanPasteIcons(
+                        onScan = { showQrScanner = true },
                         onPaste = { text ->
                             onKeyMaterialInput(
                                 TextFieldValue(
@@ -867,43 +767,33 @@ fun ImportWalletScreen(
                             )
                         },
                         tint = BitcoinOrange,
+                        scanContentDescription = stringResource(R.string.loc_59b2cdc5),
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(end = 48.dp, bottom = 4.dp),
+                                .fieldCornerInset(),
                     )
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(4.dp)
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(DarkSurfaceVariant)
-                                .clickable { showQrScanner = true },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = stringResource(R.string.loc_59b2cdc5),
-                            tint = BitcoinOrange,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
                 }
 
-                Bip39SuggestionRow(
+                // Route chip taps through the same handler as typed/pasted input so
+                // normalization (lowercase + abbreviated expansion) and error clearing
+                // apply identically (M2). Suggestions stay off once the input is
+                // recognizably not BIP39 - e.g. an Electrum seed (L1).
+                Bip39SuggestionOverlay(
                     input = keyMaterial,
                     wordlist = bip39WordList,
-                    onWordSelected = { completedInput ->
-                        keyMaterialField =
+                    isFieldFocused = keyMaterialFocused,
+                    cursorPosition = keyMaterialField.selection.start,
+                    enabled =
+                        mnemonicValidation !is MnemonicValidation.ValidElectrum && invalidWords.isEmpty(),
+                    onWordSelected = { completedInput, cursor ->
+                        onKeyMaterialInput(
                             TextFieldValue(
                                 text = completedInput,
-                                selection = TextRange(completedInput.length),
-                            )
+                                selection = TextRange(cursor.coerceAtMost(completedInput.length)),
+                            ),
+                        )
                     },
-                    modifier = Modifier.padding(top = 4.dp),
                 )
 
                 // Input validation feedback
@@ -914,38 +804,32 @@ fun ImportWalletScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         when {
-                            isMultisigMismatch -> {
-                                Text(
-                                    text = stringResource(R.string.import_multisig_mismatch),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ErrorRed,
-                                )
-                            }
-                            isMultisigConfig -> {
-                                val multisig = requireNotNull(multisigConfig)
-                                Column {
+                            isMultisigInput -> {
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 40.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onOpenMultisigWizard() },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Text(
-                                        text =
-                                            stringResource(
-                                                R.string.import_multisig_policy_line,
-                                                multisig.policyLabel,
-                                            ),
+                                        text = stringResource(R.string.import_multisig_wizard_hint),
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = AccentTeal,
+                                        color = BitcoinOrange,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    Text(
-                                        text =
-                                            stringResource(
-                                                R.string.import_wallet_cosigners_line,
-                                                multisig.totalCosigners,
-                                            ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
-                                    )
-                                    Text(
-                                        text = multisig.cosigners.joinToString(" ") { it.fingerprint },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = stringResource(R.string.import_multisig_open_wizard),
+                                        tint = BitcoinOrange,
+                                        modifier =
+                                            Modifier
+                                                .padding(start = 4.dp)
+                                                .size(20.dp),
                                     )
                                 }
                             }
@@ -997,6 +881,14 @@ fun ImportWalletScreen(
                                             text = stringResource(R.string.loc_daea11b1),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = BitcoinOrange,
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable {
+                                                        showAdvancedOptions = true
+                                                        useCustomFingerprint = true
+                                                    },
                                         )
                                     }
                                 }
@@ -1026,8 +918,9 @@ fun ImportWalletScreen(
                                 val seedLabel = mnemonicValidation.seedType.seedVariantLabel()
                                 Text(
                                     text =
-                                        stringResource(
-                                            R.string.common_electrum_seed_format,
+                                        pluralStringResource(
+                                            R.plurals.common_electrum_seed_format,
+                                            wordCount,
                                             seedLabel,
                                             wordCount,
                                         ),
@@ -1050,221 +943,231 @@ fun ImportWalletScreen(
                                 )
                             }
                         }
-                        derivedFingerprint?.let { fp ->
-                            Text(
-                                text = stringResource(R.string.common_fingerprint_format, fp),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = BitcoinOrange,
-                            )
+                        if (!isMultisigInput) {
+                            derivedFingerprint?.let { fp ->
+                                Text(
+                                    text = stringResource(R.string.common_fingerprint_format, fp),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = BitcoinOrange,
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        if (isMultisigConfig) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = DarkCard),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_9589b41e),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.loc_b848af0e),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = multisigLocalCosignerField,
-                        onValueChange = { multisigLocalCosignerField = it },
-                        label = { Text(stringResource(R.string.loc_7a4499bf)) },
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.loc_796b4a85),
-                                color = TextSecondary.copy(alpha = 0.5f),
-                            )
-                        },
-                        minLines = 2,
-                        isError = multisigLocalCosignerField.isNotBlank() && !multisigLocalCosignerValid,
-                        supportingText = {
-                            val attached =
-                                manualMultisigLocalCosignerMaterial != null ||
-                                    importedMultisigLocalCosignerMaterial != null ||
-                                    BitcoinUtils.isExtendedPrivateKeyMaterial(keyMaterial)
-                            Text(
-                                text =
-                                    when {
-                                        multisigLocalCosignerField.isNotBlank() && !multisigLocalCosignerValid ->
-                                            stringResource(R.string.loc_c6354927)
-                                        attached -> stringResource(R.string.loc_cc38eb35)
-                                        else -> stringResource(R.string.loc_711aadc6)
-                                    },
-                                color =
-                                    when {
-                                        multisigLocalCosignerField.isNotBlank() && !multisigLocalCosignerValid -> ErrorRed
-                                        attached -> SuccessGreen
-                                        else -> TextSecondary
-                                    },
-                            )
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BitcoinOrange,
-                                unfocusedBorderColor = BorderColor,
-                                cursorColor = BitcoinOrange,
-                            ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    AnimatedVisibility(
-                        visible = multisigLocalCosignerField.trim().split("\\s+".toRegex()).size in 12..24,
-                    ) {
-                        Column {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = multisigLocalCosignerPassphrase,
-                                onValueChange = { multisigLocalCosignerPassphrase = it },
-                                label = { Text(stringResource(R.string.loc_d271ea89)) },
-                                singleLine = true,
-                                visualTransformation =
-                                    if (showMultisigLocalCosignerPassphrase) {
-                                        VisualTransformation.None
-                                    } else {
-                                        PasswordVisualTransformation()
-                                    },
-                                trailingIcon = {
-                                    IconButton(
-                                        onClick = {
-                                            showMultisigLocalCosignerPassphrase = !showMultisigLocalCosignerPassphrase
-                                        },
-                                    ) {
-                                        Icon(
-                                            imageVector =
-                                                if (showMultisigLocalCosignerPassphrase) {
-                                                    Icons.Default.VisibilityOff
-                                                } else {
-                                                    Icons.Default.Visibility
-                                                },
-                                            contentDescription = null,
-                                            tint = TextSecondary,
-                                        )
-                                    }
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                colors =
-                                    OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = BitcoinOrange,
-                                        unfocusedBorderColor = BorderColor,
-                                        cursorColor = BitcoinOrange,
-                                    ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Advanced
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = DarkCard),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                // Advanced Header
-                Surface(
+                // Advanced
+                ExpandableSectionHeader(
+                    text = stringResource(R.string.loc_20a1d916),
+                    expanded = showAdvancedOptions,
                     onClick = { showAdvancedOptions = !showAdvancedOptions },
-                    color = DarkCard,
-                    shape = RoundedCornerShape(12.dp),
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_20a1d916),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Icon(
-                            imageVector =
-                                if (showAdvancedOptions) {
-                                    Icons.Default.KeyboardArrowUp
-                                } else {
-                                    Icons.Default.KeyboardArrowDown
-                                },
-                            contentDescription =
-                                if (showAdvancedOptions) {
-                                    stringResource(R.string.loc_729b34d2)
-                                } else {
-                                    stringResource(R.string.loc_b47e7391)
-                                },
-                            tint = TextSecondary,
-                        )
-                    }
-                }
-
-                // Advanced Content
-                AnimatedVisibility(
-                    visible = showAdvancedOptions,
-                    enter = expandVertically(),
-                    exit = shrinkVertically(),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .bringIntoViewRequester(advancedOptionsBringIntoViewRequester)
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp)
-                                .padding(bottom = 16.dp),
-                    ) {
-                        HorizontalDivider(color = BorderColor)
-
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        // Origin info warning + Master Fingerprint (only for watch-only)
+                    content = {
                         AnimatedVisibility(
-                            visible = isWatchOnly,
+                            visible = showAdvancedOptions,
                             enter = expandVertically(),
                             exit = shrinkVertically(),
                         ) {
-                            Column {
-                                // Show warning when bare xpub is entered without origin info
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .bringIntoViewRequester(advancedOptionsBringIntoViewRequester)
+                                        .fillMaxWidth(),
+                            ) {
+                                Spacer(modifier = Modifier.height(4.dp))
+
+                                // Origin info warning + Master Fingerprint (only for watch-only)
+                                AnimatedVisibility(
+                                    visible = isWatchOnly,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column {
+                                        // Show warning when bare xpub is entered without origin info
+                                        Row(
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .height(40.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { useCustomFingerprint = !useCustomFingerprint },
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Checkbox(
+                                                checked = useCustomFingerprint,
+                                                onCheckedChange = { useCustomFingerprint = it },
+                                                colors =
+                                                    CheckboxDefaults.colors(
+                                                        checkedColor = BitcoinOrange,
+                                                        uncheckedColor = TextSecondary,
+                                                    ),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.loc_a7557fbf),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                            )
+                                        }
+
+                                        AnimatedVisibility(
+                                            visible = useCustomFingerprint,
+                                            enter = expandVertically(),
+                                            exit = shrinkVertically(),
+                                        ) {
+                                            Column(modifier = Modifier.bringIntoViewRequester(customFingerprintBringIntoViewRequester)) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                IbisTextField(
+                                                    value = masterFingerprint,
+                                                    onValueChange = { input ->
+                                                        masterFingerprint =
+                                                            input.filter {
+                                                                it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F'
+                                                            }.take(8).lowercase()
+                                                    },
+                                                    modifier =
+                                                        Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(start = 12.dp),
+                                                    placeholder = {
+                                                        Text(
+                                                            stringResource(R.string.loc_70352f41),
+                                                            color = TextSecondary.copy(alpha = 0.5f),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    },
+                                                    singleLine = true,
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    colors =
+                                                        OutlinedTextFieldDefaults.colors(
+                                                            focusedBorderColor = BitcoinOrange,
+                                                            unfocusedBorderColor = BorderColor,
+                                                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                                            cursorColor = BitcoinOrange,
+                                                        ),
+                                                    isError = masterFingerprint.isNotEmpty() && masterFingerprint.length != 8,
+                                                )
+                                                if (masterFingerprint.isNotEmpty() && masterFingerprint.length != 8) {
+                                                    Text(
+                                                        text = stringResource(R.string.loc_161165a5),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = ErrorRed,
+                                                        modifier = Modifier.padding(start = 12.dp),
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Use BIP39 Passphrase
                                 Row(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
                                             .height(40.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { useCustomFingerprint = !useCustomFingerprint },
+                                            .clickable(enabled = !isExtendedKey) { usePassphrase = !usePassphrase },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Checkbox(
-                                        checked = useCustomFingerprint,
-                                        onCheckedChange = { useCustomFingerprint = it },
+                                        checked = usePassphrase,
+                                        onCheckedChange = { usePassphrase = it },
+                                        colors =
+                                            CheckboxDefaults.colors(
+                                                checkedColor = BitcoinOrange,
+                                                uncheckedColor = TextSecondary,
+                                            ),
+                                        enabled = !isExtendedKey,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.loc_75923525),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color =
+                                            if (isExtendedKey) {
+                                                TextSecondary.copy(alpha = 0.5f)
+                                            } else {
+                                                MaterialTheme.colorScheme.onBackground
+                                            },
+                                    )
+                                }
+
+                                // Passphrase field
+                                AnimatedVisibility(
+                                    visible = usePassphrase && !isExtendedKey,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(passphraseBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        IbisTextField(
+                                            value = passphrase,
+                                            onValueChange = { passphrase = it },
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
+                                            placeholder = {
+                                                Text(
+                                                    stringResource(R.string.loc_e8a4f395),
+                                                    color = TextSecondary.copy(alpha = 0.5f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            visualTransformation =
+                                                if (showPassphrase) {
+                                                    VisualTransformation.None
+                                                } else {
+                                                    PasswordVisualTransformation()
+                                                },
+                                            keyboardOptions =
+                                                KeyboardOptions(
+                                                    autoCorrectEnabled = false,
+                                                    keyboardType = KeyboardType.Password,
+                                                ),
+                                            trailingIcon = {
+                                                FieldIconButton(onClick = { showPassphrase = !showPassphrase }) {
+                                                    Icon(
+                                                        imageVector =
+                                                            if (showPassphrase) {
+                                                                Icons.Default.Visibility
+                                                            } else {
+                                                                Icons.Default.VisibilityOff
+                                                            },
+                                                        contentDescription = null,
+                                                        tint = TextSecondary,
+                                                    )
+                                                }
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors =
+                                                OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = BitcoinOrange,
+                                                    unfocusedBorderColor = BorderColor,
+                                                    focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                                    unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                                    cursorColor = BitcoinOrange,
+                                                ),
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                    }
+                                }
+
+                                // Use Custom Derivation Path
+                                Row(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { useCustomPath = !useCustomPath },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = useCustomPath,
+                                        onCheckedChange = { useCustomPath = it },
                                         colors =
                                             CheckboxDefaults.colors(
                                                 checkedColor = BitcoinOrange,
@@ -1272,35 +1175,33 @@ fun ImportWalletScreen(
                                             ),
                                     )
                                     Text(
-                                        text = stringResource(R.string.loc_a7557fbf),
+                                        text = stringResource(R.string.loc_01fca34c),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onBackground,
                                     )
                                 }
 
+                                // Custom path field
                                 AnimatedVisibility(
-                                    visible = useCustomFingerprint,
+                                    visible = useCustomPath,
                                     enter = expandVertically(),
                                     exit = shrinkVertically(),
                                 ) {
-                                    Column(modifier = Modifier.bringIntoViewRequester(customFingerprintBringIntoViewRequester)) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        OutlinedTextField(
-                                            value = masterFingerprint,
-                                            onValueChange = { input ->
-                                                masterFingerprint =
-                                                    input.filter {
-                                                        it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F'
-                                                    }.take(8).lowercase()
-                                            },
+                                    Column(modifier = Modifier.bringIntoViewRequester(customPathBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        IbisTextField(
+                                            value = customPath,
+                                            onValueChange = { customPath = it },
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
                                                     .padding(start = 12.dp),
                                             placeholder = {
                                                 Text(
-                                                    stringResource(R.string.loc_70352f41),
+                                                    selectedAddressType.defaultPath,
                                                     color = TextSecondary.copy(alpha = 0.5f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
                                             },
                                             singleLine = true,
@@ -1313,244 +1214,114 @@ fun ImportWalletScreen(
                                                     unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
                                                     cursorColor = BitcoinOrange,
                                                 ),
-                                            isError = masterFingerprint.isNotEmpty() && masterFingerprint.length != 8,
                                         )
-                                        if (masterFingerprint.isNotEmpty() && masterFingerprint.length != 8) {
-                                            Text(
-                                                text = stringResource(R.string.loc_161165a5),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = ErrorRed,
-                                                modifier = Modifier.padding(start = 12.dp),
-                                            )
-                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
                                     }
                                 }
-                            }
-                        }
 
-                        // Use BIP39 Passphrase
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !isExtendedKey) { usePassphrase = !usePassphrase },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = usePassphrase,
-                                onCheckedChange = { usePassphrase = it },
-                                colors =
-                                    CheckboxDefaults.colors(
-                                        checkedColor = BitcoinOrange,
-                                        uncheckedColor = TextSecondary,
-                                    ),
-                                enabled = !isExtendedKey,
-                            )
-                            Text(
-                                text = stringResource(R.string.loc_75923525),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color =
-                                    if (isExtendedKey) {
-                                        TextSecondary.copy(alpha = 0.5f)
-                                    } else {
-                                        MaterialTheme.colorScheme.onBackground
-                                    },
-                            )
-                        }
-
-                        // Passphrase field
-                        AnimatedVisibility(
-                            visible = usePassphrase && !isExtendedKey,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
-                        ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(passphraseBringIntoViewRequester)) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = passphrase,
-                                    onValueChange = { passphrase = it },
+                                // Set Custom Gap Limit
+                                Row(
                                     modifier =
                                         Modifier
                                             .fillMaxWidth()
-                                            .padding(start = 12.dp),
-                                    placeholder = {
-                                        Text(
-                                            stringResource(R.string.loc_e8a4f395),
-                                            color = TextSecondary.copy(alpha = 0.5f),
+                                            .height(40.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { useCustomGapLimit = !useCustomGapLimit },
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = useCustomGapLimit,
+                                        onCheckedChange = { useCustomGapLimit = it },
+                                        colors =
+                                            CheckboxDefaults.colors(
+                                                checkedColor = BitcoinOrange,
+                                                uncheckedColor = TextSecondary,
+                                            ),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.loc_894dedef),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                }
+
+                                // Gap limit field
+                                AnimatedVisibility(
+                                    visible = useCustomGapLimit,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(customGapLimitBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        val gapLimitInt = gapLimitText.toIntOrNull()
+                                        val gapLimitValid = gapLimitText.isEmpty() ||
+                                            (gapLimitInt != null && gapLimitInt in 1..StoredWallet.MAX_GAP_LIMIT)
+                                        IbisTextField(
+                                            value = gapLimitText,
+                                            onValueChange = { value ->
+                                                if (value.isEmpty() || value.all { it.isDigit() }) {
+                                                    gapLimitText = value
+                                                }
+                                            },
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
+                                            placeholder = {
+                                                Text(
+                                                    "${StoredWallet.DEFAULT_GAP_LIMIT}",
+                                                    color = TextSecondary.copy(alpha = 0.5f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            singleLine = true,
+                                            isError = gapLimitText.isNotEmpty() && !gapLimitValid,
+                                            supportingText = {
+                                                Text(
+                                                    stringResource(R.string.loc_87c9f231),
+                                                    color = TextSecondary.copy(alpha = 0.5f),
+                                                )
+                                            },
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors =
+                                                OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = BitcoinOrange,
+                                                    unfocusedBorderColor = BorderColor,
+                                                    focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                                    unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
+                                                    cursorColor = BitcoinOrange,
+                                                ),
                                         )
-                                    },
-                                    visualTransformation =
-                                        if (showPassphrase) {
-                                            VisualTransformation.None
-                                        } else {
-                                            PasswordVisualTransformation()
-                                        },
-                                    keyboardOptions =
-                                        KeyboardOptions(
-                                            autoCorrectEnabled = false,
-                                            keyboardType = KeyboardType.Password,
-                                        ),
-                                    trailingIcon = {
-                                        IconButton(onClick = { showPassphrase = !showPassphrase }) {
-                                            Icon(
-                                                imageVector =
-                                                    if (showPassphrase) {
-                                                        Icons.Default.Visibility
-                                                    } else {
-                                                        Icons.Default.VisibilityOff
-                                                    },
-                                                contentDescription = null,
-                                                tint = TextSecondary,
-                                            )
-                                        }
-                                    },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors =
-                                        OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = BitcoinOrange,
-                                            unfocusedBorderColor = BorderColor,
-                                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                            cursorColor = BitcoinOrange,
-                                        ),
-                                )
-                            }
-                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                    }
+                                }
 
-                        // Use Custom Derivation Path
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { useCustomPath = !useCustomPath },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = useCustomPath,
-                                onCheckedChange = { useCustomPath = it },
-                                colors =
-                                    CheckboxDefaults.colors(
-                                        checkedColor = BitcoinOrange,
-                                        uncheckedColor = TextSecondary,
-                                    ),
-                            )
-                            Text(
-                                text = stringResource(R.string.loc_01fca34c),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-
-                        // Custom path field
-                        AnimatedVisibility(
-                            visible = useCustomPath,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
-                        ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(customPathBringIntoViewRequester)) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = customPath,
-                                    onValueChange = { customPath = it },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp),
-                                    placeholder = {
-                                        Text(
-                                            selectedAddressType.defaultPath,
-                                            color = TextSecondary.copy(alpha = 0.5f),
-                                        )
-                                    },
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors =
-                                        OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = BitcoinOrange,
-                                            unfocusedBorderColor = BorderColor,
-                                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                            cursorColor = BitcoinOrange,
-                                        ),
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text =
-                                        stringResource(
-                                            R.string.common_default_format,
-                                            selectedAddressType.defaultPath,
-                                        ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary.copy(alpha = 0.7f),
-                                    modifier = Modifier.padding(start = 12.dp),
-                                )
-                            }
-                        }
-
-                        // Set Custom Gap Limit
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { useCustomGapLimit = !useCustomGapLimit },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(
-                                checked = useCustomGapLimit,
-                                onCheckedChange = { useCustomGapLimit = it },
-                                colors =
-                                    CheckboxDefaults.colors(
-                                        checkedColor = BitcoinOrange,
-                                        uncheckedColor = TextSecondary,
-                                    ),
-                            )
-                            Text(
-                                text = stringResource(R.string.loc_894dedef),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-
-                        // Gap limit field
-                        AnimatedVisibility(
-                            visible = useCustomGapLimit,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
-                        ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(customGapLimitBringIntoViewRequester)) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                val gapLimitInt = gapLimitText.toIntOrNull()
-                                val gapLimitValid = gapLimitText.isEmpty() ||
-                                    (gapLimitInt != null && gapLimitInt in 1..StoredWallet.MAX_GAP_LIMIT)
-                                OutlinedTextField(
-                                    value = gapLimitText,
+                                // Birthday height - optional, used as the default
+                                // Silent Payments scan start for this wallet.
+                                Spacer(modifier = Modifier.height(12.dp))
+                                IbisTextField(
+                                    value = birthdayText,
                                     onValueChange = { value ->
                                         if (value.isEmpty() || value.all { it.isDigit() }) {
-                                            gapLimitText = value
+                                            birthdayText = value
                                         }
                                     },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    title = stringResource(R.string.birthday_title),
                                     placeholder = {
                                         Text(
-                                            "${StoredWallet.DEFAULT_GAP_LIMIT}",
+                                            stringResource(R.string.birthday_placeholder),
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     singleLine = true,
-                                    isError = gapLimitText.isNotEmpty() && !gapLimitValid,
                                     supportingText = {
                                         Text(
-                                            stringResource(R.string.loc_87c9f231),
+                                            text = stringResource(R.string.birthday_hint),
                                             color = TextSecondary.copy(alpha = 0.5f),
                                         )
                                     },
@@ -1560,20 +1331,19 @@ fun ImportWalletScreen(
                                         OutlinedTextFieldDefaults.colors(
                                             focusedBorderColor = BitcoinOrange,
                                             unfocusedBorderColor = BorderColor,
-                                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
                                             cursorColor = BitcoinOrange,
                                         ),
                                 )
+                                Spacer(modifier = Modifier.height(12.dp))
                             }
                         }
-                    }
-                }
+                    },
+                )
             }
         }
 
         val displayError =
-            unsupportedNonMainnetReason ?: unsupportedNestedSegwitReason ?: liquidDescriptorError ?: scannerError ?: error
+            unsupportedNonMainnetReason ?: liquidDescriptorError ?: scannerError ?: error
         if (displayError != null) {
             Spacer(modifier = Modifier.height(8.dp))
             Card(
@@ -1596,7 +1366,7 @@ fun ImportWalletScreen(
         Spacer(modifier = Modifier.height(8.dp))
 
         // Import button
-        Button(
+        IbisPrimaryButton(
             onClick = {
                 val finalName = walletName.trim().ifBlank { autoWalletName }
                 val customGapLimit =
@@ -1609,7 +1379,7 @@ fun ImportWalletScreen(
 
                 if (isLiquidCtDescriptor) {
                     onImportLiquidWatchOnly(finalName, normalizedLiquidDescriptor, customGapLimit)
-                    return@Button
+                    return@IbisPrimaryButton
                 }
 
                 val passphraseValue = if (usePassphrase && passphrase.isNotBlank()) passphrase else null
@@ -1619,9 +1389,10 @@ fun ImportWalletScreen(
                     parsedFingerprint
                         ?: if (useCustomFingerprint && masterFingerprint.length == 8) {
                             masterFingerprint
+                        } else if (isWatchOnly) {
+                            "00000000"
                         } else {
                             null
-                                ?: if (isWatchOnly) "00000000" else null
                         }
 
                 val seedFormat = when (electrumSeedType) {
@@ -1642,41 +1413,27 @@ fun ImportWalletScreen(
                         masterFingerprint = fingerprintValue,
                         seedFormat = seedFormat,
                         gapLimit = customGapLimit,
-                        multisigConfig = multisigConfig,
-                        localCosignerKeyMaterial =
-                            manualMultisigLocalCosignerMaterial
-                                ?: importedMultisigLocalCosignerMaterial
-                                ?: if (isMultisigConfig && BitcoinUtils.isExtendedPrivateKeyMaterial(keyMaterial)) {
-                                keyMaterial.trim()
-                            } else {
-                                null
-                            },
+                        birthdayHeight = birthdayText.toIntOrNull()?.takeIf { it > 0 },
                     )
                 onImport(config)
             },
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-            shape = RoundedCornerShape(8.dp),
+                    .heightIn(min = 48.dp),
             enabled = canImport,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = BitcoinOrange,
-                    disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                ),
+            accentColor = if (isLiquidCtDescriptor) AccentTeal else BitcoinOrange,
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = if (isLiquidCtDescriptor) AccentTeal else BitcoinOrange,
                     strokeWidth = 2.dp,
                 )
             } else {
                 Text(
                     text =
                         when {
-                            isMultisigConfig -> stringResource(R.string.loc_638eb802)
                             isLiquidCtDescriptor -> stringResource(R.string.loc_a016ef65)
                             isBitcoinAddress -> stringResource(R.string.loc_fd030147)
                             isWifKey -> stringResource(R.string.loc_5ab1fed3)
@@ -1687,7 +1444,7 @@ fun ImportWalletScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(IbisSpacing.OrDividerGap))
 
         // Divider
         Row(
@@ -1710,7 +1467,7 @@ fun ImportWalletScreen(
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(IbisSpacing.OrDividerGap))
 
         Text(
             text = stringResource(R.string.loc_255d09fd),
@@ -1728,47 +1485,21 @@ fun ImportWalletScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        // Single full-width action: multisig import lives in its own wizard so this
+        // screen never has to parse or attach quorum keys.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             IbisButton(
-                onClick = { showManualMultisigDialog = true },
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .height(48.dp),
+                onClick = onOpenMultisigWizard,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Default.Key,
+                    imageVector = Icons.Default.Construction,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.multisig_manual_option),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-            }
-
-            IbisButton(
-                onClick = {
-                    mainActivity?.skipNextBackgroundLockForActivityResult()
-                    walletConfigFilePickerLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
-                },
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .height(48.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.multisig_config_file_option),
+                    text = stringResource(R.string.multisig_build_option),
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -1777,649 +1508,6 @@ fun ImportWalletScreen(
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
-
-@Composable
-private fun AddressTypeButton(
-    addressType: AddressType,
-    isSelected: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val backgroundColor =
-        when {
-            !enabled -> DarkSurfaceVariant.copy(alpha = 0.4f)
-            isSelected -> BitcoinOrange
-            else -> DarkSurfaceVariant
-        }
-    val contentColor =
-        when {
-            !enabled -> TextSecondary.copy(alpha = 0.3f)
-            isSelected -> DarkBackground
-            else -> TextSecondary
-        }
-    val borderColor =
-        when {
-            !enabled -> BorderColor.copy(alpha = 0.3f)
-            isSelected -> BitcoinOrange
-            else -> BorderColor
-        }
-
-    Surface(
-        onClick = { if (enabled) onClick() },
-        enabled = enabled,
-        modifier = modifier.height(40.dp),
-        shape = RoundedCornerShape(8.dp),
-        color = backgroundColor,
-        border = BorderStroke(1.dp, borderColor),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Text(
-                text = addressType.titleText(),
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ManualMultisigDialog(
-    existingWalletName: String,
-    onDismiss: () -> Unit,
-    onApply: (name: String, bsmsText: String, localCosignerMaterial: String?) -> Unit,
-) {
-    var name by remember { mutableStateOf(existingWalletName.ifBlank { "Multisig" }) }
-    var threshold by remember { mutableStateOf("2") }
-    var derivationPath by remember { mutableStateOf("m/48'/0'/0'/2'") }
-    var localCosignerKey by remember { mutableStateOf("") }
-    var localCosignerPassphrase by remember { mutableStateOf("") }
-    var showLocalCosignerPassphrase by remember { mutableStateOf(false) }
-    val scrollState = rememberScrollState()
-    var cosigners by remember {
-        mutableStateOf(
-            """
-            aaaaaaaa: xpub...
-            bbbbbbbb: xpub...
-            cccccccc: xpub...
-            """.trimIndent(),
-        )
-    }
-    var showCosignerQrScanner by remember { mutableStateOf(false) }
-    var cosignerScanError by remember { mutableStateOf<String?>(null) }
-    val cosignerScanErrorMessage = stringResource(R.string.loc_4e8c2a91)
-    val cosignerScanDuplicateMessage = stringResource(R.string.loc_7f3b1d54)
-    val cosignerScanHint = stringResource(R.string.loc_9a2e6c08)
-
-    val cosignerLines =
-        cosigners.lineSequence()
-            .map(String::trim)
-            .filter(String::isNotBlank)
-            .toList()
-    val thresholdInt = threshold.toIntOrNull()
-    val fingerprintRegex = Regex("""^[0-9a-fA-F]{8}\s*:\s*[xyzXYZ]pub.+""")
-    val hasValidCosigners = cosignerLines.size >= 2 && cosignerLines.all { it.matches(fingerprintRegex) }
-    val localCosignerMaterial =
-        remember(threshold, derivationPath, localCosignerKey, localCosignerPassphrase, cosigners) {
-            buildManualMultisigLocalCosignerMaterial(
-                threshold = thresholdInt ?: 1,
-                derivationPath = derivationPath,
-                cosignerLines = cosignerLines,
-                localCosignerKey = localCosignerKey,
-                localCosignerPassphrase = localCosignerPassphrase,
-            )
-        }
-    val localCosignerValid = localCosignerKey.isBlank() || localCosignerMaterial != null
-    val canApply =
-        name.isNotBlank() &&
-            thresholdInt != null &&
-            thresholdInt in 1..cosignerLines.size &&
-            hasValidCosigners &&
-            localCosignerValid
-
-    // Shared by the cosigner QR scanner and the paste button.
-    fun applyCosignerInput(scannedText: String) {
-        val parsedLines = MultisigWalletParser.parseCosignerScanLines(scannedText)
-        if (parsedLines.isEmpty()) {
-            cosignerScanError = cosignerScanErrorMessage
-            return
-        }
-        val updated =
-            appendManualMultisigCosignerLines(
-                current = cosigners,
-                newLines = parsedLines,
-                isPlaceholder = isManualMultisigCosignerPlaceholder(cosigners),
-            )
-        if (updated == cosigners) {
-            cosignerScanError = cosignerScanDuplicateMessage
-        } else {
-            cosigners = updated
-            cosignerScanError = null
-            MultisigWalletParser.parse(scannedText)?.let { config ->
-                if (name.isBlank() || name == "Multisig") {
-                    config.name?.takeIf { it.isNotBlank() }?.let { name = it }
-                }
-                threshold = config.threshold.toString()
-                config.cosigners.firstOrNull()?.derivationPath?.let { path ->
-                    derivationPath =
-                        if (path.startsWith("m/")) {
-                            path
-                        } else {
-                            "m/$path"
-                        }
-                }
-            }
-        }
-    }
-
-    if (showCosignerQrScanner) {
-        ImportQrScannerDialog(
-            sequentialScan = true,
-            scanHint = cosignerScanHint,
-            scanError = cosignerScanError,
-            onCodeScanned = { scannedText ->
-                applyCosignerInput(scannedText)
-            },
-            onDismiss = {
-                showCosignerQrScanner = false
-                cosignerScanError = null
-            },
-        )
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = DarkCard),
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 720.dp)
-                        .verticalScroll(scrollState)
-                        .padding(16.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.loc_68a4806d),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.loc_fe11d138)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BitcoinOrange,
-                            unfocusedBorderColor = BorderColor,
-                            cursorColor = BitcoinOrange,
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = threshold,
-                        onValueChange = { value ->
-                            if (value.isEmpty() || value.all(Char::isDigit)) {
-                                threshold = value
-                            }
-                        },
-                        label = { Text(stringResource(R.string.loc_698ba835)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BitcoinOrange,
-                                unfocusedBorderColor = BorderColor,
-                                cursorColor = BitcoinOrange,
-                            ),
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedTextField(
-                        value = derivationPath,
-                        onValueChange = { derivationPath = it },
-                        label = { Text(stringResource(R.string.loc_ab662431)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BitcoinOrange,
-                                unfocusedBorderColor = BorderColor,
-                                cursorColor = BitcoinOrange,
-                            ),
-                        modifier = Modifier.weight(2f),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = cosigners,
-                        onValueChange = {
-                            cosigners = it
-                            cosignerScanError = null
-                        },
-                        label = { Text(stringResource(R.string.loc_9054140b)) },
-                        placeholder = { Text(stringResource(R.string.loc_2a428c88), color = TextSecondary.copy(alpha = 0.5f)) },
-                        minLines = 4,
-                        isError = cosigners.isNotBlank() && !hasValidCosigners,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BitcoinOrange,
-                                unfocusedBorderColor = BorderColor,
-                                cursorColor = BitcoinOrange,
-                            ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    PasteTileButton(
-                        onPaste = { text ->
-                            cosignerScanError = null
-                            applyCosignerInput(text)
-                        },
-                        tint = BitcoinOrange,
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 48.dp, bottom = 4.dp),
-                    )
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(4.dp)
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(DarkSurfaceVariant)
-                                .clickable {
-                                    cosignerScanError = null
-                                    showCosignerQrScanner = true
-                                },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.QrCodeScanner,
-                            contentDescription = stringResource(R.string.loc_59b2cdc5),
-                            tint = BitcoinOrange,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.loc_810fe008),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (hasValidCosigners) TextSecondary else ErrorRed,
-                )
-                cosignerScanError?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ErrorRed,
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = localCosignerKey,
-                    onValueChange = { localCosignerKey = it },
-                    label = { Text(stringResource(R.string.loc_7db8bd23)) },
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.loc_d44eca4c),
-                            color = TextSecondary.copy(alpha = 0.5f),
-                        )
-                    },
-                    minLines = 2,
-                    isError = localCosignerKey.isNotBlank() && !localCosignerValid,
-                    supportingText = {
-                        Text(
-                            text = stringResource(R.string.loc_5237cff5),
-                            color = if (localCosignerValid) TextSecondary else ErrorRed,
-                        )
-                    },
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = BitcoinOrange,
-                            unfocusedBorderColor = BorderColor,
-                            cursorColor = BitcoinOrange,
-                        ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                AnimatedVisibility(visible = localCosignerKey.trim().split("\\s+".toRegex()).size in 12..24) {
-                    Column {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = localCosignerPassphrase,
-                            onValueChange = { localCosignerPassphrase = it },
-                            label = { Text(stringResource(R.string.loc_d271ea89)) },
-                            singleLine = true,
-                            visualTransformation =
-                                if (showLocalCosignerPassphrase) {
-                                    VisualTransformation.None
-                                } else {
-                                    PasswordVisualTransformation()
-                                },
-                            trailingIcon = {
-                                IconButton(onClick = { showLocalCosignerPassphrase = !showLocalCosignerPassphrase }) {
-                                    Icon(
-                                        imageVector =
-                                            if (showLocalCosignerPassphrase) {
-                                                Icons.Default.VisibilityOff
-                                            } else {
-                                                Icons.Default.Visibility
-                                            },
-                                        contentDescription = null,
-                                        tint = TextSecondary,
-                                    )
-                                }
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = BitcoinOrange,
-                                    unfocusedBorderColor = BorderColor,
-                                    cursorColor = BitcoinOrange,
-                                ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    IbisButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                    ) {
-                        Text(stringResource(R.string.loc_51bac044))
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = {
-                            onApply(
-                                name.trim(),
-                                buildManualMultisigBsms(
-                                    name = name.trim(),
-                                    threshold = thresholdInt ?: 1,
-                                    derivationPath = derivationPath.trim(),
-                                    cosignerLines = cosignerLines,
-                                ),
-                                localCosignerMaterial,
-                            )
-                        },
-                        enabled = canApply,
-                        modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = BitcoinOrange,
-                                disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                            ),
-                    ) {
-                        Text(text = stringResource(R.string.loc_acfc8aab))
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun isManualMultisigCosignerPlaceholder(text: String): Boolean {
-    val lines =
-        text.lineSequence()
-            .map(String::trim)
-            .filter(String::isNotBlank)
-            .toList()
-    if (lines.isEmpty()) return true
-    return lines.all { line ->
-        line.contains("aaaaaaaa:") ||
-            line.contains("bbbbbbbb:") ||
-            line.contains("cccccccc:") ||
-            line.endsWith("xpub...") ||
-            line.contains(": xpub...")
-    }
-}
-
-private fun appendManualMultisigCosignerLines(
-    current: String,
-    newLines: List<String>,
-    isPlaceholder: Boolean,
-): String {
-    val existing =
-        if (isPlaceholder) {
-            emptyList()
-        } else {
-            current.lineSequence()
-                .map(String::trim)
-                .filter(String::isNotBlank)
-                .toList()
-        }
-    val existingFingerprints =
-        existing.mapNotNull { line ->
-            Regex("""^([0-9a-fA-F]{8})""").find(line)?.groupValues?.get(1)?.lowercase()
-        }.toSet()
-    val toAdd =
-        newLines.filter { line ->
-            val fingerprint =
-                Regex("""^([0-9a-fA-F]{8})""").find(line)?.groupValues?.get(1)?.lowercase()
-            fingerprint != null && fingerprint !in existingFingerprints
-        }
-    if (toAdd.isEmpty()) return current
-    return (existing + toAdd).joinToString("\n")
-}
-
-private fun buildManualMultisigBsms(
-    name: String,
-    threshold: Int,
-    derivationPath: String,
-    cosignerLines: List<String>,
-): String =
-    buildString {
-        appendLine("BSMS 1.0")
-        appendLine("Name: $name")
-        appendLine("Policy: $threshold of ${cosignerLines.size}")
-        appendLine("Derivation: $derivationPath")
-        appendLine("Format: P2WSH")
-        cosignerLines.forEach { appendLine(it) }
-    }.trimEnd()
-
-private fun buildManualMultisigLocalCosignerMaterial(
-    threshold: Int,
-    derivationPath: String,
-    cosignerLines: List<String>,
-    localCosignerKey: String,
-    localCosignerPassphrase: String,
-): String? {
-    val trimmedKey = localCosignerKey.trim()
-    if (trimmedKey.isBlank()) return null
-    if (MultisigWalletParser.looksLikeMultisig(trimmedKey)) {
-        return trimmedKey
-    }
-
-    val localMatch = Regex("""^\[([0-9a-fA-F]{8})/(.+?)](xprv[1-9A-HJ-NP-Za-km-z]+)$""")
-        .find(trimmedKey)
-    val normalizedPath = derivationPath.trim()
-    val localKey =
-        if (localMatch != null) {
-            ManualMultisigLocalKey(
-                fingerprint = localMatch.groupValues[1].lowercase(),
-                path = localMatch.groupValues[2].trim(),
-                xprv = localMatch.groupValues[3].trim(),
-            )
-        } else {
-            try {
-                Mnemonic.fromString(trimmedKey)
-                val seed =
-                    ElectrumSeedUtil.bip39MnemonicToSeed(
-                        trimmedKey,
-                        localCosignerPassphrase.takeIf { it.isNotBlank() },
-                    )
-                ManualMultisigLocalKey(
-                    fingerprint = ElectrumSeedUtil.computeMasterFingerprint(seed),
-                    path = normalizedPath.removePrefix("m/").removePrefix("/"),
-                    xprv = ElectrumSeedUtil.deriveXprv(seed, normalizedPath),
-                )
-            } catch (_: Exception) {
-                return null
-            }
-        }
-    val cosignerRegex = Regex("""^\s*([0-9a-fA-F]{8})\s*:\s*([xyzXYZ]pub[1-9A-HJ-NP-Za-km-z]+)\s*$""")
-    val parsedCosigners =
-        cosignerLines.map { line ->
-            val match = cosignerRegex.find(line) ?: return null
-            match.groupValues[1].lowercase() to match.groupValues[2]
-        }
-    val listedKey = parsedCosigners.firstOrNull { it.first == localKey.fingerprint } ?: return null
-    // The xprv must derive to the listed xpub — a matching fingerprint alone
-    // does not prove the key belongs to this quorum.
-    if (!MultisigWalletParser.localXprvMatchesCosigner(localKey.xprv, listedKey.second)) return null
-
-    fun keyExpression(
-        fingerprint: String,
-        xpub: String,
-        branch: Int,
-    ): String =
-        if (fingerprint == localKey.fingerprint) {
-            "[${localKey.fingerprint}/${localKey.path}]${localKey.xprv}/$branch/*"
-        } else {
-            "[$fingerprint/${normalizedPath.removePrefix("m/").removePrefix("/")}]$xpub/$branch/*"
-        }
-
-    fun descriptor(branch: Int): String {
-        val keys = parsedCosigners.joinToString(",") { (fingerprint, xpub) ->
-            keyExpression(fingerprint, xpub, branch)
-        }
-        return "wsh(sortedmulti($threshold,$keys))"
-    }
-
-    return "${descriptor(0)}\n${descriptor(1)}"
-}
-
-private fun buildMultisigLocalCosignerMaterial(
-    config: MultisigWalletConfig,
-    localCosignerKey: String,
-    localCosignerPassphrase: String,
-): String? {
-    val trimmedKey = localCosignerKey.trim()
-    if (trimmedKey.isBlank()) return null
-    if (MultisigWalletParser.looksLikeMultisig(trimmedKey)) {
-        return trimmedKey.takeIf { privateMultisigDescriptorMatchesConfig(it, config) }
-    }
-
-    val originXprvMatch = Regex("""^\[([0-9a-fA-F]{8})/(.+?)](xprv[1-9A-HJ-NP-Za-km-z]+)$""")
-        .find(trimmedKey)
-    val localKey =
-        if (originXprvMatch != null) {
-            ManualMultisigLocalKey(
-                fingerprint = originXprvMatch.groupValues[1].lowercase(),
-                path = originXprvMatch.groupValues[2].trim(),
-                xprv = originXprvMatch.groupValues[3].trim(),
-            )
-        } else {
-            try {
-                Mnemonic.fromString(trimmedKey)
-                val seed =
-                    ElectrumSeedUtil.bip39MnemonicToSeed(
-                        trimmedKey,
-                        localCosignerPassphrase.takeIf { it.isNotBlank() },
-                    )
-                val fingerprint = ElectrumSeedUtil.computeMasterFingerprint(seed)
-                val cosigner = config.cosigners.firstOrNull { it.fingerprint.equals(fingerprint, ignoreCase = true) }
-                    ?: return null
-                val path = cosigner.derivationPath.removePrefix("m/").removePrefix("/")
-                ManualMultisigLocalKey(
-                    fingerprint = fingerprint,
-                    path = path,
-                    xprv = ElectrumSeedUtil.deriveXprv(seed, "m/$path"),
-                )
-            } catch (_: Exception) {
-                return null
-            }
-        }
-    if (config.cosigners.none { it.fingerprint.equals(localKey.fingerprint, ignoreCase = true) }) return null
-    // The xprv must derive to the listed xpub — a matching fingerprint alone
-    // does not prove the key belongs to this quorum.
-    val matchedCosigner =
-        config.cosigners.first { it.fingerprint.equals(localKey.fingerprint, ignoreCase = true) }
-    if (!MultisigWalletParser.localXprvMatchesCosigner(localKey.xprv, matchedCosigner.xpub)) return null
-
-    fun keyExpression(
-        fingerprint: String,
-        derivationPath: String,
-        xpub: String,
-        branch: Int,
-    ): String {
-        val normalizedPath = derivationPath.removePrefix("m/").removePrefix("/")
-        return if (fingerprint.equals(localKey.fingerprint, ignoreCase = true)) {
-            "[${localKey.fingerprint}/${localKey.path}]${localKey.xprv}/$branch/*"
-        } else {
-            "[${fingerprint.lowercase()}/$normalizedPath]${BitcoinUtils.convertToXpub(xpub)}/$branch/*"
-        }
-    }
-
-    fun descriptor(branch: Int): String {
-        val functionName = if (config.isSorted) "sortedmulti" else "multi"
-        val keys = config.cosigners.joinToString(",") { cosigner ->
-            keyExpression(
-                fingerprint = cosigner.fingerprint,
-                derivationPath = cosigner.derivationPath,
-                xpub = cosigner.xpub,
-                branch = branch,
-            )
-        }
-        val inner = "$functionName(${config.threshold},$keys)"
-        return when (config.scriptType) {
-            MultisigScriptType.P2WSH -> "wsh($inner)"
-            MultisigScriptType.P2SH_P2WSH -> "sh(wsh($inner))"
-        }
-    }
-
-    return "${descriptor(0)}\n${descriptor(1)}"
-}
-
-private fun privateMultisigDescriptorMatchesConfig(
-    descriptor: String,
-    config: MultisigWalletConfig,
-): Boolean {
-    // Normalize private keys to public form, then require the full quorum
-    // binding (threshold, key set, script, sort order) — fingerprint-only
-    // matching would accept a substituted xpub under a known fingerprint.
-    val normalized = MultisigWalletParser.normalizePrivateKeysToPublic(descriptor) ?: return false
-    val pair = MultisigWalletParser.normalizeDescriptorPair(normalized) ?: return false
-    return MultisigWalletParser.overrideMatchesConfig(pair.first, pair.second, config)
-}
-
-private data class ManualMultisigLocalKey(
-    val fingerprint: String,
-    val path: String,
-    val xprv: String,
-)
 
 /**
  * Mnemonic validation state

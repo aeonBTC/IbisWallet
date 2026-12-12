@@ -8,7 +8,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +54,7 @@ import androidx.core.net.toUri
 import github.aeonbtc.ibiswallet.BuildConfig
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
@@ -64,6 +62,7 @@ import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 const val DONATE_BITCOIN_ADDRESS = "bc1qwjvn8qf27g6fesna35828u4wjpeh325rlu05a8"
@@ -129,7 +128,7 @@ fun AboutScreen(
                     Modifier
                         .fillMaxWidth()
                         .fillMaxSize()
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Column(
@@ -204,20 +203,16 @@ fun AboutScreen(
                         lineHeight = 18.sp,
                     )
 
-                    Spacer(modifier = Modifier.height(20.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                 }
 
-                Button(
+                IbisPrimaryButton(
                     onClick = { showDonateDialog = true },
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                        ),
+                            .heightIn(min = 48.dp),
+                    accentColor = BitcoinOrange,
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Favorite,
@@ -247,7 +242,7 @@ private fun DonateDialog(
 
     LaunchedEffect(showCopied) {
         if (showCopied) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopied = false
         }
     }
@@ -299,7 +294,6 @@ private fun DonateDialog(
     ScrollableDialogSurface(
         onDismissRequest = onDismiss,
         actions = {
-            @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -321,14 +315,10 @@ private fun DonateDialog(
 
                 Spacer(modifier = Modifier.widthIn(min = 12.dp))
 
-                Button(
+                IbisPrimaryButton(
                     onClick = onDonateClick,
                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                        ),
+                    accentColor = BitcoinOrange,
                 ) {
                     Text(
                         text = stringResource(R.string.loc_7a3f1c9e),

@@ -5,6 +5,9 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +17,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,14 +34,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -48,7 +51,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -78,16 +81,23 @@ import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.ArkAutoDbBackupInfo
 import github.aeonbtc.ibiswallet.data.model.ArkEmergencyExitFeeQuote
 import github.aeonbtc.ibiswallet.data.model.ArkLifecycleState
+import github.aeonbtc.ibiswallet.data.model.ArkMailboxRescanSnapshot
 import github.aeonbtc.ibiswallet.data.model.ArkOnchainUtxo
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedExitPlan
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedExitStatus
+import github.aeonbtc.ibiswallet.data.model.ArkRemainingExitTransactions
 import github.aeonbtc.ibiswallet.data.model.ArkVtxo
 import github.aeonbtc.ibiswallet.data.model.ArkWalletState
 import github.aeonbtc.ibiswallet.data.repository.ArkBarkMappers
-import github.aeonbtc.ibiswallet.data.repository.ArkDepositPolicy
 import github.aeonbtc.ibiswallet.data.repository.ArkUnilateralExitPolicy
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
 import github.aeonbtc.ibiswallet.ui.components.CompactDropdownField
 import github.aeonbtc.ibiswallet.ui.components.DropdownOptionText
+import github.aeonbtc.ibiswallet.ui.components.ExpandableSectionHeader
+import github.aeonbtc.ibiswallet.ui.components.IbisDropdownMenuItem
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.theme.ArkRust
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
@@ -96,12 +106,16 @@ import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.viewmodel.ArkDbTransferProgress
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -126,7 +140,11 @@ fun ArkLifecycleScreen(
     autoDbBackupLoading: Boolean = false,
     onPickAutoDbBackupFolder: () -> Unit = {},
     onRescanMailbox: () -> Unit = {},
-    /** True while a refresh round, exit, board, or Lightning flow is in flight: rescan waits. */
+    /** Rebuild the off-chain session without touching the on-chain DB. */
+    onRebuildSession: () -> Unit = {},
+    /** Last persisted mailbox rescan result; the card survives screen exits. */
+    lastMailboxRescan: ArkMailboxRescanSnapshot? = null,
+    /** True while a refresh round, exit, board, or Lightning flow is in flight - rescan waits. */
     rescanBlocked: Boolean = false,
     onPrepareRefresh: (List<String>) -> Unit,
     onExecuteRefresh: (useScheduled: Boolean) -> Unit,
@@ -140,13 +158,24 @@ fun ArkLifecycleScreen(
     onStartExit: (List<String>, Boolean) -> Unit,
     onProgressExits: () -> Unit,
     onCancelExits: (List<String>) -> Unit = {},
-    /** True when the wallet lacks backup protection: starting an exit needs risk ack. */
+    /** True when the wallet lacks backup protection - starting an exit needs risk ack. */
     requireExitBackupAck: Boolean = false,
     /** Refresh the live exit fee rate so the start-review preview matches spend. */
     onRefreshExitFeeRate: () -> Unit = {},
     /** Authoritative Bark exit-cost quote for the start-review dialog ids. */
     emergencyExitFeeQuote: ArkEmergencyExitFeeQuote? = null,
     onRefreshEmergencyExitFeeQuote: (List<String>) -> Unit = {},
+    /** Read-only list of exit txs Bark still needs confirmed (process lifetime). */
+    remainingExitTransactions: ArkRemainingExitTransactions? = null,
+    onLoadRemainingExitTransactions: (List<String>) -> Unit = {},
+    onClearRemainingExitTransactions: () -> Unit = {},
+    /** Presigned emergency-exit plan (persisted per wallet, executed by hand). */
+    presignedExitPlan: ArkPresignedExitPlan? = null,
+    onPresignExitPlan: (List<String>) -> Unit = {},
+    onClearPresignedExitPlan: () -> Unit = {},
+    onExportPresignedExitPlan: (Uri) -> Unit = {},
+    /** Serialized plan document for the clipboard; null when nothing is signed. */
+    onCopyPresignedExitPlan: () -> String? = { null },
     onPrepareClaim: (String, List<String>, Long?) -> Unit,
     onExecuteClaim: () -> Unit,
     onBoardAll: () -> Unit = {},
@@ -168,6 +197,7 @@ fun ArkLifecycleScreen(
     // null ids = recover every confirmed deposit; a list = recover only those.
     var recoverRequest by remember { mutableStateOf<ArkRecoverRequest?>(null) }
     var showDiscardClaimConfirm by remember { mutableStateOf(false) }
+    var showRebuildConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val mainActivity = context as? MainActivity
     val suggestedExportName =
@@ -186,6 +216,17 @@ fun ArkLifecycleScreen(
             contract = ActivityResultContracts.OpenDocument(),
         ) { uri: Uri? ->
             uri?.let(onImportArkDb)
+        }
+    val presignPlanExportName =
+        remember {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            "ibis-ark-exit-plan-$stamp.json"
+        }
+    val presignExportLauncher =
+        rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.CreateDocument("application/json"),
+        ) { uri: Uri? ->
+            uri?.let(onExportPresignedExitPlan)
         }
     val latestBackup = latestAutoDbBackup
     val latestBackupTime =
@@ -219,7 +260,7 @@ fun ArkLifecycleScreen(
                 autoDbBackupFolderUri != previous
         if (justLinked) {
             showDirectoryLinkedToast = true
-            kotlinx.coroutines.delay(DIRECTORY_LINKED_TOAST_MS)
+            kotlinx.coroutines.delay(DIRECTORY_LINKED_TOAST_MS.milliseconds)
             showDirectoryLinkedToast = false
         } else if (!linkedNow) {
             showDirectoryLinkedToast = false
@@ -229,22 +270,19 @@ fun ArkLifecycleScreen(
     var selectedRefresh by remember(arkState.walletId) { mutableStateOf(setOf<String>()) }
     var showRefreshReview by rememberSaveable(arkState.walletId) { mutableStateOf(false) }
     var closedPendingRefresh by rememberSaveable(arkState.walletId) { mutableStateOf(false) }
-    // Start-exit selection only — never seeded from claimable ids.
+    // Start-exit selection only - never seeded from claimable ids.
     var selectedExit by remember(arkState.walletId) { mutableStateOf(setOf<String>()) }
     var claimAddress by rememberSaveable(arkState.walletId) { mutableStateOf("") }
     // Blank = auto (live network rate); digits only, clamped to 200 downstream.
     var claimFeeRateText by rememberSaveable { mutableStateOf("") }
-    // Last-flow-wins gates: lifecycleState is shared across tabs, so an inline
+    // Last-flow-wins gates - lifecycleState is shared across tabs, so an inline
     // result is only shown on the tab whose action produced it. Otherwise the
     // mailbox rescan report (Completed detail) leaks into the Exit card, and
     // exit results leak into the rescan card.
     var exitResultArmed by rememberSaveable { mutableStateOf(false) }
-    var rescanResultArmed by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(
         arkState.vtxos,
-        arkState.vtxosToRefresh,
-        arkState.firstExpiringHeight,
         arkState.pendingRefreshVtxoIds,
     ) {
         val pendingIds = arkState.pendingRefreshVtxoIds.toSet()
@@ -255,24 +293,11 @@ fun ArkLifecycleScreen(
                 }
                 .map { it.id }
                 .toSet()
+        // Nothing is ever pre-selected - the user picks the refresh set.
         selectedRefresh = selectedRefresh.intersect(selectableIds)
-        if (selectedRefresh.isEmpty()) {
-            val defaults =
-                if (arkState.vtxosToRefresh.isNotEmpty()) {
-                    arkState.vtxosToRefresh
-                } else {
-                    val firstExpiry = arkState.firstExpiringHeight
-                    arkState.vtxos.filter { it.expiryHeight == firstExpiry }
-                }
-            selectedRefresh =
-                defaults
-                    .filter { it.id in selectableIds }
-                    .map { it.id }
-                    .toSet()
-        }
     }
     LaunchedEffect(arkState.vtxos.map { it.id }, arkState.pendingRefreshVtxoIds) {
-        // Pending-refresh VTXOs are locked by the round — never exit-selectable.
+        // Pending-refresh VTXOs are locked by the round - never exit-selectable.
         val eligible = arkState.vtxos.map { it.id }.toSet() - arkState.pendingRefreshVtxoIds.toSet()
         selectedExit = selectedExit.intersect(eligible)
     }
@@ -285,13 +310,12 @@ fun ArkLifecycleScreen(
             onReset()
         }
     }
-    // Fresh wallet, fresh gates: never attribute one wallet's result to another.
-    // (No Idle reset here — the rescan flow passes through Idle during its
+    // Fresh wallet, fresh gates - never attribute one wallet's result to another.
+    // (No Idle reset here - the rescan flow passes through Idle during its
     // internal loadWallet() before runMailboxRecoveryFullSync() lands the
     // report, so disarming on Idle would hide the result subcard.)
     LaunchedEffect(arkState.walletId) {
         exitResultArmed = false
-        rescanResultArmed = false
     }
 
     Column(
@@ -410,7 +434,7 @@ fun ArkLifecycleScreen(
             }
             ArkManageTab.REFRESH -> {
                 val tipHeight = arkState.chainTipHeight
-                // Source of truth for badges / re-refresh lock — survives dialog close & Loading.
+                // Source of truth for badges / re-refresh lock - survives dialog close & Loading.
                 val pendingRefreshIds =
                     remember(arkState.pendingRefreshVtxoIds) {
                         arkState.pendingRefreshVtxoIds.toSet()
@@ -428,7 +452,7 @@ fun ArkLifecycleScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         // Expired-but-unswept VTXOs can still be submitted for a
-                        // cooperative refresh — the ASP may include them. Exit
+                        // cooperative refresh - the ASP may include them. Exit
                         // is the guaranteed fallback if the round rejects them.
                         if (arkState.expiredVtxos.isNotEmpty()) {
                             Text(
@@ -480,7 +504,7 @@ fun ArkLifecycleScreen(
                                     listedVtxos.take(REFRESH_VTXO_COLLAPSED_COUNT)
                                 }
                             visibleRefreshVtxos.forEach { vtxo ->
-                                // Badge only the VTXOs the user (or auto) actually submitted.
+                                // Badge only the VTXOs the user actually submitted.
                                 val isPendingRefresh = vtxo.id in pendingRefreshIds
                                 ArkVtxoSelectRow(
                                     amountLabel =
@@ -547,7 +571,8 @@ fun ArkLifecycleScreen(
                                     enabled =
                                         selectableSelected.isNotEmpty() &&
                                             !refreshBusy &&
-                                            !reviewOpen,
+                                            !reviewOpen &&
+                                            !arkState.pendingRefreshUntargetedRound,
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, BorderColor),
@@ -571,7 +596,8 @@ fun ArkLifecycleScreen(
                                     enabled =
                                         selectableAll.isNotEmpty() &&
                                             !refreshBusy &&
-                                            !reviewOpen,
+                                            !reviewOpen &&
+                                            !arkState.pendingRefreshUntargetedRound,
                                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, BorderColor),
@@ -585,17 +611,33 @@ fun ArkLifecycleScreen(
                                     )
                                 }
                             }
-                            if (pendingRefreshIds.isNotEmpty()) {
-                                TextButton(
-                                    onClick = onClearStaleRefresh,
-                                    enabled = !refreshBusy,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.ark_refresh_clear_stale),
-                                        color = TextSecondary,
-                                    )
-                                }
+                        }
+                        // A restored scheduled round hides its inputs, so neither the
+                        // due list nor the badges can name it. Show the status and keep
+                        // the explicit recovery reachable instead of a dead end.
+                        if (arkState.pendingRefreshUntargetedRound) {
+                            Text(
+                                text = stringResource(
+                                    if (arkState.pendingRefreshScheduledHeight != null) {
+                                        R.string.ark_refresh_scheduled_title
+                                    } else {
+                                        R.string.ark_refresh_vtxo_pending_round
+                                    },
+                                ),
+                                color = SuccessGreen,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        if (pendingRefreshIds.isNotEmpty() || arkState.pendingRefreshUntargetedRound) {
+                            TextButton(
+                                onClick = onClearStaleRefresh,
+                                enabled = !refreshBusy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ark_refresh_clear_stale),
+                                    color = TextSecondary,
+                                )
                             }
                         }
 
@@ -648,7 +690,7 @@ Column(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CircularProgressIndicator(
                                     color = ArkRust,
@@ -673,7 +715,6 @@ Column(
                         IbisButton(
                             onClick = {
                                 exitResultArmed = false
-                                rescanResultArmed = true
                                 onRescanMailbox()
                             },
                             enabled = arkState.isInitialized && dbTransferInProgress == null && !rescanBlocked,
@@ -688,10 +729,17 @@ Column(
                                 maxLines = 1,
                             )
                         }
-                        if (rescanResultArmed &&
-                            (lifecycleState is ArkLifecycleState.Completed ||
-                                lifecycleState is ArkLifecycleState.Error)
-                        ) {
+                        lastMailboxRescan?.let { snapshot ->
+                            val scannedAt =
+                                remember(snapshot.timestampMs, dateFormat) {
+                                    formatFullTimestamp(snapshot.timestampMs, dateFormat)
+                                }
+                            val fallback =
+                                if (snapshot.success) {
+                                    stringResource(R.string.ark_mailbox_recovery_completed)
+                                } else {
+                                    stringResource(R.string.ark_mailbox_recovery_scan_failed)
+                                }
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -708,25 +756,62 @@ Column(
                                         fontWeight = FontWeight.SemiBold,
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
-                                    when (val resultState = lifecycleState) {
-                                        is ArkLifecycleState.Completed ->
-                                            Text(
-                                                text =
-                                                    resultState.detail
-                                                        ?: stringResource(R.string.ark_mailbox_recovery_completed),
-                                                color = SuccessGreen,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        is ArkLifecycleState.Error ->
-                                            Text(
-                                                text = resultState.message,
-                                                color = ErrorRed,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        else -> Unit
-                                    }
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                R.string.ark_mailbox_rescan_result_at,
+                                                scannedAt,
+                                            ),
+                                        color = TextSecondary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                    Text(
+                                        text = snapshot.detail.ifBlank { fallback },
+                                        color = if (snapshot.success) SuccessGreen else ErrorRed,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
                                 }
                             }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = DarkCard),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ark_rebuild_session_action),
+                            color = TextPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.ark_rebuild_session_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                        )
+                        IbisButton(
+                            onClick = { showRebuildConfirm = true },
+                            enabled =
+                                arkState.isInitialized &&
+                                    dbTransferInProgress == null &&
+                                    !rescanBlocked,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ark_rebuild_session_action),
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -762,11 +847,17 @@ Column(
                     shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = DarkCard),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
                             text = stringResource(R.string.ark_exit_title),
                             color = TextPrimary,
                             fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = stringResource(R.string.ark_exit_asp_note),
+                            color = ArkRust,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
                         )
                         Text(
                             text = stringResource(R.string.ark_exit_warning),
@@ -787,11 +878,24 @@ Column(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
+                        // Bark exit registration lives in the session DB - the seed alone
+                        // cannot restore an in-progress exit, and the repository refuses to
+                        // start/advance a CPFP walk until a fresh checkpoint can be written.
+                        // Surface the requirement here instead of failing after review.
+                        val exitCheckpointFolderMissing = autoDbBackupFolderUri.isNullOrBlank()
+                        if (exitCheckpointFolderMissing) {
+                            Text(
+                                text = stringResource(R.string.ark_exit_checkpoint_required),
+                                color = WarningYellow,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
                         if (arkState.unrecoveredExitIds.isNotEmpty()) {
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.ark_exit_recovery_required_format,
+                                    pluralStringResource(
+                                        R.plurals.ark_exit_recovery_required_format,
+                                        arkState.unrecoveredExitIds.size,
                                         arkState.unrecoveredExitIds.size,
                                     ),
                                 color = ErrorRed,
@@ -799,9 +903,9 @@ Column(
                             )
                         }
 
-                        // Exit-eligible: spendable plus expired-but-unswept (still
+                        // Exit-eligible - spendable plus expired-but-unswept (still
                         // exitable per Bark docs; cooperative refresh of expired
-                        // VTXOs may also still succeed — see the REFRESH tab).
+                        // VTXOs may also still succeed - see the REFRESH tab).
                         val spendableIds =
                             ArkUnilateralExitPolicy.exitEligibleIds(
                                 spendableVtxoIds =
@@ -812,13 +916,19 @@ Column(
                                         .map { it.id },
                                 liveVtxos = arkState.expiredVtxos,
                                 chainTipHeight = arkState.chainTipHeight,
-                                excludedVtxoIds = arkState.pendingRefreshVtxoIds,
+                                // Round-locked and still-boarding outputs are never
+                                // exitable. Bark already reports them Locked; excluding
+                                // by id keeps a transient Spendable label from slipping
+                                // one into the start set.
+                                excludedVtxoIds =
+                                    arkState.pendingRefreshVtxoIds + arkState.pendingBoardVtxoIds,
                             )
                         if (arkState.expiredVtxos.isNotEmpty()) {
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.ark_exit_expired_format,
+                                    pluralStringResource(
+                                        R.plurals.ark_exit_expired_format,
+                                        arkState.expiredVtxos.size,
                                         arkState.expiredVtxos.size,
                                         if (privacyMode) {
                                             ARK_HIDDEN_AMOUNT
@@ -835,16 +945,18 @@ Column(
                             )
                         }
                         // Bark entire-wallet exit grabs every spendable VTXO, including
-                        // round-locked ones — block it while any refresh is pending.
+                        // round-locked ones - block it while any refresh is pending.
                         val exitAllBlockedByPendingRefresh = arkState.pendingRefreshVtxoIds.isNotEmpty()
                         val canStartSelected =
                             !unilateralExitUnavailable &&
+                                !exitCheckpointFolderMissing &&
                                 ArkUnilateralExitPolicy.canStartSelectedExit(
                                     selectedVtxoIds = selectedExit,
                                     spendableVtxoIds = spendableIds,
                                 )
                         val canStartEntire =
                             !unilateralExitUnavailable &&
+                                !exitCheckpointFolderMissing &&
                                 !exitAllBlockedByPendingRefresh &&
                                 ArkUnilateralExitPolicy.canStartEntireExit(spendableIds)
                         val exitBusy = lifecycleState is ArkLifecycleState.InProgress
@@ -890,6 +1002,8 @@ Column(
                         var showProgressReview by remember(arkState.walletId) { mutableStateOf(false) }
                         var showClaimReview by remember(arkState.walletId) { mutableStateOf(false) }
                         var showCancelReview by remember(arkState.walletId) { mutableStateOf(false) }
+                        // Read-only remaining-exit listing: expanded on demand, never persisted.
+                        var showRemainingExits by rememberSaveable(arkState.walletId) { mutableStateOf(false) }
 
                         LaunchedEffect(pendingExitConfirm, arkState.onchainConfirmedSats, arkState.exitVtxos) {
                             val confirm = pendingExitConfirm
@@ -904,6 +1018,16 @@ Column(
                             if (showProgressReview) {
                                 onRefreshExitFeeRate()
                                 onRefreshEmergencyExitFeeQuote(pendingExitIds.toList())
+                            }
+                        }
+
+                        LaunchedEffect(showRemainingExits, pendingExitIds) {
+                            if (showRemainingExits) {
+                                if (pendingExitIds.isEmpty()) {
+                                    onClearRemainingExitTransactions()
+                                } else {
+                                    onLoadRemainingExitTransactions(pendingExitIds.toList())
+                                }
                             }
                         }
 
@@ -944,7 +1068,7 @@ Column(
                                 onConfirm = {
                                     pendingExitConfirm = null
                                     exitResultArmed = true
-                                    rescanResultArmed = false
+                                    
                                     onStartExit(if (entire) spendableIds else ids, false)
                                 },
                                 onDismiss = { pendingExitConfirm = null },
@@ -964,7 +1088,7 @@ Column(
                                     },
                                 onConfirm = {
                                     exitResultArmed = true
-                                    rescanResultArmed = false
+                                    
                                     onProgressExits()
                                 },
                                 onDismiss = {
@@ -989,7 +1113,7 @@ Column(
                                 onConfirm = {
                                     showCancelReview = false
                                     exitResultArmed = true
-                                    rescanResultArmed = false
+                                    
                                     onCancelExits(cancelableExitIds)
                                 },
                             )
@@ -1013,12 +1137,12 @@ Column(
                             )
                         }
 
-                        // Start result banner: the start flow closes its review dialog on
+                        // Start result banner - the start flow closes its review dialog on
                         // confirm and relies on this inline area. Without it, an Error /
                         // ExitStarted / ExitProgressing that lands while hasPending and
                         // hasClaimable are still false falls through to the selection
                         // list below with no feedback (spinner just disappears).
-                        // Gated on exitResultArmed: lifecycleState is shared across
+                        // Gated on exitResultArmed - lifecycleState is shared across
                         // tabs, so an unarmed banner would render other flows'
                         // results here (e.g. the mailbox rescan report).
                         if (exitResultArmed) {
@@ -1052,8 +1176,9 @@ Column(
                                 if (!hasPending && !hasClaimable) {
                                     Text(
                                         text =
-                                            stringResource(
-                                                R.string.ark_exit_pending_format,
+                                            pluralStringResource(
+                                                R.plurals.ark_exit_pending_format,
+                                                progressing.statuses.size,
                                                 progressing.statuses.size,
                                                 stringResource(R.string.ark_exit_status_in_progress),
                                             ),
@@ -1065,7 +1190,7 @@ Column(
                             }
                         }
 
-                        // Progressive: claim when ready; also keep Push if other exits still pending.
+                        // Progressive - claim when ready; also keep Push if other exits still pending.
                         when {
                             exitBusy && exitResultArmed && !hasPending && !hasClaimable -> {
                                 Row(
@@ -1078,7 +1203,7 @@ Column(
                                         modifier = Modifier.size(22.dp),
                                         strokeWidth = 2.dp,
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = stringResource(R.string.ark_exit_starting),
                                         color = TextSecondary,
@@ -1118,15 +1243,14 @@ Column(
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                     if (exitsNeedPush) {
-                                        Button(
+                                        IbisPrimaryButton(
                                             onClick = {
                                                 onReset()
                                                 showProgressReview = true
                                             },
                                             enabled = !exitBusy && !unilateralExitUnavailable,
                                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = ArkRust),
+                                            accentColor = ArkRust,
                                         ) {
                                             Text(stringResource(R.string.ark_exit_review_broadcast))
                                         }
@@ -1146,6 +1270,16 @@ Column(
                                             Text(stringResource(R.string.ark_exit_cancel_action))
                                         }
                                     }
+                                    ArkRemainingExitTransactionsCard(
+                                        snapshot = remainingExitTransactions,
+                                        expansionKey = arkState.walletId ?: "",
+                                        expanded = showRemainingExits,
+                                        onExpandedChange = { expanded ->
+                                            showRemainingExits = expanded
+                                            if (!expanded) onClearRemainingExitTransactions()
+                                        },
+                                        onReload = { onLoadRemainingExitTransactions(pendingExitIds.toList()) },
+                                    )
                                     if (showProgressWithClaim || hasClaimable) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                     }
@@ -1180,7 +1314,7 @@ Column(
                                                 stringResource(R.string.loc_9f80cab8)
                                             else -> null
                                         }
-                                    OutlinedTextField(
+                                    IbisTextField(
                                         value = claimAddress,
                                         onValueChange = { claimAddress = it },
                                         modifier = Modifier.fillMaxWidth(),
@@ -1192,7 +1326,7 @@ Column(
                                                     Text(it, color = ErrorRed)
                                                 }
                                             },
-                                        label = { Text(stringResource(R.string.ark_exit_destination_hint)) },
+                                        title = stringResource(R.string.ark_exit_destination_hint),
                                         shape = RoundedCornerShape(8.dp),
                                         colors =
                                             OutlinedTextFieldDefaults.colors(
@@ -1201,7 +1335,7 @@ Column(
                                                 cursorColor = ArkRust,
                                             ),
                                     )
-                                    OutlinedTextField(
+                                    IbisTextField(
                                         value = claimFeeRateText,
                                         onValueChange = {
                                             claimFeeRateText = it.filter(Char::isDigit).take(3)
@@ -1209,7 +1343,7 @@ Column(
                                         modifier = Modifier.fillMaxWidth(),
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        label = { Text(stringResource(R.string.ark_exit_claim_fee_rate_hint)) },
+                                        title = stringResource(R.string.ark_exit_claim_fee_rate_hint),
                                         shape = RoundedCornerShape(8.dp),
                                         colors =
                                             OutlinedTextFieldDefaults.colors(
@@ -1218,9 +1352,9 @@ Column(
                                                 cursorColor = ArkRust,
                                             ),
                                     )
-                                    Button(
+                                    IbisPrimaryButton(
                                         onClick = {
-                                            if (lifecycleState is ArkLifecycleState.InProgress) return@Button
+                                            if (lifecycleState is ArkLifecycleState.InProgress) return@IbisPrimaryButton
                                             onReset()
                                             showClaimReview = true
                                             onPrepareClaim(
@@ -1234,8 +1368,7 @@ Column(
                                                 claimAddressError == null &&
                                                 !exitBusy,
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = ArkRust),
+                                        accentColor = ArkRust,
                                     ) {
                                         Text(stringResource(R.string.ark_exit_claim_quote))
                                     }
@@ -1249,9 +1382,11 @@ Column(
                                     Text(stringResource(R.string.ark_exit_no_outputs), color = TextSecondary)
                                 } else {
                                     val pendingExitRefreshIds = arkState.pendingRefreshVtxoIds.toSet()
+                                    val pendingBoardExitIds = arkState.pendingBoardVtxoIds.toSet()
                                     arkState.vtxos.forEach { vtxo ->
                                         // Round-locked outputs cannot be exit-selected.
                                         val isPendingRefreshExit = vtxo.id in pendingExitRefreshIds
+                                        val isPendingBoardExit = vtxo.id in pendingBoardExitIds
                                         ArkVtxoSelectRow(
                                             amountLabel =
                                                 if (privacyMode) {
@@ -1275,8 +1410,16 @@ Column(
                                                 } else {
                                                     null
                                                 },
+                                            lockedLabel =
+                                                if (isPendingBoardExit) {
+                                                    stringResource(R.string.ark_vtxo_state_boarding_pending)
+                                                } else {
+                                                    null
+                                                },
                                             onToggle = {
-                                                if (isPendingRefreshExit) return@ArkVtxoSelectRow
+                                                if (isPendingRefreshExit || isPendingBoardExit) {
+                                                    return@ArkVtxoSelectRow
+                                                }
                                                 selectedExit =
                                                     if (selectedExit.contains(vtxo.id)) {
                                                         selectedExit - vtxo.id
@@ -1291,15 +1434,14 @@ Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Button(
+                                    IbisPrimaryButton(
                                         onClick = {
                                             pendingExitConfirm =
                                                 selectedExit.intersect(spendableIds.toSet()).toList() to false
                                         },
                                         enabled = canStartSelected && !exitBusy,
                                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = ArkRust),
+                                        accentColor = ArkRust,
                                     ) {
                                         Text(
                                             text = stringResource(R.string.ark_exit_start),
@@ -1329,6 +1471,25 @@ Column(
                                     }
                                 }
                             }
+                            ArkPresignedExitPlanCard(
+                                plan = presignedExitPlan,
+                                stale =
+                                    presignedExitPlan?.isStale(
+                                        arkState.chainTipHeight,
+                                        (spendableIds + pendingExitIds).toSet(),
+                                    ) == true,
+                                targets = selectedExit.intersect(spendableIds.toSet()).toList(),
+                                spendableIds = spendableIds,
+                                pendingExitIds = pendingExitIds.toList(),
+                                enabled = !exitBusy && !unilateralExitUnavailable,
+                                privacyMode = privacyMode,
+                                useSats = useSats,
+                                dateFormat = dateFormat,
+                                onPresign = onPresignExitPlan,
+                                onExport = { presignExportLauncher.launch(presignPlanExportName) },
+                                onCopy = onCopyPresignedExitPlan,
+                                onClear = onClearPresignedExitPlan,
+                            )
                     }
                 }
             }
@@ -1382,7 +1543,7 @@ Column(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CircularProgressIndicator(
                                     color = ArkRust,
@@ -1539,7 +1700,7 @@ Column(
                                     } else if (autoDbBackupLoading) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             CircularProgressIndicator(
                                                 color = ArkRust,
@@ -1585,7 +1746,7 @@ Column(
             }
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 
     var wasRecoveringOnchain by remember { mutableStateOf(false) }
@@ -1671,9 +1832,24 @@ Column(
             onDismissAction = { showDiscardClaimConfirm = false },
         )
     }
+    if (showRebuildConfirm) {
+        IbisConfirmDialog(
+            onDismissRequest = { showRebuildConfirm = false },
+            title = stringResource(R.string.ark_rebuild_session_confirm_title),
+            message = stringResource(R.string.ark_rebuild_session_confirm_body),
+            confirmText = stringResource(R.string.ark_rebuild_session_action),
+            confirmColor = WarningYellow,
+            dismissText = stringResource(R.string.loc_51bac044),
+            onConfirm = {
+                showRebuildConfirm = false
+                onRebuildSession()
+            },
+            onDismissAction = { showRebuildConfirm = false },
+        )
+    }
 }
 
-/** Pending "recover to L1" request: null ids = all deposits, a list = selected. */
+/** Pending "recover to L1" request - null ids = all deposits, a list = selected. */
 private data class ArkRecoverRequest(
     val selectedOutpoints: List<String>?,
 )
@@ -1755,7 +1931,7 @@ private fun ArkRefreshReviewDialog(
     val terminal = state is ArkLifecycleState.Completed || state is ArkLifecycleState.Error
     // Before the native call returns, nothing is registered with the ASP yet.
     // Show the working state instead of claiming the refresh was submitted. The
-    // user may still dismiss: the submission continues in the repository.
+    // user may still dismiss - the submission continues in the repository.
     val submitting = pending?.submitting == true
     val isBusy = state is ArkLifecycleState.Loading || state is ArkLifecycleState.InProgress
     // Mode choice resets per preview; scheduled is the default only when its
@@ -1765,9 +1941,9 @@ private fun ArkRefreshReviewDialog(
         preview?.vtxoIds,
         preview?.scheduledHeight,
     ) {
-        // Capture the availability at first composition only: a late-arriving
+        // Capture the availability at first composition only - a late-arriving
         // scheduled quote must not override a mode the user already selected.
-        mutableStateOf(preview?.scheduledHeight != null && preview?.scheduledFeeSats != null)
+        mutableStateOf(preview?.scheduledHeight != null && preview.scheduledFeeSats != null)
     }
     val selectedFeeSats =
         if (useScheduledMode) preview?.scheduledFeeSats else preview?.feeSats
@@ -1791,15 +1967,10 @@ private fun ArkRefreshReviewDialog(
         dismissEnabled = !isBusy,
         showDismissButton = !isBusy && preview != null,
         onDismissAction = {
-            if (!isBusy) {
-                if (preview != null) onReset()
-                onClose()
-            }
+            if (preview != null) onReset()
+            onClose()
         },
         maxWidth = 720.dp,
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-        bottomSpacing = 20.dp,
-        actionHeight = 48.dp,
         titleStyle = MaterialTheme.typography.titleLarge,
         actionTextStyle = MaterialTheme.typography.bodyLarge,
         properties =
@@ -1810,7 +1981,7 @@ private fun ArkRefreshReviewDialog(
             ),
         onConfirm = {
             when {
-                preview != null && !isBusy -> onExecuteRefresh(useScheduledMode)
+                preview != null -> onExecuteRefresh(useScheduledMode)
                 pending != null || terminal -> {
                     if (terminal) onReset()
                     onClose()
@@ -1836,7 +2007,7 @@ private fun ArkRefreshReviewDialog(
                     )
                 }
             } else if (preview != null) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     val scheduledHeight = preview.scheduledHeight
                     if (scheduledHeight != null) {
                         Text(
@@ -1919,8 +2090,9 @@ private fun ArkRefreshReviewDialog(
                         text =
                             when {
                                 scheduled != null && blocksToScheduled != null ->
-                                    stringResource(
-                                        R.string.ark_refresh_pending_dialog_scheduled,
+                                    pluralStringResource(
+                                        R.plurals.ark_refresh_pending_dialog_scheduled,
+                                        pendingCount,
                                         pendingCount,
                                         scheduled,
                                         blocksToScheduled,
@@ -1928,8 +2100,9 @@ private fun ArkRefreshReviewDialog(
                                 scheduled != null ->
                                     stringResource(R.string.ark_refresh_scheduled_body, scheduled)
                                 else ->
-                                    stringResource(
-                                        R.string.ark_refresh_pending_dialog_round,
+                                    pluralStringResource(
+                                        R.plurals.ark_refresh_pending_dialog_round,
+                                        pendingCount,
                                         pendingCount,
                                     )
                             },
@@ -1989,7 +2162,7 @@ private fun ArkRefreshModeDropdown(
                     .exposedDropdownSize(true)
                     .background(DarkSurface),
         ) {
-            DropdownMenuItem(
+            IbisDropdownMenuItem(
                 text = {
                     DropdownOptionText(
                         title = nextRoundLabel,
@@ -2011,7 +2184,7 @@ private fun ArkRefreshModeDropdown(
                     }
                 },
             )
-            DropdownMenuItem(
+            IbisDropdownMenuItem(
                 text = {
                     DropdownOptionText(
                         title = scheduledLabel,
@@ -2032,6 +2205,7 @@ private fun ArkRefreshModeDropdown(
                         )
                     }
                 },
+                twoLine = true,
             )
         }
     }
@@ -2053,7 +2227,7 @@ private fun ArkExitStartReviewDialog(
     onDismiss: () -> Unit,
 ) {
     var backupAck by remember(vtxoCount, amountSats) { mutableStateOf(false) }
-    // Must stay identical to the repository start gate: prefer Bark's
+    // Must stay identical to the repository start gate - prefer Bark's
     // authoritative broadcast leg (a fee-margin funding target since bark
     // 0.8.0) and fall back to the manual 2x-weight estimate. Showing less than
     // the gate enforces lets the user confirm a start that then fails for
@@ -2067,7 +2241,7 @@ private fun ArkExitStartReviewDialog(
         gateFeeSats
             ?.minus(confirmedFeeBalanceSats)
             ?.coerceAtLeast(0L)
-    // Authoritative Bark quote (bark-ffi 0.23+): blocks start when Bark reports
+    // Authoritative Bark quote (bark-ffi 0.23+) - blocks start when Bark reports
     // the broadcast leg unfundable from confirmed on-chain funds.
     val authoritativeBlocked =
         ArkUnilateralExitPolicy.isEmergencyExitBlockedByQuote(emergencyFeeQuote, confirmedFeeBalanceSats)
@@ -2082,7 +2256,6 @@ private fun ArkExitStartReviewDialog(
         dismissText = stringResource(R.string.loc_d2c0aec0),
         maxWidth = 720.dp,
         properties = DialogProperties(usePlatformDefaultWidth = false),
-        actionHeight = 48.dp,
         confirmEnabled =
             vtxoCount > 0 &&
                 (!requireBackupAck || backupAck) &&
@@ -2090,7 +2263,7 @@ private fun ArkExitStartReviewDialog(
         onConfirm = onConfirm,
         onDismissAction = onDismiss,
         body = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (requireBackupAck) {
                     Text(
                         text = stringResource(R.string.ark_exit_backup_ack_warning),
@@ -2128,7 +2301,7 @@ private fun ArkExitStartReviewDialog(
                     colors = CardDefaults.cardColors(containerColor = DarkSurface),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(IbisSpacing.RowStandard),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         ArkExitReviewRow(
@@ -2147,7 +2320,11 @@ private fun ArkExitStartReviewDialog(
                         )?.let { etaBlocks ->
                             ArkExitReviewRow(
                                 label = stringResource(R.string.ark_exit_review_eta),
-                                value = stringResource(R.string.ark_exit_eta_blocks_format, etaBlocks),
+                                value = pluralStringResource(
+                                    R.plurals.ark_exit_eta_blocks_format,
+                                    etaBlocks,
+                                    etaBlocks,
+                                ),
                                 large = true,
                             )
                         }
@@ -2156,7 +2333,7 @@ private fun ArkExitStartReviewDialog(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 CircularProgressIndicator(
                                     color = ArkRust,
@@ -2172,7 +2349,7 @@ private fun ArkExitStartReviewDialog(
                             }
                         } else {
                             emergencyFeeQuote?.let { quote ->
-                                // Broadcast leg: paid now from confirmed on-chain
+                                // Broadcast leg - paid now from confirmed on-chain
                                 // funds. The claim leg is listed separately below
                                 // because it is deducted from the recovered amount.
                                 val feeFundsTotal =
@@ -2189,7 +2366,7 @@ private fun ArkExitStartReviewDialog(
                                         large = true,
                                     )
                                 }
-                                // Claim leg (deducted from proceeds later): shown so
+                                // Claim leg (deducted from proceeds later) - shown so
                                 // broadcast + claim visibly make the total cost.
                                 quote.claimFeeSats?.let { claim ->
                                     ArkExitReviewRow(
@@ -2257,9 +2434,9 @@ private fun ArkExitProgressReviewDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // No dust padding: confirmed >= estimated fee is sufficient; a sub-dust
+    // No dust padding - confirmed >= estimated fee is sufficient; a sub-dust
     // remainder is absorbed into the fee instead of a change output.
-    // Mirror the start dialog: an authoritative unfundable quote also blocks
+    // Mirror the start dialog - an authoritative unfundable quote also blocks
     // Push so confirm-then-error becomes a disabled button with explanation.
     val requiredFunds = emergencyFeeQuote?.takeIf { !it.isQuoting }?.broadcastFeeSats
     val shortfall = requiredFunds?.minus(confirmedFeeBalanceSats)?.coerceAtLeast(0L)
@@ -2277,7 +2454,6 @@ private fun ArkExitProgressReviewDialog(
         dismissText = stringResource(R.string.loc_d2c0aec0),
         dismissEnabled = !busy,
         showDismissButton = !busy,
-        actionHeight = 48.dp,
         properties =
             DialogProperties(
                 usePlatformDefaultWidth = false,
@@ -2298,11 +2474,11 @@ private fun ArkExitProgressReviewDialog(
                         modifier = Modifier.size(24.dp),
                         strokeWidth = 2.dp,
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(stringResource(R.string.ark_exit_broadcasting), color = TextSecondary)
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ArkExitFeeReview(
                         estimatedFeeSats = requiredFunds ?: estimatedFeeSats,
                         confirmedFeeBalanceSats = confirmedFeeBalanceSats,
@@ -2453,6 +2629,517 @@ private fun ArkExitClaimReviewDialog(
 }
 
 @Composable
+private fun ArkRemainingExitTransactionsCard(
+    snapshot: ArkRemainingExitTransactions?,
+    expansionKey: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onReload: () -> Unit,
+) {
+    val context = LocalContext.current
+    var copiedTxid by remember(expansionKey) { mutableStateOf<String?>(null) }
+    LaunchedEffect(copiedTxid) {
+        if (copiedTxid != null) {
+            kotlinx.coroutines.delay(COPY_FEEDBACK_MS.milliseconds)
+            copiedTxid = null
+        }
+    }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { onExpandedChange(!expanded) }) {
+                Text(
+                    text = stringResource(R.string.ark_exit_remaining_title),
+                    color = ArkRust,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (expanded) {
+                IconButton(
+                    onClick = onReload,
+                    enabled = snapshot?.isLoading != true,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.ark_exit_remaining_reload),
+                        tint = TextSecondary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+        if (expanded) {
+            Text(
+                text = stringResource(R.string.ark_exit_remaining_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            val current = snapshot
+            val errorMessage = current?.error
+            when {
+                current == null -> Unit
+                current.isLoading -> {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            color = ArkRust,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.ark_lifecycle_working),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
+                }
+                errorMessage != null -> {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ErrorRed,
+                    )
+                }
+                current.pendingTxids.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.ark_exit_remaining_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SuccessGreen,
+                    )
+                }
+                else -> {
+                    current.exits.filter { it.txids.isNotEmpty() }.forEach { exit ->
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.ark_exit_remaining_vtxo_format,
+                                    shortenArkHexId(exit.vtxoId),
+                                ),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = TextSecondary,
+                        )
+                        exit.txids.forEach { txid ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = shortenArkHexId(txid),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = TextPrimary,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                IconButton(
+                                    onClick = {
+                                        val hex = current.txHexFor(txid) ?: return@IconButton
+                                        SecureClipboard.copyAndScheduleClear(context, hex)
+                                        copiedTxid = txid
+                                    },
+                                    modifier = Modifier.size(32.dp),
+                                ) {
+                                    val copied = copiedTxid == txid
+                                    Icon(
+                                        imageVector =
+                                            if (copied) {
+                                                Icons.Default.Check
+                                            } else {
+                                                Icons.Default.ContentCopy
+                                            },
+                                        contentDescription =
+                                            stringResource(
+                                                if (copied) {
+                                                    R.string.ark_exit_remaining_copied
+                                                } else {
+                                                    R.string.ark_exit_remaining_copy
+                                                },
+                                            ),
+                                        tint = if (copied) SuccessGreen else ArkRust,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArkPresignedExitPlanCard(
+    plan: ArkPresignedExitPlan?,
+    stale: Boolean,
+    targets: List<String>,
+    spendableIds: List<String>,
+    pendingExitIds: List<String>,
+    enabled: Boolean,
+    privacyMode: Boolean,
+    useSats: Boolean,
+    dateFormat: String,
+    onPresign: (List<String>) -> Unit,
+    onExport: () -> Unit,
+    onCopy: () -> String?,
+    onClear: () -> Unit,
+) {
+    var expanded by rememberSaveable(plan?.generatedAtMs) { mutableStateOf(plan != null) }
+    var copiedKey by remember(plan?.generatedAtMs) { mutableStateOf<String?>(null) }
+    LaunchedEffect(copiedKey) {
+        if (copiedKey != null) {
+            delay(COPY_FEEDBACK_MS.milliseconds)
+            copiedKey = null
+        }
+    }
+    val presignTargets = targets.ifEmpty { spendableIds }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ExpandableSectionHeader(
+            text = stringResource(R.string.ark_exit_presign_title),
+            expanded = expanded,
+            onClick = { expanded = !expanded },
+            content = {
+                AnimatedVisibility(
+                    visible = expanded,
+                    enter = expandVertically(),
+                    exit = shrinkVertically(),
+                ) {
+                    ArkPresignedExitPlanBody(
+                        plan = plan,
+                        stale = stale,
+                        presignTargets = presignTargets,
+                        pendingExitIds = pendingExitIds,
+                        enabled = enabled,
+                        privacyMode = privacyMode,
+                        useSats = useSats,
+                        dateFormat = dateFormat,
+                        copiedKey = copiedKey,
+                        onCopiedKeyChange = { copiedKey = it },
+                        onPresign = onPresign,
+                        onExport = onExport,
+                        onCopy = onCopy,
+                        onClear = onClear,
+                    )
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ArkPresignedExitPlanBody(
+    plan: ArkPresignedExitPlan?,
+    stale: Boolean,
+    presignTargets: List<String>,
+    pendingExitIds: List<String>,
+    enabled: Boolean,
+    privacyMode: Boolean,
+    useSats: Boolean,
+    dateFormat: String,
+    copiedKey: String?,
+    onCopiedKeyChange: (String) -> Unit,
+    onPresign: (List<String>) -> Unit,
+    onExport: () -> Unit,
+    onCopy: () -> String?,
+    onClear: () -> Unit,
+) {
+    val context = LocalContext.current
+    val canPresign = enabled && presignTargets.isNotEmpty() && plan?.isSigning != true
+    fun feeLabel(sats: Long): String =
+        if (privacyMode) ARK_HIDDEN_AMOUNT else formatArkAmount(sats, useSats)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.ark_exit_presign_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val error = plan?.error
+        when {
+            plan?.isSigning == true -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = ArkRust,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.ark_exit_presign_working),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                }
+            }
+            error != null -> {
+                Text(error, style = MaterialTheme.typography.bodyMedium, color = ErrorRed)
+                Spacer(modifier = Modifier.height(8.dp))
+                IbisPrimaryButton(
+                    onClick = { onPresign(presignTargets) },
+                    enabled = canPresign,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    accentColor = ArkRust,
+                ) {
+                    Text(stringResource(R.string.ark_exit_presign_retry))
+                }
+            }
+            plan == null -> {
+                IbisPrimaryButton(
+                    onClick = { onPresign(presignTargets) },
+                    enabled = canPresign,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    accentColor = ArkRust,
+                ) {
+                    Text(stringResource(R.string.ark_exit_presign_action))
+                }
+                if (pendingExitIds.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { onPresign(pendingExitIds) },
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, BorderColor),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ArkRust),
+                    ) {
+                        Text(stringResource(R.string.ark_exit_presign_pending))
+                    }
+                }
+            }
+            else -> {
+                Text(
+                    text =
+                        stringResource(
+                            R.string.ark_exit_presign_meta,
+                            formatFullTimestamp(plan.generatedAtMs, dateFormat),
+                            plan.chainTipHeight?.toString() ?: "-",
+                            plan.feeRateSatPerVb.toString(),
+                        ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+                if (stale) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.ark_exit_presign_stale),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = WarningYellow,
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+
+                plan.exits.forEach { exit ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = shortenArkHexId(exit.vtxoId),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = TextPrimary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text =
+                                when (exit.status) {
+                                    ArkPresignedExitStatus.FULLY_SIGNED ->
+                                        exit.totalFeeSats?.let { feeLabel(it) }
+                                            ?: stringResource(R.string.ark_exit_presign_full)
+                                    ArkPresignedExitStatus.PARTIALLY_SIGNED ->
+                                        stringResource(
+                                            R.string.ark_exit_presign_partial,
+                                            exit.lastWave?.plus(1) ?: 0,
+                                        )
+                                    ArkPresignedExitStatus.UNSIGNED ->
+                                        stringResource(R.string.ark_exit_presign_unsigned)
+                                },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color =
+                                when (exit.status) {
+                                    ArkPresignedExitStatus.FULLY_SIGNED -> SuccessGreen
+                                    ArkPresignedExitStatus.PARTIALLY_SIGNED -> WarningYellow
+                                    ArkPresignedExitStatus.UNSIGNED -> ErrorRed
+                                },
+                        )
+                    }
+                    if (exit.unsignedTxs.isNotEmpty()) {
+                        Text(
+                            text =
+                                pluralStringResource(
+                                    R.plurals.ark_exit_presign_unfunded_format,
+                                    exit.unsignedTxs.size,
+                                    exit.unsignedTxs.size,
+                                ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextTertiary,
+                        )
+                    }
+                }
+
+                if (plan.packageCount == 0 && plan.waves.none { it.inMempool.isNotEmpty() }) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.ark_exit_presign_nothing),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = WarningYellow,
+                    )
+                }
+
+                plan.waves.forEach { wave ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.ark_exit_presign_wave, wave.index + 1),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ArkRust,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    wave.inMempool.forEach { tx ->
+                        Text(
+                            text = stringResource(R.string.ark_exit_presign_in_mempool, shortenArkHexId(tx.txid)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontFamily = FontFamily.Monospace,
+                            color = TextSecondary,
+                        )
+                    }
+                    wave.packages.forEach { package_ ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.ark_exit_presign_package_format,
+                                        shortenArkHexId(package_.vtxoId),
+                                        feeLabel(package_.packageFeeSats),
+                                    ),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontFamily = FontFamily.Monospace,
+                                color = TextPrimary,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            IconButton(
+                                onClick = {
+                                    val payload =
+                                        "[\"${package_.exit.txHex}\",\"${package_.childTxHex}\"]"
+                                    SecureClipboard.copyAndScheduleClear(context, payload)
+                                    onCopiedKeyChange(package_.childTxid)
+                                },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                val copied = copiedKey == package_.childTxid
+                                Icon(
+                                    imageVector =
+                                        if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                    contentDescription =
+                                        stringResource(
+                                            if (copied) {
+                                                R.string.ark_exit_remaining_copied
+                                            } else {
+                                                R.string.ark_exit_presign_copy_package
+                                            },
+                                        ),
+                                    tint = if (copied) SuccessGreen else ArkRust,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                IbisPrimaryButton(
+                    onClick = { onPresign(presignTargets) },
+                    enabled = canPresign,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    accentColor = ArkRust,
+                ) {
+                    Text(stringResource(R.string.ark_exit_presign_regenerate))
+                }
+                if (pendingExitIds.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    OutlinedButton(
+                        onClick = { onPresign(pendingExitIds) },
+                        enabled = enabled && plan.isSigning.not(),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, BorderColor),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ArkRust),
+                    ) {
+                        Text(stringResource(R.string.ark_exit_presign_pending))
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    if (plan.hasBroadcastableWork) {
+                        TextButton(
+                            onClick = {
+                                onCopy()?.let {
+                                    SecureClipboard.copyAndScheduleClear(context, it)
+                                    onCopiedKeyChange("plan")
+                                }
+                            },
+                        ) {
+                            Text(
+                                text =
+                                    stringResource(
+                                        if (copiedKey == "plan") {
+                                            R.string.ark_exit_remaining_copied
+                                        } else {
+                                            R.string.ark_exit_presign_copy
+                                        },
+                                    ),
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        TextButton(onClick = onExport) {
+                            Text(
+                                text = stringResource(R.string.ark_exit_presign_export),
+                                color = TextSecondary,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    TextButton(onClick = onClear) {
+                        Text(
+                            text = stringResource(R.string.ark_exit_presign_clear),
+                            color = TextSecondary,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.ark_exit_presign_warning),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextTertiary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ArkBackupDetailRow(
     label: String,
     value: String,
@@ -2462,7 +3149,7 @@ private fun ArkBackupDetailRow(
     if (fullWidthValue) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 text = label,
@@ -2507,6 +3194,9 @@ private fun ArkBackupDetailRow(
 
 private const val DIRECTORY_LINKED_TOAST_MS = 2_500L
 
+/** How long the copied checkmark stays before the copy icon returns. */
+private const val COPY_FEEDBACK_MS = 2_000L
+
 /** Collapsed refresh-list rows; pending-round outputs sort first so badges stay visible. */
 private const val REFRESH_VTXO_COLLAPSED_COUNT = 4
 
@@ -2519,7 +3209,7 @@ private fun formatArkBackupSize(bytes: Long): String {
 }
 
 /**
- * Compact path for snapshot Location row: ellipsize only the storage root prefix,
+ * Compact path for snapshot Location row - ellipsize only the storage root prefix,
  * keep the full ending path (e.g. `…/Download/ark/ibis-ark-Wallet-abcd1234`).
  */
 private fun shortenBackupLocationPath(path: String): String {
@@ -2542,7 +3232,7 @@ private fun shortenBackupLocationPath(path: String): String {
 
 /**
  * Full human-readable tree directory for a SAF folder URI (best-effort).
- * Examples: `primary:Download/ark` → `/storage/emulated/0/Download/ark`
+ * Examples - `primary:Download/ark` → `/storage/emulated/0/Download/ark`
  *           `XXXX-YYYY:Photos/bk` → `/storage/XXXX-YYYY/Photos/bk`
  */
 private fun resolveSafTreeDisplayPath(
@@ -2607,7 +3297,11 @@ private fun arkVtxoExpiryLabel(
     return if (remaining == 0) {
         stringResource(R.string.ark_vtxo_expiry_now_short)
     } else {
-        stringResource(R.string.ark_vtxo_expiry_blocks_short_format, remaining)
+        pluralStringResource(
+            R.plurals.ark_vtxo_expiry_blocks_short_format,
+            remaining,
+            remaining,
+        )
     }
 }
 
@@ -2632,7 +3326,7 @@ private fun ArkBoardingTabContent(
     val displayUtxos =
         remember(utxos, arkState.onchainTotalSats, arkState.onchainPendingSats, confirmedTotal) {
             utxos.ifEmpty {
-                // Balance known but Esplora list empty — synthetic row (incl. 0-conf pending).
+                // Balance known but Esplora list empty - synthetic row (incl. 0-conf pending).
                 val pendingOnly = arkState.onchainPendingSats.coerceAtLeast(0L)
                 val amount =
                     when {
@@ -2656,9 +3350,8 @@ private fun ArkBoardingTabContent(
                 }
             }
         }
-    // Selection mirrors the Refresh/Exit tabs: confirmed UTXOs pre-selected,
-    // pruned as the set changes. Boarding sums the selection (Bark boards by
-    // amount, not outpoint).
+    // Selection mirrors the Refresh/Exit tabs - never pre-selected, pruned as the
+    // set changes. Boarding sums the selection (Bark boards by amount, not outpoint).
     var selectedBoard by remember { mutableStateOf(setOf<String>()) }
     val selectableKeys =
         remember(displayUtxos) {
@@ -2669,9 +3362,6 @@ private fun ArkBoardingTabContent(
         }
     LaunchedEffect(selectableKeys) {
         selectedBoard = selectedBoard.intersect(selectableKeys)
-        if (selectedBoard.isEmpty()) {
-            selectedBoard = selectableKeys
-        }
     }
     val selectedTotal =
         remember(displayUtxos, selectedBoard) {
@@ -2716,13 +3406,86 @@ private fun ArkBoardingTabContent(
                 )
             }
 
-            if (displayUtxos.isEmpty()) {
+            // A manual board runs two txs: the deposit and the board sweep. The ASP
+            // waits on the board tx, so show its own confirmation depth instead of
+            // leaving an in-flight board invisible once its deposit is spent.
+            if (arkState.pendingBoards.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.ark_boarding_in_progress),
+                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                arkState.pendingBoards.forEach { board ->
+                    val confsText =
+                        board.confirmations?.let { confs ->
+                            pluralStringResource(
+                                R.plurals.ark_boarding_confs_format,
+                                board.requiredConfirmations,
+                                confs.coerceAtMost(board.requiredConfirmations),
+                                board.requiredConfirmations,
+                            )
+                        } ?: stringResource(R.string.ark_boarding_confs_unavailable)
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(IbisSpacing.RowStandard),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text =
+                                        if (privacyMode) {
+                                            "****"
+                                        } else {
+                                            formatArkAmount(board.amountSats, useSats)
+                                        },
+                                    color = TextPrimary,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                if (board.txid.length == 64) {
+                                    Text(
+                                        text = "${board.txid.take(8)}…${board.txid.takeLast(8)}",
+                                        color = TextTertiary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            Text(
+                                text = confsText,
+                                color = if (board.hasRequiredConfirmations) SuccessGreen else WarningYellow,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+                arkState.activeEsploraUrl
+                    ?.removePrefix("https://")
+                    ?.removePrefix("http://")
+                    ?.trimEnd('/')
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { host ->
+                        Text(
+                            text = stringResource(R.string.ark_boarding_checked_via_format, host),
+                            color = TextTertiary,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+            }
+
+            if (displayUtxos.isEmpty() && arkState.pendingBoards.isEmpty()) {
                 Text(
                     text = stringResource(R.string.ark_boarding_empty),
                     color = TextSecondary,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-            } else {
+            } else if (displayUtxos.isNotEmpty()) {
                 displayUtxos.forEach { utxo ->
                     val key = "${utxo.txid}:${utxo.vout}"
                     ArkUtxoSelectRow(
@@ -2795,7 +3558,7 @@ private fun ArkBoardingTabContent(
 
             // Boarding is impossible below the ASP minimum (Bark rejects it), so
             // don't show permanently greyed Board buttons next to a selected
-            // deposit — Recover all to L1 is the only action that can succeed.
+            // deposit - Recover all to L1 is the only action that can succeed.
             val boardingPossible = minBoard != null && confirmedTotal >= minBoard
             if (displayUtxos.isNotEmpty() && boardingPossible) {
                 Row(
@@ -2839,7 +3602,7 @@ private fun ArkBoardingTabContent(
                 }
             }
 
-            // Recovery is always offered for confirmed deposits — including when
+            // Recovery is always offered for confirmed deposits - including when
             // boarding is possible, so the full menu has both action pairs.
             if (displayUtxos.isNotEmpty() && confirmedTotal > 0L) {
                 val recoverEnabled = !isRecoveringOnchain && !exitBlocksBoard
@@ -2871,7 +3634,7 @@ private fun ArkBoardingTabContent(
                     }
                     OutlinedButton(
                         onClick = { onRequestRecover(null) },
-                        enabled = recoverEnabled && confirmedTotal > 0L,
+                        enabled = recoverEnabled,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, BorderColor),
@@ -2940,7 +3703,7 @@ private fun ArkUtxoSelectRow(
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) ArkRust.copy(alpha = 0.15f) else DarkSurface)
                 .clickable(enabled = enabled, onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(IbisSpacing.RowStandard),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2995,24 +3758,21 @@ private fun ArkVtxoSelectRow(
     state: String,
     pendingRefresh: Boolean = false,
     pendingRefreshLabel: String? = null,
+    /** Overrides the generic locked copy (e.g. "Pending boarding" for board VTXOs). */
+    lockedLabel: String? = null,
     onToggle: () -> Unit,
 ) {
     val isSpendable = ArkBarkMappers.isSpendableLabel(state) && !pendingRefresh
-    val highlight = selected || pendingRefresh
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .background(
-                    when {
-                        pendingRefresh -> SuccessGreen.copy(alpha = 0.12f)
-                        selected -> ArkRust.copy(alpha = 0.15f)
-                        else -> DarkSurface
-                    },
+                    if (selected) ArkRust.copy(alpha = 0.15f) else DarkSurface,
                 )
                 .clickable(enabled = isSpendable, onClick = onToggle)
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .padding(IbisSpacing.RowStandard),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -3021,32 +3781,30 @@ private fun ArkVtxoSelectRow(
                 Modifier
                     .size(22.dp)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(
-                        when {
-                            pendingRefresh -> SuccessGreen
-                            selected -> ArkRust
-                            else -> DarkCard
-                        },
-                    )
+                    .background(if (selected) ArkRust else DarkCard)
                     .border(
                         width = 1.dp,
-                        color =
-                            when {
-                                pendingRefresh -> SuccessGreen
-                                selected -> ArkRust
-                                else -> BorderColor
-                            },
+                        color = if (selected) ArkRust else BorderColor,
                         shape = RoundedCornerShape(4.dp),
                     ),
             contentAlignment = Alignment.Center,
         ) {
-            if (highlight) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = DarkBackground,
-                    modifier = Modifier.size(14.dp),
-                )
+            // In-round outputs are not selectable - show a lock, never a check mark.
+            when {
+                selected ->
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = DarkBackground,
+                        modifier = Modifier.size(14.dp),
+                    )
+                pendingRefresh ->
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = SuccessGreen,
+                        modifier = Modifier.size(12.dp),
+                    )
             }
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -3083,7 +3841,7 @@ private fun ArkVtxoSelectRow(
                 )
             } else if (!isSpendable && !pendingRefresh) {
                 Text(
-                    text = stringResource(R.string.ark_vtxo_state_locked),
+                    text = lockedLabel ?: stringResource(R.string.ark_vtxo_state_locked),
                     color = ArkRust,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -3094,3 +3852,7 @@ private fun ArkVtxoSelectRow(
 
 private fun arkExitNeedsPush(state: String): Boolean =
     ArkBarkMappers.needsPushLabel(state)
+
+/** Middle-ellipsis a 64-char txid/VTXO id so several fit on one row. */
+private fun shortenArkHexId(id: String): String =
+    if (id.length <= 20) id else "${id.take(8)}…${id.takeLast(8)}"

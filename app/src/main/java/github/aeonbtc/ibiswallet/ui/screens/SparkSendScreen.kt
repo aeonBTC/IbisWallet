@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,24 +16,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,31 +69,45 @@ import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.AvailableBalanceMaxRow
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
+import github.aeonbtc.ibiswallet.ui.components.RecipientAddressPreview
+import github.aeonbtc.ibiswallet.ui.components.ReviewAmountRow
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.SendExternalOriginBanner
+import github.aeonbtc.ibiswallet.ui.components.send.SendReceiptLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendProgressSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStep
+import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStepState
+import github.aeonbtc.ibiswallet.ui.components.send.SendSummary
+import github.aeonbtc.ibiswallet.ui.components.send.abbreviateProgressTarget
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
+import github.aeonbtc.ibiswallet.ui.components.ReviewDivider
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
-import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
+import github.aeonbtc.ibiswallet.util.LightningKind
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.layer2RecipientValidationError
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel
 import github.aeonbtc.ibiswallet.viewmodel.SendScreenDraft
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -123,6 +133,7 @@ fun SparkSendScreen(
     onPrepareTokenSend: ((String, String, java.math.BigInteger, Boolean, String?) -> Unit)? = null,
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
+    onPaymentComplete: () -> Unit = {},
 ) {
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
     var paymentRequest by remember { mutableStateOf(draft.recipientAddress) }
@@ -133,6 +144,8 @@ fun SparkSendScreen(
     var showLabelField by remember { mutableStateOf(draft.label.isNotBlank()) }
     var labelText by remember { mutableStateOf(draft.label) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+    // Fee captured at confirm time: the success state carries no fee, so the receipt needs it.
+    var capturedFeeSats by remember { mutableStateOf<Long?>(null) }
     var prepareError by remember { mutableStateOf<String?>(null) }
     var onchainFeeSpeed by remember { mutableStateOf(SparkOnchainFeeSpeed.FAST) }
     var isMaxMode by remember { mutableStateOf(draft.isMaxSend) }
@@ -140,13 +153,13 @@ fun SparkSendScreen(
     var onchainFeeQuotesLoading by remember { mutableStateOf(false) }
     var isMultiMode by remember { mutableStateOf(false) }
     var showMultiDialog by remember { mutableStateOf(false) }
-    // Synchronous review guard: sendState flips to Preparing only after the
+    // Synchronous review guard - sendState flips to Preparing only after the
     // ViewModel processes onPrepareSend, so a rapid double-tap would fire two
     // prepares (the second overwriting the first under sendMutex, then both
     // dialogs racing). Cleared whenever sendState settles below.
     var reviewClickGuard by remember { mutableStateOf(false) }
     val multiRecipients = remember { mutableStateListOf<Pair<String, String>>() }
-    // Token mode (Liquid-USDt parity): first held token only, toggled via the
+    // Token mode (Liquid-USDt parity) - first held token only, toggled via the
     // "Send <ticker>" chip. Null = BTC.
     var selectedToken by remember { mutableStateOf<SparkToken?>(null) }
     val nonBtcTokens = remember(tokenBalances) { tokenBalances.filter { it.amount.signum() > 0 } }
@@ -162,7 +175,7 @@ fun SparkSendScreen(
     val isTokenMode = selectedToken != null
     val tokenBalance = selectedToken?.let { token -> tokenBalances.firstOrNull { it.token.tokenIdentifier == token.tokenIdentifier } }
 
-    // NFC reader mode: tapping a tag fills the recipient via pendingSendInput.
+    // NFC reader mode - tapping a tag fills the recipient via pendingSendInput.
     val sendNfcContext = LocalContext.current
     val mainActivity = sendNfcContext as? MainActivity
     val nfcReaderOwner = remember { Any() }
@@ -397,7 +410,7 @@ fun SparkSendScreen(
             recipientValidationError == null
         ) {
             // Debounce while typing; keep previous quotes visible until refresh completes.
-            delay(350)
+            delay(350.milliseconds)
             onchainFeeQuotesLoading = true
             val quotes =
                 runCatching {
@@ -468,18 +481,45 @@ fun SparkSendScreen(
             btcPrice = btcPrice,
             fiatCurrency = fiatCurrency,
             privacyMode = privacyMode,
+            summaryAmountText =
+                amountSats
+                    ?.takeIf { it > 0 }
+                    ?.let { formatAmount(it.toULong(), useSats, includeUnit = true) },
+            summaryDestination = paymentRequest.takeIf { it.isNotBlank() }?.let { abbreviateProgressTarget(it) },
+            summaryFeeText =
+                capturedFeeSats
+                    ?.takeIf { it > 0 }
+                    ?.let { formatAmount(it.toULong(), useSats, includeUnit = true) },
+            summaryTotalText =
+                amountSats?.let { amount ->
+                    val fee = capturedFeeSats ?: 0L
+                    formatAmount((amount + fee).coerceAtLeast(0L).toULong(), useSats, includeUnit = true)
+                },
             onConfirm = {
+                capturedFeeSats =
+                    when (val current = sendState) {
+                        is SparkSendState.Preview -> current.feeSats
+                        is SparkSendState.MultiPreview -> current.totalFeeSats
+                        else -> capturedFeeSats
+                    }
                 when (sendState) {
                     is SparkSendState.MultiPreview -> onSendPreparedMany()
                     else -> onSendPrepared()
                 }
             },
             onDismiss = {
-                showConfirmDialog = false
+                val sendInFlight =
+                    sendState is SparkSendState.Sending || sendState is SparkSendState.MultiSending
+                if (!sendInFlight) {
+                    showConfirmDialog = false
+                }
                 when (sendState) {
                     is SparkSendState.Sent,
                     is SparkSendState.MultiSent,
-                    -> clearSuccessfulSendDraft()
+                    -> {
+                        clearSuccessfulSendDraft()
+                        onPaymentComplete()
+                    }
                     is SparkSendState.Error -> {
                         prepareError = sendState.message
                         onResetSend()
@@ -493,6 +533,7 @@ fun SparkSendScreen(
             onDone = {
                 showConfirmDialog = false
                 clearSuccessfulSendDraft()
+                onPaymentComplete()
             },
         )
     }
@@ -535,6 +576,7 @@ fun SparkSendScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -584,14 +626,14 @@ fun SparkSendScreen(
                         }
                     }
                     SparkChipButton(
-                        text = "Coin Control",
+                        text = stringResource(R.string.loc_002b1ce2),
                         selected = false,
                         enabled = false,
                         onClick = {},
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (externalOriginOrigin != null) {
                     SendExternalOriginBanner(origin = externalOriginOrigin)
@@ -726,7 +768,7 @@ fun SparkSendScreen(
                             }
                         }
                     }
-                OutlinedTextField(
+                IbisTextField(
                     value = paymentRequest,
                     onValueChange = onPaymentInput,
                     modifier = Modifier.fillMaxWidth(),
@@ -743,7 +785,7 @@ fun SparkSendScreen(
                             onScan = { showQrScanner = true },
                             onPaste = onPaymentInput,
                             tint = SparkPurple,
-                            scanContentDescription = "Scan QR Code",
+                            scanContentDescription = stringResource(R.string.loc_59b2cdc5),
                         )
                     },
                     supportingText =
@@ -761,7 +803,37 @@ fun SparkSendScreen(
                     shape = RoundedCornerShape(8.dp),
                     colors = sparkTextFieldColors(),
                 )
-                if (recipientBadges.isNotEmpty()) {
+                val previewAddress =
+                    when (parsedRecipient) {
+                        is ParsedSendRecipient.Bitcoin -> parsedRecipient.address
+                        is ParsedSendRecipient.Spark -> parsedRecipient.paymentRequest
+                        is ParsedSendRecipient.Lightning ->
+                            if (parsedRecipient.kind == LightningKind.BOLT11 ||
+                                parsedRecipient.kind == LightningKind.BOLT12
+                            ) {
+                                parsedRecipient.paymentInput
+                            } else {
+                                null
+                            }
+                        else -> null
+                    }
+                if (previewAddress != null) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        recipientBadges.forEach { badge ->
+                            SparkRecipientModeBadgeChip(label = badge.first, color = badge.second)
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            RecipientAddressPreview(address = previewAddress, topPadding = 0.dp)
+                        }
+                    }
+                } else if (recipientBadges.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -790,7 +862,11 @@ fun SparkSendScreen(
                 ) {
                     if (isTokenMode) {
                         Text(
-                            text = "Amount (${selectedToken?.ticker.orEmpty()})",
+                            text =
+                                stringResource(
+                                    R.string.common_amount_ticker_format,
+                                    selectedToken?.ticker.orEmpty(),
+                                ),
                             style = MaterialTheme.typography.labelLarge,
                             color = TextSecondary,
                         )
@@ -821,7 +897,7 @@ fun SparkSendScreen(
                                 text = fiatCurrency,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isUsdMode) SparkPurple else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
                     }
@@ -843,7 +919,7 @@ fun SparkSendScreen(
                         null
                     }
 
-                OutlinedTextField(
+                IbisTextField(
                     value = amountInput,
                     onValueChange = { value ->
                         onClearExternalOriginNotice()
@@ -860,6 +936,8 @@ fun SparkSendScreen(
                         Text(
                             text = if (isTokenMode || isUsdMode) "0.00" else "0",
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     leadingIcon =
@@ -944,7 +1022,7 @@ fun SparkSendScreen(
                         onClick = { showLabelField = !showLabelField },
                     )
                     if (showLabelField) {
-                        OutlinedTextField(
+                        IbisTextField(
                             value = labelText,
                             onValueChange = { labelText = it },
                             modifier =
@@ -954,14 +1032,14 @@ fun SparkSendScreen(
                             placeholder = {
                                 Text(
                                     stringResource(R.string.loc_642fdbfc),
-                                    style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary.copy(alpha = 0.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(8.dp),
                             colors = sparkTextFieldColors(),
-                            textStyle = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
@@ -980,10 +1058,10 @@ fun SparkSendScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
+        Spacer(modifier = Modifier.height(8.dp))
+        IbisPrimaryButton(
             onClick = {
-                if (reviewClickGuard) return@Button
+                if (reviewClickGuard) return@IbisPrimaryButton
                 reviewClickGuard = true
                 showConfirmDialog = true
                 val sendLabel = labelText.trim().takeIf { it.isNotBlank() }
@@ -1018,7 +1096,7 @@ fun SparkSendScreen(
                     val amountForPrepare: Long? =
                         when {
                             // Max-send ("drain") still needs an explicit amount
-                            // everywhere except amount-bearing invoices: fixed
+                            // everywhere except amount-bearing invoices - fixed
                             // invoice amount first, else the full balance (the
                             // repository re-resolves this defensively, but the
                             // screen owns the correct value).
@@ -1040,13 +1118,8 @@ fun SparkSendScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(8.dp),
             enabled = canSparkReview && !reviewClickGuard,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = SparkPurple,
-                    disabledContainerColor = SparkPurple.copy(alpha = 0.3f),
-                ),
+            accentColor = SparkPurple,
         ) {
             Text(
                 text = stringResource(R.string.loc_81f5c0cf),
@@ -1090,7 +1163,7 @@ private fun SparkChipButton(
                     enabled -> TextSecondary
                     else -> TextSecondary.copy(alpha = 0.5f)
                 },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(IbisSpacing.RowCompact),
         )
     }
 }
@@ -1105,7 +1178,7 @@ private fun SparkRecipientModeBadgeChip(
             Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(color.copy(alpha = 0.14f))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = label,
@@ -1141,10 +1214,10 @@ private fun SparkOnchainFeeSpeedSection(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
+            horizontalArrangement = Arrangement.spacedBy(IbisSpacing.Md),
         ) {
             SparkFeeTargetButton(
-                label = "~1 block",
+                label = pluralStringResource(R.plurals.fee_estimate_approx_blocks, 1, 1),
                 feeSats = feeQuotes.firstOrNull { it.speed == SparkOnchainFeeSpeed.FAST }?.feeSats,
                 isSelected = selectedSpeed == SparkOnchainFeeSpeed.FAST,
                 onClick = { onSpeedSelected(SparkOnchainFeeSpeed.FAST) },
@@ -1154,7 +1227,7 @@ private fun SparkOnchainFeeSpeedSection(
                 modifier = Modifier.weight(1f),
             )
             SparkFeeTargetButton(
-                label = "~3 blocks",
+                label = pluralStringResource(R.plurals.fee_estimate_approx_blocks, 3, 3),
                 feeSats = feeQuotes.firstOrNull { it.speed == SparkOnchainFeeSpeed.MEDIUM }?.feeSats,
                 isSelected = selectedSpeed == SparkOnchainFeeSpeed.MEDIUM,
                 onClick = { onSpeedSelected(SparkOnchainFeeSpeed.MEDIUM) },
@@ -1164,7 +1237,7 @@ private fun SparkOnchainFeeSpeedSection(
                 modifier = Modifier.weight(1f),
             )
             SparkFeeTargetButton(
-                label = "~6 blocks",
+                label = pluralStringResource(R.plurals.fee_estimate_approx_blocks, 6, 6),
                 feeSats = feeQuotes.firstOrNull { it.speed == SparkOnchainFeeSpeed.SLOW }?.feeSats,
                 isSelected = selectedSpeed == SparkOnchainFeeSpeed.SLOW,
                 onClick = { onSpeedSelected(SparkOnchainFeeSpeed.SLOW) },
@@ -1225,7 +1298,7 @@ private fun SparkFeeTargetButton(
                 Text(
                     text = feeSats?.let {
                         if (privacyMode) SPARK_SEND_HIDDEN else String.format(Locale.US, "%,d", it)
-                    } ?: "—",
+                    } ?: "-",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor,
@@ -1259,6 +1332,10 @@ private fun SparkSendConfirmationDialog(
     btcPrice: Double?,
     fiatCurrency: String,
     privacyMode: Boolean,
+    summaryAmountText: String? = null,
+    summaryDestination: String? = null,
+    summaryFeeText: String? = null,
+    summaryTotalText: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -1272,25 +1349,24 @@ private fun SparkSendConfirmationDialog(
                 SparkSendState.Idle,
                 SparkSendState.Preparing,
                 -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
                         enabled = false,
-                        colors = ButtonDefaults.buttonColors(containerColor = SparkPurple, contentColor = DarkBackground),
+                        accentColor = SparkPurple,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = SparkPurple,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.loc_68504b99), style = MaterialTheme.typography.titleMedium)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1306,12 +1382,12 @@ private fun SparkSendConfirmationDialog(
                 is SparkSendState.Preview,
                 is SparkSendState.MultiPreview,
                 -> {
-                    // Synchronous click guard: sendState flips to Sending only
+                    // Synchronous click guard - sendState flips to Sending only
                     // after the ViewModel processes the confirm, so a rapid
                     // double-tap would invoke onConfirm twice. The guard resets
                     // on every sendState change via the remember key.
                     var confirmGuard by remember(sendState) { mutableStateOf(false) }
-                    Button(
+                    IbisPrimaryButton(
                         onClick = {
                             if (!confirmGuard) {
                                 confirmGuard = true
@@ -1322,8 +1398,7 @@ private fun SparkSendConfirmationDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SparkPurple, contentColor = DarkBackground),
+                        accentColor = SparkPurple,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -1331,9 +1406,9 @@ private fun SparkSendConfirmationDialog(
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.loc_a274c658), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.send_transaction), style = MaterialTheme.typography.titleMedium)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1349,19 +1424,18 @@ private fun SparkSendConfirmationDialog(
                 SparkSendState.Sending,
                 is SparkSendState.MultiSending,
                 -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
                         enabled = false,
-                        colors = ButtonDefaults.buttonColors(containerColor = SparkPurple, contentColor = DarkBackground),
+                        accentColor = SparkPurple,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = SparkPurple,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1379,7 +1453,7 @@ private fun SparkSendConfirmationDialog(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1388,6 +1462,7 @@ private fun SparkSendConfirmationDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
+                        enabled = false,
                     ) {
                         Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
                     }
@@ -1396,12 +1471,12 @@ private fun SparkSendConfirmationDialog(
                 is SparkSendState.Sent,
                 is SparkSendState.MultiSent,
                 -> {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
                         onClick =
-                            if (sendState is SparkSendState.Sent || sendState is SparkSendState.MultiSent) {
+                            if (SendDialogPolicy.sparkCompletion(sendState) == SendDialogCompletion.Done) {
                                 onDone
                             } else {
                                 onDismiss
@@ -1418,7 +1493,7 @@ private fun SparkSendConfirmationDialog(
         },
     ) {
         Text(
-            text = stringResource(sparkSendDialogTitle(sendState)),
+            text = stringResource(SendDialogPolicy.sparkTitleRes(sendState)),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
@@ -1489,7 +1564,11 @@ private fun SparkSendConfirmationDialog(
                         if (privacyMode) {
                             "****"
                         } else {
-                            stringResource(R.string.send_sending_recipients_format, sendState.items.size) +
+                            pluralStringResource(
+                                R.plurals.send_sending_recipients_format,
+                                sendState.items.size,
+                                sendState.items.size,
+                            ) +
                                 " · " +
                                 formatAmount(sendState.totalAmountSats.toULong(), useSats, includeUnit = true)
                         },
@@ -1497,7 +1576,11 @@ private fun SparkSendConfirmationDialog(
                     color = TextPrimary,
                 )
             }
-            SparkSendState.Sending -> SparkSendProgressContent()
+            SparkSendState.Sending ->
+                SparkSendProgressContent(
+                    amountText = summaryAmountText,
+                    destination = summaryDestination,
+                )
             is SparkSendState.MultiSending -> {
                 Text(
                     text =
@@ -1516,23 +1599,33 @@ private fun SparkSendConfirmationDialog(
                     strokeWidth = 2.dp,
                 )
             }
-            is SparkSendState.Sent -> {
-                Text(
-                    text = stringResource(R.string.spark_send_success),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+            is SparkSendState.Sent ->
+                SendSuccessSection(
+                    amountText = summaryAmountText,
+                    accentColor = SparkPurple,
+                    recipient = summaryDestination,
+                    lines =
+                        buildList {
+                            summaryFeeText?.let {
+                                add(
+                                    SendReceiptLine(
+                                        label = stringResource(R.string.loc_f72cc482),
+                                        value = it,
+                                        valueColor = SparkPurple,
+                                    ),
+                                )
+                            }
+                            summaryTotalText?.let {
+                                add(
+                                    SendReceiptLine(
+                                        label = stringResource(R.string.loc_03eece5a),
+                                        value = it,
+                                        emphasize = true,
+                                    ),
+                                )
+                            }
+                        },
                 )
-                sendState.paymentId?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = it,
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
             is SparkSendState.MultiSent -> {
                 Text(
                     text =
@@ -1581,100 +1674,37 @@ private fun SparkSendConfirmationDialog(
     }
 }
 
-private fun sparkSendDialogTitle(sendState: SparkSendState): Int =
-    when (sendState) {
-        SparkSendState.Sending,
-        is SparkSendState.MultiSending,
-        -> R.string.spark_send_status_title
-        is SparkSendState.Sent,
-        is SparkSendState.MultiSent,
-        -> R.string.spark_send_status_sent_title
-        is SparkSendState.Error -> R.string.spark_send_status_failed_title
-        else -> R.string.loc_81f5c0cf
-    }
-
 @Composable
-private fun SparkSendProgressContent() {
-    Text(
-        text = stringResource(R.string.spark_send_status_message),
-        style = MaterialTheme.typography.bodyMedium,
-        color = TextPrimary,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-    SparkSendProgressStep(
-        title = stringResource(R.string.spark_send_status_step_review_title),
-        detail = stringResource(R.string.spark_send_status_step_review_detail),
-        complete = true,
-    )
-    SparkSendProgressStep(
-        title = stringResource(R.string.spark_send_status_step_submit_title),
-        detail = stringResource(R.string.spark_send_status_step_submit_detail),
-        active = true,
-    )
-    SparkSendProgressStep(
-        title = stringResource(R.string.spark_send_status_step_settle_title),
-        detail = stringResource(R.string.spark_send_status_step_settle_detail),
-    )
-}
-
-@Composable
-private fun SparkSendProgressStep(
-    title: String,
-    detail: String,
-    complete: Boolean = false,
-    active: Boolean = false,
+private fun SparkSendProgressContent(
+    amountText: String?,
+    destination: String?,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(top = 3.dp)
-                    .size(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                active -> CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = SparkPurple,
-                    strokeWidth = 2.dp,
-                )
-                complete -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(SparkPurple, RoundedCornerShape(2.dp)),
-                )
-                else -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(BorderColor, RoundedCornerShape(2.dp)),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (complete || active) TextPrimary else TextSecondary,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
-        }
+    amountText?.let {
+        // Keep the amount and destination visible while the payment is in flight.
+        SendSummary(
+            amountText = it,
+            accentColor = SparkPurple,
+            destination = destination,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
     }
+    SendProgressSection(
+        message = stringResource(R.string.spark_send_status_message),
+        accentColor = SparkPurple,
+        steps =
+            listOf(
+                SendStep(
+                    title = stringResource(R.string.spark_send_status_step_review_title),
+                    detail = stringResource(R.string.spark_send_status_step_review_detail),
+                    state = SendStepState.Complete,
+                ),
+                SendStep(
+                    title = stringResource(R.string.spark_send_status_step_submit_title),
+                    detail = stringResource(R.string.spark_send_status_step_submit_detail),
+                    state = SendStepState.Active,
+                ),
+            ),
+    )
 }
 
 @Composable
@@ -1697,7 +1727,7 @@ private fun SparkSendReviewContent(
     }
 
     Text(
-        text = stringResource(R.string.loc_895ab1d4),
+        text = stringResource(R.string.loc_eaf579ea),
         style = MaterialTheme.typography.bodyLarge,
         color = TextSecondary,
     )
@@ -1712,7 +1742,7 @@ private fun SparkSendReviewContent(
     )
 
     Spacer(modifier = Modifier.height(16.dp))
-    SparkReviewDivider()
+    ReviewDivider()
     Spacer(modifier = Modifier.height(16.dp))
 
     val amountSats = preview.amountSats ?: 0L
@@ -1730,8 +1760,8 @@ private fun SparkSendReviewContent(
         val tokenAmount = preview.tokenAmount?.let { runCatching { java.math.BigInteger(it) }.getOrNull() }
         val tokenFee = preview.tokenFee?.let { runCatching { java.math.BigInteger(it) }.getOrNull() }
         if (token != null && tokenAmount != null) {
-            SparkReviewAmountRow(
-                label = "Sending:",
+            ReviewAmountRow(
+                label = stringResource(R.string.send_review_sending_label),
                 subtitle = abbreviateSparkReviewText(preview.paymentRequest, prefix = 8, suffix = 8),
                 valueText = sparkReviewTokenText(tokenAmount, token, privacyMode),
                 valueSubtext = null,
@@ -1740,7 +1770,7 @@ private fun SparkSendReviewContent(
             Spacer(modifier = Modifier.height(12.dp))
         }
         if (token != null && tokenFee != null && tokenFee.signum() > 0) {
-            SparkReviewAmountRow(
+            ReviewAmountRow(
                 label = sparkReviewFeeLabel(preview.method),
                 subtitle = null,
                 valueText = sparkReviewTokenText(tokenFee, token, privacyMode),
@@ -1750,11 +1780,11 @@ private fun SparkSendReviewContent(
             Spacer(modifier = Modifier.height(12.dp))
         }
         if (token != null && tokenAmount != null) {
-            SparkReviewDivider()
+            ReviewDivider()
             Spacer(modifier = Modifier.height(16.dp))
             val total = tokenAmount + (tokenFee ?: java.math.BigInteger.ZERO)
-            SparkReviewAmountRow(
-                label = "Total",
+            ReviewAmountRow(
+                label = stringResource(R.string.loc_03eece5a),
                 valueText = sparkReviewTokenText(total, token, privacyMode),
                 valueSubtext = null,
                 color = AccentRed,
@@ -1764,8 +1794,8 @@ private fun SparkSendReviewContent(
         return
     }
     if (preview.amountSats != null) {
-        SparkReviewAmountRow(
-            label = "Sending:",
+        ReviewAmountRow(
+            label = stringResource(R.string.send_review_sending_label),
             subtitle = abbreviateSparkReviewText(preview.paymentRequest, prefix = 8, suffix = 8),
             valueText = sparkReviewAmountText(amountSats, useSats, privacyMode),
             valueSubtext = sparkReviewUsdSubtext(amountSats, btcPrice, fiatCurrency, privacyMode),
@@ -1775,7 +1805,7 @@ private fun SparkSendReviewContent(
     }
 
     if (preview.feeSats != null) {
-        SparkReviewAmountRow(
+        ReviewAmountRow(
             label = sparkReviewFeeLabel(preview.method),
             subtitle = preview.onchainFeeSpeed?.displayName(),
             valueText = sparkReviewAmountText(feeSats, useSats, privacyMode),
@@ -1786,86 +1816,16 @@ private fun SparkSendReviewContent(
     }
 
     if (preview.amountSats != null || preview.feeSats != null) {
-        SparkReviewDivider()
+        ReviewDivider()
         Spacer(modifier = Modifier.height(16.dp))
-        SparkReviewAmountRow(
-            label = "Total",
+        ReviewAmountRow(
+            label = stringResource(R.string.loc_03eece5a),
             valueText = sparkReviewAmountText(amountSats + feeSats, useSats, privacyMode),
             valueSubtext = sparkReviewUsdSubtext(amountSats + feeSats, btcPrice, fiatCurrency, privacyMode),
             color = AccentRed,
             bold = true,
         )
     }
-}
-
-@Composable
-private fun SparkReviewAmountRow(
-    label: String,
-    valueText: String,
-    color: Color,
-    subtitle: String? = null,
-    valueSubtext: String? = null,
-    bold: Boolean = false,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp),
-        ) {
-            Text(
-                text = label,
-                style = if (bold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-                color = TextSecondary,
-            )
-            subtitle?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary.copy(alpha = 0.7f),
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.widthIn(min = 96.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            Text(
-                text = valueText,
-                style = if (bold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-                color = color,
-                textAlign = TextAlign.End,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-            )
-            valueSubtext?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextTertiary,
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SparkReviewDivider() {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(BorderColor),
-    )
 }
 
 private fun sparkReviewTokenText(
@@ -1901,7 +1861,7 @@ private fun sparkReviewAmountText(
     if (privacyMode) {
         SPARK_SEND_HIDDEN
     } else {
-        // Zero is not a debit — never render "-0 sats".
+        // Zero is not a debit - never render "-0 sats".
         val formatted = formatAmount(value.coerceAtLeast(0L).toULong(), useSats, includeUnit = true)
         if (value > 0L) "-$formatted" else formatted
     }
@@ -1916,11 +1876,13 @@ private fun sparkReviewUsdSubtext(
     return formatFiat((value.toDouble() / 100_000_000.0) * btcPrice, fiatCurrency)
 }
 
+@Composable
 private fun sparkReviewFeeLabel(method: String): String =
     when {
-        method.contains("Bitcoin", ignoreCase = true) -> "Bitcoin Network Fee:"
-        method.contains("Bolt", ignoreCase = true) || method.contains("Lightning", ignoreCase = true) -> "Lightning Network Fee:"
-        else -> "Spark Network Fee:"
+        method.contains("Bitcoin", ignoreCase = true) -> stringResource(R.string.ark_review_fee_bitcoin)
+        method.contains("Bolt", ignoreCase = true) || method.contains("Lightning", ignoreCase = true) ->
+            stringResource(R.string.ark_review_fee_lightning)
+        else -> stringResource(R.string.spark_review_fee_spark)
     }
 
 private fun sparkReviewFeeColor(method: String): Color =
@@ -1930,8 +1892,13 @@ private fun sparkReviewFeeColor(method: String): Color =
         else -> SparkPurple
     }
 
+@Composable
 private fun SparkOnchainFeeSpeed.displayName(): String =
-    name.lowercase(Locale.US).replaceFirstChar { it.titlecase(Locale.US) }
+    when (this) {
+        SparkOnchainFeeSpeed.FAST -> stringResource(R.string.fee_speed_fast)
+        SparkOnchainFeeSpeed.MEDIUM -> stringResource(R.string.fee_speed_medium)
+        SparkOnchainFeeSpeed.SLOW -> stringResource(R.string.fee_speed_slow)
+    }
 
 private fun abbreviateSparkReviewText(
     value: String,
@@ -1949,14 +1916,14 @@ private fun filterSparkAmountInput(
     useSats: Boolean,
     isUsdMode: Boolean,
 ): String {
-    // Do NOT strip commas: "0,5" would become "05" and parse as 5 BTC.
+    // Do NOT strip commas - "0,5" would become "05" and parse as 5 BTC.
     // Commas simply fail the pattern, matching the Layer 1 / Liquid filters.
     var v = value
     val pattern =
         when {
-            isUsdMode -> Regex("^\\d*\\.?\\d{0,2}$")
-            useSats -> Regex("^\\d*$")
-            else -> Regex("^\\d*\\.?\\d{0,8}$")
+            isUsdMode -> AmountInputPatterns.TWO_DECIMAL_REGEX
+            useSats -> AmountInputPatterns.INTEGER_REGEX
+            else -> AmountInputPatterns.EIGHT_DECIMAL_REGEX
         }
     while (v.isNotEmpty() && !v.matches(pattern)) {
         v = v.dropLast(1)
@@ -1970,7 +1937,7 @@ private fun parseSparkSendAmount(
     isUsdMode: Boolean,
     btcPrice: Double?,
 ): Long? {
-    // No comma stripping — "0,5" must fail parsing, not become 5 BTC.
+    // No comma stripping - "0,5" must fail parsing, not become 5 BTC.
     val trimmed = input.trim()
     if (trimmed.isBlank()) return null
     return when {

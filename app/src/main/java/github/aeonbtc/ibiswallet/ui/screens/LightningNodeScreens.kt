@@ -7,16 +7,14 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,29 +42,21 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -88,10 +78,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -123,37 +113,59 @@ import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
 import github.aeonbtc.ibiswallet.nfc.NfcShareUiState
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
+import github.aeonbtc.ibiswallet.ui.components.HIDDEN_AMOUNT
+import github.aeonbtc.ibiswallet.ui.components.HistoricalFiatText
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCard
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardActions
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardState
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.AvailableBalanceMaxRow
-import github.aeonbtc.ibiswallet.ui.components.BalanceAmountText
+import github.aeonbtc.ibiswallet.ui.components.cardGlow
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.SendExternalOriginBanner
+import github.aeonbtc.ibiswallet.ui.components.fieldCornerInset
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.QuickReceiveDialog
 import github.aeonbtc.ibiswallet.ui.components.ReceiveActionButton
-import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
+import github.aeonbtc.ibiswallet.ui.components.ReceiveModeTab
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
+import github.aeonbtc.ibiswallet.ui.components.RecipientAddressPreview
+import github.aeonbtc.ibiswallet.ui.components.ScaledDialog
+import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.components.StatusBadge
+import github.aeonbtc.ibiswallet.ui.components.TxFailedIcon
+import github.aeonbtc.ibiswallet.ui.components.TxPendingIcon
+import github.aeonbtc.ibiswallet.ui.components.send.SendReceiptLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendProgressSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStep
+import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStepState
+import github.aeonbtc.ibiswallet.ui.components.send.SendSummary
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
 import github.aeonbtc.ibiswallet.util.LightningKind
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
@@ -166,14 +178,12 @@ import github.aeonbtc.ibiswallet.util.lightningNodeRecipientPlaceholder
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel
 import github.aeonbtc.ibiswallet.viewmodel.SendScreenDraft
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private const val LN_HIDDEN = "****"
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LightningNodeBalanceScreen(
     state: LightningNodeWalletState,
@@ -201,7 +211,7 @@ fun LightningNodeBalanceScreen(
 
     var isPullRefreshing by remember { mutableStateOf(false) }
     val pullToRefreshState = rememberPullToRefreshState()
-    // NFC reader mode: tapping a tag routes through pendingSendInput.
+    // NFC reader mode - tapping a tag routes through pendingSendInput.
     val mainActivity = context as? MainActivity
     val nfcReaderOwner = remember { Any() }
     val nfcAvailable = context.getNfcAvailability().canRead
@@ -322,195 +332,64 @@ fun LightningNodeBalanceScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             item {
-                Card(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(10.dp),
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(32.dp)
-                                    .padding(bottom = 4.dp)
-                                    .align(Alignment.TopCenter),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .align(Alignment.CenterStart)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .pointerInput(privacyMode) {
-                                            awaitEachGesture {
-                                                awaitFirstDown(requireUnconsumed = false)
-                                                if (privacyMode) {
-                                                    val releasedBeforeReveal =
-                                                        withTimeoutOrNull(350L) {
-                                                            waitForUpOrCancellation()
-                                                        } != null
-                                                    if (!releasedBeforeReveal) {
-                                                        onTogglePrivacy()
-                                                        waitForUpOrCancellation()
-                                                    }
-                                                } else {
-                                                    waitForUpOrCancellation()?.let {
-                                                        onTogglePrivacy()
-                                                    }
-                                                }
-                                            }
-                                        },
-                            ) {
-                                Icon(
-                                    imageVector =
-                                        if (privacyMode) {
-                                            Icons.Default.VisibilityOff
-                                        } else {
-                                            Icons.Default.Visibility
-                                        },
-                                    contentDescription = stringResource(R.string.loc_990bb023),
-                                    tint = if (privacyMode) accent else TextSecondary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-
-                            val syncEnabled = state.isInitialized && !state.isSyncing
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .align(Alignment.CenterEnd)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .clickable(enabled = syncEnabled) { onRefresh() },
-                            ) {
-                                if (state.isSyncing || state.isConnecting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        color = accent,
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Sync,
-                                        contentDescription = stringResource(R.string.loc_8c195a44),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            }
-
-                            if (isNfcReaderActive) {
-                                val nfcStatusLabel =
-                                    when (nfcReaderState) {
-                                        NfcReaderUiState.Inactive,
-                                        NfcReaderUiState.Ready,
-                                        -> stringResource(R.string.nfc_status_ready)
-                                        NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
-                                        NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
-                                    }
-                                val nfcStatusColor =
-                                    if (nfcReaderState == NfcReaderUiState.Detecting) {
-                                        accent
-                                    } else {
-                                        SuccessGreen
-                                    }
-                                NfcStatusIndicator(
-                                    label = nfcStatusLabel,
-                                    contentDescription = nfcStatusLabel,
-                                    modifier = Modifier.align(Alignment.Center),
-                                    color = nfcStatusColor,
-                                )
-                            }
+                val nfcStatusLabel =
+                    if (isNfcReaderActive) {
+                        when (nfcReaderState) {
+                            NfcReaderUiState.Inactive,
+                            NfcReaderUiState.Ready,
+                            -> stringResource(R.string.nfc_status_ready)
+                            NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
+                            NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
                         }
-
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            BalanceAmountText(
-                                amountText =
-                                    if (privacyMode) {
-                                        LN_HIDDEN
-                                    } else if (useSats) {
-                                        formatAmount(state.balanceSats.toULong(), true)
-                                    } else {
-                                        formatAmount(state.balanceSats.toULong(), false)
-                                    },
-                                showBtcSymbol = !privacyMode && !useSats,
-                                showSatsUnit = !privacyMode && useSats,
-                                onClick = onToggleDenomination,
-                            )
-                            if (btcPrice != null && btcPrice > 0) {
-                                val fiatValue = (state.balanceSats.toDouble() / 100_000_000.0) * btcPrice
-                                Text(
-                                    text =
-                                        if (privacyMode) {
-                                            LN_HIDDEN
-                                        } else {
-                                            formatFiat(fiatValue, fiatCurrency)
-                                        },
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                                    color = TextSecondary,
-                                )
-                            }
-                        }
-
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .align(Alignment.BottomStart)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(DarkSurfaceVariant)
-                                    .clickable(enabled = state.isConnected) {
-                                        showQuickReceive = true
-                                        onQuickReceive()
-                                    },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCode,
-                                contentDescription = stringResource(R.string.loc_a397da3c),
-                                tint = accent,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .align(Alignment.BottomEnd)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(DarkSurfaceVariant)
-                                    .clickable(enabled = state.isConnected) { showQrScanner = true },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCodeScanner,
-                                contentDescription = stringResource(R.string.loc_60129540),
-                                tint = accent,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
+                    } else {
+                        null
                     }
-                }
+                LayerBalanceCard(
+                    state =
+                        LayerBalanceCardState(
+                            amountSats = state.balanceSats,
+                            useSats = useSats,
+                            privacyMode = privacyMode,
+                            accentColor = accent,
+                            fiatText =
+                                if (btcPrice != null && btcPrice > 0) {
+                                    if (privacyMode) {
+                                        HIDDEN_AMOUNT
+                                    } else {
+                                        formatFiat(
+                                            (state.balanceSats.toDouble() / 100_000_000.0) * btcPrice,
+                                            fiatCurrency,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            isSyncEnabled = state.isInitialized,
+                            isSyncing = state.isSyncing || state.isConnecting,
+                            nfcLabel = nfcStatusLabel,
+                            nfcColor =
+                                if (nfcReaderState == NfcReaderUiState.Detecting) {
+                                    accent
+                                } else {
+                                    SuccessGreen
+                                },
+                            animationKey = state.walletId,
+                        ),
+                    actions =
+                        LayerBalanceCardActions(
+                            onToggleDenomination = onToggleDenomination,
+                            onTogglePrivacy = onTogglePrivacy,
+                            onSync = onRefresh,
+                            onQuickReceive = {
+                                showQuickReceive = true
+                                onQuickReceive()
+                            },
+                            onScan = { showQrScanner = true },
+                            privacyToggleEnabled = state.isInitialized,
+                            quickReceiveEnabled = state.isConnected,
+                            scanEnabled = state.isConnected,
+                        ),
+                )
             }
 
             item {
@@ -526,7 +405,7 @@ fun LightningNodeBalanceScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(IbisSpacing.Sm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -538,7 +417,7 @@ fun LightningNodeBalanceScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_f61cc0f6),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = IbisText.rowTitleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         if (historicalBtcPrices.isNotEmpty()) {
@@ -584,29 +463,15 @@ fun LightningNodeBalanceScreen(
                 }
                 if (isSearchActive) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                    IbisSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.loc_0177e398),
+                        accent = accent,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.loc_0177e398),
-                                color = TextSecondary.copy(alpha = 0.5f),
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = accent,
-                                unfocusedBorderColor = BorderColor,
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                cursorColor = accent,
-                            ),
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             if (visiblePayments.isEmpty()) {
@@ -653,6 +518,7 @@ fun LightningNodeBalanceScreen(
                         fiatCurrency = fiatCurrency,
                         dateFormat = dateFormat,
                         onClick = { selectedPayment = payment },
+                        modifier = Modifier.animateItem(),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                 }
@@ -706,9 +572,10 @@ private fun LightningPaymentRow(
     fiatCurrency: String = SecureStorage.DEFAULT_PRICE_CURRENCY,
     dateFormat: String = SecureStorage.DATE_FORMAT_MM_DD_YY,
     onClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val isReceive = payment.direction == LightningNodePaymentDirection.INCOMING
-    // History / detail: outgoing total = amount + fee.
+    // History / detail - outgoing total = amount + fee.
     val absSats =
         if (isReceive) {
             payment.amountSats.coerceAtLeast(0L).toULong()
@@ -728,6 +595,13 @@ private fun LightningPaymentRow(
         }
     val failed = payment.status == LightningNodePaymentStatus.FAILED
     val pending = payment.status == LightningNodePaymentStatus.PENDING
+    // Pending rows carry the pending wash, failed rows the error wash.
+    val statusTint =
+        when {
+            failed -> ErrorRed
+            pending -> BitcoinOrange
+            else -> null
+        }
     val amountColor =
         when {
             failed -> TextSecondary
@@ -738,7 +612,7 @@ private fun LightningPaymentRow(
 
     Card(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
@@ -748,6 +622,7 @@ private fun LightningPaymentRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .cardGlow(statusTint)
                     .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -771,7 +646,7 @@ private fun LightningPaymentRow(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text =
@@ -808,53 +683,51 @@ private fun LightningPaymentRow(
                         text = formattedTimestamp,
                         style =
                             MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
+                                fontSize = 15.sp,
+                                lineHeight = 19.sp,
                             ),
                         color = TextSecondary,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
             Column(horizontalAlignment = Alignment.End) {
                 val amountText =
                     if (privacyMode) {
-                        LN_HIDDEN
+                        HIDDEN_AMOUNT
                     } else if (failed) {
                         formatAmount(absSats, useSats, includeUnit = true)
                     } else {
                         val sign = if (isReceive) "+" else "-"
                         "$sign${formatAmount(absSats, useSats, includeUnit = true)}"
                     }
-                Text(
-                    text = amountText,
-                    style =
-                        MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
-                            lineHeight = 25.sp,
-                        ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = amountColor,
-                    textAlign = TextAlign.End,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        failed -> TxFailedIcon()
+                        pending -> TxPendingIcon()
+                    }
+                    if (failed || pending) {
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = amountText,
+                        style =
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 17.sp,
+                                lineHeight = 25.sp,
+                            ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = amountColor,
+                        textAlign = TextAlign.End,
+                    )
+                }
                 val effectiveBtcPrice = historicalBtcPrice ?: btcPrice
                 if (effectiveBtcPrice != null && effectiveBtcPrice > 0 && !privacyMode) {
                     val fiatValue = (absSats.toDouble() / 100_000_000.0) * effectiveBtcPrice
-                    LnHistoricalFiatText(
+                    Spacer(modifier = Modifier.height(2.dp))
+                    HistoricalFiatText(
                         text = formatFiat(fiatValue, fiatCurrency),
-                        isHistorical = historicalBtcPrice != null && historicalBtcPrice > 0,
-                    )
-                }
-                if (failed) {
-                    StatusBadge(
-                        label = stringResource(R.string.ln_node_status_failed),
-                        color = ErrorRed,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                } else if (pending) {
-                    StatusBadge(
-                        label = stringResource(R.string.loc_1b684325),
-                        color = BitcoinOrange,
-                        modifier = Modifier.padding(top = 2.dp),
+                        isHistorical = historicalBtcPrice != null,
                     )
                 }
             }
@@ -884,46 +757,6 @@ private fun LnHistoryFilterButton(
             contentDescription = contentDescription,
             tint = if (isSelected) tint else TextSecondary,
             modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-@Composable
-private fun LnHistoricalFiatText(
-    text: String,
-    isHistorical: Boolean,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
-) {
-    val style =
-        if (large) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Normal,
-            )
-        } else {
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
-        }
-    val iconSize = if (large) 18.dp else 14.dp
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (isHistorical) {
-            Icon(
-                imageVector = Icons.Default.Schedule,
-                contentDescription = null,
-                tint = BitcoinOrange,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-        Text(
-            text = text,
-            color = TextSecondary,
-            style = style,
-            textAlign = TextAlign.End,
         )
     }
 }
@@ -976,7 +809,7 @@ private fun LightningNodePaymentDetailDialog(
         if (useSats) stringResource(R.string.loc_9384ed0d) else "BTC"
     val amountText =
         if (privacyMode) {
-            LN_HIDDEN
+            HIDDEN_AMOUNT
         } else if (payment.status == LightningNodePaymentStatus.FAILED) {
             "${formatAmount(totalSats, useSats)} $denominationLabel"
         } else {
@@ -1004,7 +837,7 @@ private fun LightningNodePaymentDetailDialog(
             R.string.ln_node_detail_offer -> R.string.ln_node_copy_offer
             else -> R.string.ln_node_copy_invoice
         }
-    // Recipient = node alias (preferred) or pubkey — not the invoice string.
+    // Recipient = node alias (preferred) or pubkey - not the invoice string.
     val recipientNode =
         payment.destinationAlias?.takeIf { it.isNotBlank() }
             ?: payment.destination?.takeIf { it.isNotBlank() }
@@ -1020,30 +853,30 @@ private fun LightningNodePaymentDetailDialog(
 
     LaunchedEffect(showCopiedAmount) {
         if (showCopiedAmount) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAmount = false
         }
     }
     LaunchedEffect(showCopiedHash) {
         if (showCopiedHash) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedHash = false
         }
     }
     LaunchedEffect(showCopiedInvoice) {
         if (showCopiedInvoice) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedInvoice = false
         }
     }
     LaunchedEffect(showCopiedRecipient) {
         if (showCopiedRecipient) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedRecipient = false
         }
     }
 
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -1099,7 +932,7 @@ private fun LightningNodePaymentDetailDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp))
                             .background(amountColor.copy(alpha = 0.1f))
-                            .padding(12.dp),
+                            .padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1154,7 +987,7 @@ private fun LightningNodePaymentDetailDialog(
                         }
                         if (btcPrice != null && btcPrice > 0 && !privacyMode) {
                             Spacer(modifier = Modifier.height(2.dp))
-                            LnHistoricalFiatText(
+                            HistoricalFiatText(
                                 text =
                                     formatFiat(
                                         (totalSats.toDouble() / 100_000_000.0) * btcPrice,
@@ -1165,7 +998,7 @@ private fun LightningNodePaymentDetailDialog(
                             )
                         }
                         if (historicalBtcPrice != null && historicalBtcPrice > 0 && !privacyMode) {
-                            LnHistoricalFiatText(
+                            HistoricalFiatText(
                                 text =
                                     formatFiat(
                                         (totalSats.toDouble() / 100_000_000.0) * historicalBtcPrice,
@@ -1258,7 +1091,7 @@ private fun LightningNodePaymentDetailDialog(
                                 }
                             }
 
-                        // Receive with no node: amount lives under Invoice. Otherwise under Recipient.
+                        // Receive with no node - amount lives under Invoice. Otherwise under Recipient.
                         val amountUnderInvoice =
                             isReceive &&
                                 recipientNode == null &&
@@ -1268,7 +1101,7 @@ private fun LightningNodePaymentDetailDialog(
                                 (!isReceive && recipientSats > 0uL)
                         val recipientAmountText =
                             if (privacyMode) {
-                                LN_HIDDEN
+                                HIDDEN_AMOUNT
                             } else if (payment.status == LightningNodePaymentStatus.FAILED) {
                                 "${formatAmount(recipientSats, useSats)} $denominationLabel"
                             } else {
@@ -1306,7 +1139,7 @@ private fun LightningNodePaymentDetailDialog(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         if (amountUnderInvoice) {
-                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = recipientAmountText,
                                                 style = MaterialTheme.typography.bodyMedium,
@@ -1379,7 +1212,7 @@ private fun LightningNodePaymentDetailDialog(
                                         // Amount to recipient only (excludes routing fee).
                                         if (recipientSats > 0uL && !amountUnderInvoice) {
                                             if (recipientNode != null) {
-                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Spacer(modifier = Modifier.height(4.dp))
                                             }
                                             Text(
                                                 text = recipientAmountText,
@@ -1424,13 +1257,15 @@ private fun LightningNodePaymentDetailDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             if (isEditingLabel) {
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = labelText,
                                     onValueChange = { labelText = it },
                                     placeholder = {
                                         Text(
                                             text = stringResource(R.string.loc_822c6f45),
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     singleLine = true,
@@ -1548,7 +1383,7 @@ private fun LightningNodePaymentDetailDialog(
                                 Text(
                                     text =
                                         if (privacyMode) {
-                                            LN_HIDDEN
+                                            HIDDEN_AMOUNT
                                         } else {
                                             "-${formatAmount(payment.feeSats.toULong(), useSats)} $denominationLabel"
                                         },
@@ -1560,7 +1395,7 @@ private fun LightningNodePaymentDetailDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
                 IbisButton(
@@ -1568,7 +1403,7 @@ private fun LightningNodePaymentDetailDialog(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.loc_d2c0aec0),
@@ -1585,7 +1420,7 @@ private fun LnPaymentCopyChip(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
-    // Match on-chain chip: slightly lifted so it doesn't force vertical padding around the value line.
+    // Match on-chain chip - slightly lifted so it doesn't force vertical padding around the value line.
     Box(
         contentAlignment = Alignment.Center,
         modifier =
@@ -1715,7 +1550,7 @@ fun LightningNodeReceiveScreen(
                 null
             } else {
                 withContext(Dispatchers.Default) {
-                    generateQrBitmap(ready!!.paymentRequest)
+                    generateQrBitmap(ready.paymentRequest)
                 }
             }
     }
@@ -1820,7 +1655,7 @@ fun LightningNodeReceiveScreen(
                                 .padding(16.dp),
                     ) {
                         Image(
-                            bitmap = activeEnlargedQr!!.asImageBitmap(),
+                            bitmap = activeEnlargedQr.asImageBitmap(),
                             contentDescription = stringResource(R.string.loc_ef73e5ab),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit,
@@ -1875,15 +1710,17 @@ fun LightningNodeReceiveScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    LnReceiveTab(
+                    ReceiveModeTab(
                         label = stringResource(R.string.ln_node_receive_tab_invoice),
                         selected = !isAddressTab,
+                        selectedColor = LightningYellow,
                         modifier = Modifier.weight(1f),
                         onClick = { receiveTab = 0 },
                     )
-                    LnReceiveTab(
+                    ReceiveModeTab(
                         label = stringResource(R.string.ln_node_receive_tab_address),
                         selected = isAddressTab,
+                        selectedColor = LightningYellow,
                         modifier = Modifier.weight(1f),
                         onClick = { receiveTab = 1 },
                     )
@@ -1975,7 +1812,7 @@ fun LightningNodeReceiveScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                                        .padding(horizontal = 16.dp, vertical = 16.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
@@ -1989,7 +1826,7 @@ fun LightningNodeReceiveScreen(
                                     Text(
                                         text =
                                             if (privacyMode) {
-                                                LN_HIDDEN
+                                                HIDDEN_AMOUNT
                                             } else {
                                                 formatAmount(
                                                     amount.toULong(),
@@ -2016,7 +1853,7 @@ fun LightningNodeReceiveScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(IbisSpacing.RowRoomy),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
@@ -2025,7 +1862,7 @@ fun LightningNodeReceiveScreen(
                                     color = MaterialTheme.colorScheme.onBackground,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Box(
                                     modifier =
                                         Modifier
@@ -2048,16 +1885,16 @@ fun LightningNodeReceiveScreen(
                                         )
                                     } else {
                                         Text(
-                                            if (privacyMode) LN_HIDDEN else "…",
+                                            if (privacyMode) HIDDEN_AMOUNT else "…",
                                             color = TextSecondary,
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text =
                                         if (privacyMode) {
-                                            LN_HIDDEN
+                                            HIDDEN_AMOUNT
                                         } else {
                                             receiveState.paymentRequest
                                         },
@@ -2081,7 +1918,7 @@ fun LightningNodeReceiveScreen(
                                     Text(
                                         text =
                                             if (privacyMode) {
-                                                LN_HIDDEN
+                                                HIDDEN_AMOUNT
                                             } else {
                                                 formatAmount(
                                                     receiveState.amountSats.toULong(),
@@ -2145,7 +1982,7 @@ fun LightningNodeReceiveScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(IbisSpacing.RowRoomy),
                             ) {
                                 Text(
                                     text = stringResource(R.string.loc_c5f4423b),
@@ -2227,12 +2064,12 @@ fun LightningNodeReceiveScreen(
                                         null
                                     }
 
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = amountText,
                                     onValueChange = { input ->
                                         when {
                                             isUsdMode -> {
-                                                if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                                if (input.isEmpty() || input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                                     amountText = input
                                                 }
                                             }
@@ -2240,7 +2077,7 @@ fun LightningNodeReceiveScreen(
                                                 amountText = input.filter { c -> c.isDigit() }
                                             }
                                             else -> {
-                                                if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                                                if (input.isEmpty() || input.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                                     amountText = input
                                                 }
                                             }
@@ -2255,6 +2092,8 @@ fun LightningNodeReceiveScreen(
                                                 else -> "0.00000000"
                                             },
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     leadingIcon =
@@ -2300,7 +2139,7 @@ fun LightningNodeReceiveScreen(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(8.dp))
                                             .clickable { showDescription = !showDescription }
-                                            .padding(vertical = 8.dp),
+                                            .padding(top = 16.dp, bottom = 8.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -2324,11 +2163,11 @@ fun LightningNodeReceiveScreen(
                                 }
 
                                 AnimatedVisibility(visible = showDescription) {
-                                    OutlinedTextField(
+                                    IbisTextField(
                                         value = description,
                                         onValueChange = { description = it },
                                         placeholder = {
-                                            Text(stringResource(R.string.ln_node_memo))
+                                            Text(stringResource(R.string.ln_node_memo_hint), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         },
                                         singleLine = true,
                                         modifier =
@@ -2368,7 +2207,7 @@ fun LightningNodeReceiveScreen(
                 is LightningNodeReceiveState.Ready,
                 is LightningNodeReceiveState.Paid,
                 -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = {
                             amountText = ""
                             description = ""
@@ -2378,13 +2217,8 @@ fun LightningNodeReceiveScreen(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = LightningYellow,
-                                contentColor = TextPrimary,
-                            ),
+                                .heightIn(min = 48.dp),
+                        accentColor = LightningYellow,
                     ) {
                         Text(
                             stringResource(R.string.ln_node_new),
@@ -2394,7 +2228,7 @@ fun LightningNodeReceiveScreen(
                 }
                 is LightningNodeReceiveState.Generating -> Unit
                 else -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = {
                             val amount = amountInSats?.takeIf { it > 0 }
                             val memo =
@@ -2405,15 +2239,8 @@ fun LightningNodeReceiveScreen(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = LightningYellow,
-                                contentColor = TextPrimary,
-                                disabledContainerColor = LightningYellow.copy(alpha = 0.3f),
-                                disabledContentColor = TextPrimary.copy(alpha = 0.5f),
-                            ),
+                                .heightIn(min = 48.dp),
+                        accentColor = LightningYellow,
                     ) {
                         Text(
                             stringResource(R.string.loc_c5f4423b),
@@ -2425,31 +2252,6 @@ fun LightningNodeReceiveScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun LnReceiveTab(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val inactiveTint = LightningYellow.copy(alpha = 0.12f)
-    Box(
-        modifier =
-            modifier
-                .height(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (selected) LightningYellow else inactiveTint)
-                .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) TextPrimary else TextSecondary,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
     }
 }
 
@@ -2478,7 +2280,7 @@ private fun LnLightningAddressReceiveContent(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(IbisSpacing.RowRoomy),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -2497,13 +2299,13 @@ private fun LnLightningAddressReceiveContent(
             Spacer(modifier = Modifier.height(12.dp))
 
             if (editingAddress || savedAddress.isBlank()) {
-                OutlinedTextField(
+                IbisTextField(
                     value = addressDraft,
                     onValueChange = onDraftChange,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     placeholder = {
-                        Text(stringResource(R.string.ln_node_lightning_address_hint))
+                        Text(stringResource(R.string.ln_node_lightning_address_hint), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
                     shape = RoundedCornerShape(8.dp),
                     colors =
@@ -2514,18 +2316,13 @@ private fun LnLightningAddressReceiveContent(
                         ),
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
+                IbisPrimaryButton(
                     onClick = onSave,
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = LightningYellow,
-                            contentColor = TextPrimary,
-                        ),
+                            .heightIn(min = 48.dp),
+                    accentColor = LightningYellow,
                 ) {
                     Text(stringResource(R.string.ln_node_lightning_address_save))
                 }
@@ -2536,7 +2333,7 @@ private fun LnLightningAddressReceiveContent(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                         shape = RoundedCornerShape(8.dp),
                         border = BorderStroke(1.dp, BorderColor),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
@@ -2567,14 +2364,14 @@ private fun LnLightningAddressReceiveContent(
                         )
                     } else {
                         Text(
-                            if (privacyMode) LN_HIDDEN else "…",
+                            if (privacyMode) HIDDEN_AMOUNT else "…",
                             color = TextSecondary,
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = if (privacyMode) LN_HIDDEN else savedAddress,
+                    text = if (privacyMode) HIDDEN_AMOUNT else savedAddress,
                     style =
                         MaterialTheme.typography.bodySmall.copy(
                             fontFamily = FontFamily.Monospace,
@@ -2646,6 +2443,7 @@ fun LightningNodeSendScreen(
     onOpenConnectionSettings: () -> Unit,
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
+    onPaymentComplete: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
@@ -2659,7 +2457,7 @@ fun LightningNodeSendScreen(
     var showConfirmDialog by remember { mutableStateOf(false) }
     var prepareError by remember { mutableStateOf<String?>(null) }
 
-    // NFC reader mode: tapping a tag fills the recipient via pendingSendInput.
+    // NFC reader mode - tapping a tag fills the recipient via pendingSendInput.
     val mainActivity = context as? MainActivity
     val nfcReaderOwner = remember { Any() }
     val nfcAvailable = context.getNfcAvailability().canRead
@@ -2711,8 +2509,8 @@ fun LightningNodeSendScreen(
             }
         }
     val recipientPlaceholder =
-        remember(connectionType) {
-            lightningNodeRecipientPlaceholder(connectionType)
+        remember(connectionType, context) {
+            lightningNodeRecipientPlaceholder(connectionType, context)
         }
     val busy =
         sendState is LightningNodeSendState.Decoding ||
@@ -2804,12 +2602,21 @@ fun LightningNodeSendScreen(
             fiatCurrency = fiatCurrency,
             privacyMode = privacyMode,
             supportsRoutingFeeLimit = supportsRoutingFeeLimit,
+            summaryDestination =
+                paymentRequest
+                    .takeIf { it.isNotBlank() }
+                    ?.let { abbreviateLnText(it, prefix = 10, suffix = 8) },
             onConfirm = onSendPrepared,
             onMaxFeePercentChange = onUpdateMaxFeePercent,
             onDismiss = {
-                showConfirmDialog = false
+                if (sendState !is LightningNodeSendState.Paying) {
+                    showConfirmDialog = false
+                }
                 when (sendState) {
-                    is LightningNodeSendState.Paid -> clearSuccessfulSendDraft()
+                    is LightningNodeSendState.Paid -> {
+                        clearSuccessfulSendDraft()
+                        onPaymentComplete()
+                    }
                     is LightningNodeSendState.Error -> {
                         prepareError = sendState.message
                         onResetSend()
@@ -2823,6 +2630,7 @@ fun LightningNodeSendScreen(
             onDone = {
                 showConfirmDialog = false
                 clearSuccessfulSendDraft()
+                onPaymentComplete()
             },
         )
     }
@@ -2855,6 +2663,7 @@ fun LightningNodeSendScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -2913,7 +2722,7 @@ fun LightningNodeSendScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (externalOriginOrigin != null) {
                     SendExternalOriginBanner(origin = externalOriginOrigin)
@@ -2945,7 +2754,7 @@ fun LightningNodeSendScreen(
                             }
                         }
                     }
-                OutlinedTextField(
+                IbisTextField(
                     value = paymentRequest,
                     onValueChange = onPaymentInput,
                     modifier = Modifier.fillMaxWidth(),
@@ -2987,12 +2796,39 @@ fun LightningNodeSendScreen(
                         ),
                 )
                 if (parsedRecipient is ParsedSendRecipient.Lightning) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LnRecipientModeBadgeChip(
-                            label = lightningPaymentKindLabel(parsedRecipient),
-                            color = LightningYellow,
-                        )
+                    val invoiceText =
+                        if (parsedRecipient.kind == LightningKind.BOLT11 ||
+                            parsedRecipient.kind == LightningKind.BOLT12
+                        ) {
+                            parsedRecipient.paymentInput
+                        } else {
+                            null
+                        }
+                    if (invoiceText != null) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            LnRecipientModeBadgeChip(
+                                label = lightningPaymentKindLabel(parsedRecipient),
+                                color = LightningYellow,
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                RecipientAddressPreview(address = invoiceText, topPadding = 0.dp)
+                            }
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LnRecipientModeBadgeChip(
+                                label = lightningPaymentKindLabel(parsedRecipient),
+                                color = LightningYellow,
+                            )
+                        }
                     }
                 }
                 scanError?.let {
@@ -3049,7 +2885,7 @@ fun LightningNodeSendScreen(
                                 text = fiatCurrency,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isUsdMode) LightningYellow else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
                     }
@@ -3065,7 +2901,7 @@ fun LightningNodeSendScreen(
                         btcPrice > 0
                     ) {
                         if (privacyMode) {
-                            "≈ $LN_HIDDEN"
+                            "≈ $HIDDEN_AMOUNT"
                         } else if (isUsdMode) {
                             "≈ ${formatAmount(amountSats.toULong(), useSats, includeUnit = true)}"
                         } else {
@@ -3075,10 +2911,10 @@ fun LightningNodeSendScreen(
                         null
                     }
 
-                OutlinedTextField(
+                IbisTextField(
                     value = amountInput,
                     onValueChange = { value ->
-                        if (amountLocked) return@OutlinedTextField
+                        if (amountLocked) return@IbisTextField
                         onClearExternalOriginNotice()
                         amountInput = filterLnAmountInput(value, useSats, isUsdMode)
                         isMaxMode = false
@@ -3089,6 +2925,8 @@ fun LightningNodeSendScreen(
                         Text(
                             text = if (isUsdMode) "0.00" else "0",
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     leadingIcon =
@@ -3132,7 +2970,7 @@ fun LightningNodeSendScreen(
                 AvailableBalanceMaxRow(
                     amountText =
                         if (privacyMode) {
-                            LN_HIDDEN
+                            HIDDEN_AMOUNT
                         } else {
                             formatAmount(availableBalanceSats.toULong(), useSats, includeUnit = true)
                         },
@@ -3155,7 +2993,7 @@ fun LightningNodeSendScreen(
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
-                OutlinedTextField(
+                IbisTextField(
                     value = labelText,
                     onValueChange = { labelText = it },
                     modifier = Modifier.fillMaxWidth(),
@@ -3163,6 +3001,8 @@ fun LightningNodeSendScreen(
                         Text(
                             text = stringResource(R.string.loc_cf667fec),
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     singleLine = true,
@@ -3177,8 +3017,8 @@ fun LightningNodeSendScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
+        Spacer(modifier = Modifier.height(8.dp))
+        IbisPrimaryButton(
             onClick = {
                 val amountForPrepare: Long? =
                     when {
@@ -3192,16 +3032,9 @@ fun LightningNodeSendScreen(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-            shape = RoundedCornerShape(8.dp),
+                    .heightIn(min = 48.dp),
             enabled = canReview,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = LightningYellow,
-                    contentColor = DarkBackground,
-                    disabledContainerColor = LightningYellow.copy(alpha = 0.3f),
-                    disabledContentColor = DarkBackground.copy(alpha = 0.5f),
-                ),
+            accentColor = LightningYellow,
         ) {
             Text(
                 text = stringResource(R.string.ln_node_review_payment),
@@ -3222,7 +3055,7 @@ private fun LnRecipientModeBadgeChip(
             Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(color.copy(alpha = 0.14f))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = label,
@@ -3240,6 +3073,7 @@ private fun LnSendConfirmationDialog(
     fiatCurrency: String,
     privacyMode: Boolean,
     supportsRoutingFeeLimit: Boolean,
+    summaryDestination: String? = null,
     onConfirm: () -> Unit,
     onMaxFeePercentChange: (Double) -> Unit,
     onDismiss: () -> Unit,
@@ -3261,23 +3095,18 @@ private fun LnSendConfirmationDialog(
                 LightningNodeSendState.Idle,
                 LightningNodeSendState.Decoding,
                 -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
+                                .heightIn(min = 48.dp),
                         enabled = false,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = LightningYellow,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = LightningYellow,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = LightningYellow,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -3286,7 +3115,7 @@ private fun LnSendConfirmationDialog(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -3294,7 +3123,7 @@ private fun LnSendConfirmationDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                     ) {
                         Text(
                             stringResource(R.string.loc_51bac044),
@@ -3303,27 +3132,22 @@ private fun LnSendConfirmationDialog(
                     }
                 }
                 is LightningNodeSendState.Preview -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = {
                             if (supportsRoutingFeeLimit && editingMaxFee) {
                                 maxFeeValid?.let {
                                     onMaxFeePercentChange(it)
                                     editingMaxFee = false
-                                } ?: return@Button
+                                } ?: return@IbisPrimaryButton
                             }
                             onConfirm()
                         },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
+                                .heightIn(min = 48.dp),
                         enabled = !supportsRoutingFeeLimit || !editingMaxFee || maxFeeValid != null,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = LightningYellow,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = LightningYellow,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -3332,11 +3156,11 @@ private fun LnSendConfirmationDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            stringResource(R.string.loc_a274c658),
+                            stringResource(R.string.send_transaction),
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -3344,7 +3168,7 @@ private fun LnSendConfirmationDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                     ) {
                         Text(
                             stringResource(R.string.loc_51bac044),
@@ -3353,29 +3177,24 @@ private fun LnSendConfirmationDialog(
                     }
                 }
                 is LightningNodeSendState.Paying -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
+                                .heightIn(min = 48.dp),
                         enabled = false,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = LightningYellow,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = LightningYellow,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = LightningYellow,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.loc_57cf7ca4), style = MaterialTheme.typography.titleMedium)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -3383,7 +3202,8 @@ private fun LnSendConfirmationDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
+                        enabled = false,
                     ) {
                         Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
                     }
@@ -3391,7 +3211,7 @@ private fun LnSendConfirmationDialog(
                 is LightningNodeSendState.Error,
                 is LightningNodeSendState.Paid,
                 -> {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -3404,7 +3224,7 @@ private fun LnSendConfirmationDialog(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                     ) {
                         Text(
                             stringResource(R.string.loc_d2c0aec0),
@@ -3454,7 +3274,7 @@ private fun LnSendConfirmationDialog(
             }
             is LightningNodeSendState.Preview -> {
                 Text(
-                    text = stringResource(R.string.loc_895ab1d4),
+                    text = stringResource(R.string.loc_eaf579ea),
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextSecondary,
                 )
@@ -3493,11 +3313,11 @@ private fun LnSendConfirmationDialog(
                 val fee = s.feeSats ?: 0L
                 if (s.amountSats != null) {
                     LnReviewAmountRow(
-                        label = stringResource(R.string.loc_d19e8dd8),
+                        label = stringResource(R.string.send_review_sending_label),
                         subtitle = abbreviateLnText(s.paymentRequest, prefix = 8, suffix = 8),
                         valueText =
                             if (privacyMode) {
-                                "-$LN_HIDDEN"
+                                "-$HIDDEN_AMOUNT"
                             } else {
                                 "-${formatAmount(amount.toULong(), useSats, includeUnit = true)}"
                             },
@@ -3540,7 +3360,7 @@ private fun LnSendConfirmationDialog(
                         label = stringResource(R.string.ln_node_review_fee_label),
                         valueText =
                             if (privacyMode) {
-                                "-$LN_HIDDEN"
+                                "-$HIDDEN_AMOUNT"
                             } else {
                                 "-${formatAmount(feeAmount.toULong(), useSats, includeUnit = true)}"
                             },
@@ -3567,7 +3387,7 @@ private fun LnSendConfirmationDialog(
                         label = stringResource(R.string.loc_03eece5a),
                         valueText =
                             if (privacyMode) {
-                                "-$LN_HIDDEN"
+                                "-$HIDDEN_AMOUNT"
                             } else {
                                 "-${formatAmount((amount + fee).toULong(), useSats, includeUnit = true)}"
                             },
@@ -3589,59 +3409,36 @@ private fun LnSendConfirmationDialog(
                 fiatCurrency = fiatCurrency,
                 privacyMode = privacyMode,
             )
-            is LightningNodeSendState.Paid -> {
-                Text(
-                    text = stringResource(R.string.ln_node_payment_sent),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = SuccessGreen,
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                LnReviewAmountRow(
-                    label = stringResource(R.string.loc_d19e8dd8),
-                    valueText =
-                        if (privacyMode) {
-                            "-$LN_HIDDEN"
-                        } else {
-                            "-${formatAmount(s.amountSats.toULong(), useSats, includeUnit = true)}"
+            is LightningNodeSendState.Paid ->
+                SendSuccessSection(
+                    amountText = formatAmount(s.amountSats.toULong(), useSats, includeUnit = true),
+                    accentColor = LightningYellow,
+                    recipient = summaryDestination,
+                    lines =
+                        buildList {
+                            if (s.feeSats > 0) {
+                                add(
+                                    SendReceiptLine(
+                                        label = stringResource(R.string.loc_f72cc482),
+                                        value = formatAmount(s.feeSats.toULong(), useSats, includeUnit = true),
+                                        valueColor = LightningYellow,
+                                    ),
+                                )
+                            }
+                            add(
+                                SendReceiptLine(
+                                    label = stringResource(R.string.loc_03eece5a),
+                                    value =
+                                        formatAmount(
+                                            (s.amountSats + s.feeSats).toULong(),
+                                            useSats,
+                                            includeUnit = true,
+                                        ),
+                                    emphasize = true,
+                                ),
+                            )
                         },
-                    valueSubtext =
-                        if (!privacyMode && btcPrice != null && btcPrice > 0) {
-                            formatFiat((s.amountSats / 100_000_000.0) * btcPrice, fiatCurrency)
-                        } else {
-                            null
-                        },
-                    color = AccentRed,
                 )
-                if (s.feeSats > 0) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    LnReviewAmountRow(
-                        label = stringResource(R.string.ln_node_review_fee_label),
-                        valueText =
-                            if (privacyMode) {
-                                "-$LN_HIDDEN"
-                            } else {
-                                "-${formatAmount(s.feeSats.toULong(), useSats, includeUnit = true)}"
-                            },
-                        valueSubtext =
-                            if (!privacyMode && btcPrice != null && btcPrice > 0) {
-                                formatFiat((s.feeSats / 100_000_000.0) * btcPrice, fiatCurrency)
-                            } else {
-                                null
-                            },
-                        color = LightningYellow,
-                    )
-                }
-                s.paymentHash?.takeIf { it.isNotBlank() }?.let { hash ->
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = abbreviateLnText(hash),
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
             is LightningNodeSendState.Error -> {
                 Text(
                     text = stringResource(R.string.ln_node_status_failed),
@@ -3674,116 +3471,47 @@ private fun LnPaymentProgressContent(
     fiatCurrency: String,
     privacyMode: Boolean,
 ) {
-    Text(
-        text = stringResource(R.string.ln_node_payment_progress_message),
-        style = MaterialTheme.typography.bodyMedium,
-        color = TextSecondary,
-    )
-    payment.amountSats?.let { amount ->
-        Spacer(modifier = Modifier.height(16.dp))
-        LnReviewAmountRow(
-            label = stringResource(R.string.loc_d19e8dd8),
-            subtitle = abbreviateLnText(payment.paymentRequest, prefix = 8, suffix = 8),
-            valueText =
+    val amount = payment.amountSats
+    if (amount != null) {
+        SendSummary(
+            amountText =
                 if (privacyMode) {
-                    "-$LN_HIDDEN"
+                    "-$HIDDEN_AMOUNT"
                 } else {
                     "-${formatAmount(amount.toULong(), useSats, includeUnit = true)}"
                 },
-            valueSubtext =
+            amountSubtext =
                 if (!privacyMode && btcPrice != null && btcPrice > 0) {
                     formatFiat((amount / 100_000_000.0) * btcPrice, fiatCurrency)
                 } else {
                     null
                 },
-            color = LightningYellow,
+            accentColor = LightningYellow,
+            destination =
+                payment.destination
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { abbreviateLnText(it, prefix = 12, suffix = 12) },
         )
+        Spacer(modifier = Modifier.height(16.dp))
     }
-    payment.destination?.takeIf { it.isNotBlank() }?.let { destination ->
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = abbreviateLnText(destination, prefix = 12, suffix = 12),
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    Spacer(modifier = Modifier.height(16.dp))
-    LnPaymentProgressStep(
-        title = stringResource(R.string.ln_node_payment_progress_review_title),
-        detail = stringResource(R.string.ln_node_payment_progress_review_detail),
-        complete = true,
-    )
-    LnPaymentProgressStep(
-        title = stringResource(R.string.ln_node_payment_progress_route_title),
-        detail = stringResource(R.string.ln_node_payment_progress_route_detail),
-        active = true,
-    )
-    LnPaymentProgressStep(
-        title = stringResource(R.string.ln_node_payment_progress_settle_title),
-        detail = stringResource(R.string.ln_node_payment_progress_settle_detail),
-    )
-}
 
-@Composable
-private fun LnPaymentProgressStep(
-    title: String,
-    detail: String,
-    complete: Boolean = false,
-    active: Boolean = false,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(top = 3.dp)
-                    .size(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                active -> CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = LightningYellow,
-                    strokeWidth = 2.dp,
-                )
-                complete -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(LightningYellow, RoundedCornerShape(2.dp)),
-                )
-                else -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(BorderColor, RoundedCornerShape(2.dp)),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (complete || active) TextPrimary else TextSecondary,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
-        }
-    }
+    SendProgressSection(
+        message = stringResource(R.string.ln_node_payment_progress_message),
+        accentColor = LightningYellow,
+        steps =
+            listOf(
+                SendStep(
+                    title = stringResource(R.string.ln_node_payment_progress_review_title),
+                    detail = stringResource(R.string.ln_node_payment_progress_review_detail),
+                    state = SendStepState.Complete,
+                ),
+                SendStep(
+                    title = stringResource(R.string.ln_node_payment_progress_route_title),
+                    detail = stringResource(R.string.ln_node_payment_progress_route_detail),
+                    state = SendStepState.Active,
+                ),
+            ),
+    )
 }
 
 @Composable
@@ -3867,14 +3595,14 @@ private fun filterLnAmountInput(
     useSats: Boolean,
     isUsdMode: Boolean,
 ): String {
-    // Do NOT strip commas: "0,5" would become "05" and parse as 5 BTC.
+    // Do NOT strip commas - "0,5" would become "05" and parse as 5 BTC.
     // Commas simply fail the pattern, matching the Layer 1 / Liquid filters.
     var v = value
     val pattern =
         when {
-            isUsdMode -> Regex("^\\d*\\.?\\d{0,2}$")
-            useSats -> Regex("^\\d*$")
-            else -> Regex("^\\d*\\.?\\d{0,8}$")
+            isUsdMode -> AmountInputPatterns.TWO_DECIMAL_REGEX
+            useSats -> AmountInputPatterns.INTEGER_REGEX
+            else -> AmountInputPatterns.EIGHT_DECIMAL_REGEX
         }
     while (v.isNotEmpty() && !v.matches(pattern)) {
         v = v.dropLast(1)
@@ -3888,7 +3616,7 @@ private fun parseLnSendAmount(
     isUsdMode: Boolean,
     btcPrice: Double?,
 ): Long? {
-    // No comma stripping — "0,5" must fail parsing, not become 5 BTC.
+    // No comma stripping - "0,5" must fail parsing, not become 5 BTC.
     val trimmed = input.trim()
     if (trimmed.isBlank()) return null
     return when {
@@ -3989,7 +3717,7 @@ private fun LnMaxFeeRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                OutlinedTextField(
+                IbisTextField(
                     value = draft,
                     onValueChange = onDraftChange,
                     modifier = Modifier.width(88.dp),
@@ -4031,7 +3759,7 @@ private fun LnMaxFeeRow(
                 }
             }
         } else {
-            // Outlined chip + pencil cue: value is clearly tappable/editable (no helper copy).
+            // Outlined chip + pencil cue - value is clearly tappable/editable (no helper copy).
             Surface(
                 onClick = onStartEdit,
                 shape = RoundedCornerShape(8.dp),
@@ -4042,7 +3770,7 @@ private fun LnMaxFeeRow(
                     modifier =
                         Modifier
                             .height(40.dp)
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(IbisSpacing.RowStandard),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -4216,7 +3944,7 @@ fun LightningNodeConnectionScreen(
         val config = currentConfig()
         if (!config.isConfigured) return false
         if (type == LightningNodeConnectionType.NWC) return true
-        // Tor onion authenticates the endpoint — no cert or ack needed.
+        // Tor onion authenticates the endpoint - no cert or ack needed.
         if (config.isOnionHost()) return true
         // Clearnet requires either a pinned cert or explicit insecure ack.
         return tlsCert.trim().isNotBlank() || acknowledgeInsecure
@@ -4403,19 +4131,14 @@ fun LightningNodeConnectionScreen(
                 }
             },
             confirmButton = {
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         showSuccessSaveDialog = false
                         onSave(resolvedWalletName(), currentConfig())
                     },
                     enabled = canSave,
                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                            disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                        ),
+                    accentColor = BitcoinOrange,
                 ) {
                     Text(
                         text = stringResource(R.string.ln_node_test_success_save),
@@ -4504,7 +4227,6 @@ fun LightningNodeConnectionScreen(
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -4827,15 +4549,14 @@ fun LightningNodeConnectionScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        Button(
+        IbisPrimaryButton(
             onClick = { onTest(currentConfig()) },
             enabled = !isTesting && canSubmitConfig(),
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = LightningYellow, contentColor = TextPrimary),
+                    .heightIn(min = 48.dp),
+            accentColor = LightningYellow,
         ) {
             if (isTesting) {
                 Row(
@@ -4845,9 +4566,9 @@ fun LightningNodeConnectionScreen(
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = TextPrimary,
+                        color = LightningYellow,
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = connectionTestPhaseLabel(testPhase),
                         color = TextPrimary,
@@ -4862,20 +4583,19 @@ fun LightningNodeConnectionScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
+        IbisPrimaryButton(
             onClick = { onSave(resolvedWalletName(), currentConfig()) },
             enabled = canSubmitConfig(),
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = BitcoinOrange),
+                    .heightIn(min = 48.dp),
+            accentColor = BitcoinOrange,
         ) {
             Text(stringResource(if (walletId == null) R.string.ln_node_add_wallet else R.string.ln_node_save))
         }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -4938,11 +4658,11 @@ private fun LnField(
 ) {
     if (bottomTrailingContent != null && minLines > 1) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
+            IbisTextField(
                 value = value,
                 onValueChange = onValueChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(label) },
+                title = label,
                 minLines = minLines,
                 maxLines = maxLines.coerceAtLeast(minLines),
                 singleLine = false,
@@ -4961,17 +4681,17 @@ private fun LnField(
                 modifier =
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(end = 4.dp, bottom = 4.dp),
+                        .fieldCornerInset(),
             ) {
                 bottomTrailingContent()
             }
         }
     } else {
-        OutlinedTextField(
+        IbisTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier.fillMaxWidth(),
-            label = { Text(label) },
+            title = label,
             minLines = minLines,
             maxLines = if (minLines == 1) 1 else maxLines.coerceAtLeast(minLines),
             singleLine = minLines == 1,
@@ -5037,7 +4757,6 @@ private fun LnConnectionStatusBanner(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LightningNodeChannelsScreen(
     channels: List<LightningNodeChannel>,
@@ -5136,10 +4855,9 @@ fun LightningNodeChannelsScreen(
                             ) {
                                 Text(text = stringResource(R.string.ln_node_channels_peers))
                             }
-                            Button(
+                            IbisPrimaryButton(
                                 onClick = { showOpenDialog = true },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = BitcoinOrange),
+                                accentColor = BitcoinOrange,
                             ) {
                                 Text(text = stringResource(R.string.ln_node_channels_open))
                             }
@@ -5154,8 +4872,9 @@ fun LightningNodeChannelsScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text =
-                                stringResource(
-                                    R.string.ln_node_channels_count_format,
+                                pluralStringResource(
+                                    R.plurals.ln_node_channels_count_format,
+                                    channels.size,
                                     channels.size,
                                 ),
                             style = MaterialTheme.typography.bodyMedium,
@@ -5318,8 +5037,8 @@ private fun localizedLnChannelState(
             stringResource(R.string.ln_node_channels_inactive)
         }
     }
-    val upper = state.uppercase(java.util.Locale.US)
-    // LND conf progress: "PENDING OPEN 0/2" | "AWAITING LOCKIN 1/3"
+    val upper = state.uppercase(Locale.US)
+    // LND conf progress - "PENDING OPEN 0/2" | "AWAITING LOCKIN 1/3"
     val progressMatch =
         Regex("""^(?:PENDING\s+OPEN|AWAITING\s+LOCKIN)\s+(\d+)\s*/\s*(\d+)$""")
             .matchEntire(upper)
@@ -5383,7 +5102,7 @@ private fun localizedLnChannelState(
         upper == "INACTIVE"
         -> stringResource(R.string.ln_node_channels_inactive)
 
-        // Fallback: collapse remaining CLN_* noise to short tokens
+        // Fallback - collapse remaining CLN_* noise to short tokens
         upper.startsWith("CHANNELD_") || upper.startsWith("DUALOPEND_")
         ->
             when {
@@ -5431,7 +5150,7 @@ private fun LnChannelCard(
             ?: channel.remotePubkey.takeIf { it.isNotBlank() }?.let { pk ->
                 if (pk.length > 16) "${pk.take(8)}…${pk.takeLast(8)}" else pk
             }
-            ?: "—"
+            ?: "-"
     val rawState = channel.state.orEmpty()
     val statusText = localizedLnChannelState(channel.state, channel.isActive)
     val statusColor =
@@ -5485,9 +5204,9 @@ private fun LnChannelCard(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text =
-                    "${stringResource(R.string.ln_node_channels_capacity)}: " +
+                    "${stringResource(R.string.ln_node_channels_capacity)} - " +
                         if (privacyMode) {
-                            LN_HIDDEN
+                            HIDDEN_AMOUNT
                         } else {
                             formatAmount(capacity.toULong(), useSats, includeUnit = true)
                         },
@@ -5507,14 +5226,14 @@ private fun LnChannelCard(
             channel.shortChannelId?.takeIf { it.isNotBlank() }?.let { scid ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${stringResource(R.string.ln_node_channels_scid)}: $scid",
+                    text = "${stringResource(R.string.ln_node_channels_scid)} - $scid",
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier =
                     Modifier
@@ -5546,7 +5265,7 @@ private fun LnChannelCard(
                     Text(
                         text =
                             if (privacyMode) {
-                                LN_HIDDEN
+                                HIDDEN_AMOUNT
                             } else {
                                 formatAmount(local.toULong(), useSats, includeUnit = true)
                             },
@@ -5564,7 +5283,7 @@ private fun LnChannelCard(
                     Text(
                         text =
                             if (privacyMode) {
-                                LN_HIDDEN
+                                HIDDEN_AMOUNT
                             } else {
                                 formatAmount(remote.toULong(), useSats, includeUnit = true)
                             },
@@ -5735,10 +5454,10 @@ private fun LnChannelTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
 ) {
-    OutlinedTextField(
+    IbisTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(text = label) },
+        title = label,
         singleLine = singleLine,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         shape = RoundedCornerShape(8.dp),
@@ -5794,7 +5513,11 @@ private fun LnOpenChannelDialog(
                 )
                 if (peers.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.ln_node_channels_known_peers, peers.size),
+                        text = pluralStringResource(
+                            R.plurals.ln_node_channels_known_peers,
+                            peers.size,
+                            peers.size,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                     )
@@ -5852,7 +5575,7 @@ private fun LnOpenChannelDialog(
                         Text(text = stringResource(R.string.ln_node_channels_cancel), color = TextSecondary)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    IbisPrimaryButton(
                         onClick = {
                             val cleanPubkey = pubkey.trim()
                             val cleanHost = host.trim().substringAfter("@").trim()
@@ -5873,8 +5596,7 @@ private fun LnOpenChannelDialog(
                                     )
                             }
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BitcoinOrange),
+                        accentColor = BitcoinOrange,
                     ) {
                         Text(text = stringResource(R.string.ln_node_channels_open))
                     }
@@ -5915,15 +5637,14 @@ private fun LnPeerDialog(
                     onValueChange = { host = it.trim() },
                     label = stringResource(R.string.ln_node_channels_peer_host_hint),
                 )
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         val cleanPubkey = pubkey.trim()
                         if (cleanPubkey.matches(Regex("(?i)[0-9a-f]{66}"))) {
                             onConnect(cleanPubkey, host.trim().substringAfter("@").takeIf { it.isNotBlank() })
                         }
                     },
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BitcoinOrange),
+                    accentColor = BitcoinOrange,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(text = stringResource(R.string.ln_node_channels_peer_connect))
@@ -5935,7 +5656,11 @@ private fun LnPeerDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.ln_node_channels_known_peers, peers.size),
+                        text = pluralStringResource(
+                            R.plurals.ln_node_channels_known_peers,
+                            peers.size,
+                            peers.size,
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary,
                     )
@@ -5954,7 +5679,7 @@ private fun LnPeerDialog(
                         colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(10.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
                             Text(
                                 text = peer.alias?.takeIf { it.isNotBlank() } ?: "${peer.pubkey.take(8)}…${peer.pubkey.takeLast(8)}",
                                 style = MaterialTheme.typography.bodyMedium,
@@ -6043,10 +5768,9 @@ private fun LnCloseChannelDialog(
                             softWrap = true,
                         )
                     }
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { showForceConfirm = true },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
+                        accentColor = ErrorRed,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Text(
@@ -6074,13 +5798,12 @@ private fun LnCloseChannelDialog(
             title = { Text(text = stringResource(R.string.ln_node_channels_force_title)) },
             text = { Text(text = stringResource(R.string.ln_node_channels_force_body)) },
             confirmButton = {
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         showForceConfirm = false
                         onConfirm(true, null, closeAddress.takeIf { it.isNotBlank() })
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ErrorRed),
-                    shape = RoundedCornerShape(8.dp),
+                    accentColor = ErrorRed,
                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
                 ) {
                     Text(
@@ -6160,7 +5883,6 @@ private fun LnFeePolicyDialog(
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -6178,7 +5900,7 @@ private fun LnFeePolicyDialog(
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    IbisPrimaryButton(
                         onClick = {
                             val base = baseFee.toLongOrNull()
                             val rate = ppm.toLongOrNull()
@@ -6189,8 +5911,7 @@ private fun LnFeePolicyDialog(
                                 onConfirm(base, rate, cltvVal)
                             }
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BitcoinOrange),
+                        accentColor = BitcoinOrange,
                         modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
                     ) {
                         Text(
@@ -6215,7 +5936,7 @@ private fun LnChannelDetailDialog(
 ) {
     fun formatPrivate(amount: Long): String =
         if (privacyMode) {
-            LN_HIDDEN
+            HIDDEN_AMOUNT
         } else {
             formatAmount(amount.toULong(), useSats, includeUnit = true)
         }
@@ -6235,7 +5956,7 @@ private fun LnChannelDetailDialog(
                 )
                 LnDetailRow(
                     label = stringResource(R.string.ln_node_channels_detail_pubkey),
-                    value = channel.remotePubkey.ifBlank { "—" },
+                    value = channel.remotePubkey.ifBlank { "-" },
                     mono = true,
                 )
                 channel.shortChannelId?.let {
@@ -6288,10 +6009,9 @@ private fun LnChannelDetailDialog(
                     OutlinedButton(onClick = onDisconnectPeer, shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f)) {
                         Text(text = stringResource(R.string.ln_node_channels_peer_disconnect), color = TextSecondary)
                     }
-                    Button(
+                    IbisPrimaryButton(
                         onClick = onDismiss,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BitcoinOrange),
+                        accentColor = BitcoinOrange,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(text = stringResource(R.string.ln_node_channels_close_btn))

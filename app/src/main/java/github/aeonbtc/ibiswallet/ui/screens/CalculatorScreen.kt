@@ -141,7 +141,7 @@ private class CalcState {
         // Evaluate wipe first so a cultural dual code can never unlock after wipe
         // is configured to match (setup rejects equal codes; still fail closed here).
         // Skip code probes on empty input (e.g. "=" right after "%", an operator,
-        // or on a fresh calculator): empty input can never match, and probing
+        // or on a fresh calculator) - empty input can never match, and probing
         // would needlessly ratchet the cloak rate-limit counter.
         if (rawInput.isNotEmpty()) {
             val isWipe = wipeCodeMatches?.invoke(rawInput) == true
@@ -306,12 +306,12 @@ fun CalculatorScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .padding(bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             for (row in rows) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     for (btn in row) {
                         CalcKey(
@@ -324,10 +324,10 @@ fun CalculatorScreen(
                     }
                 }
             }
-            // Bottom row: 0 (wide), ., =
+            // Bottom row - 0 (wide), ., =
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CalcKey("0", CalcNumberButton, CalcNumberText, Modifier.weight(2f)) { s.digit("0") }
                 CalcKey(".", CalcNumberButton, CalcNumberText, Modifier.weight(1f)) { s.digit(".") }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.QrCode2
@@ -42,6 +43,7 @@ fun ToolsScreen(
     onBack: () -> Unit,
     onOpenChecksumHelper: () -> Unit,
     onOpenBroadcast: () -> Unit,
+    onOpenSignMessage: () -> Unit,
     onOpenVerifyMessage: () -> Unit,
     onOpenDecoder: () -> Unit,
     onOpenSweepPrivateKey: () -> Unit,
@@ -80,6 +82,15 @@ fun ToolsScreen(
             title = stringResource(R.string.tools_decoder_title),
             description = stringResource(R.string.tools_decoder_desc),
             onClick = onOpenDecoder,
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        ToolCard(
+            icon = Icons.Default.Edit,
+            title = stringResource(R.string.tools_sign_message_title),
+            description = stringResource(R.string.tools_sign_message_desc),
+            onClick = onOpenSignMessage,
         )
 
         Spacer(modifier = Modifier.height(8.dp))

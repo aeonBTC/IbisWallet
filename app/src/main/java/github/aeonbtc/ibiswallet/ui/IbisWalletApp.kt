@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui
 
@@ -10,15 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,10 +23,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,17 +39,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -67,7 +61,6 @@ import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -82,23 +75,23 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -126,8 +119,8 @@ import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.ArkEvent
 import github.aeonbtc.ibiswallet.data.model.ArkReceiveKind
 import github.aeonbtc.ibiswallet.data.model.ArkTransferState
-import github.aeonbtc.ibiswallet.data.model.FeeEstimationResult
 import github.aeonbtc.ibiswallet.data.model.ArkWalletState
+import github.aeonbtc.ibiswallet.data.model.FeeEstimationResult
 import github.aeonbtc.ibiswallet.data.model.Layer2Provider
 import github.aeonbtc.ibiswallet.data.model.LightningNodeEvent
 import github.aeonbtc.ibiswallet.data.model.LiquidTxSource
@@ -136,16 +129,18 @@ import github.aeonbtc.ibiswallet.data.model.SparkClaimOutcome
 import github.aeonbtc.ibiswallet.data.model.SparkEvent
 import github.aeonbtc.ibiswallet.data.model.SparkExitAlreadyCompleteException
 import github.aeonbtc.ibiswallet.data.model.SparkExitFlowState
-import github.aeonbtc.ibiswallet.data.model.SparkToken
 import github.aeonbtc.ibiswallet.data.model.SparkExitFundingUtxo
+import github.aeonbtc.ibiswallet.data.model.SparkExitLeafScope
 import github.aeonbtc.ibiswallet.data.model.SparkExitLiveUtxo
-import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.model.SparkReceiveKind
 import github.aeonbtc.ibiswallet.data.model.SparkSendState
+import github.aeonbtc.ibiswallet.data.model.SparkToken
 import github.aeonbtc.ibiswallet.data.model.SparkWalletState
 import github.aeonbtc.ibiswallet.data.model.SyncProgress
+import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.model.WalletLayer
 import github.aeonbtc.ibiswallet.data.model.WalletPolicyType
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinRole
 import github.aeonbtc.ibiswallet.data.repository.SingleTxBoardOutcome
 import github.aeonbtc.ibiswallet.data.repository.planSingleTxBoard
 import github.aeonbtc.ibiswallet.navigation.Screen
@@ -155,11 +150,16 @@ import github.aeonbtc.ibiswallet.ui.components.AppLaunchLoadingScreen
 import github.aeonbtc.ibiswallet.ui.components.CertificateDialog
 import github.aeonbtc.ibiswallet.ui.components.DrawerContent
 import github.aeonbtc.ibiswallet.ui.components.DrawerItem
+import github.aeonbtc.ibiswallet.ui.components.HeaderSettingsCog
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
 import github.aeonbtc.ibiswallet.ui.components.IbisInfoDialog
 import github.aeonbtc.ibiswallet.ui.components.LayerSwitcher
 import github.aeonbtc.ibiswallet.ui.components.LayerSwitcherCenterMode
+import github.aeonbtc.ibiswallet.ui.components.LightningNodeConnectionStatusCard
+import github.aeonbtc.ibiswallet.ui.components.PayjoinSendSuccessDialog
+import github.aeonbtc.ibiswallet.ui.components.SparkConnectionCard
+import github.aeonbtc.ibiswallet.ui.components.StatusDot
 import github.aeonbtc.ibiswallet.ui.components.WalletSelectorDropdown
 import github.aeonbtc.ibiswallet.ui.components.WalletSelectorPanel
 import github.aeonbtc.ibiswallet.ui.screens.AboutScreen
@@ -178,8 +178,8 @@ import github.aeonbtc.ibiswallet.ui.screens.BroadcastTransactionScreen
 import github.aeonbtc.ibiswallet.ui.screens.ChecksumHelperScreen
 import github.aeonbtc.ibiswallet.ui.screens.CombinedServerConfigScreen
 import github.aeonbtc.ibiswallet.ui.screens.CurrentServerCard
-import github.aeonbtc.ibiswallet.ui.screens.DecoderScreen
 import github.aeonbtc.ibiswallet.ui.screens.DONATE_BITCOIN_URI
+import github.aeonbtc.ibiswallet.ui.screens.DecoderScreen
 import github.aeonbtc.ibiswallet.ui.screens.ElectrumConfigScreen
 import github.aeonbtc.ibiswallet.ui.screens.FullBackupPreview
 import github.aeonbtc.ibiswallet.ui.screens.GenerateWalletScreen
@@ -195,7 +195,6 @@ import github.aeonbtc.ibiswallet.ui.screens.LightningNodeOnchainSendScreen
 import github.aeonbtc.ibiswallet.ui.screens.LightningNodeReceiveScreen
 import github.aeonbtc.ibiswallet.ui.screens.LightningNodeSendScreen
 import github.aeonbtc.ibiswallet.ui.screens.LiquidBalanceScreen
-import github.aeonbtc.ibiswallet.ui.screens.formatAmount
 import github.aeonbtc.ibiswallet.ui.screens.LiquidCurrentServerCard
 import github.aeonbtc.ibiswallet.ui.screens.LiquidPsetScreen
 import github.aeonbtc.ibiswallet.ui.screens.LiquidReceiveScreen
@@ -203,17 +202,21 @@ import github.aeonbtc.ibiswallet.ui.screens.LiquidSendScreen
 import github.aeonbtc.ibiswallet.ui.screens.LiquidServerConfigScreen
 import github.aeonbtc.ibiswallet.ui.screens.LockScreen
 import github.aeonbtc.ibiswallet.ui.screens.ManageWalletsScreen
+import github.aeonbtc.ibiswallet.ui.screens.MultisigSignerWallet
+import github.aeonbtc.ibiswallet.ui.screens.MultisigWizardMode
+import github.aeonbtc.ibiswallet.ui.screens.MultisigWizardScreen
 import github.aeonbtc.ibiswallet.ui.screens.PsbtScreen
 import github.aeonbtc.ibiswallet.ui.screens.ReceiveScreen
 import github.aeonbtc.ibiswallet.ui.screens.SecurityScreen
 import github.aeonbtc.ibiswallet.ui.screens.SendScreen
 import github.aeonbtc.ibiswallet.ui.screens.ServerConfigSection
 import github.aeonbtc.ibiswallet.ui.screens.SettingsScreen
+import github.aeonbtc.ibiswallet.ui.screens.SignMessageScreen
 import github.aeonbtc.ibiswallet.ui.screens.SignTransactionScreen
 import github.aeonbtc.ibiswallet.ui.screens.SparkBalanceScreen
+import github.aeonbtc.ibiswallet.ui.screens.SparkExitScreen
 import github.aeonbtc.ibiswallet.ui.screens.SparkReceiveScreen
 import github.aeonbtc.ibiswallet.ui.screens.SparkSendScreen
-import github.aeonbtc.ibiswallet.ui.screens.SparkExitScreen
 import github.aeonbtc.ibiswallet.ui.screens.SparkTransferScreen
 import github.aeonbtc.ibiswallet.ui.screens.SwapScreen
 import github.aeonbtc.ibiswallet.ui.screens.SweepPrivateKeyScreen
@@ -221,6 +224,7 @@ import github.aeonbtc.ibiswallet.ui.screens.ToolsScreen
 import github.aeonbtc.ibiswallet.ui.screens.VerifyMessageScreen
 import github.aeonbtc.ibiswallet.ui.screens.WalletInfo
 import github.aeonbtc.ibiswallet.ui.screens.WelcomeDialog
+import github.aeonbtc.ibiswallet.ui.screens.formatAmount
 import github.aeonbtc.ibiswallet.ui.theme.ArkRust
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
@@ -241,8 +245,9 @@ import github.aeonbtc.ibiswallet.util.Bip329LabelScope
 import github.aeonbtc.ibiswallet.util.InputLimits
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.ReleaseNotesFormatter
-import github.aeonbtc.ibiswallet.util.WalletNotificationHelper
+import github.aeonbtc.ibiswallet.util.ServerConnectError
 import github.aeonbtc.ibiswallet.util.SparkServiceErrors
+import github.aeonbtc.ibiswallet.util.WalletNotificationHelper
 import github.aeonbtc.ibiswallet.util.WalletNotificationPolicy
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.layer2RecipientValidationError
@@ -268,6 +273,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
 
 private enum class WalletAuthPurpose {
     OPEN_WALLET,
@@ -284,12 +290,21 @@ private data class PendingWalletUnlock(
     val targetLayer: WalletLayer,
     val navigateToBalance: Boolean,
     val securityMethod: SecureStorage.SecurityMethod,
+    val id: Long = System.nanoTime(),
 )
 
 private data class PendingSensitiveAuth(
     val action: () -> Unit,
     val securityMethod: SecureStorage.SecurityMethod,
+    val purpose: SensitiveAuthPurpose = SensitiveAuthPurpose.KEY_MATERIAL,
+    val id: Long = System.nanoTime(),
 )
+
+private enum class SensitiveAuthPurpose {
+    KEY_MATERIAL,
+    SPEND,
+    DISABLE_PIN,
+}
 
 private sealed class SwipeAction {
     data class NavigateTab(val route: String) : SwipeAction()
@@ -299,10 +314,43 @@ private sealed class SwipeAction {
 
 private data class PendingSwipe(
     val action: SwipeAction,
-    val direction: Int,
-    val screenWidth: Float,
     val id: Long = System.nanoTime(),
 )
+
+/**
+ * Resolves the active Layer 2 provider for a wallet. Priority is Ark > Lightning >
+ * Spark > Liquid, but a provider only wins when it is actually usable: the global
+ * Layer 2 toggle must be on and the wallet must meet the provider's eligibility
+ * (seed format, watch-only, Ark eligibility). Previously the derivation read only the
+ * per-wallet enabled maps, so a stale/multi-true map could mask a usable provider
+ * below it (F7).
+ */
+internal fun resolveActiveLayer2Provider(
+    walletId: String?,
+    arkEnabled: Boolean,
+    arkGlobalEnabled: Boolean,
+    arkEligible: Boolean,
+    lightningEnabled: Boolean,
+    lightningGlobalEnabled: Boolean,
+    sparkEnabled: Boolean,
+    sparkGlobalEnabled: Boolean,
+    liquidEnabled: Boolean,
+    liquidGlobalEnabled: Boolean,
+    liquidWatchOnly: Boolean,
+    isWatchOnly: Boolean,
+    isBip39Seed: Boolean,
+): Layer2Provider {
+    if (walletId == null) return Layer2Provider.NONE
+    return when {
+        arkGlobalEnabled && arkEnabled && arkEligible && !isWatchOnly && isBip39Seed ->
+            Layer2Provider.ARK
+        lightningGlobalEnabled && lightningEnabled -> Layer2Provider.LIGHTNING
+        sparkGlobalEnabled && sparkEnabled && !isWatchOnly && isBip39Seed -> Layer2Provider.SPARK
+        liquidGlobalEnabled && (liquidWatchOnly || liquidEnabled) &&
+            (!isWatchOnly || liquidWatchOnly) -> Layer2Provider.LIQUID
+        else -> Layer2Provider.NONE
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -320,6 +368,7 @@ fun IbisWalletApp(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val secureStorage = remember(context) { SecureStorage.getInstance(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     val walletSettingsRefreshVersion by viewModel.settingsRefreshVersion.collectAsStateWithLifecycle()
@@ -360,6 +409,8 @@ fun IbisWalletApp(
 
     val walletState by viewModel.walletState.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val sendSigningState by viewModel.sendSigningState.collectAsStateWithLifecycle()
+    val payjoinState by viewModel.payjoinState.collectAsStateWithLifecycle()
     val serversState by viewModel.serversState.collectAsStateWithLifecycle()
     val mempoolUrl by viewModel.mempoolUrlState.collectAsStateWithLifecycle()
     val mempoolServer by viewModel.mempoolServerState.collectAsStateWithLifecycle()
@@ -415,6 +466,7 @@ fun IbisWalletApp(
     val arkTransferState by arkViewModel.transferState.collectAsStateWithLifecycle()
     val arkLifecycleState by arkViewModel.lifecycleState.collectAsStateWithLifecycle()
     val arkMailboxRescanBlocked by arkViewModel.mailboxRescanBlocked.collectAsStateWithLifecycle()
+    val arkLastMailboxRescan by arkViewModel.lastMailboxRescan.collectAsStateWithLifecycle()
     val arkAddressLabels by arkViewModel.arkAddressLabels.collectAsStateWithLifecycle()
     val arkMovementLabels by arkViewModel.arkMovementLabels.collectAsStateWithLifecycle()
     val loadedArkWalletId by arkViewModel.loadedWalletId.collectAsStateWithLifecycle()
@@ -439,6 +491,9 @@ fun IbisWalletApp(
         arkViewModel.dbTransferInProgress.collectAsStateWithLifecycle()
     val arkEmergencyExitFeeQuote by
         arkViewModel.emergencyExitFeeQuote.collectAsStateWithLifecycle()
+    val arkRemainingExitTransactions by
+        arkViewModel.remainingExitTransactions.collectAsStateWithLifecycle()
+    val arkPresignedExitPlan by arkViewModel.presignedExitPlan.collectAsStateWithLifecycle()
     val arkDbBackupProtectionRevision by
         arkViewModel.dbBackupProtectionRevision.collectAsStateWithLifecycle()
     val arkBackupAlertDismissedWalletIds by
@@ -464,10 +519,12 @@ fun IbisWalletApp(
     val lightningChannelsError by lightningNodeViewModel.channelsError.collectAsStateWithLifecycle()
     val lightningConfigRevision by lightningNodeViewModel.configRevision.collectAsStateWithLifecycle()
     val lightningOnchainMinFeeRate by lightningNodeViewModel.onchainMinFeeRate.collectAsStateWithLifecycle()
-    // LN L1 fee floor: prefer node's chain-backend minrelay (via LND/CLN) over Electrum default.
+    // LN L1 fee floor - prefer node's chain-backend minrelay (via LND/CLN) over Electrum default.
     val lightningMinFeeRate = lightningOnchainMinFeeRate ?: minFeeRate
     val layer2Denomination by liquidViewModel.denominationState.collectAsStateWithLifecycle()
     val liquidExplorer by liquidViewModel.liquidExplorer.collectAsStateWithLifecycle()
+    val arkExplorer by arkViewModel.arkExplorer.collectAsStateWithLifecycle()
+    val arkExplorerUrl by arkViewModel.arkExplorerUrl.collectAsStateWithLifecycle()
     val isLiquidConnected by liquidViewModel.isLiquidConnected.collectAsStateWithLifecycle()
     val isLiquidConnecting by liquidViewModel.isLiquidConnecting.collectAsStateWithLifecycle()
     val liquidBannerDismissed by liquidViewModel.liquidBannerDismissed.collectAsStateWithLifecycle()
@@ -475,7 +532,6 @@ fun IbisWalletApp(
     val liquidAutoSwitch by liquidViewModel.liquidAutoSwitchServer.collectAsStateWithLifecycle()
     val liquidTorState by liquidViewModel.torState.collectAsStateWithLifecycle()
     val arkTorState by arkViewModel.torState.collectAsStateWithLifecycle()
-    val boltzApiSource by liquidViewModel.boltzApiSource.collectAsStateWithLifecycle()
     val sideSwapApiSource by liquidViewModel.sideSwapApiSource.collectAsStateWithLifecycle()
     val liquidBlockHeight by liquidViewModel.liquidBlockHeight.collectAsStateWithLifecycle()
     val liquidConnectionError by liquidViewModel.liquidConnectionError.collectAsStateWithLifecycle()
@@ -509,19 +565,35 @@ fun IbisWalletApp(
         arkEnabledWallets,
         lightningEnabledWallets,
         isActiveWalletLiquidWatchOnly,
+        isLayer2Enabled,
+        isSparkLayer2Enabled,
+        isArkLayer2Enabled,
+        isLightningNodeLayer2Enabled,
     ) {
         val walletId = activeWalletObj?.id
-        when {
-            walletId == null -> Layer2Provider.NONE
-            arkEnabledWallets[walletId]
-                ?: arkViewModel.isArkEnabledForWallet(walletId) -> Layer2Provider.ARK
-            lightningEnabledWallets[walletId]
-                ?: lightningNodeViewModel.isLightningNodeEnabledForWallet(walletId) -> Layer2Provider.LIGHTNING
-            sparkEnabledWallets[walletId] ?: sparkViewModel.isSparkEnabledForWallet(walletId) -> Layer2Provider.SPARK
-            isActiveWalletLiquidWatchOnly ||
-                (liquidEnabledWallets[walletId] ?: liquidViewModel.isLiquidEnabledForWallet(walletId)) -> Layer2Provider.LIQUID
-            else -> Layer2Provider.NONE
-        }
+        resolveActiveLayer2Provider(
+            walletId = walletId,
+            arkEnabled = walletId != null &&
+                (arkEnabledWallets[walletId] ?: arkViewModel.isArkEnabledForWallet(walletId)),
+            arkGlobalEnabled = isArkLayer2Enabled,
+            arkEligible = walletId != null && arkViewModel.isEligible(walletId),
+            lightningEnabled = walletId != null &&
+                (
+                    lightningEnabledWallets[walletId]
+                        ?: lightningNodeViewModel.isLightningNodeEnabledForWallet(walletId)
+                    ),
+            lightningGlobalEnabled = isLightningNodeLayer2Enabled,
+            sparkEnabled = walletId != null &&
+                (sparkEnabledWallets[walletId] ?: sparkViewModel.isSparkEnabledForWallet(walletId)),
+            sparkGlobalEnabled = isSparkLayer2Enabled,
+            liquidEnabled = walletId != null &&
+                (liquidEnabledWallets[walletId] ?: liquidViewModel.isLiquidEnabledForWallet(walletId)),
+            liquidGlobalEnabled = isLayer2Enabled,
+            liquidWatchOnly = isActiveWalletLiquidWatchOnly,
+            isWatchOnly = activeWalletObj?.isWatchOnly == true,
+            isBip39Seed =
+                activeWalletObj?.seedFormat == github.aeonbtc.ibiswallet.data.model.SeedFormat.BIP39,
+        )
     }
     val isLiquidAvailable = remember(
         isLayer2Enabled,
@@ -603,7 +675,7 @@ fun IbisWalletApp(
     val visibleSparkConnecting =
         isSparkConnecting && !visibleSparkConnected && sparkState.walletId == activeWalletObj?.id
     // Show repository paint (including SecureStorage cache while connecting) as soon as
-    // arkState is tagged for this wallet — do not wait for loadedArkWalletId (native open).
+    // arkState is tagged for this wallet - do not wait for loadedArkWalletId (native open).
     val visibleArkState =
         if (activeWalletObj != null && arkState.walletId == activeWalletObj.id) {
             arkState
@@ -644,21 +716,18 @@ fun IbisWalletApp(
             else -> LiquidTeal
         }
     val layer2Label = stringResource(R.string.loc_2f73501f)
+    // Layer 2 center rail is one provider-agnostic destination; the open route re-renders for
+    // whichever provider is active instead of navigating.
     val openLayer2Transfer: () -> Unit = {
-        when (activeLayer2Provider) {
-            Layer2Provider.SPARK -> navController.navigate(Screen.SparkTransfer.route)
-            Layer2Provider.ARK -> navController.navigate(Screen.ArkTransfer.route)
-            Layer2Provider.LIQUID -> navController.navigate(Screen.Swap.route)
-            Layer2Provider.LIGHTNING ->
-                navController.navigate(Screen.LightningNodeChannels.route) {
-                    launchSingleTop = true
-                }
-            else -> Unit
+        if (activeLayer2Provider != Layer2Provider.NONE) {
+            navController.navigate(Screen.Layer2Center.route) {
+                launchSingleTop = true
+            }
         }
     }
 
     // Liquid Swap remains selectable so users can choose APIs from the Swap screen.
-    // Lightning Node: center control is Channels (enabled whenever LN wallet is active).
+    // Lightning Node - center control is Channels (enabled whenever LN wallet is active).
     val swapEnabledForWallet =
         when (activeLayer2Provider) {
             Layer2Provider.SPARK -> isSparkAvailable
@@ -700,7 +769,7 @@ fun IbisWalletApp(
     var walletSelectorExpanded by remember { mutableStateOf(false) }
     var hasCompletedInitialMainLoad by remember { mutableStateOf(false) }
 
-    // PIN setup active state — hides bottom bar so Next/Confirm buttons are visible
+    // PIN setup active state - hides bottom bar so Next/Confirm buttons are visible
     var isPinSetupActive by remember { mutableStateOf(false) }
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -854,7 +923,7 @@ fun IbisWalletApp(
     }
 
     // Handle incoming send payload from external intent or NFC. External
-    // requests are never applied silently: they get an explicit confirmation
+    // requests are never applied silently - they get an explicit confirmation
     // so a link/tag cannot replace an in-progress draft under the user.
     var pendingExternalSendInput by remember { mutableStateOf<String?>(null) }
     var pendingExternalSendOrigin by remember {
@@ -918,6 +987,7 @@ fun IbisWalletApp(
                 Screen.Receive.route,
                 Screen.Balance.route,
                 Screen.Send.route,
+                Screen.Layer2Center.route,
                 Screen.Swap.route,
                 Screen.SparkTransfer.route,
                 Screen.ArkTransfer.route,
@@ -938,6 +1008,7 @@ fun IbisWalletApp(
                 Screen.Receive.route,
                 Screen.Balance.route,
                 Screen.Send.route,
+                Screen.Layer2Center.route,
                 Screen.Swap.route,
                 Screen.SparkTransfer.route,
                 Screen.ArkTransfer.route,
@@ -957,9 +1028,14 @@ fun IbisWalletApp(
             else -> ""
         }
 
+    var showBiometricEnrollmentWarning by remember { mutableStateOf(false) }
+    val biometricUsePinLabel = stringResource(R.string.loc_10459bad)
+    val biometricCancelLabel = stringResource(R.string.loc_51bac044)
     val walletUnlockSecurityRequiredMessage = stringResource(R.string.loc_7378b4ca)
     val walletLockEnableSecurityMessage = stringResource(R.string.loc_e440bb19)
     val biometricUnavailableMessage = stringResource(R.string.loc_0039435a)
+    val biometricEnrollmentChangedUsePinMessage =
+        stringResource(R.string.biometric_enrollment_changed_use_pin)
     val keyMaterialUnavailableMessage = stringResource(R.string.key_material_unavailable)
 
     // Security state - tracks whether app lock is enabled for the lock icon
@@ -968,13 +1044,33 @@ fun IbisWalletApp(
     var pendingWalletUnlock by remember { mutableStateOf<PendingWalletUnlock?>(null) }
     var pendingSpendAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingSensitiveAuth by remember { mutableStateOf<PendingSensitiveAuth?>(null) }
+    // Held above the PIN/biometric gate: the gate replaces the whole UI tree
+    // (including the Manage Wallets destination), so dialog state remembered
+    // inside that screen would be discarded by the unlock callback.
+    var keyMaterialToShow by remember { mutableStateOf<KeyMaterialInfo?>(null) }
 
     fun requireSpendAuth(action: () -> Unit) {
-        if (!viewModel.isSpendPinEnabled()) {
-            action()
+        if (isDuressMode) {
+            // Biometric would unwrap the real spend master into the decoy session,
+            // so duress spend confirmation always stays on the decoy PIN pad.
+            if (viewModel.isSpendPinEnabled() || viewModel.isBiometricSpendConfirmEnabled()) {
+                pendingSpendAction = action
+            } else {
+                action()
+            }
             return
         }
-        pendingSpendAction = action
+        when {
+            viewModel.isSpendPinEnabled() -> pendingSpendAction = action
+            viewModel.isBiometricSpendConfirmEnabled() ->
+                pendingSensitiveAuth =
+                    PendingSensitiveAuth(
+                        action = action,
+                        securityMethod = SecureStorage.SecurityMethod.BIOMETRIC,
+                        purpose = SensitiveAuthPurpose.SPEND,
+                    )
+            else -> action()
+        }
     }
 
     fun requireSensitiveAuth(action: () -> Unit) {
@@ -1125,6 +1221,8 @@ fun IbisWalletApp(
         WelcomeDialog(
             currentAppLocale = appLocale,
             onAppLocaleChange = { viewModel.setAppLocale(it) },
+            currentThemeMode = themeMode,
+            onThemeModeChange = { viewModel.setThemeMode(it) },
             currentBalanceDateFormat = balanceDateFormat,
             onBalanceDateFormatChange = { viewModel.setBalanceDateFormat(it) },
             currentTypeface = typeface,
@@ -1398,8 +1496,8 @@ fun IbisWalletApp(
     }
 
     // Filter wallets based on duress mode:
-    // - In duress mode: show only the duress wallet
-    // - Not in duress mode: hide the duress wallet
+    // - In duress mode - show only the duress wallet
+    // - Not in duress mode - hide the duress wallet
     val duressWalletId = remember(isDuressMode) { viewModel.getDuressWalletId() }
     val filteredWallets =
         remember(walletState.wallets, isDuressMode, duressWalletId) {
@@ -1410,10 +1508,19 @@ fun IbisWalletApp(
             }
         }
 
-    // Existing wallet names for auto-naming — use filtered list so hidden wallets
+    // Existing wallet names for auto-naming - use filtered list so hidden wallets
     // cannot impress on SegWit_2-style counters in the opposite persona.
     val existingWalletNames =
         remember(filteredWallets) { filteredWallets.map { it.name } }
+
+    // Seed wallets that can contribute a BIP48 account key as a cosigner.
+    val multisigSignerWallets =
+        remember(filteredWallets) {
+            // Existence check (no decrypt) so xprv-only imports never appear as eligible.
+            filteredWallets
+                .filter { wallet -> viewModel.canSignMultisigCosigner(wallet.id) }
+                .map { wallet -> MultisigSignerWallet(wallet.id, wallet.name) }
+        }
 
     // Build wallet list for ManageWallets screen from filtered wallets
     val activeWalletId = walletState.activeWallet?.id
@@ -1528,6 +1635,27 @@ fun IbisWalletApp(
         }
     }
 
+    fun navigateToBalanceAfterPayment(refresh: () -> Unit) {
+        refresh()
+        navController.navigate(Screen.Balance.route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                inclusive = false
+            }
+            launchSingleTop = true
+        }
+    }
+
+    fun walletUnlockSecurityMethod(): SecureStorage.SecurityMethod {
+        if (isDuressMode) {
+            return if (secureStorage.isDuressEnabled()) {
+                SecureStorage.SecurityMethod.PIN
+            } else {
+                SecureStorage.SecurityMethod.NONE
+            }
+        }
+        return viewModel.getSecurityMethod()
+    }
+
     fun requestWalletSelection(walletId: String, navigateToBalance: Boolean = false) {
         val wallet = filteredWallets.find { it.id == walletId } ?: return
         val isWalletLiquidWatchOnly = liquidViewModel.isLiquidWatchOnly(walletId)
@@ -1548,7 +1676,7 @@ fun IbisWalletApp(
                 purpose = WalletAuthPurpose.OPEN_WALLET,
                 targetLayer = targetLayer,
                 navigateToBalance = navigateToBalance,
-                securityMethod = viewModel.getSecurityMethod(),
+                securityMethod = walletUnlockSecurityMethod(),
             )
 
         val needsAuth = wallet.isLocked && !isLockedWalletAuthorized(walletId)
@@ -1577,7 +1705,7 @@ fun IbisWalletApp(
                 purpose = WalletAuthPurpose.DISABLE_LOCK,
                 targetLayer = pendingMainLayer,
                 navigateToBalance = false,
-                securityMethod = viewModel.getSecurityMethod(),
+                securityMethod = walletUnlockSecurityMethod(),
             )
 
         if (request.securityMethod == SecureStorage.SecurityMethod.NONE) {
@@ -1676,7 +1804,7 @@ fun IbisWalletApp(
                 isBiometricAvailable = false,
                 onBiometricRequest = {},
                 onPinEntered = { pin ->
-                    // Persona-scoped PIN: in duress only the decoy PIN works so a
+                    // Persona-scoped PIN - in duress only the decoy PIN works so a
                     // second code never proves dual-wallet setup under coercion.
                     val unlocked =
                         withContext(Dispatchers.Default) {
@@ -1767,7 +1895,7 @@ fun IbisWalletApp(
         }
     }
 
-    LaunchedEffect(pendingWalletUnlock?.walletId, pendingWalletUnlock?.securityMethod) {
+    LaunchedEffect(pendingWalletUnlock?.id, pendingWalletUnlock?.securityMethod) {
         val request = pendingWalletUnlock ?: return@LaunchedEffect
         if (request.securityMethod != SecureStorage.SecurityMethod.BIOMETRIC) return@LaunchedEffect
         if (activity == null) {
@@ -1787,7 +1915,11 @@ fun IbisWalletApp(
             } else {
                 activity.getString(R.string.loc_b543e2d2)
             }
-        val promptCancel = activity.getString(R.string.loc_51bac044)
+        // Real PIN is hidden when duress is enabled (probing it in normal mode would
+        // distinguish real vs decoy by PIN acceptance on biometric prompts).
+        val canFallBackToPin = secureStorage.hasPinCode() && !secureStorage.isDuressEnabled()
+        val promptNegativeText =
+            if (canFallBackToPin) biometricUsePinLabel else biometricCancelLabel
         val prompt =
             BiometricPrompt(
                 activity,
@@ -1804,20 +1936,46 @@ fun IbisWalletApp(
                         }
                         runCatching {
                             result.cryptoObject?.cipher?.let(secureStorage::unlockSpendSecretsWithBiometric)
-                        }.onFailure {
+                        }.onFailure { error ->
                             pendingWalletUnlock = null
-                            scope.launch {
-                                snackbarHostState.showSnackbar(biometricUnavailableMessage)
+                            if (canFallBackToPin) {
+                                // Fall back to the PIN pad (re-baselines the tripwire if
+                                // enrollment changed, or unlocks when the biometric key is dead).
+                                pendingWalletUnlock =
+                                    request.copy(securityMethod = SecureStorage.SecurityMethod.PIN)
+                                val message =
+                                    if (error is SecureStorage.BiometricEnrollmentChangedException) {
+                                        biometricEnrollmentChangedUsePinMessage
+                                    } else {
+                                        biometricUnavailableMessage
+                                    }
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(biometricUnavailableMessage)
+                                }
                             }
                             return
                         }
                         pendingWalletUnlock = null
+                        if (secureStorage.consumeBiometricEnrollmentWarning()) {
+                            showBiometricEnrollmentWarning = true
+                        }
                         completeWalletAuth(request)
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         super.onAuthenticationError(errorCode, errString)
-                        cancelWalletUnlock(request)
+                        if (canFallBackToPin &&
+                            (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                                errorCode == BiometricPrompt.ERROR_LOCKOUT ||
+                                errorCode == BiometricPrompt.ERROR_LOCKOUT_PERMANENT)
+                        ) {
+                            pendingWalletUnlock =
+                                request.copy(securityMethod = SecureStorage.SecurityMethod.PIN)
+                        } else {
+                            cancelWalletUnlock(request)
+                        }
                     }
                 },
             )
@@ -1825,7 +1983,7 @@ fun IbisWalletApp(
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle(promptTitle)
                 .setSubtitle(promptSubtitle)
-                .setNegativeButtonText(promptCancel)
+                .setNegativeButtonText(promptNegativeText)
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
         val cryptoObject =
@@ -1833,14 +1991,20 @@ fun IbisWalletApp(
                 runCatching { secureStorage.createSpendSecretBiometricCryptoObject() }.getOrNull()
             }
         if (cryptoObject == null) {
-            pendingWalletUnlock = null
-            snackbarHostState.showSnackbar(biometricUnavailableMessage)
+            if (canFallBackToPin) {
+                pendingWalletUnlock =
+                    request.copy(securityMethod = SecureStorage.SecurityMethod.PIN)
+                snackbarHostState.showSnackbar(biometricUnavailableMessage)
+            } else {
+                cancelWalletUnlock(request)
+                snackbarHostState.showSnackbar(biometricUnavailableMessage)
+            }
             return@LaunchedEffect
         }
         prompt.authenticate(promptInfo, cryptoObject)
     }
 
-    LaunchedEffect(pendingSensitiveAuth?.securityMethod) {
+    LaunchedEffect(pendingSensitiveAuth?.id, pendingSensitiveAuth?.securityMethod) {
         val request = pendingSensitiveAuth ?: return@LaunchedEffect
         if (request.securityMethod != SecureStorage.SecurityMethod.BIOMETRIC) return@LaunchedEffect
         if (activity == null) {
@@ -1848,9 +2012,29 @@ fun IbisWalletApp(
             snackbarHostState.showSnackbar(biometricUnavailableMessage)
             return@LaunchedEffect
         }
-        val promptTitle = activity.getString(R.string.loc_85a65da2)
-        val promptSubtitle = activity.getString(R.string.security_view_key_material_biometric_subtitle)
-        val promptCancel = activity.getString(R.string.loc_51bac044)
+        val promptTitle =
+            when (request.purpose) {
+                SensitiveAuthPurpose.KEY_MATERIAL -> activity.getString(R.string.loc_85a65da2)
+                SensitiveAuthPurpose.SPEND -> activity.getString(R.string.security_biometric_spend_prompt_title)
+                SensitiveAuthPurpose.DISABLE_PIN -> activity.getString(R.string.security_disable_pin_title)
+            }
+        val promptSubtitle =
+            when (request.purpose) {
+                SensitiveAuthPurpose.KEY_MATERIAL ->
+                    activity.getString(R.string.security_view_key_material_biometric_subtitle)
+                SensitiveAuthPurpose.SPEND ->
+                    activity.getString(R.string.security_biometric_spend_prompt_subtitle)
+                SensitiveAuthPurpose.DISABLE_PIN ->
+                    activity.getString(R.string.security_disable_pin_biometric_subtitle)
+            }
+        // DISABLE_PIN must prove biometric itself works - never fall back to PIN there.
+        // Also disallow real-PIN fallback when duress is enabled so the real PIN stays hidden.
+        val canFallBackToPin =
+            request.purpose != SensitiveAuthPurpose.DISABLE_PIN &&
+                secureStorage.hasPinCode() &&
+                !secureStorage.isDuressEnabled()
+        val promptNegativeText =
+            if (canFallBackToPin) biometricUsePinLabel else biometricCancelLabel
         val prompt =
             BiometricPrompt(
                 activity,
@@ -1867,21 +2051,68 @@ fun IbisWalletApp(
                         }
                         runCatching {
                             result.cryptoObject?.cipher?.let(secureStorage::unlockSpendSecretsWithBiometric)
-                        }.onFailure {
+                        }.onFailure { error ->
+                            val currentRequest = pendingSensitiveAuth
                             pendingSensitiveAuth = null
-                            scope.launch {
-                                snackbarHostState.showSnackbar(biometricUnavailableMessage)
+                            if (canFallBackToPin && currentRequest != null) {
+                                // Route the spend or key-material request to the PIN pad so
+                                // PIN verification re-baselines the tripwire or completes auth
+                                // when the biometric key is unavailable.
+                                when (currentRequest.purpose) {
+                                    SensitiveAuthPurpose.SPEND ->
+                                        pendingSpendAction = currentRequest.action
+                                    SensitiveAuthPurpose.KEY_MATERIAL ->
+                                        pendingSensitiveAuth =
+                                            currentRequest.copy(
+                                                securityMethod = SecureStorage.SecurityMethod.PIN,
+                                            )
+                                    SensitiveAuthPurpose.DISABLE_PIN,
+                                    -> Unit
+                                }
+                                val message =
+                                    if (error is SecureStorage.BiometricEnrollmentChangedException) {
+                                        biometricEnrollmentChangedUsePinMessage
+                                    } else {
+                                        biometricUnavailableMessage
+                                    }
+                                scope.launch { snackbarHostState.showSnackbar(message) }
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(biometricUnavailableMessage)
+                                }
                             }
                             return
                         }
                         val action = pendingSensitiveAuth?.action
                         pendingSensitiveAuth = null
+                        if (secureStorage.consumeBiometricEnrollmentWarning()) {
+                            showBiometricEnrollmentWarning = true
+                        }
                         action?.invoke()
                     }
 
                     override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                         super.onAuthenticationError(errorCode, errString)
+                        val currentRequest = pendingSensitiveAuth
                         pendingSensitiveAuth = null
+                        if (canFallBackToPin &&
+                            currentRequest != null &&
+                            (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON ||
+                                errorCode == BiometricPrompt.ERROR_LOCKOUT ||
+                                errorCode == BiometricPrompt.ERROR_LOCKOUT_PERMANENT)
+                        ) {
+                            when (currentRequest.purpose) {
+                                SensitiveAuthPurpose.SPEND ->
+                                    pendingSpendAction = currentRequest.action
+                                SensitiveAuthPurpose.KEY_MATERIAL ->
+                                    pendingSensitiveAuth =
+                                        currentRequest.copy(
+                                            securityMethod = SecureStorage.SecurityMethod.PIN,
+                                        )
+                                SensitiveAuthPurpose.DISABLE_PIN,
+                                -> Unit
+                            }
+                        }
                     }
                 },
             )
@@ -1889,7 +2120,7 @@ fun IbisWalletApp(
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle(promptTitle)
                 .setSubtitle(promptSubtitle)
-                .setNegativeButtonText(promptCancel)
+                .setNegativeButtonText(promptNegativeText)
                 .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .build()
         val cryptoObject =
@@ -1898,10 +2129,29 @@ fun IbisWalletApp(
             }
         if (cryptoObject == null) {
             pendingSensitiveAuth = null
+            if (canFallBackToPin) {
+                when (request.purpose) {
+                    SensitiveAuthPurpose.SPEND -> pendingSpendAction = request.action
+                    SensitiveAuthPurpose.KEY_MATERIAL ->
+                        pendingSensitiveAuth =
+                            request.copy(securityMethod = SecureStorage.SecurityMethod.PIN)
+                    SensitiveAuthPurpose.DISABLE_PIN -> Unit
+                }
+            }
             snackbarHostState.showSnackbar(biometricUnavailableMessage)
             return@LaunchedEffect
         }
         prompt.authenticate(promptInfo, cryptoObject)
+    }
+
+    if (showBiometricEnrollmentWarning) {
+        IbisInfoDialog(
+            onDismissRequest = { showBiometricEnrollmentWarning = false },
+            title = stringResource(R.string.biometric_enrollment_changed_title),
+            message = stringResource(R.string.biometric_enrollment_changed_message),
+            confirmText = stringResource(R.string.biometric_enrollment_changed_dismiss),
+            accentColor = BitcoinOrange,
+        )
     }
 
     // Get string resources for use in event handling
@@ -1915,11 +2165,28 @@ fun IbisWalletApp(
     val feeBumpedMessage = stringResource(R.string.loc_a0665acf)
     val cpfpCreatedMessage = stringResource(R.string.loc_84d585b7)
     val transactionRedirectedMessage = stringResource(R.string.loc_331c24c8)
+    var payjoinSuccessPopup by remember { mutableStateOf<WalletEvent.PayjoinSettled?>(null) }
+    LaunchedEffect(appUnlockCounter, walletState.activeWallet?.id) {
+        payjoinSuccessPopup = null
+    }
+    payjoinSuccessPopup?.let { settled ->
+        PayjoinSendSuccessDialog(
+            txid = settled.txid,
+            recipientAddress = settled.recipientAddress,
+            amountSats = settled.amountSats,
+            senderFeeSats = settled.senderFeeSats,
+            totalTxFeeSats = settled.totalTxFeeSats,
+            usedFallback = settled.usedFallback,
+            useSats = layer1Denomination == SecureStorage.DENOMINATION_SATS,
+            privacyMode = privacyMode,
+            onDismiss = {
+                payjoinSuccessPopup = null
+                viewModel.dismissPayjoinSession(PayjoinRole.SENDER)
+            },
+        )
+    }
     val liquidOperationFailedMessage = stringResource(R.string.liquid_operation_failed)
     val liquidTransactionSentMessage = stringResource(R.string.loc_38a633d4)
-    val lightningReceivedTitle = stringResource(R.string.loc_4defd854)
-    val lightningReceivedBody = stringResource(R.string.loc_e3dea6d5)
-    val lightningSentMessage = stringResource(R.string.loc_dc9ca216)
     val swapCompletedTitle = stringResource(R.string.loc_932fd4d9)
     val swapCompletedBody = stringResource(R.string.loc_1b2f100c)
     val layer1ReceiveNotificationTitle = stringResource(R.string.loc_a11d4b84)
@@ -1932,14 +2199,10 @@ fun IbisWalletApp(
     val arkPaymentReceivedTitle = stringResource(R.string.loc_739b859d)
     val arkReceiveNotificationTitle = stringResource(R.string.ark_title)
     val arkRefreshCompletedMessage = stringResource(R.string.ark_refresh_completed)
-    val arkRefreshSubmittedMessage = stringResource(R.string.ark_refresh_submitted_snackbar)
-    val arkRefreshSubmittedScheduledFormat =
-        stringResource(R.string.ark_refresh_submitted_scheduled_snackbar)
     val arkRefreshFailedFormat = stringResource(R.string.ark_refresh_failed_format)
     val arkMailboxRecoveryCompletedMessage = stringResource(R.string.ark_mailbox_recovery_completed)
     val arkMailboxRecoveryFailedFormat = stringResource(R.string.ark_mailbox_recovery_failed_format)
-    val arkDriftRescanMessage = stringResource(R.string.ark_drift_rescan_notice)
-    val arkMailboxRescanStartedMessage = stringResource(R.string.ark_mailbox_rescan_started)
+    val arkReceiveAddressInvalidMessage = stringResource(R.string.ark_receive_address_invalid)
     val arkDbExportDoneMessage = stringResource(R.string.ark_db_export_done)
     val arkDbImportDoneMessage = stringResource(R.string.ark_db_import_done)
     val arkDbTransferFailedFormat = stringResource(R.string.ark_db_transfer_failed_format)
@@ -1954,15 +2217,17 @@ fun IbisWalletApp(
     val arkRecoverOnchainSuccessFormat = stringResource(R.string.ark_recover_onchain_success_format)
     val arkRecoverOnchainFailedFormat = stringResource(R.string.ark_recover_onchain_failed_format)
     val arkErrorGenericMessage = stringResource(R.string.ark_error_generic)
+
+    val arkExitPlanSavedMessage = stringResource(R.string.ark_exit_presign_saved)
+    val arkExitPlanSaveFailedMessage = stringResource(R.string.ark_exit_presign_save_failed)
     val sparkWithdrawalFailedMessage = stringResource(R.string.spark_transfer_withdrawal_failed)
     val sparkExitBackupSavedMessage = stringResource(R.string.spark_exit_backup_saved)
     val sparkExitInvalidDestinationMessage = stringResource(R.string.loc_04536bb4)
-    val sparkExitImportOkFormat = stringResource(R.string.spark_exit_import_ok_format)
     val sparkDepositClaimDoneMessage = stringResource(R.string.spark_deposit_claim_done)
     val sparkDepositClaimSubmittedMessage = stringResource(R.string.spark_deposit_claim_submitted)
     val sparkDepositClaimDeferredMessage = stringResource(R.string.spark_deposit_claim_deferred)
     val sparkExitDoneMessage = stringResource(R.string.spark_exit_done)
-    // Friendly Spark error mapping: curated validation messages pass through
+    // Friendly Spark error mapping - curated validation messages pass through
     // verbatim; SDK/transport internals collapse to localized generics so raw
     // protocol text never reaches a snackbar.
     val sparkErrInsufficient = stringResource(R.string.loc_534e1eb2)
@@ -1984,7 +2249,7 @@ fun IbisWalletApp(
     fun sparkErrorMessage(error: Exception): String =
         SparkServiceErrors.mapFailure(sparkExitErrorLocalizer, error, sparkWithdrawalFailedMessage)
     val suppressWalletServerSnackbar: (String) -> Boolean = { message ->
-        message == "Failed to connect to server" ||
+        message.startsWith(ServerConnectError.MESSAGE) ||
             message == "Not connected to Electrum server" ||
             message == "Connection timed out" ||
             message == "Connection lost" ||
@@ -1992,7 +2257,7 @@ fun IbisWalletApp(
             message == "Tor connection timed out" ||
             message.startsWith("Tor failed to start:") ||
             message.startsWith("Auto-switched to ") ||
-            message == "Auto-switch failed: no reachable servers"
+            message == "Auto-switch failed - no reachable servers"
     }
     val suppressLiquidServerSnackbar: (String) -> Boolean = { message ->
         message.startsWith("Connection failed:") ||
@@ -2040,17 +2305,26 @@ fun IbisWalletApp(
                     ).show()
                 }
                 is WalletEvent.TransactionSent -> {
-                    Toast.makeText(
-                        context,
-                        transactionSentMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
-                    navController.navigate(Screen.Balance.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            inclusive = false
+                    // The Send screen and the sweep tool show their own confirmation
+                    // dialog; leaving those routes here would destroy it before the
+                    // user sees the receipt.
+                    val route = navController.currentDestination?.route
+                    if (route != Screen.Send.route && route != Screen.SweepPrivateKey.route) {
+                        Toast.makeText(
+                            context,
+                            transactionSentMessage,
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        navController.navigate(Screen.Balance.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                inclusive = false
+                            }
+                            launchSingleTop = true
                         }
-                        launchSingleTop = true
                     }
+                }
+                is WalletEvent.PayjoinSettled -> {
+                    payjoinSuccessPopup = event
                 }
                 is WalletEvent.PsbtCreated -> {
                     navController.navigate(Screen.PsbtExport.route)
@@ -2117,18 +2391,6 @@ fun IbisWalletApp(
                     }
                     Toast.makeText(context, liquidTransactionSentMessage, Toast.LENGTH_SHORT).show()
                 }
-                is LiquidEvent.LightningReceived -> {
-                    postWalletNotification(
-                        key = "lightning-received-${event.txid}",
-                        title = lightningReceivedTitle,
-                        body = lightningReceivedBody,
-                    )
-                    Toast.makeText(context, lightningReceivedTitle, Toast.LENGTH_SHORT).show()
-                }
-                is LiquidEvent.LightningSent -> {
-                    liquidViewModel.clearSendDraft()
-                    Toast.makeText(context, lightningSentMessage, Toast.LENGTH_SHORT).show()
-                }
                 is LiquidEvent.SwapCompleted -> {
                     viewModel.sync()
                     postWalletNotification(
@@ -2194,10 +2456,20 @@ fun IbisWalletApp(
                 is ArkEvent.RefreshSubmitted -> {
                     // Auto delegated refresh is silent; manual / one-tap get a clear submit ack.
                     if (!event.automatic) {
+                        val outputCount = event.vtxoCount.coerceAtLeast(1)
                         val msg =
                             event.scheduledHeight?.let {
-                                arkRefreshSubmittedScheduledFormat.format(event.vtxoCount, it)
-                            } ?: arkRefreshSubmittedMessage.format(event.vtxoCount.coerceAtLeast(1))
+                                resources.getQuantityString(
+                                    R.plurals.ark_refresh_submitted_scheduled_snackbar,
+                                    outputCount,
+                                    outputCount,
+                                    it,
+                                )
+                            } ?: resources.getQuantityString(
+                                R.plurals.ark_refresh_submitted_snackbar,
+                                outputCount,
+                                outputCount,
+                            )
                         snackbarHostState.showSnackbar(msg)
                     }
                 }
@@ -2224,14 +2496,11 @@ fun IbisWalletApp(
                         arkMailboxRecoveryFailedFormat.format(event.message),
                     )
                 }
-                is ArkEvent.CrossDeviceDriftRescan -> {
-                    snackbarHostState.showSnackbar(arkDriftRescanMessage)
-                }
-                is ArkEvent.MailboxRescanStarted -> {
-                    snackbarHostState.showSnackbar(arkMailboxRescanStartedMessage)
-                }
                 is ArkEvent.MailboxRescanBlocked -> {
                     snackbarHostState.showSnackbar(event.message)
+                }
+                is ArkEvent.ForeignReceiveAddressRejected -> {
+                    snackbarHostState.showSnackbar(arkReceiveAddressInvalidMessage)
                 }
                 is ArkEvent.ArkDbExported -> {
                     snackbarHostState.showSnackbar(arkDbExportDoneMessage)
@@ -2312,7 +2581,7 @@ fun IbisWalletApp(
         if (!initialSyncComplete) return@LaunchedEffect
         val walletId = walletState.activeWallet?.id ?: return@LaunchedEffect
         val currentTransactions = walletState.transactions
-        delay(400)
+        delay(400.milliseconds)
 
         val persistedTxids = secureStorage.getNotifiedTxids(walletId)
         val currentTxids = currentTransactions.map { it.txid }.toSet()
@@ -2371,7 +2640,7 @@ fun IbisWalletApp(
         if (!initialLiquidSyncComplete) return@LaunchedEffect
         val walletId = loadedLiquidWalletId ?: return@LaunchedEffect
         val currentTransactions = liquidState.transactions
-        delay(400)
+        delay(400.milliseconds)
 
         val persistedTxids = secureStorage.getNotifiedLiquidTxids(walletId)
         val currentTxids = currentTransactions.map { it.txid }.toSet()
@@ -2489,12 +2758,9 @@ fun IbisWalletApp(
         // Load (or initialize on first use) the Liquid wallet from cached state,
         // letting the repository fetch key material lazily if needed.
         liquidViewModel.loadLiquidWallet(walletId)
-        if (boltzApiSource != SecureStorage.BOLTZ_API_DISABLED) {
-            liquidViewModel.requestBoltzWarmupAtAppStart()
-        }
     }
 
-    // Load persisted L1/L2 rail only on wallet switch — not on every L2 provider toggle
+    // Load persisted L1/L2 rail only on wallet switch - not on every L2 provider toggle
     // (that would clobber an intentional LAYER2 pin from the exclusive-enable path).
     LaunchedEffect(walletState.activeWallet?.id) {
         val walletId = walletState.activeWallet?.id ?: return@LaunchedEffect
@@ -2525,7 +2791,7 @@ fun IbisWalletApp(
             arkEnabledWallets[walletId] ?: arkViewModel.isArkEnabledForWallet(walletId)
 
         if (!isArkLayer2Enabled || activeLayer2Provider != Layer2Provider.ARK || !arkOnForWallet) {
-            // Unconditional: only the selected wallet may stay loaded. A stale session from a
+            // Unconditional - only the selected wallet may stay loaded. A stale session from a
             // previously selected wallet must die even though loaded != walletId.
             arkViewModel.unloadArkWallet()
             return@LaunchedEffect
@@ -2565,64 +2831,61 @@ fun IbisWalletApp(
         }
     }
 
-    // Wallet-dropdown L2 toggles leave center routes (Swap / transfer / Channels)
-    // mismatched to the new provider. Stay on the equivalent center screen.
-    // Intermediate NONE (brief exclusive-toggle race) must not kick to Balance.
-    fun resolveLayer2CenterRoute(provider: Layer2Provider): String? =
-        when (provider) {
-            Layer2Provider.SPARK -> Screen.SparkTransfer.route
-            Layer2Provider.ARK -> Screen.ArkTransfer.route
-            Layer2Provider.LIQUID -> Screen.Swap.route
-            Layer2Provider.LIGHTNING -> Screen.LightningNodeChannels.route
-            Layer2Provider.NONE -> null
-        }
+    // The Layer 2 center rail (Swap / transfer / Channels) is a single provider-agnostic
+    // destination. A provider switch re-renders the open route in place; the only navigation
+    // left here is leaving the center rail when no Layer 2 remains.
+    fun isLayer2CenterRoute(route: String?): Boolean =
+        route == Screen.Layer2Center.route ||
+            route == Screen.Swap.route ||
+            route == Screen.SparkTransfer.route ||
+            route == Screen.ArkTransfer.route ||
+            route == Screen.LightningNodeChannels.route
 
     fun resolveActiveLayer2ProviderNow(): Layer2Provider {
-        val walletId = walletState.activeWallet?.id ?: return Layer2Provider.NONE
-        return when {
-            arkViewModel.isArkEnabledForWallet(walletId) -> Layer2Provider.ARK
-            lightningNodeViewModel.isLightningNodeEnabledForWallet(walletId) -> Layer2Provider.LIGHTNING
-            sparkViewModel.isSparkEnabledForWallet(walletId) -> Layer2Provider.SPARK
-            liquidViewModel.isLiquidWatchOnly(walletId) ||
-                liquidViewModel.isLiquidEnabledForWallet(walletId) -> Layer2Provider.LIQUID
-            else -> Layer2Provider.NONE
-        }
+        val wallet = walletState.activeWallet ?: return Layer2Provider.NONE
+        val walletId = wallet.id
+        return resolveActiveLayer2Provider(
+            walletId = walletId,
+            arkEnabled = arkViewModel.isArkEnabledForWallet(walletId),
+            arkGlobalEnabled = secureStorage.isArkLayer2Enabled(),
+            arkEligible = arkViewModel.isEligible(walletId),
+            lightningEnabled = lightningNodeViewModel.isLightningNodeEnabledForWallet(walletId),
+            lightningGlobalEnabled = secureStorage.isLightningNodeLayer2Enabled(),
+            sparkEnabled = sparkViewModel.isSparkEnabledForWallet(walletId),
+            sparkGlobalEnabled = secureStorage.isSparkLayer2Enabled(),
+            liquidEnabled = liquidViewModel.isLiquidEnabledForWallet(walletId),
+            liquidGlobalEnabled = secureStorage.isLayer2Enabled(),
+            liquidWatchOnly = liquidViewModel.isLiquidWatchOnly(walletId),
+            isWatchOnly = wallet.isWatchOnly,
+            isBip39Seed = wallet.seedFormat == github.aeonbtc.ibiswallet.data.model.SeedFormat.BIP39,
+        )
     }
 
-    LaunchedEffect(activeLayer2Provider, currentDestination?.route) {
+    LaunchedEffect(activeLayer2Provider, currentDestination?.route, isLayer2Available) {
         val route = currentDestination?.route ?: return@LaunchedEffect
-        val isCenterRoute =
-            route == Screen.Swap.route ||
-                route == Screen.SparkTransfer.route ||
-                route == Screen.ArkTransfer.route ||
-                route == Screen.LightningNodeChannels.route
-        if (!isCenterRoute) return@LaunchedEffect
+        if (!isLayer2CenterRoute(route)) return@LaunchedEffect
 
         var provider = activeLayer2Provider
         if (provider == Layer2Provider.NONE) {
             // Exclusive disable→enable races through NONE briefly; re-sample after settle.
-            delay(150)
+            delay(150.milliseconds)
             provider = resolveActiveLayer2ProviderNow()
-            if (provider == Layer2Provider.NONE) {
-                navController.navigate(Screen.Balance.route) {
-                    popUpTo(route) { inclusive = true }
-                    launchSingleTop = true
-                }
-                return@LaunchedEffect
+            // The provider changed while settling: this effect instance is stale (its
+            // captured availability predates the change). Bail out - the fresh effect
+            // launched by the key change decides with current values (F4).
+            if (provider != activeLayer2Provider) return@LaunchedEffect
+        }
+        if (provider == Layer2Provider.NONE || !isLayer2Available) {
+            navController.navigate(Screen.Balance.route) {
+                popUpTo(route) { inclusive = true }
+                launchSingleTop = true
             }
+            return@LaunchedEffect
         }
 
-        val targetRoute = resolveLayer2CenterRoute(provider) ?: return@LaunchedEffect
-        if (targetRoute == route) return@LaunchedEffect
-
-        // Keep L2 rail selected while remapping the center destination.
+        // Keep the L2 rail selected. The open center route renders the active provider itself.
         walletState.activeWallet?.id?.let { walletId ->
             liquidViewModel.setActiveLayer(WalletLayer.LAYER2, walletId)
-        }
-
-        navController.navigate(targetRoute) {
-            popUpTo(route) { inclusive = true }
-            launchSingleTop = true
         }
     }
 
@@ -2643,7 +2906,7 @@ fun IbisWalletApp(
                         (sparkState.isInitialized || sparkState.error != null)
                 } else if (isArkAvailable) {
                     // Native Bark open + mailbox recovery can take tens of seconds.
-                    // Cache paints during connect — do not hold AppLaunchLoadingScreen on it.
+                    // Cache paints during connect - do not hold AppLaunchLoadingScreen on it.
                     activeMainWalletId == pendingMainWalletId
                 } else {
                     activeLayer == WalletLayer.LAYER2 &&
@@ -2734,7 +2997,7 @@ fun IbisWalletApp(
             isLiquidAvailable && uiState.isConnected && isLiquidConnected -> SuccessGreen
             isLiquidAvailable && (showLiquidConnecting || uiState.isConnecting) -> BitcoinOrange
             isLiquidAvailable && (uiState.isConnected || isLiquidConnected) -> SuccessGreen
-            // Lightning Node wallets do not use Electrum — chrome follows LN only.
+            // Lightning Node wallets do not use Electrum - chrome follows LN only.
             isLightningAvailable && visibleLightningConnecting -> BitcoinOrange
             isLightningAvailable && visibleLightningConnected -> SuccessGreen
             isLightningAvailable && visibleLightningState.error != null -> ErrorRed
@@ -2750,556 +3013,6 @@ fun IbisWalletApp(
             else -> electrumStatusColor
         }
 
-    @Composable
-    fun StatusDot(color: Color) {
-        Box(
-            modifier =
-                Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(color),
-        )
-    }
-
-    @Composable
-    fun HeaderSettingsCog(onClick: () -> Unit) {
-        Icon(
-            imageVector = Icons.Default.Settings,
-            contentDescription = stringResource(R.string.loc_c79ab944),
-            tint = TextSecondary,
-            modifier =
-                Modifier
-                    .size(18.dp)
-                    .clickable(onClick = onClick),
-        )
-    }
-
-    @Composable
-    fun LightningNodeConnectionStatusCard(
-        state: github.aeonbtc.ibiswallet.data.model.LightningNodeWalletState,
-        isConnected: Boolean,
-        isConnecting: Boolean,
-        onOpenSettings: () -> Unit,
-        onConnect: () -> Unit,
-        onDisconnect: () -> Unit,
-        onCancelConnection: () -> Unit,
-    ) {
-        val statusColor =
-            when {
-                isConnecting -> BitcoinOrange
-                isConnected -> SuccessGreen
-                state.error != null -> ErrorRed
-                else -> TextSecondary
-            }
-        val borderColor =
-            when {
-                isConnected -> SuccessGreen
-                isConnecting -> BitcoinOrange
-                else -> BorderColor
-            }
-        val transportType =
-            when (state.connectionType) {
-                github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.LND_REST -> "LND"
-                github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.NWC -> "NWC"
-                github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.CLN_REST -> "CLN"
-                else -> null
-            }
-        val displayName =
-            state.nodeAlias?.takeIf { it.isNotBlank() }
-                ?: activeWalletObj?.name
-                ?: stringResource(R.string.ln_node_title)
-        val host = state.host?.takeIf { it.isNotBlank() }
-        val hasEndpoint = host != null || transportType != null
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = DarkCard),
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Bolt,
-                            contentDescription = null,
-                            tint = LightningYellow,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.ln_node_pill_label),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        HeaderSettingsCog(onClick = onOpenSettings)
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val canConnect = hasEndpoint && !isConnected && !isConnecting
-                        Box(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (canConnect) BorderColor else statusColor,
-                                        shape = RoundedCornerShape(8.dp),
-                                    )
-                                    .background(
-                                        if (canConnect) {
-                                            DarkBackground
-                                        } else {
-                                            statusColor.copy(alpha = 0.15f)
-                                        },
-                                    )
-                                    .then(
-                                        if (canConnect) {
-                                            Modifier.clickable(onClick = onConnect)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isConnecting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(12.dp),
-                                        color = statusColor,
-                                        strokeWidth = 1.5.dp,
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                }
-                                Text(
-                                    text =
-                                        when {
-                                            isConnecting -> stringResource(R.string.loc_066df953)
-                                            isConnected -> stringResource(R.string.loc_98469a16)
-                                            else -> stringResource(R.string.loc_bb72c083)
-                                        },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = statusColor,
-                                )
-                            }
-                        }
-
-                        if (isConnected || isConnecting) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(22.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .border(1.dp, ErrorRed, RoundedCornerShape(6.dp))
-                                        .background(ErrorRed)
-                                        .clickable(
-                                            onClick =
-                                                if (isConnecting) {
-                                                    onCancelConnection
-                                                } else {
-                                                    onDisconnect
-                                                },
-                                        ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription =
-                                        if (isConnecting) {
-                                            stringResource(R.string.loc_51bac044)
-                                        } else {
-                                            stringResource(R.string.loc_4f674841)
-                                        },
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onError,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (hasEndpoint) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    when {
-                                        isConnected -> SuccessGreen.copy(alpha = 0.08f)
-                                        isConnecting -> BitcoinOrange.copy(alpha = 0.08f)
-                                        else -> DarkSurfaceVariant
-                                    },
-                                )
-                                .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenSettings)
-                                .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.loc_3cf29f70),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                modifier = Modifier.width(72.dp),
-                            )
-                            Text(
-                                text = displayName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            if (
-                                state.connectionType ==
-                                github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.LND_REST ||
-                                state.connectionType ==
-                                github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.CLN_REST
-                            ) {
-                                github.aeonbtc.ibiswallet.ui.screens.ProtocolBadge(useSsl = state.useTls)
-                            } else if (transportType != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = LightningYellow.copy(alpha = 0.15f),
-                                    border =
-                                        BorderStroke(
-                                            1.dp,
-                                            LightningYellow.copy(alpha = 0.4f),
-                                        ),
-                                ) {
-                                    Text(
-                                        text = transportType,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = LightningYellow,
-                                        modifier =
-                                            Modifier.padding(
-                                                horizontal = 6.dp,
-                                                vertical = 2.dp,
-                                            ),
-                                    )
-                                }
-                            }
-                            if (state.useTor) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                github.aeonbtc.ibiswallet.ui.screens.TorBadge()
-                            }
-                        }
-                        host?.let {
-                            github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                                label = stringResource(R.string.loc_77caa9b0),
-                                value = it,
-                                monospace = true,
-                            )
-                        }
-                        state.port?.takeIf { it > 0 }?.let { port ->
-                            github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                                label = stringResource(R.string.loc_475e06fd),
-                                value = port.toString(),
-                                monospace = true,
-                            )
-                        }
-                        if (isConnected) {
-                            state.nodeVersion?.takeIf { it.isNotBlank() }?.let { version ->
-                                github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                                    label = stringResource(R.string.loc_9d53bbd5),
-                                    value = version,
-                                )
-                            }
-                            state.nodePubkey?.takeIf { it.isNotBlank() }?.let { pubkey ->
-                                github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                                    label = stringResource(R.string.ln_node_pubkey_label),
-                                    value = pubkey.take(20) + "…",
-                                    monospace = true,
-                                )
-                            }
-                        }
-                    }
-                    if (state.error != null && !isConnecting && !isConnected) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = stringResource(R.string.loc_11c5bc85),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ErrorRed,
-                        )
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(stringResource(R.string.ln_node_setup_connection))
-                    }
-                }
-            }
-        }
-    }
-
-    @Composable
-    fun SparkConnectionCard(
-        onOpenSettings: () -> Unit,
-        onConnect: () -> Unit,
-        onDisconnect: () -> Unit,
-        onCancelConnection: () -> Unit,
-    ) {
-        val isConnected = visibleSparkConnected
-        val isConnecting = visibleSparkConnecting
-        val statusColor =
-            when {
-                isConnecting -> BitcoinOrange
-                isConnected -> SuccessGreen
-                visibleSparkState.error != null -> ErrorRed
-                else -> TextSecondary
-            }
-        val borderColor =
-            when {
-                isConnected -> SuccessGreen
-                isConnecting -> BitcoinOrange
-                else -> BorderColor
-            }
-        // Service / network identity — not the local wallet display name.
-        val displayName = stringResource(R.string.spark_connection_server_name)
-        val identity =
-            visibleSparkState.identityPubkey?.takeIf { it.isNotBlank() }
-        val lightningAddress =
-            visibleSparkState.lightningAddress?.takeIf { it.isNotBlank() }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = DarkCard),
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Canvas(modifier = Modifier.size(22.dp)) {
-                            val center = Offset(size.width / 2f, size.height / 2f)
-                            val outerRadius = size.minDimension * 0.46f
-                            val innerRadius = size.minDimension * 0.18f
-                            val starPath =
-                                Path().apply {
-                                    for (index in 0 until 12) {
-                                        val angle = Math.toRadians((index * 30 - 90).toDouble())
-                                        val radius = if (index % 2 == 0) outerRadius else innerRadius
-                                        val x = center.x + kotlin.math.cos(angle).toFloat() * radius
-                                        val y = center.y + kotlin.math.sin(angle).toFloat() * radius
-                                        if (index == 0) {
-                                            moveTo(x, y)
-                                        } else {
-                                            lineTo(x, y)
-                                        }
-                                    }
-                                    close()
-                                }
-                            drawPath(
-                                path = starPath,
-                                color = SparkPurple,
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = stringResource(R.string.loc_85f5955f),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        HeaderSettingsCog(onClick = onOpenSettings)
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val canConnect = activeWalletObj != null && !isConnected && !isConnecting
-                        Box(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (canConnect) BorderColor else statusColor,
-                                        shape = RoundedCornerShape(8.dp),
-                                    )
-                                    .background(
-                                        if (canConnect) {
-                                            DarkBackground
-                                        } else {
-                                            statusColor.copy(alpha = 0.15f)
-                                        },
-                                    )
-                                    .then(
-                                        if (canConnect) {
-                                            Modifier.clickable(onClick = onConnect)
-                                        } else {
-                                            Modifier
-                                        },
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isConnecting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(12.dp),
-                                        color = statusColor,
-                                        strokeWidth = 1.5.dp,
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                }
-                                Text(
-                                    text =
-                                        when {
-                                            isConnecting -> stringResource(R.string.loc_066df953)
-                                            isConnected -> stringResource(R.string.loc_98469a16)
-                                            else -> stringResource(R.string.loc_bb72c083)
-                                        },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = statusColor,
-                                )
-                            }
-                        }
-
-                        if (isConnected || isConnecting) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(22.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .border(1.dp, ErrorRed, RoundedCornerShape(6.dp))
-                                        .background(ErrorRed)
-                                        .clickable(
-                                            onClick =
-                                                if (isConnecting) {
-                                                    onCancelConnection
-                                                } else {
-                                                    onDisconnect
-                                                },
-                                        ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription =
-                                        if (isConnecting) {
-                                            stringResource(R.string.loc_51bac044)
-                                        } else {
-                                            stringResource(R.string.loc_4f674841)
-                                        },
-                                    modifier = Modifier.size(18.dp),
-                                    tint = MaterialTheme.colorScheme.onError,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(
-                                when {
-                                    isConnected -> SuccessGreen.copy(alpha = 0.08f)
-                                    isConnecting -> BitcoinOrange.copy(alpha = 0.08f)
-                                    else -> DarkSurfaceVariant
-                                },
-                            )
-                            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
-                            .clickable(onClick = onOpenSettings)
-                            .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_3cf29f70),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            modifier = Modifier.width(72.dp),
-                        )
-                        Text(
-                            text = displayName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        github.aeonbtc.ibiswallet.ui.screens.ProtocolBadge(useSsl = true)
-                    }
-                    github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                        label = stringResource(R.string.spark_connection_backend_label) + ":",
-                        value = stringResource(R.string.spark_connection_backend_value),
-                    )
-                    if (isConnected) {
-                        identity?.let { pubkey ->
-                            github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                                label = stringResource(R.string.spark_connection_identity_label) + ":",
-                                value = pubkey,
-                                monospace = true,
-                                fullValue = true,
-                            )
-                        }
-                        lightningAddress?.let { address ->
-                            github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
-                                label = stringResource(R.string.loc_42429685) + ":",
-                                value = address,
-                            )
-                        }
-                    }
-                }
-
-                if (visibleSparkState.error != null && !isConnecting && !isConnected) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.loc_11c5bc85),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ErrorRed,
-                    )
-                }
-            }
-        }
-    }
 
     @Composable
     fun ArkConnectionCard(
@@ -3331,26 +3044,13 @@ fun IbisWalletApp(
         val esploraUrl = arkEsploraAddress
         val fingerprint = visibleArkState.fingerprint?.takeIf { it.isNotBlank() }
         val serverName = stringResource(R.string.ark_connection_server_name)
-        // Transport badges follow Esplora (user-selected chain source); ASP is HTTPS by default.
-        val esploraUri =
-            runCatching {
-                java.net.URI(
-                    if ("://" in esploraUrl) {
-                        esploraUrl
-                    } else {
-                        "https://$esploraUrl"
-                    },
-                )
-            }.getOrNull()
-        val esploraIsOnion =
-            esploraUri?.host?.endsWith(".onion", ignoreCase = true) == true ||
-                esploraUrl.contains(".onion", ignoreCase = true)
-        val esploraUsesSsl =
-            when (esploraUri?.scheme?.lowercase()) {
-                "http" -> false
-                "https" -> true
-                else -> !esploraIsOnion
-            }
+        // Each endpoint states its own transport: Bark dials the ASP directly (no Tor path),
+        // Esplora follows whichever host the user configured. SSL/TCP comes from the scheme,
+        // the Tor badge only appears for an onion endpoint.
+        val aspIsOnion = isOnionHostUrl(serverUrl)
+        val esploraIsOnion = isOnionHostUrl(esploraUrl)
+        val aspUsesSsl = usesSslScheme(serverUrl, aspIsOnion)
+        val esploraUsesSsl = usesSslScheme(esploraUrl, esploraIsOnion)
 
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -3375,7 +3075,7 @@ fun IbisWalletApp(
                             tint = ArkRust,
                             modifier = Modifier.size(22.dp),
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.ark_title),
                             style = MaterialTheme.typography.titleMedium,
@@ -3508,26 +3208,30 @@ fun IbisWalletApp(
                             color = MaterialTheme.colorScheme.onBackground,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        github.aeonbtc.ibiswallet.ui.screens.ProtocolBadge(useSsl = esploraUsesSsl)
-                        if (esploraIsOnion) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            // Yellow while Tor/Ark connect; purple once Ark is up on onion Esplora.
-                            github.aeonbtc.ibiswallet.ui.screens.TorBadge(
-                                connecting = isConnecting || !isConnected,
-                            )
-                        }
                     }
                     github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
                         label = stringResource(R.string.ark_connection_server_label) + ":",
                         value = serverUrl,
+                        trailing = {
+                            github.aeonbtc.ibiswallet.ui.screens.TransportBadge(
+                                useSsl = aspUsesSsl,
+                                onion = aspIsOnion,
+                            )
+                        },
                     )
                     github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
                         label = stringResource(R.string.ark_connection_esplora_label) + ":",
                         value = esploraUrl,
+                        trailing = {
+                            github.aeonbtc.ibiswallet.ui.screens.TransportBadge(
+                                useSsl = esploraUsesSsl,
+                                onion = esploraIsOnion,
+                                torConnecting = isConnecting || !isConnected,
+                            )
+                        },
                     )
                     if (isConnected) {
                         fingerprint?.let { fp ->
@@ -3539,17 +3243,6 @@ fun IbisWalletApp(
                             )
                         }
                     }
-                }
-
-                // The Tor badge above follows Esplora: ASP traffic always goes direct
-                // (Bark has no Tor path), say so whenever Tor is implied.
-                if (esploraIsOnion) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.ark_tor_asp_direct_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                    )
                 }
 
                 val err = visibleArkState.error
@@ -3586,7 +3279,15 @@ fun IbisWalletApp(
                             .padding(16.dp)
                             .verticalScroll(rememberScrollState()),
                 ) {
-                    // Lightning Node wallets use the node for L1 — no Electrum Bitcoin card.
+                    Text(
+                        text = stringResource(R.string.server_status_dialog_title),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Lightning Node wallets use the node for L1 - no Electrum Bitcoin card.
                     if (!isLightningAvailable) {
                         CurrentServerCard(
                             server = electrumConfig,
@@ -3672,6 +3373,11 @@ fun IbisWalletApp(
                             Spacer(modifier = Modifier.height(16.dp))
                         }
                         SparkConnectionCard(
+                            sparkState = visibleSparkState,
+                            walletName = activeWalletObj?.name,
+                            hasActiveWallet = activeWalletObj != null,
+                            isConnected = visibleSparkConnected,
+                            isConnecting = visibleSparkConnecting,
                             onOpenSettings = {
                                 showServerStatusDialog = false
                                 navController.navigate(Screen.Layer2Options.route) {
@@ -3718,12 +3424,13 @@ fun IbisWalletApp(
                     }
 
                     if (isLightningAvailable) {
-                        // Lightning-only wallet: LN card is first/only rail card.
+                        // Lightning-only wallet - LN card is first/only rail card.
                         if (isLiquidAvailable || isSparkAvailable || isArkAvailable) {
                             Spacer(modifier = Modifier.height(16.dp))
                         }
                         LightningNodeConnectionStatusCard(
                             state = visibleLightningState,
+                            walletName = activeWalletObj?.name,
                             isConnected = visibleLightningConnected,
                             isConnecting = visibleLightningConnecting,
                             onOpenSettings = {
@@ -3749,7 +3456,7 @@ fun IbisWalletApp(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -3770,7 +3477,7 @@ fun IbisWalletApp(
         CombinedServerConfigScreen(
             onBack = { navController.popBackStack() },
             initialSection = initialSection,
-            // Global Layer 2 Liquid setting — not per-wallet Liquid enable.
+            // Global Layer 2 Liquid setting - not per-wallet Liquid enable.
             showLiquidSection = isLayer2Enabled,
             bitcoinContent = { contentModifier ->
                 ElectrumConfigScreen(
@@ -3785,6 +3492,7 @@ fun IbisWalletApp(
                     onSaveServer = { config -> viewModel.saveServer(config) },
                     onDeleteServer = { serverId -> viewModel.deleteServer(serverId) },
                     onConnectToServer = { serverId -> viewModel.connectToServer(serverId) },
+                    onTestServer = { config -> viewModel.testElectrumServer(config) },
                     onDisconnect = { viewModel.disconnect() },
                     onCancelConnection = { viewModel.cancelConnection() },
                     autoSwitchServer = autoSwitchServer,
@@ -3813,6 +3521,7 @@ fun IbisWalletApp(
                     onSaveServer = { config -> liquidViewModel.saveLiquidServer(config) },
                     onDeleteServer = { id -> liquidViewModel.removeLiquidServer(id) },
                     onConnectToServer = { id -> liquidViewModel.connectToLiquidServer(id) },
+                    onTestServer = { config -> liquidViewModel.testLiquidServer(config) },
                     torState = liquidTorState,
                     isTorEnabled = isLiquidTorEnabled,
                     isActiveServerOnion = activeLiquidServer?.isOnionAddress() == true,
@@ -3867,9 +3576,13 @@ fun IbisWalletApp(
                         context.startActivity(Intent(Intent.ACTION_VIEW, releaseUrl.toUri()))
                     }
                 },
+                updateCheckEnabled = appUpdateCheckEnabled,
+                onUpdateCheckEnabledChange = ::updateAppUpdateCheckEnabled,
             )
         },
-        gesturesEnabled = isMainScreen,
+        // Opening is handled by the leftmost-screen swipe above. Enabling the built-in
+        // gesture only while the drawer is open preserves swipe-to-close.
+        gesturesEnabled = drawerState.isOpen,
     ) {
         Scaffold(
             containerColor = DarkBackground,
@@ -3895,7 +3608,7 @@ fun IbisWalletApp(
                                             modifier = Modifier.size(28.dp),
                                         )
                                     }
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(8.dp))
                                 }
                                 if (isSubScreenWithTopBar) {
                                     Text(
@@ -3927,17 +3640,25 @@ fun IbisWalletApp(
                                     )
                                 }
                             } else {
-                                IconButton(
-                                    onClick = {
-                                        scope.launch {
-                                            drawerState.open()
-                                        }
-                                    },
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = {
+                                                scope.launch {
+                                                    drawerState.open()
+                                                }
+                                            },
+                                        ),
+                                    contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Menu,
                                         contentDescription = stringResource(R.string.loc_dd3795ad),
                                         tint = MaterialTheme.colorScheme.onBackground,
+                                        modifier = Modifier.size(24.dp),
                                     )
                                 }
                             }
@@ -3961,7 +3682,7 @@ fun IbisWalletApp(
                                 ) {
                                     if (isLayer2Available) {
                                         if (isLightningAvailable) {
-                                            // Lightning Node: L1 is also the node — no Electrum Bitcoin half.
+                                            // Lightning Node - L1 is also the node - no Electrum Bitcoin half.
                                             if (visibleLightningConnecting) {
                                                 CircularProgressIndicator(
                                                     modifier = Modifier.size(8.dp),
@@ -4122,12 +3843,16 @@ fun IbisWalletApp(
                                     Icon(
                                         imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
                                         contentDescription = itemTitle,
+                                        modifier = Modifier.size(26.dp),
                                     )
                                 },
                                 label = {
                                     Text(
                                         text = itemTitle,
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                        ),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         softWrap = false,
@@ -4160,39 +3885,59 @@ fun IbisWalletApp(
                 }
             },
         ) { innerPadding ->
-            val swipeOffset = remember { Animatable(0f) }
+            var scrimAlpha by remember { mutableFloatStateOf(0f) }
+            var transitioning by remember { mutableStateOf(false) }
             var suppressNavTransition by remember { mutableStateOf(false) }
             var pendingSwipe by remember { mutableStateOf<PendingSwipe?>(null) }
+
+            // Advance only on drawn frames and cap each step. If the next screen blocks the UI
+            // thread while composing, a wall-clock animation can finish before a single frame is
+            // visible; this cannot skip ahead.
+            suspend fun fadeScrimTo(target: Float, durationMs: Float) {
+                val start = scrimAlpha
+                if (start == target) return
+                var elapsedMs = 0f
+                var lastFrameNs = withFrameNanos { it }
+                while (elapsedMs < durationMs) {
+                    val frameNs = withFrameNanos { it }
+                    elapsedMs += ((frameNs - lastFrameNs) / 1_000_000f).coerceIn(0f, 20f)
+                    lastFrameNs = frameNs
+                    val fraction = (elapsedMs / durationMs).coerceIn(0f, 1f)
+                    scrimAlpha =
+                        start + (target - start) * FastOutSlowInEasing.transform(fraction)
+                }
+                scrimAlpha = target
+            }
 
             LaunchedEffect(pendingSwipe) {
                 val swipe = pendingSwipe ?: return@LaunchedEffect
                 val action = swipe.action
-
-                swipeOffset.snapTo(-swipe.direction * swipe.screenWidth)
-                if (action is SwipeAction.NavigateTab) suppressNavTransition = true
+                val changesRoute =
+                    action is SwipeAction.NavigateTab ||
+                        (action is SwipeAction.SwitchLayer && action.exitTransferRoute != null)
+                if (changesRoute) suppressNavTransition = true
 
                 when (action) {
                     is SwipeAction.NavigateTab -> {
                         navController.navigate(action.route) {
                             popUpTo(navController.graph.findStartDestination().id) { inclusive = false }
                         }
-                        delay(50)
                     }
                     is SwipeAction.SwitchWallet -> {
                         requestWalletSelection(action.walletId, navigateToBalance = false)
-                        withTimeoutOrNull(1500) {
+                        withTimeoutOrNull(1500.milliseconds) {
                             viewModel.walletState.first { it.activeWallet?.id == action.walletId }
                         }
-                        delay(50)
                     }
                     is SwipeAction.SwitchLayer -> {
                         liquidViewModel.setActiveLayer(action.layer, walletState.activeWallet?.id)
-                        withTimeoutOrNull(500) {
+                        withTimeoutOrNull(500.milliseconds) {
                             liquidViewModel.activeLayer.first { it == action.layer }
                         }
                         action.exitTransferRoute?.let { route ->
                             val isCenterRoute =
-                                route == Screen.Swap.route ||
+                                route == Screen.Layer2Center.route ||
+                                    route == Screen.Swap.route ||
                                     route == Screen.SparkTransfer.route ||
                                     route == Screen.ArkTransfer.route ||
                                     route == Screen.LightningNodeChannels.route
@@ -4210,172 +3955,241 @@ fun IbisWalletApp(
                                 }
                             }
                         }
-                        delay(50)
                     }
                 }
 
-                if (action is SwipeAction.NavigateTab) suppressNavTransition = false
-                swipeOffset.animateTo(0f, tween(150))
+                // The screen swap happens while the scrim is fully opaque, then the new page
+                // fades in. No horizontal motion is applied to either page.
+                withFrameNanos { }
+                withFrameNanos { }
+                fadeScrimTo(0f, 120f)
+                transitioning = false
+                if (changesRoute) suppressNavTransition = false
+                pendingSwipe = null
             }
 
             Box(
                 modifier = Modifier
                     .padding(innerPadding)
-                    .graphicsLayer {
-                        translationX = swipeOffset.value
-                        val progress = if (size.width > 0) abs(swipeOffset.value) / size.width else 0f
-                        alpha = 1f - progress * 0.25f
-                    }
-                    .then(
-                        if (swipeMode != SecureStorage.SWIPE_MODE_DISABLED && isMainScreen) {
-                            Modifier.pointerInput(
-                                swipeMode,
-                                currentDestination?.route,
-                                activeLayer,
-                                filteredWallets,
-                                activeWalletId,
-                                isAnyLayer2Enabled,
-                                isActiveWalletLiquidWatchOnly,
-                                isLayer1EnabledForWallet,
-                            ) {
-                                val screenWidth = size.width.toFloat()
-                                val threshold = screenWidth * 0.15f
-                                val velocityThreshold = 600f
-                                val route = currentDestination?.route
-                                val isTransferRoute =
-                                    route == Screen.Swap.route ||
-                                        route == Screen.SparkTransfer.route ||
-                                        route == Screen.ArkTransfer.route ||
-                                        route == Screen.LightningNodeChannels.route
-                                val walletIds = filteredWallets.map { it.id }
-                                val walletIdx = walletIds.indexOf(activeWalletId)
+                    .fillMaxSize()
+                    .pointerInput(
+                        swipeMode,
+                        isMainScreen,
+                        currentDestination?.route,
+                        activeLayer,
+                        filteredWallets,
+                        activeWalletId,
+                        isLayer2Available,
+                        isActiveWalletLiquidWatchOnly,
+                        isLayer1EnabledForWallet,
+                    ) {
+                        if (!isMainScreen) {
+                            return@pointerInput
+                        }
 
-                                fun canSwipe(dragPositive: Boolean): Boolean = when (swipeMode) {
-                                    SecureStorage.SWIPE_MODE_SEND_RECEIVE -> {
-                                        val screens = listOf(Screen.Receive.route, Screen.Balance.route, Screen.Send.route)
-                                        val idx = screens.indexOf(route)
-                                        if (dragPositive) idx > 0 else idx in 0 until screens.lastIndex
-                                    }
-                                    SecureStorage.SWIPE_MODE_WALLETS ->
-                                        walletIds.size > 1 && walletIdx >= 0
-                                    SecureStorage.SWIPE_MODE_LAYERS ->
-                                        isAnyLayer2Enabled &&
-                                            if (isTransferRoute) {
-                                                if (dragPositive) isLayer1EnabledForWallet else true
-                                            } else {
-                                                !isActiveWalletLiquidWatchOnly &&
-                                                    if (dragPositive) {
-                                                        activeLayer == WalletLayer.LAYER2
-                                                    } else {
-                                                        activeLayer == WalletLayer.LAYER1
-                                                    }
-                                            }
-                                    else -> false
-                                }
+                        val screenWidth = size.width.toFloat()
+                        val threshold = screenWidth * 0.15f
+                        val velocityThreshold = 600f
+                        val route = currentDestination?.route
+                        val screens = listOf(Screen.Receive.route, Screen.Balance.route, Screen.Send.route)
+                        val screenIdx = screens.indexOf(route)
+                        val isTransferRoute =
+                            route == Screen.Layer2Center.route ||
+                                route == Screen.Swap.route ||
+                                route == Screen.SparkTransfer.route ||
+                                route == Screen.ArkTransfer.route ||
+                                route == Screen.LightningNodeChannels.route
+                        val walletIds = filteredWallets.map { it.id }
+                        val walletIdx = walletIds.indexOf(activeWalletId)
 
-                                fun resolveAction(direction: Int): SwipeAction? {
-                                    val fwd = direction > 0
-                                    return when (swipeMode) {
-                                        SecureStorage.SWIPE_MODE_SEND_RECEIVE -> {
-                                            val screens = listOf(Screen.Receive.route, Screen.Balance.route, Screen.Send.route)
-                                            val idx = screens.indexOf(route)
-                                            val t = if (fwd && idx > 0) screens[idx - 1] else if (!fwd && idx < screens.lastIndex) screens[idx + 1] else null
-                                            t?.let { SwipeAction.NavigateTab(it) }
-                                        }
-                                        SecureStorage.SWIPE_MODE_WALLETS -> {
-                                            if (walletIds.size <= 1 || walletIdx < 0) return null
-                                            val targetIdx =
-                                                if (fwd) {
-                                                    if (walletIdx > 0) walletIdx - 1 else walletIds.lastIndex
-                                                } else {
-                                                    if (walletIdx < walletIds.lastIndex) walletIdx + 1 else 0
-                                                }
-                                            SwipeAction.SwitchWallet(walletIds[targetIdx])
-                                        }
-                                        SecureStorage.SWIPE_MODE_LAYERS -> {
-                                            if (!isAnyLayer2Enabled) return null
-                                            val t =
-                                                if (isTransferRoute) {
-                                                    if (fwd && isLayer1EnabledForWallet) {
-                                                        WalletLayer.LAYER1
-                                                    } else if (!fwd) {
-                                                        WalletLayer.LAYER2
-                                                    } else {
-                                                        null
-                                                    }
-                                                } else {
-                                                    if (isActiveWalletLiquidWatchOnly) return null
-                                                    if (fwd && activeLayer == WalletLayer.LAYER2) {
-                                                        WalletLayer.LAYER1
-                                                    } else if (!fwd && activeLayer == WalletLayer.LAYER1) {
-                                                        WalletLayer.LAYER2
-                                                    } else {
-                                                        null
-                                                    }
-                                                }
-                                            t?.let { SwipeAction.SwitchLayer(it, exitTransferRoute = route.takeIf { isTransferRoute }) }
-                                        }
-                                        else -> null
-                                    }
-                                }
-
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    val tracker = VelocityTracker()
-                                    tracker.addPosition(down.uptimeMillis, down.position)
-                                    var total = 0f
-
-                                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
-                                        change.consume()
-                                        total += over
-                                        tracker.addPosition(change.uptimeMillis, change.position)
-                                        scope.launch { swipeOffset.snapTo(total) }
-                                    }
-
-                                    if (drag != null) {
-                                        val ok = horizontalDrag(drag.id) { change ->
-                                            val delta = change.positionChange().x
-                                            val moving = total + delta
-                                            total += if (!canSwipe(moving > 0) && abs(moving) > abs(total)) delta * 0.15f else delta
-                                            change.consume()
-                                            tracker.addPosition(change.uptimeMillis, change.position)
-                                            scope.launch { swipeOffset.snapTo(total) }
-                                        }
-
-                                        val velocity = tracker.calculateVelocity().x
-                                        val positive = total > 0
-                                        val committed = ok && canSwipe(positive) &&
-                                            (abs(total) > threshold || (abs(velocity) > velocityThreshold && velocity * total > 0))
-                                        val direction = if (positive) 1 else -1
-                                        val action = if (committed) resolveAction(direction) else null
-
-                                        if (action != null) {
-                                            scope.launch {
-                                                swipeOffset.animateTo(direction * screenWidth, tween(150))
-                                                pendingSwipe = PendingSwipe(action, direction, screenWidth)
-                                            }
+                        fun canSwipeBackward(): Boolean =
+                            when (swipeMode) {
+                                SecureStorage.SWIPE_MODE_SEND_RECEIVE ->
+                                    screenIdx in 0 until screens.lastIndex
+                                SecureStorage.SWIPE_MODE_WALLETS -> walletIds.size > 1 && walletIdx >= 0
+                                SecureStorage.SWIPE_MODE_LAYERS ->
+                                    isLayer2Available &&
+                                        if (isTransferRoute) {
+                                            true
                                         } else {
-                                            scope.launch { swipeOffset.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 400f)) }
+                                            !isActiveWalletLiquidWatchOnly && activeLayer == WalletLayer.LAYER1
                                         }
+                                else -> false
+                            }
+
+                        /** Rightward swipes navigate left unless the current screen is the leftmost. */
+                        fun canSwipeForward(): Boolean =
+                            when (swipeMode) {
+                                SecureStorage.SWIPE_MODE_SEND_RECEIVE -> screenIdx > 0
+                                SecureStorage.SWIPE_MODE_WALLETS -> walletIds.size > 1 && walletIdx >= 0
+                                SecureStorage.SWIPE_MODE_LAYERS ->
+                                    if (isTransferRoute) {
+                                        isLayer1EnabledForWallet
+                                    } else {
+                                        isLayer2Available && activeLayer == WalletLayer.LAYER2
+                                    }
+                                else -> false
+                            }
+
+                        /** Leftmost screen of the active mode: a rightward swipe opens the drawer there. */
+                        fun opensDrawerForward(): Boolean =
+                            when (swipeMode) {
+                                // No navigation pager is configured, so every main screen is an edge.
+                                SecureStorage.SWIPE_MODE_DISABLED -> true
+                                SecureStorage.SWIPE_MODE_SEND_RECEIVE -> screenIdx == 0
+                                // Wallet swiping is a two-way loop, so it has no left edge.
+                                SecureStorage.SWIPE_MODE_WALLETS -> false
+                                SecureStorage.SWIPE_MODE_LAYERS -> !isTransferRoute && activeLayer == WalletLayer.LAYER1
+                                else -> false
+                            }
+
+                        fun resolveForwardAction(): SwipeAction? =
+                            when (swipeMode) {
+                                SecureStorage.SWIPE_MODE_SEND_RECEIVE ->
+                                    if (screenIdx > 0) {
+                                        // Skip Balance: this mode moves directly between Send and
+                                        // Receive.
+                                        SwipeAction.NavigateTab(Screen.Receive.route)
+                                    } else {
+                                        null
+                                    }
+                                SecureStorage.SWIPE_MODE_WALLETS -> {
+                                    if (walletIds.size <= 1 || walletIdx < 0) {
+                                        null
+                                    } else {
+                                        val targetIdx = if (walletIdx > 0) walletIdx - 1 else walletIds.lastIndex
+                                        SwipeAction.SwitchWallet(walletIds[targetIdx])
+                                    }
+                                }
+                                SecureStorage.SWIPE_MODE_LAYERS -> {
+                                    val targetLayer =
+                                        if (isTransferRoute) {
+                                            if (isLayer1EnabledForWallet) WalletLayer.LAYER1 else null
+                                        } else if (activeLayer == WalletLayer.LAYER2) {
+                                            WalletLayer.LAYER1
+                                        } else {
+                                            null
+                                        }
+                                    targetLayer?.let {
+                                        SwipeAction.SwitchLayer(it, exitTransferRoute = route.takeIf { isTransferRoute })
+                                    }
+                                }
+                                else -> null
+                            }
+
+                        fun resolveBackwardAction(): SwipeAction? =
+                            when (swipeMode) {
+                                SecureStorage.SWIPE_MODE_SEND_RECEIVE ->
+                                    if (screenIdx in 0 until screens.lastIndex) {
+                                        // Skip Balance: this mode moves directly between Receive and
+                                        // Send.
+                                        SwipeAction.NavigateTab(Screen.Send.route)
+                                    } else {
+                                        null
+                                    }
+                                SecureStorage.SWIPE_MODE_WALLETS -> {
+                                    if (walletIds.size <= 1 || walletIdx < 0) {
+                                        null
+                                    } else {
+                                        val targetIdx = if (walletIdx < walletIds.lastIndex) walletIdx + 1 else 0
+                                        SwipeAction.SwitchWallet(walletIds[targetIdx])
+                                    }
+                                }
+                                SecureStorage.SWIPE_MODE_LAYERS -> {
+                                    if (!isLayer2Available) return null
+                                    val targetLayer =
+                                        if (isTransferRoute) {
+                                            WalletLayer.LAYER2
+                                        } else if (activeLayer == WalletLayer.LAYER1) {
+                                            WalletLayer.LAYER2
+                                        } else {
+                                            null
+                                        }
+                                    targetLayer?.let {
+                                        SwipeAction.SwitchLayer(it, exitTransferRoute = route.takeIf { isTransferRoute })
+                                    }
+                                }
+                                else -> null
+                            }
+
+                        val backwardAllowed = canSwipeBackward()
+                        val forwardNavigates = canSwipeForward()
+                        val forwardOpensDrawer = opensDrawerForward()
+
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val tracker = VelocityTracker()
+                            tracker.addPosition(down.uptimeMillis, down.position)
+                            var total = 0f
+
+                            val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over ->
+                                change.consume()
+                                total += over
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                            }
+
+                            // Ignore a new gesture while the committed transition is running.
+                            if (drag != null && !transitioning) {
+                                // The current page stays completely stationary. A committed swipe
+                                // fades to the background, swaps the page underneath, then fades in.
+                                val ok = horizontalDrag(drag.id) { change ->
+                                    total += change.positionChange().x
+                                    change.consume()
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                }
+
+                                fun startCommit(action: SwipeAction) {
+                                    if (transitioning) return
+                                    transitioning = true
+                                    scope.launch {
+                                        fadeScrimTo(1f, 60f)
+                                        pendingSwipe = PendingSwipe(action)
+                                    }
+                                }
+
+                                val velocity = tracker.calculateVelocity().x
+                                val committed =
+                                    ok && !transitioning &&
+                                        (abs(total) > threshold ||
+                                            (abs(velocity) > velocityThreshold && velocity * total > 0))
+                                when {
+                                    !committed -> Unit
+                                    total > 0 && forwardOpensDrawer -> {
+                                        scope.launch { drawerState.open() }
+                                    }
+                                    total > 0 && forwardNavigates -> {
+                                        val action = resolveForwardAction()
+                                        if (action != null) startCommit(action)
+                                    }
+                                    total < 0 && backwardAllowed -> {
+                                        val action = resolveBackwardAction()
+                                        if (action != null) startCommit(action)
                                     }
                                 }
                             }
-                        } else {
-                            Modifier
-                        },
-                    ),
+                        }
+                    },
             ) {
+                // Checksum helper -> import handoff. Kept in plain composition memory on
+                // purpose: the saved-state handle would persist the seed into the saved
+                // instance-state Bundle (M3).
+                var checksumHandoff by remember { mutableStateOf<String?>(null) }
                 NavHost(
                     navController = navController,
                     startDestination = Screen.Balance.route,
+                    modifier = Modifier.fillMaxSize(),
                     enterTransition = {
                         if (suppressNavTransition) fadeIn(tween(0)) else fadeIn(tween(200))
                     },
                     exitTransition = {
                         if (suppressNavTransition) fadeOut(tween(0)) else fadeOut(tween(200))
                     },
-                    popEnterTransition = { fadeIn(animationSpec = tween(200)) },
-                    popExitTransition = { fadeOut(animationSpec = tween(200)) },
+                    popEnterTransition = {
+                        if (suppressNavTransition) fadeIn(tween(0)) else fadeIn(tween(200))
+                    },
+                    popExitTransition = {
+                        if (suppressNavTransition) fadeOut(tween(0)) else fadeOut(tween(200))
+                    },
                 ) {
                     val toggleLayer1Denomination = {
                         val next = if (layer1Denomination == SecureStorage.DENOMINATION_SATS) {
@@ -4395,6 +4209,19 @@ fun IbisWalletApp(
                     }
 
                     composable(Screen.Receive.route) {
+                        ObserveDerivedWalletSnapshots(viewModel, liquidViewModel)
+                        val receiveUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
+                        val spendUnconfirmedPref = viewModel.getSpendUnconfirmed()
+                        val hasSpendablePayjoinUtxo =
+                            remember(receiveUtxos, spendUnconfirmedPref) {
+                                receiveUtxos.any { utxo ->
+                                    !utxo.isFrozen &&
+                                        !utxo.isSuspectedDust &&
+                                        !utxo.isPayjoinReserved &&
+                                        !utxo.isSilentPayment &&
+                                        (utxo.isConfirmed || spendUnconfirmedPref)
+                                }
+                            }
                         // Fetch price when entering Receive screen
                         LaunchedEffect(Unit) {
                             viewModel.fetchBtcPrice()
@@ -4405,10 +4232,6 @@ fun IbisWalletApp(
                                 arkReceiveInitialKind = ArkReceiveKind.ARK_ADDRESS
                             }
                         }
-                        val lightningInvoiceState by liquidViewModel.lightningInvoiceState.collectAsStateWithLifecycle()
-                        val pendingLightningInvoices by liquidViewModel.pendingLightningInvoices.collectAsStateWithLifecycle()
-                        val lightningInvoiceLimits by liquidViewModel.lightningInvoiceLimits.collectAsStateWithLifecycle()
-
                         if (isLayer2Available) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 LayerSwitcher(
@@ -4471,7 +4294,7 @@ fun IbisWalletApp(
                                             var knownSparkTokens by remember(activeWalletId) {
                                                 mutableStateOf(emptyList<SparkToken>())
                                             }
-                                            // Off the composition path: encrypted-prefs
+                                            // Off the composition path - encrypted-prefs
                                             // reads decrypt per key. Refreshes when
                                             // balances change (held tokens auto-register).
                                             LaunchedEffect(activeWalletId, visibleSparkState.tokenBalances) {
@@ -4543,6 +4366,7 @@ fun IbisWalletApp(
                                                 onToggleDenomination = toggleLayer2Denomination,
                                                 isOnchainDepositAvailable =
                                                     !arkViewModel.hasBip39Passphrase(activeWalletId),
+                                                dateFormat = balanceDateFormat,
                                             )
                                         } else {
                                             LiquidReceiveScreen(
@@ -4553,10 +4377,6 @@ fun IbisWalletApp(
                                                 btcPrice = btcPrice,
                                                 fiatCurrency = priceCurrency,
                                                 privacyMode = privacyMode,
-                                                boltzEnabled = liquidViewModel.isBoltzEnabled(),
-                                                lightningInvoiceState = lightningInvoiceState,
-                                                pendingLightningInvoices = pendingLightningInvoices,
-                                                lightningInvoiceLimits = lightningInvoiceLimits,
                                                 onEnsureLiquidAddress = { liquidViewModel.ensureLiquidAddress() },
                                                 onGenerateLiquidAddress = { liquidViewModel.generateFreshLiquidAddress() },
                                                 onSaveLiquidAddressLabel = { address, label ->
@@ -4566,24 +4386,8 @@ fun IbisWalletApp(
                                                 },
                                                 onShowAllAddresses = { navController.navigate(Screen.AllAddresses.route) },
                                                 onShowAllUtxos = { navController.navigate(Screen.AllUtxos.route) },
-                                                onCreateLightningInvoice = { sats, label, embedLabelInInvoice ->
-                                                    liquidViewModel.createLightningInvoice(sats, label, embedLabelInInvoice)
-                                                },
-                                                onClaimPendingLightningInvoice = { swapId ->
-                                                    liquidViewModel.claimPendingLightningInvoice(swapId)
-                                                },
-                                                onDeletePendingLightningInvoice = { swapId ->
-                                                    liquidViewModel.deletePendingLightningInvoice(swapId)
-                                                },
-                                                onWarmLightningInvoice = {
-                                                    liquidViewModel.requestBoltzLightningWarmup()
-                                                },
-                                                onFetchLightningLimits = { liquidViewModel.fetchLightningInvoiceLimits() },
-                                                onResetLightningInvoice = { liquidViewModel.resetLightningInvoice() },
                                                 onToggleDenomination = toggleLayer2Denomination,
-                                                onOpenLayer2Options = {
-                                                    navController.navigate(Screen.Layer2Options.route)
-                                                },
+
                                             )
                                         }
                                     } else if (isLightningAvailable) {
@@ -4626,6 +4430,23 @@ fun IbisWalletApp(
                                             spScanMinHeight = viewModel.getSpScanStartMinHeight(),
                                             onApplySilentScanStartHeight = { viewModel.setSilentPaymentScanStartHeight(it) },
                                             onOpenServerSettings = { navController.navigate(Screen.ElectrumConfig.route) },
+                                            onRefreshSilentPaymentCapability = { viewModel.refreshSilentPaymentCapability() },
+                                            payjoinEnabled = viewModel.isPayjoinEnabled(),
+                                            hasSpendablePayjoinUtxo = hasSpendablePayjoinUtxo,
+                                            payjoinState = payjoinState,
+                                            payjoinTorEnabled = viewModel.isPayjoinTorEnabled(),
+                                            onPayjoinTorEnabledChange = { viewModel.setPayjoinTorEnabled(it) },
+                                            torStatus = torState.status,
+                                            torBootstrapProgress = torState.bootstrapProgress,
+                                            onStartPayjoinReceive = { amountSats, label ->
+                                                requireSpendAuth { viewModel.startPayjoinReceiveSession(amountSats, label) }
+                                            },
+                                            onCancelPayjoinReceive = { id -> viewModel.cancelPayjoinReceiverSession(id) },
+                                            onBroadcastPayjoinFallback = { id -> viewModel.broadcastPayjoinReceiverFallback(id) },
+                                            onConfirmPayjoinSpend = { id ->
+                                                requireSpendAuth { viewModel.confirmPayjoinReceiverSpend(id) }
+                                            },
+                                            onDismissPayjoinReceive = { viewModel.dismissPayjoinSession(PayjoinRole.RECEIVER) },
                                         )
                                     }
                                 }
@@ -4651,6 +4472,23 @@ fun IbisWalletApp(
                                     spScanMinHeight = viewModel.getSpScanStartMinHeight(),
                                     onApplySilentScanStartHeight = { viewModel.setSilentPaymentScanStartHeight(it) },
                                     onOpenServerSettings = { navController.navigate(Screen.ElectrumConfig.route) },
+                                    onRefreshSilentPaymentCapability = { viewModel.refreshSilentPaymentCapability() },
+                                    payjoinEnabled = viewModel.isPayjoinEnabled(),
+                                    hasSpendablePayjoinUtxo = hasSpendablePayjoinUtxo,
+                                    payjoinState = payjoinState,
+                                    payjoinTorEnabled = viewModel.isPayjoinTorEnabled(),
+                                    onPayjoinTorEnabledChange = { viewModel.setPayjoinTorEnabled(it) },
+                                    torStatus = torState.status,
+                                    torBootstrapProgress = torState.bootstrapProgress,
+                                    onStartPayjoinReceive = { amountSats, label ->
+                                        requireSpendAuth { viewModel.startPayjoinReceiveSession(amountSats, label) }
+                                    },
+                                    onCancelPayjoinReceive = { id -> viewModel.cancelPayjoinReceiverSession(id) },
+                                    onBroadcastPayjoinFallback = { id -> viewModel.broadcastPayjoinReceiverFallback(id) },
+                                    onConfirmPayjoinSpend = { id ->
+                                        requireSpendAuth { viewModel.confirmPayjoinReceiverSpend(id) }
+                                    },
+                                    onDismissPayjoinReceive = { viewModel.dismissPayjoinSession(PayjoinRole.RECEIVER) },
                                 )
                             }
                         }
@@ -4667,7 +4505,6 @@ fun IbisWalletApp(
                         val sparkAddressLabels by sparkViewModel.sparkAddressLabels.collectAsStateWithLifecycle()
                         val sparkTransactionLabels by sparkViewModel.sparkTransactionLabels.collectAsStateWithLifecycle()
                         val sparkTransactionSources by sparkViewModel.sparkTransactionSources.collectAsStateWithLifecycle()
-                        val boltzRescueMnemonic by liquidViewModel.boltzRescueMnemonic.collectAsStateWithLifecycle()
                         val balanceDustUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
                         val balanceDustCount = balanceDustUtxos.count { it.isSuspectedDust && !it.isFrozen }
 
@@ -4736,7 +4573,12 @@ fun IbisWalletApp(
                                                 },
                                             )
                                         } else if (isSparkAvailable) {
+                                            val sparkExitFlowForBanner by
+                                                sparkViewModel.exitFlow.collectAsStateWithLifecycle()
                                             SparkBalanceScreen(
+                                                isExitInProgress =
+                                                    sparkExitFlowForBanner is SparkExitFlowState.InProgress ||
+                                                        sparkExitFlowForBanner is SparkExitFlowState.RedoRequired,
                                                 sparkState = visibleSparkState,
                                                 receiveState = sparkReceiveState,
                                                 layer1Transactions = walletState.transactions,
@@ -4792,6 +4634,13 @@ fun IbisWalletApp(
                                                     }
                                                 },
                                                 onOpenExit = {
+                                                    sparkViewModel.setExitLeafScope(SparkExitLeafScope.AUTO)
+                                                    navController.navigate(Screen.SparkExit.route)
+                                                },
+                                                onOpenRecovery = {
+                                                    sparkViewModel.setExitLeafScope(
+                                                        SparkExitLeafScope.RECOVERABLE_ONLY,
+                                                    )
                                                     navController.navigate(Screen.SparkExit.route)
                                                 },
                                                 onFetchInstantClaimQuote = { txid, vout ->
@@ -4804,7 +4653,7 @@ fun IbisWalletApp(
                                                                 // claimDepositNow refreshes wallet state
                                                                 // itself. A Deferred outcome is ordinary:
                                                                 // the ceiling stands and the SDK retries
-                                                                // on its own — say so, don't error.
+                                                                // on its own - say so, don't error.
                                                                 when (
                                                                     sparkViewModel.claimDepositNow(
                                                                         quote.txid,
@@ -4853,6 +4702,8 @@ fun IbisWalletApp(
                                                 layer1BlockHeight = walletState.blockHeight,
                                                 mempoolUrl = mempoolUrl,
                                                 mempoolServer = mempoolServer,
+                                                arkExplorer = arkExplorer,
+                                                arkExplorerUrl = arkExplorerUrl,
                                                 movementLabels = arkMovementLabels,
                                                 addressLabels = arkAddressLabels,
                                                 onTogglePrivacy = { viewModel.togglePrivacyMode() },
@@ -4910,6 +4761,16 @@ fun IbisWalletApp(
                                                             visibleArkState.walletId ?: activeWalletId,
                                                         )
                                                     },
+                                                // Armed auto-backup that has already produced a
+                                                // snapshot protects the wallet - the required
+                                                // popup must not nag before the debounced write.
+                                                autoDbBackupManaged =
+                                                    arkAutoDbBackupEnabled &&
+                                                        !arkAutoDbBackupFolderUri.isNullOrBlank() &&
+                                                        (
+                                                            arkAutoDbBackupLastMs > 0L ||
+                                                                arkLatestAutoDbBackup != null
+                                                            ),
                                                 backupAlertDismissed =
                                                     (visibleArkState.walletId ?: activeWalletId)?.let { dialogWalletId ->
                                                         dialogWalletId in arkBackupAlertDismissedWalletIds
@@ -4956,9 +4817,6 @@ fun IbisWalletApp(
                                                 onTogglePrivacy = { viewModel.togglePrivacyMode() },
                                                 liquidAddressLabels = liquidAddressLabels,
                                                 liquidTransactionLabels = liquidTransactionLabels,
-                                                lookupPendingLightningPayment = { txid ->
-                                                    liquidViewModel.getPendingLightningPaymentSessionForTxid(txid)
-                                                },
                                                 onSaveLiquidTransactionLabel = { txid, label ->
                                                     activeWalletId?.let { walletId ->
                                                         liquidViewModel.saveLiquidTransactionLabel(walletId, txid, label)
@@ -4985,11 +4843,10 @@ fun IbisWalletApp(
                                                         liquidViewModel.deleteLiquidAddressLabel(walletId, address)
                                                     }
                                                 },
-                                                searchTransactions = { query, includeSwap, includeLightning, includeNative, includeUsdt, limit ->
+                                                searchTransactions = { query, includeSwap, includeNative, includeUsdt, limit ->
                                                     liquidViewModel.searchTransactions(
                                                         query = query,
                                                         includeSwap = includeSwap,
-                                                        includeLightning = includeLightning,
                                                         includeNative = includeNative,
                                                         includeUsdt = includeUsdt,
                                                         limit = limit,
@@ -4997,7 +4854,6 @@ fun IbisWalletApp(
                                                 },
                                                 onToggleDenomination = toggleLayer2Denomination,
                                                 onScanQrResult = handleLayer2ScanQrResult,
-                                                boltzRescueMnemonic = boltzRescueMnemonic,
                                                 liquidState = visibleLiquidState,
                                                 onSyncLiquid = { liquidViewModel.syncLiquidWallet() },
                                                 isLiquidConnected = isLiquidConnected,
@@ -5052,7 +4908,7 @@ fun IbisWalletApp(
                                             },
                                             feeEstimationState = feeEstimationState,
                                             minFeeRate = lightningMinFeeRate,
-                                            onRefreshFees = { viewModel.fetchFeeEstimates() },
+                                            onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
                                             onBumpFee = { txid, feeRate ->
                                                 requireSpendAuth {
                                                     lightningNodeViewModel.bumpOnchainFee(
@@ -5129,11 +4985,10 @@ fun IbisWalletApp(
                                                 )
                                             },
                                             onFetchTxVsize = { txid -> viewModel.fetchTransactionVsize(txid) },
-                                            onRefreshFees = { viewModel.fetchFeeEstimates() },
+                                            onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
                                             onSync = { viewModel.sync() },
                                             onManageWallets = { navController.navigate(Screen.ManageWallets.route) },
                                             onScanQrResult = handleScanQrResult,
-                                            boltzRescueMnemonic = boltzRescueMnemonic,
                                             showLayer2RequiredPlaceholder = !isLayer2Enabled && isActiveWalletLiquidWatchOnly,
                                             onOpenSettings = { navController.navigate(Screen.Layer2Options.route) },
                                             isElectrumConnected = uiState.isConnected,
@@ -5155,6 +5010,35 @@ fun IbisWalletApp(
                                             },
                                             dustUtxoCount = balanceDustCount,
                                             onReviewDust = { navController.navigate(Screen.AllUtxos.route) },
+                                            payjoinState = payjoinState,
+                                            onApprovePayjoinProposal = { id ->
+                                                requireSpendAuth { viewModel.approvePendingPayjoinProposal(id) }
+                                            },
+                                            onBroadcastPayjoinSenderFallback = { id ->
+                                                if (payjoinState.activeSenderSession?.requiresSpendAuth == true) {
+                                                    requireSpendAuth { viewModel.broadcastPayjoinSenderFallback(id) }
+                                                } else {
+                                                    viewModel.broadcastPayjoinSenderFallback(id)
+                                                }
+                                            },
+                                            onCancelPayjoinSenderSession = { id ->
+                                                viewModel.cancelPayjoinSenderSession(id)
+                                            },
+                                            onDismissPayjoinSenderSession = {
+                                                viewModel.dismissPayjoinSession(PayjoinRole.SENDER)
+                                            },
+                                            onBroadcastPayjoinReceiverFallback = { id ->
+                                                viewModel.broadcastPayjoinReceiverFallback(id)
+                                            },
+                                            onCancelPayjoinReceiverSession = { id ->
+                                                viewModel.cancelPayjoinReceiverSession(id)
+                                            },
+                                            onConfirmPayjoinReceiverSpend = { id ->
+                                                requireSpendAuth { viewModel.confirmPayjoinReceiverSpend(id) }
+                                            },
+                                            onDismissPayjoinReceiverSession = {
+                                                viewModel.dismissPayjoinSession(PayjoinRole.RECEIVER)
+                                            },
                                         )
                                     }
                                 }
@@ -5215,11 +5099,10 @@ fun IbisWalletApp(
                                         )
                                     },
                                     onFetchTxVsize = { txid -> viewModel.fetchTransactionVsize(txid) },
-                                    onRefreshFees = { viewModel.fetchFeeEstimates() },
+                                    onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
                                     onSync = { viewModel.sync() },
                                     onManageWallets = { navController.navigate(Screen.ManageWallets.route) },
                                     onScanQrResult = handleScanQrResult,
-                                    boltzRescueMnemonic = boltzRescueMnemonic,
                                     showLayer2RequiredPlaceholder = !isLayer2Enabled && isActiveWalletLiquidWatchOnly,
                                     onOpenSettings = { navController.navigate(Screen.Layer2Options.route) },
                                     isElectrumConnected = uiState.isConnected,
@@ -5241,6 +5124,35 @@ fun IbisWalletApp(
                                     },
                                     dustUtxoCount = balanceDustCount,
                                     onReviewDust = { navController.navigate(Screen.AllUtxos.route) },
+                                    payjoinState = payjoinState,
+                                    onApprovePayjoinProposal = { id ->
+                                        requireSpendAuth { viewModel.approvePendingPayjoinProposal(id) }
+                                    },
+                                    onBroadcastPayjoinSenderFallback = { id ->
+                                        if (payjoinState.activeSenderSession?.requiresSpendAuth == true) {
+                                            requireSpendAuth { viewModel.broadcastPayjoinSenderFallback(id) }
+                                        } else {
+                                            viewModel.broadcastPayjoinSenderFallback(id)
+                                        }
+                                    },
+                                    onCancelPayjoinSenderSession = { id ->
+                                        viewModel.cancelPayjoinSenderSession(id)
+                                    },
+                                    onDismissPayjoinSenderSession = {
+                                        viewModel.dismissPayjoinSession(PayjoinRole.SENDER)
+                                    },
+                                    onBroadcastPayjoinReceiverFallback = { id ->
+                                        viewModel.broadcastPayjoinReceiverFallback(id)
+                                    },
+                                    onCancelPayjoinReceiverSession = { id ->
+                                        viewModel.cancelPayjoinReceiverSession(id)
+                                    },
+                                    onConfirmPayjoinReceiverSpend = { id ->
+                                        requireSpendAuth { viewModel.confirmPayjoinReceiverSpend(id) }
+                                    },
+                                    onDismissPayjoinReceiverSession = {
+                                        viewModel.dismissPayjoinSession(PayjoinRole.RECEIVER)
+                                    },
                                 )
                             }
                         }
@@ -5256,8 +5168,6 @@ fun IbisWalletApp(
                         val layer2SendDraft by liquidViewModel.sendDraft.collectAsStateWithLifecycle()
                         val liquidSendState by liquidViewModel.sendState.collectAsStateWithLifecycle()
                         val liquidUtxos by liquidViewModel.allLiquidUtxos.collectAsStateWithLifecycle()
-                        val pendingSubmarineSwap by liquidViewModel.pendingSubmarineSwap.collectAsStateWithLifecycle()
-                        val sendBoltzRescueMnemonic by liquidViewModel.boltzRescueMnemonic.collectAsStateWithLifecycle()
 
                         // Collect preSelectedUtxo directly here to ensure fresh value
                         val currentPreSelectedUtxo by viewModel.preSelectedUtxo.collectAsStateWithLifecycle()
@@ -5353,6 +5263,9 @@ fun IbisWalletApp(
                                                     },
                                                     externalOriginOrigin = sendExternalOriginNotice,
                                                     onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
+                                                    onPaymentComplete = {
+                                                        navigateToBalanceAfterPayment { lightningNodeViewModel.refresh() }
+                                                    },
                                                 )
                                             } else if (isSparkAvailable) {
                                                 val sparkSendDraft by
@@ -5396,6 +5309,9 @@ fun IbisWalletApp(
                                                     },
                                                     externalOriginOrigin = sendExternalOriginNotice,
                                                     onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
+                                                    onPaymentComplete = {
+                                                        navigateToBalanceAfterPayment { sparkViewModel.refresh() }
+                                                    },
                                                 )
                                             } else if (isArkAvailable) {
                                                 val arkSendDraft by
@@ -5427,9 +5343,13 @@ fun IbisWalletApp(
                                                         requireSpendAuth { arkViewModel.sendPreparedMany() }
                                                     },
                                                     onResetSend = { arkViewModel.resetSendState() },
+                                                     onCancelPrepare = { arkViewModel.cancelPrepareSend() },
                                                     onToggleDenomination = toggleLayer2Denomination,
                                                     externalOriginOrigin = sendExternalOriginNotice,
                                                     onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
+                                                    onPaymentComplete = {
+                                                        navigateToBalanceAfterPayment { arkViewModel.refresh() }
+                                                    },
                                                 )
                                             } else {
                                                 LiquidSendScreen(
@@ -5437,7 +5357,6 @@ fun IbisWalletApp(
                                                 btcPrice = btcPrice,
                                                 fiatCurrency = priceCurrency,
                                                 privacyMode = privacyMode,
-                                                boltzEnabled = liquidViewModel.isBoltzEnabled() && !isActiveWalletLiquidWatchOnly,
                                                 isLiquidWatchOnly = walletState.activeWallet?.let {
                                                     liquidViewModel.isLiquidWatchOnly(it.id)
                                                 } == true,
@@ -5467,55 +5386,16 @@ fun IbisWalletApp(
                                                         label = label,
                                                     )
                                                 },
-                                                onPreviewLightningPayment = { paymentInput, kind, amountSats, feeRate, selectedUtxos, label ->
-                                                    liquidViewModel.previewLightningPayment(
-                                                        paymentInput = paymentInput,
-                                                        kind = kind,
-                                                        amountSats = amountSats,
-                                                        feeRate = feeRate,
-                                                        selectedUtxos = selectedUtxos,
-                                                        label = label,
-                                                    )
-                                                },
-                                                onSendLBTC = { address, amountSats, feeRate, selectedUtxos, isMaxSend, label ->
+                                                onSignLiquidSend = {
                                                     requireSpendAuth {
-                                                        liquidViewModel.sendLBTC(
-                                                            address = address,
-                                                            amountSats = amountSats,
-                                                            feeRate = feeRate,
-                                                            selectedUtxos = selectedUtxos,
-                                                            isMaxSend = isMaxSend,
-                                                            label = label,
-                                                        )
+                                                        liquidViewModel.signLiquidSend()
                                                     }
                                                 },
-                                                onSendLBTCMulti = { recipients, feeRate, selectedUtxos, label ->
-                                                    requireSpendAuth {
-                                                        liquidViewModel.sendLBTCMulti(
-                                                            recipients = recipients,
-                                                            feeRate = feeRate,
-                                                            selectedUtxos = selectedUtxos,
-                                                            label = label,
-                                                        )
-                                                    }
+                                                onBroadcastSignedLiquidSend = {
+                                                    liquidViewModel.broadcastSignedLiquidSend()
                                                 },
-                                                onResolveLightningPayment = { paymentInput, kind, amountSats, feeRate, selectedUtxos, label ->
-                                                    liquidViewModel.resolveLightningPaymentReview(
-                                                        paymentInput = paymentInput,
-                                                        kind = kind,
-                                                        amountSats = amountSats,
-                                                        feeRate = feeRate,
-                                                        selectedUtxos = selectedUtxos,
-                                                        label = label,
-                                                    )
-                                                },
-                                                onConfirmLightningPayment = { selectedUtxos, label ->
-                                                    requireSpendAuth {
-                                                        liquidViewModel.confirmLightningPayment(
-                                                            selectedUtxos = selectedUtxos,
-                                                            label = label,
-                                                        )
-                                                    }
+                                                onClearSignedLiquidSend = {
+                                                    liquidViewModel.clearSignedLiquidSend()
                                                 },
                                                 onCreatePset = { address, amountSats, feeRate, selectedUtxos, isMaxSend, label ->
                                                     liquidViewModel.createUnsignedPset(
@@ -5537,18 +5417,6 @@ fun IbisWalletApp(
                                                         label = label,
                                                     )
                                                 },
-                                                onSendAsset = { address, amount, assetId, feeRate, selectedUtxos, label ->
-                                                    requireSpendAuth {
-                                                        liquidViewModel.sendAsset(
-                                                            address = address,
-                                                            amount = amount,
-                                                            assetId = assetId,
-                                                            feeRate = feeRate,
-                                                            selectedUtxos = selectedUtxos,
-                                                            label = label,
-                                                        )
-                                                    }
-                                                },
                                                 onCreateAssetPset = { address, amount, assetId, feeRate, selectedUtxos, label ->
                                                     liquidViewModel.createUnsignedAssetPset(
                                                         address = address,
@@ -5559,11 +5427,6 @@ fun IbisWalletApp(
                                                         label = label,
                                                     )
                                                 },
-                                                pendingSubmarineSwap = pendingSubmarineSwap,
-                                                boltzRescueMnemonic = sendBoltzRescueMnemonic,
-                                                onRetryPendingLightningRefund = { swapId ->
-                                                    liquidViewModel.retryPendingLightningRefund(swapId)
-                                                },
                                                 preSelectedUtxo = currentPreSelectedLiquidUtxo,
                                                 onClearPreSelectedUtxo = { liquidViewModel.clearPreSelectedLiquidUtxo() },
                                                 onClearDraft = { liquidViewModel.clearSendDraft() },
@@ -5571,6 +5434,9 @@ fun IbisWalletApp(
                                                 onToggleDenomination = toggleLayer2Denomination,
                                                 externalOriginOrigin = sendExternalOriginNotice,
                                                 onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
+                                                onPaymentComplete = {
+                                                    navigateToBalanceAfterPayment { liquidViewModel.syncLiquidWallet() }
+                                                },
                                             )
                                             }
                                         } else if (isLightningAvailable) {
@@ -5595,7 +5461,7 @@ fun IbisWalletApp(
                                                   isNodeConnected = visibleLightningConnected,
                                                 isNodeConnecting = visibleLightningConnecting,
                                                 connectionTarget = visibleLightningState.displayTarget(),
-                                                onRefreshFees = { viewModel.fetchFeeEstimates() },
+                                                onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
                                                 onClearPreSelectedUtxo = {
                                                     lightningNodeViewModel.clearPreSelectedOnchainUtxo()
                                                 },
@@ -5639,6 +5505,9 @@ fun IbisWalletApp(
                                                     lightningNodeViewModel.resetOnchainSendState()
                                                 },
                                                 onToggleDenomination = toggleLayer1Denomination,
+                                                onPaymentComplete = {
+                                                    navigateToBalanceAfterPayment { lightningNodeViewModel.refresh() }
+                                                },
                                             )
                                         } else {
                                             SendScreen(
@@ -5662,14 +5531,21 @@ fun IbisWalletApp(
                                                   dryRunResult = dryRunResult,
                                                   isDryRunInProgress = isDryRunInProgress,
                                                   isRecipientSelfTransfer = sendRecipientIsSelfTransfer,
-                                                  onEstimateFee = { address, amount, feeRate, selectedUtxos, isMaxSend ->
-                                                      viewModel.estimateFee(address, amount, feeRate, selectedUtxos, isMaxSend)
+                                                  onEstimateFee = { address, amount, feeRate, selectedUtxos, isMaxSend, excludeSp ->
+                                                      viewModel.estimateFee(
+                                                          address,
+                                                          amount,
+                                                          feeRate,
+                                                          selectedUtxos,
+                                                          isMaxSend,
+                                                          excludeSilentPaymentUtxos = excludeSp,
+                                                      )
                                                   },
                                                 onEstimateFeeMulti = { recipients, feeRate, selectedUtxos ->
                                                     viewModel.estimateFeeMulti(recipients, feeRate, selectedUtxos)
                                                 },
                                                 onClearDryRun = { viewModel.clearDryRunResult() },
-                                                onRefreshFees = { viewModel.fetchFeeEstimates() },
+                                                onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
                                                 onClearPreSelectedUtxo = { viewModel.clearPreSelectedUtxo() },
                                                 onUpdateDraft = { draft -> viewModel.updateSendScreenDraft(draft) },
                                                 onCheckSelfTransferAddress = { address ->
@@ -5680,30 +5556,49 @@ fun IbisWalletApp(
                                                     true
                                                 },
                                                 onHandleRecipientInput = handleLayer1RecipientInput,
-                                                onSend = { address, amount, feeRate, selectedUtxos, label, isMaxSend, precomputedFeeSats ->
+                                                sendSigningState = sendSigningState,
+                                                onSignSend = { address, amount, feeRate, selectedUtxos, precomputedFeeSats, excludeSp ->
                                                     requireSpendAuth {
-                                                        viewModel.sendBitcoin(
+                                                        viewModel.signBitcoinSend(
                                                             address,
                                                             amount,
                                                             feeRate,
                                                             selectedUtxos,
-                                                            label,
-                                                            isMaxSend,
+                                                            precomputedFeeSats,
+                                                            excludeSilentPaymentUtxos = excludeSp,
+                                                        )
+                                                    }
+                                                },
+                                                onSignSendMulti = { recipients, feeRate, selectedUtxos, precomputedFeeSats ->
+                                                    requireSpendAuth {
+                                                        viewModel.signBitcoinSendMulti(
+                                                            recipients,
+                                                            feeRate,
+                                                            selectedUtxos,
                                                             precomputedFeeSats,
                                                         )
                                                     }
                                                 },
-                                            onSendMulti = { recipients, feeRate, selectedUtxos, label, precomputedFeeSats ->
-                                                requireSpendAuth {
-                                                    viewModel.sendBitcoinMulti(
+                                                onBroadcastSignedSend = { label ->
+                                                    viewModel.broadcastSignedBitcoinSend(label)
+                                                },
+                                                onClearSignedSend = { viewModel.clearSignedBitcoinSend() },
+                                                onExportUnsigned = { address, amount, feeRate, selectedUtxos, excludeSp ->
+                                                    viewModel.buildUnsignedBitcoinSend(
+                                                        address,
+                                                        amount,
+                                                        feeRate,
+                                                        selectedUtxos,
+                                                        excludeSilentPaymentUtxos = excludeSp,
+                                                    )
+                                                },
+                                                onExportUnsignedMulti = { recipients, feeRate, selectedUtxos ->
+                                                    viewModel.buildUnsignedBitcoinSendMulti(
                                                         recipients,
                                                         feeRate,
                                                         selectedUtxos,
-                                                        label,
-                                                        precomputedFeeSats,
                                                     )
-                                                }
-                                            },
+                                                },
                                             onCreatePsbt = {
                                                     address,
                                                     amount,
@@ -5729,9 +5624,39 @@ fun IbisWalletApp(
                                             onNavigateToSign = {
                                                 navController.navigate(Screen.SignTransaction.route)
                                             },
+                                            onSendComplete = {
+                                                navigateToBalanceAfterPayment { }
+                                            },
                                             onToggleDenomination = toggleLayer1Denomination,
                                             externalOriginOrigin = sendExternalOriginNotice,
                                             onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
+                                            payjoinEnabled = viewModel.isPayjoinEnabled(),
+                                            payjoinState = payjoinState,
+                                            onStartPayjoinSend = { rawUri, feeRate, label, payjoinRequired, onStarted ->
+                                                viewModel.startPayjoinSend(
+                                                    rawBip21Uri = rawUri,
+                                                    feeRate = feeRate,
+                                                    label = label,
+                                                    payjoinRequired = payjoinRequired,
+                                                    onStarted = onStarted,
+                                                )
+                                            },
+                                            onApprovePayjoinProposal = { id ->
+                                                requireSpendAuth { viewModel.approvePendingPayjoinProposal(id) }
+                                            },
+                                            onBroadcastPayjoinFallback = { id ->
+                                                if (payjoinState.activeSenderSession?.requiresSpendAuth == true) {
+                                                    requireSpendAuth { viewModel.broadcastPayjoinSenderFallback(id) }
+                                                } else {
+                                                    viewModel.broadcastPayjoinSenderFallback(id)
+                                                }
+                                            },
+                                            onCancelPayjoinSession = { id ->
+                                                viewModel.cancelPayjoinSenderSession(id)
+                                            },
+                                            onDismissPayjoinSession = {
+                                                viewModel.dismissPayjoinSession(PayjoinRole.SENDER)
+                                            },
                                         )
                                     }
                                 }
@@ -5760,14 +5685,21 @@ fun IbisWalletApp(
                                     dryRunResult = dryRunResult,
                                     isDryRunInProgress = isDryRunInProgress,
                                     isRecipientSelfTransfer = sendRecipientIsSelfTransfer,
-                                    onEstimateFee = { address, amount, feeRate, selectedUtxos, isMaxSend ->
-                                        viewModel.estimateFee(address, amount, feeRate, selectedUtxos, isMaxSend)
+                                    onEstimateFee = { address, amount, feeRate, selectedUtxos, isMaxSend, excludeSp ->
+                                        viewModel.estimateFee(
+                                            address,
+                                            amount,
+                                            feeRate,
+                                            selectedUtxos,
+                                            isMaxSend,
+                                            excludeSilentPaymentUtxos = excludeSp,
+                                        )
                                     },
                                     onEstimateFeeMulti = { recipients, feeRate, selectedUtxos ->
                                         viewModel.estimateFeeMulti(recipients, feeRate, selectedUtxos)
                                     },
                                     onClearDryRun = { viewModel.clearDryRunResult() },
-                                    onRefreshFees = { viewModel.fetchFeeEstimates() },
+                                    onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
                                     onClearPreSelectedUtxo = { viewModel.clearPreSelectedUtxo() },
                                     onUpdateDraft = { draft -> viewModel.updateSendScreenDraft(draft) },
                                     onCheckSelfTransferAddress = { address ->
@@ -5778,29 +5710,48 @@ fun IbisWalletApp(
                                         true
                                     },
                                     onHandleRecipientInput = handleLayer1RecipientInput,
-                                    onSend = { address, amount, feeRate, selectedUtxos, label, isMaxSend, precomputedFeeSats ->
+                                    sendSigningState = sendSigningState,
+                                    onSignSend = { address, amount, feeRate, selectedUtxos, precomputedFeeSats, excludeSp ->
                                         requireSpendAuth {
-                                            viewModel.sendBitcoin(
+                                            viewModel.signBitcoinSend(
                                                 address,
                                                 amount,
                                                 feeRate,
                                                 selectedUtxos,
-                                                label,
-                                                isMaxSend,
+                                                precomputedFeeSats,
+                                                excludeSilentPaymentUtxos = excludeSp,
+                                            )
+                                        }
+                                    },
+                                    onSignSendMulti = { recipients, feeRate, selectedUtxos, precomputedFeeSats ->
+                                        requireSpendAuth {
+                                            viewModel.signBitcoinSendMulti(
+                                                recipients,
+                                                feeRate,
+                                                selectedUtxos,
                                                 precomputedFeeSats,
                                             )
                                         }
                                     },
-                                    onSendMulti = { recipients, feeRate, selectedUtxos, label, precomputedFeeSats ->
-                                        requireSpendAuth {
-                                            viewModel.sendBitcoinMulti(
-                                                recipients,
-                                                feeRate,
-                                                selectedUtxos,
-                                                label,
-                                                precomputedFeeSats,
-                                            )
-                                        }
+                                    onBroadcastSignedSend = { label ->
+                                        viewModel.broadcastSignedBitcoinSend(label)
+                                    },
+                                    onClearSignedSend = { viewModel.clearSignedBitcoinSend() },
+                                    onExportUnsigned = { address, amount, feeRate, selectedUtxos, excludeSp ->
+                                        viewModel.buildUnsignedBitcoinSend(
+                                            address,
+                                            amount,
+                                            feeRate,
+                                            selectedUtxos,
+                                            excludeSilentPaymentUtxos = excludeSp,
+                                        )
+                                    },
+                                    onExportUnsignedMulti = { recipients, feeRate, selectedUtxos ->
+                                        viewModel.buildUnsignedBitcoinSendMulti(
+                                            recipients,
+                                            feeRate,
+                                            selectedUtxos,
+                                        )
                                     },
                                     onCreatePsbt = {
                                             address,
@@ -5827,9 +5778,39 @@ fun IbisWalletApp(
                                     onNavigateToSign = {
                                         navController.navigate(Screen.SignTransaction.route)
                                     },
+                                    onSendComplete = {
+                                        navigateToBalanceAfterPayment { }
+                                    },
                                     onToggleDenomination = toggleLayer1Denomination,
                                     externalOriginOrigin = sendExternalOriginNotice,
                                     onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
+                                    payjoinEnabled = viewModel.isPayjoinEnabled(),
+                                    payjoinState = payjoinState,
+                                    onStartPayjoinSend = { rawUri, feeRate, label, payjoinRequired, onStarted ->
+                                        viewModel.startPayjoinSend(
+                                            rawBip21Uri = rawUri,
+                                            feeRate = feeRate,
+                                            label = label,
+                                            payjoinRequired = payjoinRequired,
+                                            onStarted = onStarted,
+                                        )
+                                    },
+                                    onApprovePayjoinProposal = { id ->
+                                        requireSpendAuth { viewModel.approvePendingPayjoinProposal(id) }
+                                    },
+                                    onBroadcastPayjoinFallback = { id ->
+                                        if (payjoinState.activeSenderSession?.requiresSpendAuth == true) {
+                                            requireSpendAuth { viewModel.broadcastPayjoinSenderFallback(id) }
+                                        } else {
+                                            viewModel.broadcastPayjoinSenderFallback(id)
+                                        }
+                                    },
+                                    onCancelPayjoinSession = { id ->
+                                        viewModel.cancelPayjoinSenderSession(id)
+                                    },
+                                    onDismissPayjoinSession = {
+                                        viewModel.dismissPayjoinSession(PayjoinRole.SENDER)
+                                    },
                                 )
                             }
                         }
@@ -5851,6 +5832,11 @@ fun IbisWalletApp(
                             )
                         },
                     ) {
+                        // Held key material is app-level state (it has to survive the
+                        // auth gate), so drop it when this destination is torn down.
+                        DisposableEffect(Unit) {
+                            onDispose { keyMaterialToShow = null }
+                        }
                         ManageWalletsScreen(
                             wallets = wallets,
                             dateFormat = balanceDateFormat,
@@ -5864,7 +5850,7 @@ fun IbisWalletApp(
                                     launchSingleTop = true
                                 }
                             },
-                            onViewWallet = { wallet, onResult ->
+                            onViewWallet = { wallet ->
                                 requireSensitiveAuth {
                                     val keyMaterial = viewModel.getKeyMaterial(wallet.id)
                                     val liquidDescriptor = viewModel.getLiquidDescriptor(wallet.id)
@@ -5887,15 +5873,18 @@ fun IbisWalletApp(
                                             )
                                         }
                                     if (info == null) {
-                                        // Never silently swallow — the user authenticated
+                                        // Never silently swallow - the user authenticated
                                         // and expects to see the key material.
                                         scope.launch {
                                             snackbarHostState.showSnackbar(keyMaterialUnavailableMessage)
                                         }
+                                    } else {
+                                        keyMaterialToShow = info
                                     }
-                                    onResult(info)
                                 }
                             },
+                            keyMaterialInfo = keyMaterialToShow,
+                            onDismissKeyMaterial = { keyMaterialToShow = null },
                             onDeleteWallet = { wallet ->
                                 scope.launch {
                                     // L2 data first so a crash cannot orphan bark dirs without metadata.
@@ -5907,7 +5896,7 @@ fun IbisWalletApp(
                                 }
                             },
                             arkDeleteRiskForWallet = { walletId ->
-                                // Always assess: a disabled-Ark wallet can still hold
+                                // Always assess - a disabled-Ark wallet can still hold
                                 // VTXOs / a session DB (assessDeleteRisk detects
                                 // hasSessionDb), and deleting with a generic prompt
                                 // would silently strand funds.
@@ -5922,11 +5911,8 @@ fun IbisWalletApp(
                             onSelectWallet = { wallet ->
                                 requestWalletSelection(wallet.id, navigateToBalance = true)
                             },
-                            onSignMessage = { walletId, address, message ->
-                                viewModel.signMessage(walletId, address, message)
-                            },
-                            onVerifyMessage = { address, message, signature ->
-                                viewModel.verifyMessage(address, message, signature)
+                            onOpenSignMessage = { walletId ->
+                                navController.navigate(Screen.SignMessage.createRoute(walletId))
                             },
                             onExportBip329Labels = { walletId, uri, labelScope ->
                                 scope.launch {
@@ -5957,7 +5943,7 @@ fun IbisWalletApp(
                                             return@launch
                                         }
 
-                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        withContext(Dispatchers.IO) {
                                             context.contentResolver.openOutputStream(uri)?.use { stream ->
                                                 stream.write(content.toByteArray(Charsets.UTF_8))
                                             } ?: throw IllegalStateException("Could not open output stream")
@@ -5975,7 +5961,7 @@ fun IbisWalletApp(
                                 scope.launch {
                                     try {
                                         val content =
-                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            withContext(Dispatchers.IO) {
                                                 context.contentResolver.openInputStream(uri)?.use {
                                                     it.readBytesWithLimit(InputLimits.BACKUP_FILE_BYTES).toString(Charsets.UTF_8)
                                                 } ?: throw IllegalStateException("Could not read file")
@@ -6155,8 +6141,9 @@ fun IbisWalletApp(
                             onReorderWallets = { orderedIds ->
                                 viewModel.reorderWallets(orderedIds)
                             },
-                            canReceiveSilentPayments = { walletId ->
-                                viewModel.canReceiveSilentPaymentsForWallet(walletId)
+                            isSilentPaymentEnabled = { walletId ->
+                                viewModel.canReceiveSilentPaymentsForWallet(walletId) &&
+                                    viewModel.isSilentPaymentEnabledForWallet(walletId)
                             },
                             getSilentPaymentScanStartHeight = { walletId ->
                                 viewModel.getSilentPaymentScanStartHeightForWallet(walletId)
@@ -6166,6 +6153,12 @@ fun IbisWalletApp(
                             onSetSilentPaymentScanStartHeight = { walletId, height ->
                                 viewModel.setSilentPaymentScanStartHeightForWallet(walletId, height)
                             },
+                            getWalletBirthdayHeight = { walletId ->
+                                viewModel.getWalletBirthdayHeight(walletId)
+                            },
+                            onSetWalletBirthdayHeight = { walletId, height ->
+                                viewModel.setWalletBirthdayHeight(walletId, height)
+                            },
                             onFullSync = { wallet ->
                                 if (liquidViewModel.isLiquidEnabledForWallet(wallet.id)) {
                                     liquidViewModel.requestFullSync(wallet.id)
@@ -6173,13 +6166,13 @@ fun IbisWalletApp(
                                 if (sparkViewModel.isSparkEnabledForWallet(wallet.id)) {
                                     sparkViewModel.syncWallet(wallet.id)
                                 }
-                                // Ark holds a single native session for the selected wallet only —
+                                // Ark holds a single native session for the selected wallet only -
                                 // never pull a background wallet in (it would evict the active one).
                                 if (
                                     wallet.id == walletState.activeWallet?.id &&
                                     arkViewModel.isArkEnabledForWallet(wallet.id)
                                 ) {
-                                    arkViewModel.fullSyncMailboxRecovery(wallet.id)
+                                    arkViewModel.refresh()
                                 }
                                 if (!wallet.isLiquidWatchOnly && !wallet.isLightningNode) {
                                     viewModel.fullSync(wallet.id)
@@ -6314,9 +6307,6 @@ fun IbisWalletApp(
                             )
                         },
                     ) {
-                        val checksumResult by it.savedStateHandle
-                            .getStateFlow<String?>("checksum_result", null)
-                            .collectAsStateWithLifecycle()
                         ImportWalletScreen(
                             onImport = { config ->
                                 viewModel.importWallet(config)
@@ -6324,14 +6314,85 @@ fun IbisWalletApp(
                             onImportLiquidWatchOnly = { name, ctDescriptor, gapLimit ->
                                 viewModel.importLiquidWatchOnlyWallet(name, ctDescriptor, gapLimit)
                             },
+                            onOpenMultisigWizard = {
+                                navController.navigate(Screen.MultisigImportWizard.route) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onBack = { navController.popBackStack() },
-                            prefillResult = checksumResult,
+                            prefillResult = checksumHandoff,
                             onChecksumResultConsumed = {
-                                it.savedStateHandle.remove<String?>("checksum_result")
+                                checksumHandoff = null
                             },
                             existingWalletNames = existingWalletNames,
                             isLoading = uiState.isLoading,
                             error = uiState.error,
+                        )
+                    }
+                    composable(
+                        route = Screen.MultisigImportWizard.route,
+                        enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) },
+                        exitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) },
+                        popEnterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { -it },
+                                animationSpec = tween(300),
+                            )
+                        },
+                        popExitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { it },
+                                animationSpec = tween(300),
+                            )
+                        },
+                    ) {
+                        MultisigWizardScreen(
+                            mode = MultisigWizardMode.IMPORT,
+                            availableSignerWallets = multisigSignerWallets,
+                            existingWalletNames = existingWalletNames,
+                            isLoading = uiState.isLoading,
+                            error = uiState.error,
+                            onDeriveCosignerKey = { walletId, scriptType, account, customPath ->
+                                (
+                                    viewModel.deriveMultisigCosignerKey(walletId, scriptType, account, customPath)
+                                        as? github.aeonbtc.ibiswallet.data.model.WalletResult.Success
+                                )?.data
+                            },
+                            onCreate = { config -> viewModel.importWallet(config) },
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
+                    composable(
+                        route = Screen.MultisigGenerateWizard.route,
+                        enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) },
+                        exitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) },
+                        popEnterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { -it },
+                                animationSpec = tween(300),
+                            )
+                        },
+                        popExitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { it },
+                                animationSpec = tween(300),
+                            )
+                        },
+                    ) {
+                        MultisigWizardScreen(
+                            mode = MultisigWizardMode.GENERATE,
+                            availableSignerWallets = multisigSignerWallets,
+                            existingWalletNames = existingWalletNames,
+                            isLoading = uiState.isLoading,
+                            error = uiState.error,
+                            onDeriveCosignerKey = { walletId, scriptType, account, customPath ->
+                                (
+                                    viewModel.deriveMultisigCosignerKey(walletId, scriptType, account, customPath)
+                                        as? github.aeonbtc.ibiswallet.data.model.WalletResult.Success
+                                )?.data
+                            },
+                            onCreate = { config -> viewModel.importWallet(config) },
+                            onBack = { navController.popBackStack() },
                         )
                     }
                     composable(
@@ -6353,6 +6414,10 @@ fun IbisWalletApp(
                     ) {
                         ChecksumHelperScreen(
                             onBack = { navController.popBackStack() },
+                            onUseForImport = { phrase ->
+                                checksumHandoff = phrase
+                                navController.popBackStack()
+                            },
                         )
                     }
                     composable(
@@ -6376,6 +6441,7 @@ fun IbisWalletApp(
                             onBack = { navController.popBackStack() },
                             onOpenChecksumHelper = { navController.navigate(Screen.ChecksumHelper.route) },
                             onOpenBroadcast = { navController.navigate(Screen.BroadcastTransaction.route) },
+                            onOpenSignMessage = { navController.navigate(Screen.SignMessage.createRoute()) },
                             onOpenVerifyMessage = { navController.navigate(Screen.VerifyMessage.route) },
                             onOpenDecoder = { navController.navigate(Screen.Decoder.route) },
                             onOpenSweepPrivateKey = { navController.navigate(Screen.SweepPrivateKey.route) },
@@ -6400,6 +6466,43 @@ fun IbisWalletApp(
                     ) {
                         VerifyMessageScreen(
                             onBack = { navController.popBackStack() },
+                            onVerify = { address, message, signature ->
+                                viewModel.verifyMessageVariant(address, message, signature)
+                            },
+                        )
+                    }
+                    composable(
+                        route = Screen.SignMessage.route,
+                        arguments =
+                            listOf(
+                                navArgument(Screen.SignMessage.WALLET_ID_ARG) {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
+                            ),
+                        enterTransition = { slideInHorizontally(initialOffsetX = { it }, animationSpec = tween(300)) },
+                        exitTransition = { slideOutHorizontally(targetOffsetX = { it }, animationSpec = tween(300)) },
+                        popEnterTransition = {
+                            slideInHorizontally(
+                                initialOffsetX = { -it },
+                                animationSpec = tween(300),
+                            )
+                        },
+                        popExitTransition = {
+                            slideOutHorizontally(
+                                targetOffsetX = { it },
+                                animationSpec = tween(300),
+                            )
+                        },
+                    ) { entry ->
+                        SignMessageScreen(
+                            wallets = wallets,
+                            initialWalletId = entry.arguments?.getString(Screen.SignMessage.WALLET_ID_ARG),
+                            onBack = { navController.popBackStack() },
+                            onSign = { walletId, address, message ->
+                                viewModel.signMessage(walletId, address, message)
+                            },
                         )
                     }
                     composable(
@@ -6444,6 +6547,11 @@ fun IbisWalletApp(
                             onGenerate = { config ->
                                 viewModel.generateWallet(config)
                             },
+                            onOpenMultisigWizard = {
+                                navController.navigate(Screen.MultisigGenerateWizard.route) {
+                                    launchSingleTop = true
+                                }
+                            },
                             onBack = { navController.popBackStack() },
                             existingWalletNames = existingWalletNames,
                             isLoading = uiState.isLoading,
@@ -6471,14 +6579,22 @@ fun IbisWalletApp(
                         SweepPrivateKeyScreen(
                             sweepState = sweepState,
                             isConnected = uiState.isConnected,
-                            onScanBalances = { wif -> viewModel.scanWifBalances(wif) },
+                            onScanBalances = { wif, dest, rate -> viewModel.scanWifBalances(wif, dest, rate) },
+                            onQuoteSweep = { wif, dest, rate -> viewModel.quoteSweepFees(wif, dest, rate) },
                             onSweep = { wif, dest, rate -> viewModel.sweepPrivateKey(wif, dest, rate) },
                             onReset = { viewModel.resetSweepState() },
                             onBack = { navController.popBackStack() },
                             isWifValid = { viewModel.isWifPrivateKey(it) },
+                            isDestinationValid = { viewModel.isValidSweepDestination(it) },
                             feeEstimationState = feeEstimationState,
                             minFeeRate = minFeeRate,
-                            onRefreshFees = { viewModel.fetchFeeEstimates() },
+                            onRefreshFees = { viewModel.fetchFeeEstimates(force = true) },
+                            useSats = layer1Denomination == SecureStorage.DENOMINATION_SATS,
+                            btcPrice = btcPrice,
+                            fiatCurrency = priceCurrency,
+                            privacyMode = privacyMode,
+                            mempoolUrl = mempoolUrl,
+                            mempoolServer = mempoolServer,
                         )
                     }
                     composable(
@@ -6541,8 +6657,11 @@ fun IbisWalletApp(
                         var dustMaxSats by remember(walletSettingsRefreshVersion) {
                             mutableLongStateOf(viewModel.getDustMaxSats())
                         }
-                        var dustExcludeFromAutoSelect by remember(walletSettingsRefreshVersion) {
-                            mutableStateOf(viewModel.getDustExcludeFromAutoSelect())
+                        var dustProtectionEnabled by remember(walletSettingsRefreshVersion) {
+                            mutableStateOf(viewModel.getDustProtectionEnabled())
+                        }
+                        var payjoinEnabled by remember(walletSettingsRefreshVersion) {
+                            mutableStateOf(viewModel.isPayjoinEnabled())
                         }
                         var nfcEnabled by remember(walletSettingsRefreshVersion) {
                             mutableStateOf(viewModel.isNfcEnabled())
@@ -6583,10 +6702,15 @@ fun IbisWalletApp(
                                 viewModel.setDustMaxSats(sats)
                                 dustMaxSats = sats
                             },
-                            dustExcludeFromAutoSelect = dustExcludeFromAutoSelect,
-                            onDustExcludeFromAutoSelectChange = { enabled ->
-                                viewModel.setDustExcludeFromAutoSelect(enabled)
-                                dustExcludeFromAutoSelect = enabled
+                            dustProtectionEnabled = dustProtectionEnabled,
+                            onDustProtectionEnabledChange = { enabled ->
+                                viewModel.setDustProtectionEnabled(enabled)
+                                dustProtectionEnabled = enabled
+                            },
+                            payjoinEnabled = payjoinEnabled,
+                            onPayjoinEnabledChange = { enabled ->
+                                viewModel.setPayjoinEnabled(enabled)
+                                payjoinEnabled = enabled
                             },
                             walletNotificationsEnabled = walletNotificationsEnabled,
                             walletNotificationDeliveryState = walletNotificationDeliveryState,
@@ -6645,7 +6769,7 @@ fun IbisWalletApp(
                                     // Start Tor for .onion fee source
                                     viewModel.startTor()
                                 } else if (wasOnion && !isNewUrlOnion) {
-                                    // Switched from .onion to clearnet — stop Tor if nothing else needs it
+                                    // Switched from .onion to clearnet - stop Tor if nothing else needs it
                                     viewModel.stopTor()
                                 }
                             },
@@ -6670,40 +6794,12 @@ fun IbisWalletApp(
                             },
                             currentMempoolServer = mempoolServer,
                             onMempoolServerChange = { newServer ->
-                                val wasOnion =
-                                    mempoolServer == SecureStorage.MEMPOOL_ONION ||
-                                        (
-                                            mempoolServer == SecureStorage.MEMPOOL_CUSTOM &&
-                                                isOnionHostUrl(customMempoolUrl)
-                                        )
                                 viewModel.setMempoolServer(newServer)
-                                val isNowOnion =
-                                    newServer == SecureStorage.MEMPOOL_ONION ||
-                                        (
-                                            newServer == SecureStorage.MEMPOOL_CUSTOM &&
-                                                isOnionHostUrl(customMempoolUrl)
-                                        )
-                                if (isNowOnion && !viewModel.isTorReady()) {
-                                    viewModel.startTor()
-                                } else if (wasOnion && !isNowOnion) {
-                                    viewModel.stopTor()
-                                }
                             },
                             customMempoolUrl = customMempoolUrl,
                             onCustomMempoolUrlSave = { newUrl ->
-                                val wasOnion =
-                                    mempoolServer == SecureStorage.MEMPOOL_ONION ||
-                                        isOnionHostUrl(customMempoolUrl)
                                 customMempoolUrl = newUrl
                                 viewModel.setCustomMempoolUrl(newUrl)
-                                val isNowOnion =
-                                    mempoolServer == SecureStorage.MEMPOOL_ONION ||
-                                        isOnionHostUrl(newUrl)
-                                if (isNowOnion && !viewModel.isTorReady()) {
-                                    viewModel.startTor()
-                                } else if (wasOnion && !isNowOnion) {
-                                    viewModel.stopTor()
-                                }
                             },
                             currentSwipeMode = swipeMode,
                             onSwipeModeChange = { mode ->
@@ -6721,16 +6817,13 @@ fun IbisWalletApp(
                             onTypefaceChange = { selectedTypeface ->
                                 viewModel.setTypeface(selectedTypeface)
                             },
-                            isLiquidAvailable = isAnyLayer2Enabled,
                             torStatus = torState.status,
+                            torBootstrapProgress = torState.bootstrapProgress,
                             onOpenBitcoinElectrum = {
                                 navController.navigate(Screen.ElectrumConfig.route) {
                                     launchSingleTop = true
                                 }
                             },
-                            appUpdateCheckEnabled = appUpdateCheckEnabled,
-                            onAppUpdateCheckEnabledChange = ::updateAppUpdateCheckEnabled,
-                            appUpdateStatus = appUpdateStatus,
                             onBack = { navController.popBackStack() },
                         )
                     }
@@ -6753,6 +6846,9 @@ fun IbisWalletApp(
                     ) {
                         var customLiquidExplorerUrl by remember(liquidSettingsRefreshVersion) {
                             mutableStateOf(liquidViewModel.getCustomLiquidExplorerUrl())
+                        }
+                        var customArkExplorerUrl by remember(arkExplorer) {
+                            mutableStateOf(arkViewModel.getArkCustomExplorerUrl())
                         }
                         Layer2OptionsScreen(
                             liquidEnabled = isLayer2Enabled,
@@ -6785,16 +6881,12 @@ fun IbisWalletApp(
                                 }
                             },
                             onOpenLightningNodeConnection = {
-                                // Layer 2 Options: add a new Lightning Node wallet
+                                // Layer 2 Options - add a new Lightning Node wallet
                                 navController.navigate(Screen.LightningNodeConnection.createRoute())
                             },
                             currentDenomination = layer2Denomination,
                             onDenominationChange = { newDenomination ->
                                 liquidViewModel.setDenomination(newDenomination)
-                            },
-                            currentBoltzApiSource = boltzApiSource,
-                            onBoltzApiSourceChange = { newSource ->
-                                liquidViewModel.setBoltzApiSource(newSource)
                             },
                             currentSideSwapApiSource = sideSwapApiSource,
                             onSideSwapApiSourceChange = { newSource ->
@@ -6827,7 +6919,17 @@ fun IbisWalletApp(
                                     viewModel.stopTor()
                                 }
                             },
+                            currentArkExplorer = arkExplorer,
+                            onArkExplorerChange = { newExplorer ->
+                                arkViewModel.setArkExplorer(newExplorer)
+                            },
+                            customArkExplorerUrl = customArkExplorerUrl,
+                            onCustomArkExplorerUrlSave = { newUrl ->
+                                customArkExplorerUrl = newUrl
+                                arkViewModel.setArkCustomExplorerUrl(newUrl)
+                            },
                             layer2TorStatus = arkTorState.status,
+                            layer2TorBootstrapProgress = arkTorState.bootstrapProgress,
                             onOpenLiquidElectrum = {
                                 navController.navigate(Screen.LiquidServerConfig.route) {
                                     launchSingleTop = true
@@ -6863,8 +6965,8 @@ fun IbisWalletApp(
                     ) { entry ->
                         val editWalletId =
                             entry.arguments?.getString(Screen.LightningNodeConnection.WALLET_ID_ARG)
-                        // Create mode (null walletId): blank form for a new node wallet, reset after save.
-                        // Edit mode (walletId set): load & mutate the current node config.
+                        // Create mode (null walletId) - blank form for a new node wallet, reset after save.
+                        // Edit mode (walletId set) - load & mutate the current node config.
                         var formKey by remember(editWalletId) { mutableIntStateOf(0) }
                         val formConfig =
                             remember(formKey, editWalletId) {
@@ -6929,16 +7031,32 @@ fun IbisWalletApp(
                     ) {
                         // Use mutableState so UI recomposes when settings change
                         var securityMethod by remember { mutableStateOf(viewModel.getSecurityMethod()) }
+                        var pinCodeSet by remember { mutableStateOf(viewModel.hasPinCode()) }
+                        var biometricLockEnabled by remember { mutableStateOf(viewModel.hasBiometricEnrollment()) }
+                        var spendPinEnabled by remember { mutableStateOf(viewModel.isSpendPinEnabled()) }
+                        var wipePinEnabled by remember { mutableStateOf(viewModel.isWipePinEnabled()) }
+                        LaunchedEffect(pendingSensitiveAuth) {
+                            // Sync local toggles after top-level biometric confirmations
+                            // (e.g. DISABLE_PIN runs in a callback registered before entry).
+                            if (pendingSensitiveAuth == null) {
+                                pinCodeSet = viewModel.hasPinCode()
+                                biometricLockEnabled = viewModel.hasBiometricEnrollment()
+                                spendPinEnabled = viewModel.isSpendPinEnabled()
+                                wipePinEnabled = viewModel.isWipePinEnabled()
+                                securityMethod = viewModel.getSecurityMethod()
+                            }
+                        }
                         var lockTiming by remember { mutableStateOf(viewModel.getLockTiming()) }
                         var screenshotsDisabled by remember { mutableStateOf(viewModel.getDisableScreenshots()) }
                         var clearClipboardMode by remember {
                             mutableStateOf(viewModel.getClearClipboardMode())
                         }
                         var randomizePinPad by remember { mutableStateOf(viewModel.getRandomizePinPad()) }
-                        var spendPinEnabled by remember { mutableStateOf(viewModel.isSpendPinEnabled()) }
+                        var biometricSpendConfirmEnabled by remember {
+                            mutableStateOf(viewModel.isBiometricSpendConfirmEnabled())
+                        }
                         var duressEnabled by remember { mutableStateOf(viewModel.isDuressEnabled()) }
                         var autoWipeThreshold by remember { mutableStateOf(viewModel.getAutoWipeThreshold()) }
-                        var wipePinEnabled by remember { mutableStateOf(viewModel.isWipePinEnabled()) }
                         var cloakModeEnabled by remember { mutableStateOf(viewModel.isCloakModeEnabled()) }
                         var pendingBiometricEnrollment by remember { mutableStateOf(false) }
                         val isDuressMode by viewModel.isDuressMode.collectAsStateWithLifecycle()
@@ -6946,8 +7064,7 @@ fun IbisWalletApp(
                         val biometricManager = BiometricManager.from(context)
                         val isBiometricAvailable =
                             biometricManager.canAuthenticate(
-                                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                    BiometricManager.Authenticators.BIOMETRIC_WEAK,
+                                BiometricManager.Authenticators.BIOMETRIC_STRONG,
                             ) == BiometricManager.BIOMETRIC_SUCCESS
 
                         LaunchedEffect(pendingBiometricEnrollment) {
@@ -6993,11 +7110,12 @@ fun IbisWalletApp(
                                                     SecureStorage.SecurityMethod.BIOMETRIC,
                                                 )
                                                 securityMethod = SecureStorage.SecurityMethod.BIOMETRIC
+                                                biometricLockEnabled = true
                                                 isSecurityEnabled = true
                                             }.onFailure {
                                                 Log.w(
                                                     "IbisWalletApp",
-                                                    "Biometric enrollment failed: ${it.message}",
+                                                    "Biometric enrollment failed - ${it.message}",
                                                 )
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar(
@@ -7035,12 +7153,15 @@ fun IbisWalletApp(
 
                         SecurityScreen(
                             currentSecurityMethod = securityMethod,
+                            isPinCodeSet = pinCodeSet,
+                            isBiometricLockEnabled = biometricLockEnabled,
                             currentLockTiming = lockTiming,
                             isBiometricAvailable = isBiometricAvailable,
                             screenshotsDisabled = screenshotsDisabled,
                             clearClipboardMode = clearClipboardMode,
                             randomizePinPad = randomizePinPad,
                             isSpendPinEnabled = spendPinEnabled,
+                            isBiometricSpendConfirmEnabled = biometricSpendConfirmEnabled,
                             isDuressEnabled = duressEnabled,
                             isDuressMode = isDuressMode,
                             hasWallet = walletState.wallets.isNotEmpty(),
@@ -7051,62 +7172,122 @@ fun IbisWalletApp(
                                 runCatching {
                                     viewModel.savePin(pin)
                                 }.onSuccess {
-                                    viewModel.setSecurityMethod(SecureStorage.SecurityMethod.PIN)
-                                    securityMethod = SecureStorage.SecurityMethod.PIN
+                                    // Biometric stays the primary method when it is
+                                    // enrolled; the new PIN is an additional fallback.
+                                    if (!biometricLockEnabled) {
+                                        viewModel.setSecurityMethod(SecureStorage.SecurityMethod.PIN)
+                                        securityMethod = SecureStorage.SecurityMethod.PIN
+                                    }
+                                    pinCodeSet = true
                                     isSecurityEnabled = true
                                 }.onFailure {
-                                    Log.w("IbisWalletApp", "Save PIN failed: ${it.message}")
+                                    Log.w("IbisWalletApp", "Save PIN failed - ${it.message}")
                                     scope.launch {
                                         snackbarHostState.showSnackbar(walletOperationFailedMessage)
                                     }
                                 }
                             },
                             onEnableBiometric = {
-                                viewModel.setSpendPinEnabled(false)
-                                spendPinEnabled = false
                                 pendingBiometricEnrollment = true
                             },
-                            onDisableSecurity = {
-                                // Migrate secrets first: setSecurityMethod(NONE) throws
-                                // in a duress session (decoy master cannot decrypt the
-                                // real wallet) and is transactional, so a failure
-                                // leaves PIN hash + method untouched. Only mutate
-                                // the rest after it succeeds — clearPin before a
-                                // failed migration used to brick the lock screen.
+                            onDisableBiometric = {
                                 runCatching {
-                                    // onDisableSecurity is only reachable after the
-                                    // Security screen's explicit disable confirmation,
-                                    // which serves as the downgrade-risk acknowledgment.
-                                    viewModel.setSecurityMethod(
-                                        SecureStorage.SecurityMethod.NONE,
-                                        acknowledgedDowngradeRisk = true,
-                                    )
+                                    viewModel.disableBiometricLock()
                                 }.onSuccess {
-                                    // Disabling security also disables duress
-                                    if (duressEnabled) {
-                                        viewModel.disableDuress(
-                                            onComplete = { duressEnabled = false },
-                                            onDeleteL2Data = { walletId ->
-                                                liquidViewModel.deleteWalletData(walletId)
-                                                sparkViewModel.deleteWalletData(walletId)
-                                                arkViewModel.deleteWalletData(walletId)
-                                                lightningNodeViewModel.deleteWalletData(walletId)
-                                            },
-                                        )
-                                    }
-                                    // Disabling security also disables auto-wipe / wipe PIN / spend PIN
-                                    viewModel.setAutoWipeThreshold(SecureStorage.AutoWipeThreshold.DISABLED)
-                                    autoWipeThreshold = SecureStorage.AutoWipeThreshold.DISABLED
-                                    viewModel.clearWipePin()
-                                    wipePinEnabled = false
-                                    viewModel.setSpendPinEnabled(false)
-                                    spendPinEnabled = false
-                                    viewModel.clearPin()
-                                    securityMethod = SecureStorage.SecurityMethod.NONE
-                                    isSecurityEnabled = false
+                                    biometricLockEnabled = false
+                                    biometricSpendConfirmEnabled = false
+                                    securityMethod = SecureStorage.SecurityMethod.PIN
                                 }.onFailure {
-                                    Log.w("IbisWalletApp", "Disable security failed: ${it.message}")
+                                    Log.w("IbisWalletApp", "Disable biometric failed - ${it.message}")
                                     scope.launch {
+                                        snackbarHostState.showSnackbar(walletOperationFailedMessage)
+                                    }
+                                }
+                            },
+                            onDisablePin = {
+                                // Prove biometric unlock works BEFORE deleting the PIN: after
+                                // this the biometric wrap is the only way into the wallet, so a
+                                // stale/invalidated key must never be able to trigger it.
+                                pendingSensitiveAuth =
+                                    PendingSensitiveAuth(
+                                        securityMethod = SecureStorage.SecurityMethod.BIOMETRIC,
+                                        purpose = SensitiveAuthPurpose.DISABLE_PIN,
+                                        action = {
+                                            runCatching {
+                                                viewModel.disablePinLock()
+                                            }.onSuccess {
+                                                pinCodeSet = false
+                                                spendPinEnabled = false
+                                                // The Wipe PIN is entered on the PIN pad.
+                                                viewModel.clearWipePin()
+                                                wipePinEnabled = false
+                                                securityMethod = SecureStorage.SecurityMethod.BIOMETRIC
+                                            }.onFailure {
+                                                Log.w("IbisWalletApp", "Disable PIN failed - ${it.message}")
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(walletOperationFailedMessage)
+                                                }
+                                            }
+                                        },
+                                    )
+                            },
+                            onDisableSecurity = {
+                                scope.launch {
+                                    // If duress is configured (normal persona only - App Lock
+                                    // is hidden in duress), remove the isolated decoy wallet
+                                    // first. Otherwise setSecurityMethod(NONE) refuses to
+                                    // downgrade while duress isolation is active.
+                                    if (duressEnabled) {
+                                        if (isDuressMode) {
+                                            snackbarHostState.showSnackbar(walletOperationFailedMessage)
+                                            return@launch
+                                        }
+                                        val cleared =
+                                            viewModel.disableDuressSuspend(
+                                                onDeleteL2Data = { walletId ->
+                                                    liquidViewModel.deleteWalletData(walletId)
+                                                    sparkViewModel.deleteWalletData(walletId)
+                                                    arkViewModel.deleteWalletData(walletId)
+                                                    lightningNodeViewModel.deleteWalletData(walletId)
+                                                },
+                                            )
+                                        if (!cleared) {
+                                            snackbarHostState.showSnackbar(walletOperationFailedMessage)
+                                            return@launch
+                                        }
+                                        duressEnabled = false
+                                    }
+                                    // Migrate secrets first - setSecurityMethod(NONE) throws
+                                    // in a duress session (decoy master cannot decrypt the
+                                    // real wallet) and is transactional, so a failure
+                                    // leaves PIN hash + method untouched. Only mutate
+                                    // the rest after it succeeds - clearPin before a
+                                    // failed migration used to brick the lock screen.
+                                    runCatching {
+                                        // onDisableSecurity is only reachable after the
+                                        // Security screen's explicit disable confirmation,
+                                        // which serves as the downgrade-risk acknowledgment.
+                                        viewModel.setSecurityMethod(
+                                            SecureStorage.SecurityMethod.NONE,
+                                            acknowledgedDowngradeRisk = true,
+                                        )
+                                    }.onSuccess {
+                                        // Disabling security also disables auto-wipe / wipe PIN / spend confirmation
+                                        viewModel.setAutoWipeThreshold(SecureStorage.AutoWipeThreshold.DISABLED)
+                                        autoWipeThreshold = SecureStorage.AutoWipeThreshold.DISABLED
+                                        viewModel.clearWipePin()
+                                        wipePinEnabled = false
+                                        viewModel.setSpendPinEnabled(false)
+                                        spendPinEnabled = false
+                                        viewModel.setBiometricSpendConfirmEnabled(false)
+                                        biometricSpendConfirmEnabled = false
+                                        viewModel.clearPin()
+                                        pinCodeSet = false
+                                        biometricLockEnabled = false
+                                        securityMethod = SecureStorage.SecurityMethod.NONE
+                                        isSecurityEnabled = false
+                                    }.onFailure {
+                                        Log.w("IbisWalletApp", "Disable security failed - ${it.message}")
                                         snackbarHostState.showSnackbar(walletOperationFailedMessage)
                                     }
                                 }
@@ -7141,6 +7322,17 @@ fun IbisWalletApp(
                             onSpendPinEnabledChange = { enabled ->
                                 viewModel.setSpendPinEnabled(enabled)
                                 spendPinEnabled = enabled
+                                if (enabled) {
+                                    // Spend confirmation is mutually exclusive.
+                                    biometricSpendConfirmEnabled = false
+                                }
+                            },
+                            onBiometricSpendConfirmChange = { enabled ->
+                                viewModel.setBiometricSpendConfirmEnabled(enabled)
+                                biometricSpendConfirmEnabled = enabled
+                                if (enabled) {
+                                    spendPinEnabled = false
+                                }
                             },
                             onSetupDuress = { pin, config ->
                                 viewModel.setupDuress(
@@ -7712,28 +7904,25 @@ fun IbisWalletApp(
                         ServerConfigRoute(initialSection = ServerConfigSection.LIQUID)
                     }
 
-                    composable(
-                        route = Screen.Swap.route,
-                    ) {
-                        ObserveDerivedWalletSnapshots(viewModel, liquidViewModel)
-                        DisposableEffect(Unit) {
-                            liquidViewModel.setSwapScreenActive(true)
-                            onDispose {
-                                liquidViewModel.setSwapScreenActive(false)
+                    composable(route = Screen.Layer2Center.route) {
+                        // Provider-agnostic Layer 2 center rail: the open route renders
+                        // whichever provider is active, so a provider switch never
+                        // navigates or resets the open screen.
+                        // One shared layer-pill handler for every provider branch (F6):
+                        // same tap, same landing, regardless of which center screen is open.
+                        val onCenterLayerSelected: (WalletLayer) -> Unit = { layer ->
+                            liquidViewModel.setActiveLayer(layer, walletState.activeWallet?.id)
+                            if (!navController.popBackStack()) {
+                                navController.navigate(Screen.Balance.route) {
+                                    popUpTo(Screen.Layer2Center.route) { inclusive = true }
+                                    launchSingleTop = true
+                                }
                             }
                         }
-                        val liquidSwapState by liquidViewModel.swapState.collectAsStateWithLifecycle()
-                        val pendingLiquidSwaps by liquidViewModel.pendingSwaps.collectAsStateWithLifecycle()
-                        val boltzRescueMnemonic by liquidViewModel.boltzRescueMnemonic.collectAsStateWithLifecycle()
-                        val liquidSwapLimits by liquidViewModel.swapLimits.collectAsStateWithLifecycle()
-                        val preferredSwapService by liquidViewModel.preferredSwapService.collectAsStateWithLifecycle()
-                        val liquidUtxos by liquidViewModel.allLiquidUtxos.collectAsStateWithLifecycle()
-                        // Only leave center when NO L2 remains. Provider switches are
-                        // owned by the global center-route remapper (do not race it).
                         if (!isLayer2Available) {
                             LaunchedEffect(Unit) {
                                 navController.navigate(Screen.Balance.route) {
-                                    popUpTo(Screen.Swap.route) {
+                                    popUpTo(Screen.Layer2Center.route) {
                                         inclusive = true
                                     }
                                     launchSingleTop = true
@@ -7741,378 +7930,564 @@ fun IbisWalletApp(
                             }
                             return@composable
                         }
-                        if (!isLiquidAvailable) {
-                            return@composable
-                        }
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            val bitcoinSwapUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
-                            LayerSwitcher(
-                                activeLayer = activeLayer,
-                                onLayerSelected = { layer ->
-                                    liquidViewModel.setActiveLayer(layer, walletState.activeWallet?.id)
-                                    if (!navController.popBackStack()) {
-                                        navController.navigate(Screen.Receive.route) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                inclusive = false
-                                            }
-                                        }
+                        when (activeLayer2Provider) {
+                            Layer2Provider.LIQUID -> {
+                                ObserveDerivedWalletSnapshots(viewModel, liquidViewModel)
+                                DisposableEffect(Unit) {
+                                    liquidViewModel.setSwapScreenActive(true)
+                                    onDispose {
+                                        liquidViewModel.setSwapScreenActive(false)
                                     }
-                                },
-                                isSwapSelected = true,
-                                isSwapEnabled = swapEnabledForWallet,
-                                isLayer1Enabled = isLayer1EnabledForWallet,
-                                onSwap = { },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                SwapScreen(
-                                    swapState = liquidSwapState,
-                                    pendingSwaps = pendingLiquidSwaps,
-                                    boltzRescueMnemonic = boltzRescueMnemonic,
-                                    swapLimitsByService = liquidSwapLimits,
-                                    boltzEnabled = boltzApiSource != SecureStorage.BOLTZ_API_DISABLED,
-                                    sideSwapEnabled = sideSwapApiSource != SecureStorage.SIDESWAP_API_DISABLED,
-                                    btcBalanceSats = walletState.balanceSats.toLong(),
-                                    lbtcBalanceSats = liquidState.balanceSats,
-                                    btcUtxos = bitcoinSwapUtxos,
-                                    liquidUtxos = liquidUtxos,
-                                    spendUnconfirmed = viewModel.getSpendUnconfirmed(),
-                                    btcPrice = btcPrice,
-                                    fiatCurrency = priceCurrency,
-                                    privacyMode = privacyMode,
-                                    denomination = layer2Denomination,
-                                    dateFormat = balanceDateFormat,
-                                    feeEstimationState = feeEstimationState,
-                                    minFeeRate = minFeeRate,
-                                    preferredService = preferredSwapService,
-                                    onFetchLimits = { direction, service ->
-                                        liquidViewModel.fetchSwapLimits(direction, service)
-                                    },
-                                    onPreferredServiceChange = { service ->
-                                        liquidViewModel.setPreferredSwapService(service)
-                                    },
-                                    onRefreshBitcoinFees = { viewModel.fetchFeeEstimates() },
-                                    onPrepareSwapReview = { direction, amount, service, selectedUtxos, destinationAddress, label, usesMaxAmount, fundingFeeRateOverride ->
-                                        liquidViewModel.prepareSwapReview(
-                                            direction = direction,
-                                            amountSats = amount,
-                                            service = service,
-                                            selectedUtxos = selectedUtxos,
-                                            bitcoinWalletAddress = walletState.currentAddress,
-                                            destinationAddress = destinationAddress,
-                                            label = label,
-                                            usesMaxAmount = usesMaxAmount,
-                                            fundingFeeRateOverride = fundingFeeRateOverride,
-                                            resolveBitcoinMaxSend = { address, feeRate, selectedFundingUtxos ->
-                                                viewModel.getMaxBitcoinSpendableForSwap(
-                                                    recipientAddress = address,
-                                                    feeRate = feeRate,
-                                                    selectedUtxos = selectedFundingUtxos,
-                                                )
+                                }
+                                val liquidSwapState by liquidViewModel.swapState.collectAsStateWithLifecycle()
+                                val pendingLiquidSwaps by liquidViewModel.pendingSwaps.collectAsStateWithLifecycle()
+                                val liquidSwapLimits by liquidViewModel.swapLimits.collectAsStateWithLifecycle()
+                                val liquidUtxos by liquidViewModel.allLiquidUtxos.collectAsStateWithLifecycle()
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    val bitcoinSwapUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
+                                    LayerSwitcher(
+                                        activeLayer = activeLayer,
+                                        onLayerSelected = onCenterLayerSelected,
+                                        isSwapSelected = true,
+                                        isSwapEnabled = swapEnabledForWallet,
+                                        isLayer1Enabled = isLayer1EnabledForWallet,
+                                        layer2Color = layer2Accent,
+                                        layer2Label = layer2Label,
+                                        onSwap = { },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        key(activeWalletId) {
+                                        SwapScreen(
+                                            swapState = liquidSwapState,
+                                            pendingSwaps = pendingLiquidSwaps,
+                                            swapLimitsByService = liquidSwapLimits,
+                                            sideSwapEnabled = sideSwapApiSource != SecureStorage.SIDESWAP_API_DISABLED,
+                                            btcBalanceSats = walletState.balanceSats.toLong(),
+                                            lbtcBalanceSats = liquidState.balanceSats,
+                                            btcUtxos = bitcoinSwapUtxos,
+                                            liquidUtxos = liquidUtxos,
+                                            spendUnconfirmed = viewModel.getSpendUnconfirmed(),
+                                            btcPrice = btcPrice,
+                                            fiatCurrency = priceCurrency,
+                                            privacyMode = privacyMode,
+                                            denomination = layer2Denomination,
+                                            dateFormat = balanceDateFormat,
+                                            feeEstimationState = feeEstimationState,
+                                            minFeeRate = minFeeRate,
+                                            onFetchLimits = { direction, service ->
+                                                liquidViewModel.fetchSwapLimits(direction, service)
                                             },
-                                            previewBitcoinFunding = { address, amount, feeRate, selectedFundingUtxos, isMaxSend ->
-                                                viewModel.previewBitcoinFundingForSwap(
-                                                    recipientAddress = address,
+                                            onRefreshBitcoinFees = { viewModel.fetchFeeEstimates(force = true) },
+                                            onPrepareSwapReview = { direction, amount, service, selectedUtxos, destinationAddress, label, usesMaxAmount, fundingFeeRateOverride ->
+                                                liquidViewModel.prepareSwapReview(
+                                                    direction = direction,
                                                     amountSats = amount,
-                                                    feeRate = feeRate,
-                                                    selectedUtxos = selectedFundingUtxos,
-                                                    isMaxSend = isMaxSend,
+                                                    service = service,
+                                                    selectedUtxos = selectedUtxos,
+                                                    bitcoinWalletAddress = walletState.currentAddress,
+                                                    destinationAddress = destinationAddress,
+                                                    label = label,
+                                                    usesMaxAmount = usesMaxAmount,
+                                                    fundingFeeRateOverride = fundingFeeRateOverride,
+                                                    resolveBitcoinMaxSend = { address, feeRate, selectedFundingUtxos ->
+                                                        viewModel.getMaxBitcoinSpendableForSwap(
+                                                            recipientAddress = address,
+                                                            feeRate = feeRate,
+                                                            selectedUtxos = selectedFundingUtxos,
+                                                        )
+                                                    },
+                                                    previewBitcoinFunding = { address, amountSats, feeRate, selectedFundingUtxos, isMaxSend ->
+                                                        viewModel.previewBitcoinFundingForSwap(
+                                                            recipientAddress = address,
+                                                            amountSats = amountSats,
+                                                            feeRate = feeRate,
+                                                            selectedUtxos = selectedFundingUtxos,
+                                                            isMaxSend = isMaxSend,
+                                                        )
+                                                    },
                                                 )
                                             },
+                                            onExecuteSwap = { pendingSwap, selectedUtxos ->
+                                                requireSpendAuth {
+                                                    liquidViewModel.executeSwap(pendingSwap, selectedUtxos) { address, amountSats, feeRate, fundingUtxos, isMaxSend ->
+                                                        viewModel.sendBitcoinForSwap(
+                                                            recipientAddress = address,
+                                                            amountSats = amountSats,
+                                                            feeRate = feeRate,
+                                                            selectedUtxos = fundingUtxos,
+                                                            isMaxSend = isMaxSend,
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            onCancelPreparedReview = {
+                                                liquidViewModel.discardPreparedSwapReview()
+                                            },
+                                            onResetSwap = { liquidViewModel.resetSwapState() },
+                                            onDismissFailedSwap = { liquidViewModel.dismissFailedSwap() },
+                                            onToggleDenomination = toggleLayer2Denomination,
+                                            onOpenLayer2Options = {
+                                                navController.navigate(Screen.Layer2Options.route) {
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            isLiquidConnected = isLiquidConnected,
+                                            isLiquidConnecting = showLiquidConnecting,
+                                            liquidBannerDismissed = liquidBannerDismissed,
+                                            hasLiquidServerConfigured =
+                                                liquidServersState.hasUserSelectedServer &&
+                                                    liquidServersState.activeServerId != null,
+                                            onConnectLiquidServer = {
+                                                liquidServersState.activeServerId?.let(liquidViewModel::connectToLiquidServer)
+                                            },
+                                            onOpenLiquidServerSettings = {
+                                                navController.navigate(Screen.LiquidServerConfig.route) {
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                            onDismissLiquidBanner = {
+                                                liquidViewModel.dismissLiquidConnectionBanner()
+                                            },
                                         )
-                                    },
-                                    onExecuteSwap = { pendingSwap, selectedUtxos ->
-                                        requireSpendAuth {
-                                            liquidViewModel.executeSwap(pendingSwap, selectedUtxos) { address, amountSats, feeRate, fundingUtxos, isMaxSend ->
-                                                viewModel.sendBitcoinForSwap(
-                                                    recipientAddress = address,
-                                                    amountSats = amountSats,
-                                                    feeRate = feeRate,
-                                                    selectedUtxos = fundingUtxos,
-                                                    isMaxSend = isMaxSend,
-                                                )
-                                            }
                                         }
-                                    },
-                                    onCancelPreparedReview = {
-                                        liquidViewModel.discardPreparedSwapReview()
-                                    },
-                                    onResetSwap = { liquidViewModel.resetSwapState() },
-                                    onDismissFailedSwap = { liquidViewModel.dismissFailedSwap() },
-                                    onToggleDenomination = toggleLayer2Denomination,
-                                    onOpenLayer2Options = {
-                                        navController.navigate(Screen.Layer2Options.route) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                    isLiquidConnected = isLiquidConnected,
-                                    isLiquidConnecting = showLiquidConnecting,
-                                    liquidBannerDismissed = liquidBannerDismissed,
-                                    hasLiquidServerConfigured =
-                                        liquidServersState.hasUserSelectedServer &&
-                                            liquidServersState.activeServerId != null,
-                                    onConnectLiquidServer = {
-                                        liquidServersState.activeServerId?.let(liquidViewModel::connectToLiquidServer)
-                                    },
-                                    onOpenLiquidServerSettings = {
-                                        navController.navigate(Screen.LiquidServerConfig.route) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                    onDismissLiquidBanner = {
-                                        liquidViewModel.dismissLiquidConnectionBanner()
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    composable(route = Screen.LightningNodeChannels.route) {
-                        // Provider→center remapper owns transitions; only leave when no L2.
-                        if (!isLayer2Available) {
-                            LaunchedEffect(Unit) {
-                                navController.navigate(Screen.Balance.route) {
-                                    popUpTo(Screen.LightningNodeChannels.route) {
-                                        inclusive = true
                                     }
-                                    launchSingleTop = true
                                 }
                             }
-                            return@composable
-                        }
-                        if (!isLightningAvailable) {
-                            return@composable
-                        }
-                        val channelsRoute =
-                            currentDestination?.route == Screen.LightningNodeChannels.route
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            LayerSwitcher(
-                                activeLayer = activeLayer,
-                                onLayerSelected = { layer ->
-                                    liquidViewModel.setActiveLayer(layer, walletState.activeWallet?.id)
-                                    if (!navController.popBackStack()) {
-                                        navController.navigate(Screen.Balance.route) {
-                                            popUpTo(Screen.LightningNodeChannels.route) {
-                                                inclusive = true
-                                            }
-                                            launchSingleTop = true
+                            Layer2Provider.LIGHTNING -> {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    LayerSwitcher(
+                                        activeLayer = activeLayer,
+                                        onLayerSelected = onCenterLayerSelected,
+                                        isSwapSelected = true,
+                                        isSwapEnabled = swapEnabledForWallet,
+                                        isLayer1Enabled = isLayer1EnabledForWallet,
+                                        layer2Color = layer2Accent,
+                                        layer2Label = layer2Label,
+                                        centerMode = LayerSwitcherCenterMode.CHANNELS,
+                                        onSwap = { },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        val lightningPeers by lightningNodeViewModel.peers.collectAsStateWithLifecycle()
+                                        val lightningPeersLoading by lightningNodeViewModel.peersLoading.collectAsStateWithLifecycle()
+                                        val lightningChannelOp by lightningNodeViewModel.channelOpState.collectAsStateWithLifecycle()
+                                        key(activeWalletId) {
+                                        LightningNodeChannelsScreen(
+                                            channels = lightningChannels,
+                                            isLoading = lightningChannelsLoading,
+                                            error = lightningChannelsError,
+                                            isConnected = visibleLightningConnected,
+                                            isConnecting = visibleLightningConnecting,
+                                            connectionType = visibleLightningState.connectionType,
+                                            denomination = layer2Denomination,
+                                            privacyMode = privacyMode,
+                                            onRefresh = { lightningNodeViewModel.refreshChannels() },
+                                            peers = lightningPeers,
+                                            peersLoading = lightningPeersLoading,
+                                            channelOpState = lightningChannelOp,
+                                            onRefreshPeers = { lightningNodeViewModel.refreshPeers() },
+                                            onConnectPeer = { pubkey, host ->
+                                                lightningNodeViewModel.connectPeer(pubkey, host)
+                                            },
+                                            onDisconnectPeer = { pubkey, force ->
+                                                lightningNodeViewModel.disconnectPeer(pubkey, force)
+                                            },
+                                            onOpenChannel = { pubkey, amount, fee, isPrivate, push, closeAddr, peerHost ->
+                                                requireSpendAuth {
+                                                    lightningNodeViewModel.openChannel(
+                                                        pubkey,
+                                                        amount,
+                                                        fee,
+                                                        isPrivate,
+                                                        push,
+                                                        closeAddr,
+                                                        peerHost,
+                                                    )
+                                                }
+                                            },
+                                            onCloseChannel = { channel, force, fee, addr ->
+                                                requireSpendAuth {
+                                                    lightningNodeViewModel.closeChannel(channel, force, fee, addr)
+                                                }
+                                            },
+                                            onUpdateFeePolicy = { channel, baseMsat, ppm, cltv ->
+                                                lightningNodeViewModel.updateChannelFeePolicy(channel, baseMsat, ppm, cltv)
+                                            },
+                                            onResetChannelOp = { lightningNodeViewModel.resetChannelOpState() },
+                                        )
                                         }
                                     }
-                                },
-                                isSwapSelected = channelsRoute,
-                                isSwapEnabled = swapEnabledForWallet,
-                                isLayer1Enabled = isLayer1EnabledForWallet,
-                                layer2Color = layer2Accent,
-                                layer2Label = layer2Label,
-                                centerMode = LayerSwitcherCenterMode.CHANNELS,
-                                onSwap = { },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                val lightningPeers by lightningNodeViewModel.peers.collectAsStateWithLifecycle()
-                                val lightningPeersLoading by lightningNodeViewModel.peersLoading.collectAsStateWithLifecycle()
-                                val lightningChannelOp by lightningNodeViewModel.channelOpState.collectAsStateWithLifecycle()
-                                LightningNodeChannelsScreen(
-                                    channels = lightningChannels,
-                                    isLoading = lightningChannelsLoading,
-                                    error = lightningChannelsError,
-                                    isConnected = visibleLightningConnected,
-                                    isConnecting = visibleLightningConnecting,
-                                    connectionType = visibleLightningState.connectionType,
-                                    denomination = layer2Denomination,
-                                    privacyMode = privacyMode,
-                                    onRefresh = { lightningNodeViewModel.refreshChannels() },
-                                    peers = lightningPeers,
-                                    peersLoading = lightningPeersLoading,
-                                    channelOpState = lightningChannelOp,
-                                    onRefreshPeers = { lightningNodeViewModel.refreshPeers() },
-                                    onConnectPeer = { pubkey, host ->
-                                        lightningNodeViewModel.connectPeer(pubkey, host)
-                                    },
-                                    onDisconnectPeer = { pubkey, force ->
-                                        lightningNodeViewModel.disconnectPeer(pubkey, force)
-                                    },
-                                    onOpenChannel = { pubkey, amount, fee, isPrivate, push, closeAddr, peerHost ->
-                                        requireSpendAuth {
-                                            lightningNodeViewModel.openChannel(
-                                                pubkey,
-                                                amount,
-                                                fee,
-                                                isPrivate,
-                                                push,
-                                                closeAddr,
-                                                peerHost,
-                                            )
-                                        }
-                                    },
-                                    onCloseChannel = { channel, force, fee, addr ->
-                                        requireSpendAuth {
-                                            lightningNodeViewModel.closeChannel(channel, force, fee, addr)
-                                        }
-                                    },
-                                    onUpdateFeePolicy = { channel, baseMsat, ppm, cltv ->
-                                        lightningNodeViewModel.updateChannelFeePolicy(channel, baseMsat, ppm, cltv)
-                                    },
-                                    onResetChannelOp = { lightningNodeViewModel.resetChannelOpState() },
-                                )
-                            }
-                        }
-                    }
-
-                    composable(
-                        route = Screen.SparkTransfer.route,
-                    ) {
-                        ObserveDerivedWalletSnapshots(viewModel)
-                        if (!isLayer2Available || !isSparkAvailable) {
-                            LaunchedEffect(Unit) {
-                                navController.navigate(Screen.Balance.route) {
-                                    popUpTo(Screen.SparkTransfer.route) {
-                                        inclusive = true
-                                    }
-                                    launchSingleTop = true
                                 }
                             }
-                            return@composable
-                        }
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            LayerSwitcher(
-                                activeLayer = activeLayer,
-                                onLayerSelected = { layer ->
-                                    liquidViewModel.setActiveLayer(layer, walletState.activeWallet?.id)
-                                    navController.navigate(Screen.Balance.route) {
-                                        popUpTo(Screen.SparkTransfer.route) {
-                                            inclusive = true
-                                        }
-                                        launchSingleTop = true
-                                    }
-                                },
-                                isSwapSelected = true,
-                                isSwapEnabled = true,
-                                layer2Color = layer2Accent,
-                                layer2Label = layer2Label,
-                                onSwap = { },
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                val sparkFundingUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
-                                SparkTransferScreen(
-                                    sparkState = visibleSparkState,
-                                    receiveState = sparkReceiveState,
-                                    layer1Address = walletState.currentAddress,
-                                    denomination = layer2Denomination,
-                                    btcPrice = btcPrice,
-                                    fiatCurrency = priceCurrency,
-                                    privacyMode = privacyMode,
-                                    layer1BalanceSats = walletState.balanceSats.toLong(),
-                                    layer1Utxos = sparkFundingUtxos,
-                                    spendUnconfirmed = viewModel.getSpendUnconfirmed(),
-                                    requireCoinControl = viewModel.getRequireCoinControl(),
-                                    feeEstimationState = feeEstimationState,
-                                    minFeeRate = minFeeRate,
-                                    onRefreshBitcoinFees = { viewModel.fetchFeeEstimates() },
-                                    onLoadSparkRecommendedFeeEstimates = {
-                                        sparkViewModel.getRecommendedFeeEstimates()
-                                    },
-                                    onGenerateSparkDeposit = {
-                                        sparkViewModel.receive(SparkReceiveKind.BITCOIN_ADDRESS)
-                                    },
-                                    onGenerateLayer1Address = { viewModel.getNewAddress() },
-                                    onPreviewLayer1ToSpark = { address, amount, feeRate, isMaxSend, selectedUtxos ->
-                                        viewModel.previewBitcoinFundingForSwap(
-                                            recipientAddress = address,
-                                            amountSats = amount,
-                                            feeRate = feeRate,
-                                            selectedUtxos = selectedUtxos,
-                                            isMaxSend = isMaxSend,
-                                        )
-                                    },
-                                    onExecuteLayer1ToSpark = { address, amount, feeRate, isMaxSend, selectedUtxos, precomputedFeeSats ->
-                                        requireSpendAuth {
-                                            scope.launch {
-                                                val (txid, depositedAmountSats) = viewModel.sendBitcoinForSwap(
+                            Layer2Provider.SPARK -> {
+                                ObserveDerivedWalletSnapshots(viewModel)
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    LayerSwitcher(
+                                        activeLayer = activeLayer,
+                                        onLayerSelected = onCenterLayerSelected,
+                                        isSwapSelected = true,
+                                        isSwapEnabled = swapEnabledForWallet,
+                                        layer2Color = layer2Accent,
+                                        layer2Label = layer2Label,
+                                        onSwap = { },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        val sparkFundingUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
+                                        key(activeWalletId) {
+                                        SparkTransferScreen(
+                                            sparkState = visibleSparkState,
+                                            receiveState = sparkReceiveState,
+                                            layer1Address = walletState.currentAddress,
+                                            denomination = layer2Denomination,
+                                            btcPrice = btcPrice,
+                                            fiatCurrency = priceCurrency,
+                                            privacyMode = privacyMode,
+                                            layer1BalanceSats = walletState.balanceSats.toLong(),
+                                            layer1Utxos = sparkFundingUtxos,
+                                            spendUnconfirmed = viewModel.getSpendUnconfirmed(),
+                                            requireCoinControl = viewModel.getRequireCoinControl(),
+                                            feeEstimationState = feeEstimationState,
+                                            minFeeRate = minFeeRate,
+                                            onRefreshBitcoinFees = { viewModel.fetchFeeEstimates(force = true) },
+                                            onLoadSparkRecommendedFeeEstimates = {
+                                                sparkViewModel.getRecommendedFeeEstimates()
+                                            },
+                                            onGenerateSparkDeposit = {
+                                                sparkViewModel.receive(SparkReceiveKind.BITCOIN_ADDRESS)
+                                            },
+                                            onGenerateLayer1Address = { viewModel.getNewAddress() },
+                                            onPreviewLayer1ToSpark = { address, amount, feeRate, isMaxSend, selectedUtxos ->
+                                                viewModel.previewBitcoinFundingForSwap(
                                                     recipientAddress = address,
                                                     amountSats = amount,
                                                     feeRate = feeRate,
                                                     selectedUtxos = selectedUtxos,
                                                     isMaxSend = isMaxSend,
-                                                    precomputedFeeSats = precomputedFeeSats,
                                                 )
-                                                sparkViewModel.addLocalPendingDeposit(
-                                                    txid,
-                                                    depositedAmountSats,
-                                                    address,
-                                                )
-                                            }
-                                        }
-                                    },
-                                    onPreviewSparkToLayer1 = { address, amount, feeSpeed, isMaxSend ->
-                                        sparkViewModel.prepareSendPreview(
-                                            paymentRequest = address,
-                                            amountSats = amount,
-                                            onchainFeeSpeed = feeSpeed,
-                                            useAllFunds = isMaxSend,
-                                        )
-                                    },
-                                    onLoadSparkWithdrawalFeeQuotes = { address, amount, isMaxSend ->
-                                        sparkViewModel.getOnchainFeeQuotes(address, amount, isMaxSend)
-                                    },
-                                    onExecuteSparkToLayer1 = { address, amount, feeSpeed, isMaxSend ->
-                                        requireSpendAuth {
-                                            scope.launch {
-                                                try {
-                                                    val paymentId =
-                                                        sparkViewModel.sendSparkWithdrawal(
-                                                            destinationAddress = address,
+                                            },
+                                            onExecuteLayer1ToSpark = { address, amount, feeRate, isMaxSend, selectedUtxos, precomputedFeeSats, label ->
+                                                requireSpendAuth {
+                                                    scope.launch {
+                                                        val (txid, depositedAmountSats) = viewModel.sendBitcoinForSwap(
+                                                            recipientAddress = address,
                                                             amountSats = amount,
-                                                            onchainFeeSpeed = feeSpeed,
-                                                            useAllFunds = isMaxSend,
+                                                            feeRate = feeRate,
+                                                            selectedUtxos = selectedUtxos,
+                                                            isMaxSend = isMaxSend,
+                                                            precomputedFeeSats = precomputedFeeSats,
+                                                            label = label,
                                                         )
-                                                    if (paymentId == null) {
-                                                        val detail =
-                                                            (sparkViewModel.sendState.value as? SparkSendState.Error)
-                                                                ?.message?.takeIf { it.isNotBlank() }
-                                                        snackbarHostState.showSnackbar(
-                                                            detail ?: sparkWithdrawalFailedMessage,
+                                                        sparkViewModel.addLocalPendingDeposit(
+                                                            txid,
+                                                            depositedAmountSats,
+                                                            address,
                                                         )
                                                     }
-                                                    sparkViewModel.resetSendState()
-                                                } catch (e: CancellationException) {
-                                                    throw e
-                                                } catch (e: Exception) {
-                                                    snackbarHostState.showSnackbar(
-                                                        e.message?.takeIf { it.isNotBlank() }
-                                                            ?: sparkWithdrawalFailedMessage,
-                                                    )
-                                                    sparkViewModel.resetSendState()
                                                 }
-                                            }
+                                            },
+                                            onPreviewSparkToLayer1 = { address, amount, feeSpeed, isMaxSend ->
+                                                sparkViewModel.prepareSendPreview(
+                                                    paymentRequest = address,
+                                                    amountSats = amount,
+                                                    onchainFeeSpeed = feeSpeed,
+                                                    useAllFunds = isMaxSend,
+                                                )
+                                            },
+                                            onLoadSparkWithdrawalFeeQuotes = { address, amount, isMaxSend ->
+                                                sparkViewModel.getOnchainFeeQuotes(address, amount, isMaxSend)
+                                            },
+                                            onExecuteSparkToLayer1 = { address, amount, feeSpeed, isMaxSend, label ->
+                                                requireSpendAuth {
+                                                    scope.launch {
+                                                        try {
+                                                            val paymentId =
+                                                                sparkViewModel.sendSparkWithdrawal(
+                                                                    destinationAddress = address,
+                                                                    amountSats = amount,
+                                                                    onchainFeeSpeed = feeSpeed,
+                                                                    useAllFunds = isMaxSend,
+                                                                    label = label,
+                                                                )
+                                                            if (paymentId == null) {
+                                                                val detail =
+                                                                    (sparkViewModel.sendState.value as? SparkSendState.Error)
+                                                                        ?.message?.takeIf { it.isNotBlank() }
+                                                                snackbarHostState.showSnackbar(
+                                                                    detail ?: sparkWithdrawalFailedMessage,
+                                                                )
+                                                            }
+                                                            sparkViewModel.resetSendState()
+                                                        } catch (e: CancellationException) {
+                                                            throw e
+                                                        } catch (e: Exception) {
+                                                            snackbarHostState.showSnackbar(
+                                                                e.message?.takeIf { it.isNotBlank() }
+                                                                    ?: sparkWithdrawalFailedMessage,
+                                                            )
+                                                            sparkViewModel.resetSendState()
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            onResetSparkSend = {
+                                                sparkViewModel.resetSendState()
+                                            },
+                                            onToggleDenomination = toggleLayer2Denomination,
+                                            isElectrumConnected = uiState.isConnected,
+                                            isElectrumConnecting = uiState.isConnecting,
+                                            electrumBannerDismissed = uiState.electrumBannerDismissed,
+                                            hasElectrumServerConfigured =
+                                                serversState.hasUserSelectedServer &&
+                                                    serversState.activeServerId != null,
+                                            onConnectElectrumServer = {
+                                                serversState.activeServerId?.let(viewModel::connectToServer)
+                                            },
+                                            onOpenElectrumServerSettings = {
+                                                navController.navigate(Screen.ElectrumConfig.route) {
+                                                    launchSingleTop = true
+                                                }
+                                            },
+                                             onDismissElectrumBanner = {
+                                                 viewModel.dismissElectrumConnectionBanner()
+                                             },
+                                         )
                                         }
-                                    },
-                                    onResetSparkSend = {
-                                        sparkViewModel.resetSendState()
-                                    },
-                                    onToggleDenomination = toggleLayer2Denomination,
-                                    isElectrumConnected = uiState.isConnected,
-                                    isElectrumConnecting = uiState.isConnecting,
-                                    electrumBannerDismissed = uiState.electrumBannerDismissed,
-                                    hasElectrumServerConfigured =
-                                        serversState.hasUserSelectedServer &&
-                                            serversState.activeServerId != null,
-                                    onConnectElectrumServer = {
-                                        serversState.activeServerId?.let(viewModel::connectToServer)
-                                    },
-                                    onOpenElectrumServerSettings = {
-                                        navController.navigate(Screen.ElectrumConfig.route) {
-                                            launchSingleTop = true
-                                        }
-                                    },
-                                     onDismissElectrumBanner = {
-                                         viewModel.dismissElectrumConnectionBanner()
-                                     },
-                                 )
-                             }
-                         }
-                     }
+                                     }
+                                 }
+                            }
+                            Layer2Provider.ARK -> {
+                                  ObserveDerivedWalletSnapshots(viewModel)
+                                  Column(modifier = Modifier.fillMaxSize()) {
+                                      LayerSwitcher(
+                                          activeLayer = activeLayer,
+                                          onLayerSelected = onCenterLayerSelected,
+                                          isSwapSelected = true,
+                                          isSwapEnabled = swapEnabledForWallet,
+                                          isLayer1Enabled = isLayer1EnabledForWallet,
+                                          layer2Color = layer2Accent,
+                                          layer2Label = layer2Label,
+                                          onSwap = { },
+                                          modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                      )
+                                      Box(modifier = Modifier.weight(1f)) {
+                                          val arkFundingUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
+                                          key(activeWalletId) { ArkTransferScreen(
+                                              arkState = visibleArkState,
+                                              transferState = arkTransferState,
+                                              layer1Address = walletState.currentAddress,
+                                              layer1BalanceSats = walletState.balanceSats.toLong(),
+                                              layer1Utxos = arkFundingUtxos,
+                                              spendUnconfirmed = viewModel.getSpendUnconfirmed(),
+                                              requireCoinControl = viewModel.getRequireCoinControl(),
+                                              denomination = layer2Denomination,
+                                              btcPrice = btcPrice,
+                                              fiatCurrency = priceCurrency,
+                                              privacyMode = privacyMode,
+                                              isElectrumConnected = uiState.isConnected,
+                                              isElectrumConnecting = uiState.isConnecting,
+                                              electrumBannerDismissed = uiState.electrumBannerDismissed,
+                                              hasElectrumServerConfigured = serversState.servers.isNotEmpty(),
+                                              onConnectElectrumServer = {
+                                                  serversState.activeServerId?.let(viewModel::connectToServer)
+                                              },
+                                              onOpenElectrumServerSettings = {
+                                                  navController.navigate(Screen.ElectrumConfig.route) {
+                                                      launchSingleTop = true
+                                                  }
+                                              },
+                                              onDismissElectrumBanner = {
+                                                  viewModel.dismissElectrumConnectionBanner()
+                                              },
+                                              feeEstimationState = feeEstimationState,
+                                              minFeeRate = minFeeRate,
+                                              onRefreshBitcoinFees = { viewModel.fetchFeeEstimates(force = true) },
+                                              arkOnchainBoardingAvailable =
+                                                  !arkViewModel.hasBip39Passphrase(
+                                                      walletState.activeWallet?.id,
+                                                  ) && visibleArkState.onchainWalletOpen,
+                                              // Single-tx self-board funds from L1 (passphrase-capable), so it
+                                              // only needs the Bark wallet loaded - not the on-chain wallet.
+                                              arkSingleTxBoardingAvailable = visibleArkState.isConnected,
+                                              onPrepareBoard = { amount, boardAll ->
+                                                  arkViewModel.prepareBoard(amount, boardAll)
+                                              },
+                                              onPreviewLayer1Funding = { address, amount, feeRate, isMaxSend, selectedUtxos ->
+                                                  viewModel.previewBitcoinFundingForSwap(
+                                                      recipientAddress = address,
+                                                      amountSats = amount,
+                                                      feeRate = feeRate,
+                                                      selectedUtxos = selectedUtxos,
+                                                      isMaxSend = isMaxSend,
+                                                  )
+                                              },
+                                               onExecuteBoard = { address, amount, feeRate, isMaxSend, selectedUtxos, precomputedFeeSats, label ->
+                                                   val reviewedWalletId = activeWalletId
+                                                   val reviewedPreview = arkTransferState as? ArkTransferState.BoardPreview
+                                                  // Single-tx self-board (default) - build + sign the funding tx in L1,
+                                                  // register it with Bark via boardPsbt, then broadcast. Falls back to
+                                                  // the legacy 2-tx fund-then-board path when Bark rejects the PSBT.
+                                                  requireSpendAuth {
+                                                      scope.launch {
+                                                           try {
+                                                               require(reviewedWalletId == viewModel.walletState.value.activeWallet?.id &&
+                                                                   reviewedPreview?.walletId == reviewedWalletId &&
+                                                                   reviewedPreview?.bitcoinDepositAddress == address) {
+                                                                   arkBoardBroadcastMismatchMessage
+                                                               }
+                                                              // Capture the reviewed preview BEFORE marking in-progress:
+                                                              // markBoardFundingInProgress flips transferState, so any
+                                                              // later read would miss the BoardPreview.
+                                                               val preview = reviewedPreview
+                                                              val funding =
+                                                                  preview.boardFunding?.takeIf { it.address == address }
+                                                              arkViewModel.markBoardFundingInProgress()
+                                                              // Phase 1+2 (safe to fall back) - build+sign, then register
+                                                              // with Bark. Nothing is registered until boardPsbt succeeds.
+                                                               val outcome =
+                                                                   planSingleTxBoard(
+                                                                       funding = funding,
+                                                                       build = {
+                                                                           viewModel.buildBoardFundingTx(
+                                                                               recipientAddress = address,
+                                                                               amountSats = amount,
+                                                                               feeRate = feeRate,
+                                                                               selectedUtxos = selectedUtxos,
+                                                                               isMaxSend = isMaxSend,
+                                                                               precomputedFeeSats = precomputedFeeSats,
+                                                                           )
+                                                                       },
+                                                                       register = { psbt, boardFunding ->
+                                                                           arkViewModel.boardSingleTxFunding(psbt, boardFunding)
+                                                                       },
+                                                                   )
+                                                               // Bark registered a board for a txid we did not sign:
+                                                               // a second funding tx would be unregistered, so stop.
+                                                               if (outcome is SingleTxBoardOutcome.TxidMismatch) {
+                                                                   throw IllegalStateException(arkBoardBroadcastMismatchMessage)
+                                                               }
+                                                               if (outcome !is SingleTxBoardOutcome.Registered) {
+                                                                  // Single-tx unavailable (legacy preview, build/sign
+                                                                  // failed, or boardPsbt rejected) - L1 → Bark DEPOSIT
+                                                                  // address only (Spark-style). Board later via
+                                                                  // maintenance. The fallback must target the deposit
+                                                                  // address - never the funding address - a different
+                                                                  // tx to the funding address would have no board
+                                                                  // registered for its txid. Always resolve the deposit
+                                                                  // address rather than reusing `address` - under a stale
+                                                                  // dialog it may hold a funding address, which Bark's
+                                                                  // on-chain wallet does not watch.
+                                                                  val fallbackAddress =
+                                                                      arkViewModel.legacyDepositAddressForFallback()
+                                                                          ?: address.takeIf { funding == null }
+                                                                   if (fallbackAddress.isNullOrBlank()) {
+                                                                       // Surface the real build/register error when there
+                                                                       // is no legacy path (e.g. passphrase wallets).
+                                                                       throw IllegalStateException(
+                                                                           (outcome as? SingleTxBoardOutcome.Fallback)
+                                                                               ?.cause?.message?.takeIf { it.isNotBlank() }
+                                                                               ?: arkBoardNoFallbackMessage,
+                                                                       )
+                                                                   }
+                                                                  val (txid, _) =
+                                                                      viewModel.sendBitcoinForSwap(
+                                                                          recipientAddress = fallbackAddress,
+                                                                          amountSats = amount,
+                                                                          feeRate = feeRate,
+                                                                          selectedUtxos = selectedUtxos,
+                                                                          isMaxSend = isMaxSend,
+                                                                          precomputedFeeSats = precomputedFeeSats,
+                                                                          label = label,
+                                                                      )
+                                                                  arkViewModel.completeLayer1Funding(txid)
+                                                                  return@launch
+                                                              }
+                                                               val signed = outcome.signed
+                                                               // Phase 3 (no fallback past this point) - the board is
+                                                               // registered for signed.txid - broadcast exactly that tx.
+                                                              // A broadcast failure is verified against the network
+                                                              // first (Bark may have broadcast it via Esplora); only a
+                                                              // genuinely missing tx surfaces as an error for retry.
+                                                              // Retrying via prepare mints a fresh funding address and
+                                                              // the unbroadcast board fails once its inputs are spent.
+                                                              val broadcastTxid =
+                                                                  viewModel.broadcastBoardFundingTx(
+                                                                      signed.signedPsbtBase64,
+                                                                  )
+                                                              require(
+                                                                  broadcastTxid.equals(
+                                                                      signed.txid,
+                                                                      ignoreCase = true,
+                                                                  ),
+                                                              ) {
+                                                                  arkBoardBroadcastMismatchMessage
+                                                              }
+                                                              arkViewModel.completeSingleTxBoard(
+                                                                  broadcastTxid,
+                                                              )
+                                                              if (!label.isNullOrBlank()) {
+                                                                  viewModel.saveTransactionLabel(
+                                                                      broadcastTxid,
+                                                                      label,
+                                                                  )
+                                                              }
+                                                          } catch (e: CancellationException) {
+                                                              throw e
+                                                          } catch (e: Exception) {
+                                                              arkViewModel.markBoardFundingFailed(
+                                                                    e.message ?: arkBoardFailedGenericMessage,
+                                                               )
+                                                          }
+                                                      }
+                                                  }
+                                              },
+                                              onPrepareOffboard = { dest, amount, offboardAll ->
+                                                  arkViewModel.prepareOffboard(dest, amount, offboardAll)
+                                              },
+                                              onExecuteOffboard = { label ->
+                                                  requireSpendAuth { arkViewModel.executeOffboard(label) }
+                                              },
+                                              onReset = { arkViewModel.resetTransferState() },
+                                              onGenerateLayer1Address = { viewModel.getNewAddress() },
+                                               onToggleDenomination = toggleLayer2Denomination,
+                                           ) }
+                                     }
+                                 }
+                            }
+                            Layer2Provider.NONE -> Unit
+                        }
+                    }
+
+                    // Legacy per-provider center routes stay registered so a restored
+                    // back stack still resolves; they forward to the center destination.
+                    val legacyCenterRoutes = listOf(
+                        Screen.Swap.route,
+                        Screen.SparkTransfer.route,
+                        Screen.ArkTransfer.route,
+                        Screen.LightningNodeChannels.route,
+                    )
+                    legacyCenterRoutes.forEach { legacyCenterRoute ->
+                        composable(legacyCenterRoute) {
+                            LaunchedEffect(Unit) {
+                                val previousRoute =
+                                    navController.previousBackStackEntry?.destination?.route
+                                if (previousRoute in legacyCenterRoutes) {
+                                    // Stacked legacy entries (restored multi-entry stack):
+                                    // pop this entry so the legacy entry below becomes the
+                                    // top and forwards itself - one collapse pass instead of
+                                    // trapping an extra back-press per stacked entry (F5).
+                                    navController.popBackStack()
+                                } else {
+                                    navController.navigate(Screen.Layer2Center.route) {
+                                        popUpTo(legacyCenterRoute) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     composable(
                         route = Screen.SparkExit.route,
                     ) {
@@ -8132,7 +8507,7 @@ fun IbisWalletApp(
                         val sparkExitUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
                         val sparkExitBackupStale by sparkViewModel.isExitBackupStale.collectAsStateWithLifecycle()
                         LaunchedEffect(Unit) {
-                            // Refresh the L1 UTXO snapshot first: funding
+                            // Refresh the L1 UTXO snapshot first - funding
                             // re-validation and signer binding both read it,
                             // and a stale cache could green-light spent input.
                             viewModel.refreshUtxos()
@@ -8152,11 +8527,11 @@ fun IbisWalletApp(
                                     feeEstimationState = feeEstimationState,
                                     sparkBalanceSats = visibleSparkState.balanceSats,
                                     unclaimedDepositSats = visibleSparkState.unclaimedDeposits.sumOf { it.amountSats },
-                                    onRefreshBitcoinFees = { viewModel.fetchFeeEstimates() },
+                                    onRefreshBitcoinFees = { viewModel.fetchFeeEstimates(force = true) },
                                     onQuote = { feeRate, destination ->
                                         scope.launch {
                                             try {
-                                                // Network-exact destination gate: the
+                                                // Network-exact destination gate - the
                                                 // sweep must parse for the loaded L1
                                                 // wallet's network. The repository
                                                 // additionally checksum-guards the
@@ -8167,7 +8542,11 @@ fun IbisWalletApp(
                                                     )
                                                     return@launch
                                                 }
-                                                sparkViewModel.quoteSparkExit(feeRate, destination)
+                                                sparkViewModel.quoteSparkExit(
+                                                    feeRateSatPerVb = feeRate,
+                                                    destination = destination,
+                                                    leafScope = sparkViewModel.exitLeafScope.value,
+                                                )
                                             } catch (e: CancellationException) {
                                                 throw e
                                             } catch (e: Exception) {
@@ -8184,7 +8563,7 @@ fun IbisWalletApp(
                                                     val reviewed =
                                                         sparkExitFlow as? SparkExitFlowState.QuoteReady
                                                             ?: throw IllegalStateException(
-                                                                "Exit quote expired — re-quote before building",
+                                                                "Exit quote expired - re-quote before building",
                                                             )
                                                     sparkViewModel.buildSparkExit(
                                                         funding,
@@ -8237,7 +8616,7 @@ fun IbisWalletApp(
                                                 } catch (e: CancellationException) {
                                                     throw e
                                                 } catch (e: SparkExitAlreadyCompleteException) {
-                                                    // Re-quote after a finished exit: the
+                                                    // Re-quote after a finished exit - the
                                                     // repository already painted Completed.
                                                     snackbarHostState.showSnackbar(
                                                         sparkExitDoneMessage,
@@ -8302,7 +8681,9 @@ fun IbisWalletApp(
                                                 val result =
                                                     sparkViewModel.importExitBackupFromUri(uri)
                                                 snackbarHostState.showSnackbar(
-                                                    sparkExitImportOkFormat.format(
+                                                    resources.getQuantityString(
+                                                        R.plurals.spark_exit_import_ok_format,
+                                                        result.importedLeaves,
                                                         result.importedLeaves,
                                                         result.skippedForeignLeaves,
                                                         result.skippedChains,
@@ -8373,7 +8754,13 @@ fun IbisWalletApp(
                                          arkViewModel.rescanMailbox(id)
                                      }
                                  },
+                                 onRebuildSession = {
+                                     (visibleArkState.walletId ?: activeWalletId)?.let { id ->
+                                         arkViewModel.rebuildOffChainSession(id)
+                                     }
+                                 },
                                  rescanBlocked = arkMailboxRescanBlocked,
+                                 lastMailboxRescan = arkLastMailboxRescan,
                                  onPrepareRefresh = { ids -> arkViewModel.prepareRefresh(ids) },
                                  onExecuteRefresh = { useScheduled ->
                                      // Always delegated-first (ties to Settings → Auto delegated refresh policy).
@@ -8405,6 +8792,42 @@ fun IbisWalletApp(
                                  emergencyExitFeeQuote = arkEmergencyExitFeeQuote,
                                  onRefreshEmergencyExitFeeQuote = { ids ->
                                      arkViewModel.refreshEmergencyExitFeeQuote(ids)
+                                 },
+                                 remainingExitTransactions = arkRemainingExitTransactions,
+                                 onLoadRemainingExitTransactions = { ids ->
+                                     arkViewModel.loadRemainingExitTransactions(ids)
+                                 },
+                                 onClearRemainingExitTransactions = {
+                                     arkViewModel.clearRemainingExitTransactions()
+                                 },
+                                 presignedExitPlan = arkPresignedExitPlan,
+                                 onPresignExitPlan = { ids ->
+                                     requireSpendAuth { arkViewModel.presignUnilateralExit(ids) }
+                                 },
+                                 onClearPresignedExitPlan = {
+                                     arkViewModel.clearPresignedExitPlan()
+                                 },
+                                 onCopyPresignedExitPlan = {
+                                     arkViewModel.presignedExitPlanJson()
+                                 },
+                                 onExportPresignedExitPlan = { uri ->
+                                     scope.launch {
+                                         runCatching {
+                                             arkViewModel.exportPresignedExitPlanToUri(uri)
+                                         }.onSuccess {
+                                             Toast.makeText(
+                                                 context,
+                                                 arkExitPlanSavedMessage,
+                                                 Toast.LENGTH_SHORT,
+                                             ).show()
+                                         }.onFailure { _ ->
+                                             Toast.makeText(
+                                                 context,
+                                                 arkExitPlanSaveFailedMessage,
+                                                 Toast.LENGTH_LONG,
+                                             ).show()
+                                         }
+                                     }
                                  },
                                  requireExitBackupAck =
                                      remember(
@@ -8537,219 +8960,6 @@ fun IbisWalletApp(
                                          (visibleArkState.isConnected && !visibleArkState.onchainWalletOpen),
                             )
                        }
-                      composable(route = Screen.ArkTransfer.route) {
-                          ObserveDerivedWalletSnapshots(viewModel)
-                          if (!isLayer2Available) {
-                              LaunchedEffect(Unit) {
-                                  navController.navigate(Screen.Balance.route) {
-                                      popUpTo(Screen.ArkTransfer.route) {
-                                          inclusive = true
-                                      }
-                                      launchSingleTop = true
-                                  }
-                              }
-                              return@composable
-                          }
-                          if (!isArkAvailable) {
-                              return@composable
-                          }
-                          Column(modifier = Modifier.fillMaxSize()) {
-                              LayerSwitcher(
-                                  activeLayer = activeLayer,
-                                  onLayerSelected = { layer ->
-                                      liquidViewModel.setActiveLayer(layer, walletState.activeWallet?.id)
-                                      navController.navigate(Screen.Balance.route) {
-                                          popUpTo(Screen.ArkTransfer.route) {
-                                              inclusive = true
-                                          }
-                                          launchSingleTop = true
-                                      }
-                                  },
-                                  isSwapSelected = true,
-                                  isSwapEnabled = true,
-                                  isLayer1Enabled = isLayer1EnabledForWallet,
-                                  layer2Color = layer2Accent,
-                                  layer2Label = layer2Label,
-                                  onSwap = { },
-                                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                              )
-                              Box(modifier = Modifier.weight(1f)) {
-                                  val arkFundingUtxos by viewModel.allUtxos.collectAsStateWithLifecycle()
-                                  key(activeWalletId) { ArkTransferScreen(
-                                      arkState = visibleArkState,
-                                      transferState = arkTransferState,
-                                      layer1Address = walletState.currentAddress,
-                                      layer1BalanceSats = walletState.balanceSats.toLong(),
-                                      layer1Utxos = arkFundingUtxos,
-                                      spendUnconfirmed = viewModel.getSpendUnconfirmed(),
-                                      requireCoinControl = viewModel.getRequireCoinControl(),
-                                      denomination = layer2Denomination,
-                                      btcPrice = btcPrice,
-                                      fiatCurrency = priceCurrency,
-                                      privacyMode = privacyMode,
-                                      isElectrumConnected = uiState.isConnected,
-                                      isElectrumConnecting = uiState.isConnecting,
-                                      electrumBannerDismissed = uiState.electrumBannerDismissed,
-                                      hasElectrumServerConfigured = serversState.servers.isNotEmpty(),
-                                      onConnectElectrumServer = {
-                                          serversState.activeServerId?.let(viewModel::connectToServer)
-                                      },
-                                      onOpenElectrumServerSettings = {
-                                          navController.navigate(Screen.ElectrumConfig.route) {
-                                              launchSingleTop = true
-                                          }
-                                      },
-                                      onDismissElectrumBanner = {
-                                          viewModel.dismissElectrumConnectionBanner()
-                                      },
-                                      feeEstimationState = feeEstimationState,
-                                      minFeeRate = minFeeRate,
-                                      onRefreshBitcoinFees = { viewModel.fetchFeeEstimates() },
-                                      arkOnchainBoardingAvailable =
-                                          !arkViewModel.hasBip39Passphrase(
-                                              walletState.activeWallet?.id,
-                                          ) && visibleArkState.onchainWalletOpen,
-                                      // Single-tx self-board funds from L1 (passphrase-capable), so it
-                                      // only needs the Bark wallet loaded — not the on-chain wallet.
-                                      arkSingleTxBoardingAvailable = visibleArkState.isConnected,
-                                      onPrepareBoard = { amount, boardAll ->
-                                          arkViewModel.prepareBoard(amount, boardAll)
-                                      },
-                                      onPreviewLayer1Funding = { address, amount, feeRate, isMaxSend, selectedUtxos ->
-                                          viewModel.previewBitcoinFundingForSwap(
-                                              recipientAddress = address,
-                                              amountSats = amount,
-                                              feeRate = feeRate,
-                                              selectedUtxos = selectedUtxos,
-                                              isMaxSend = isMaxSend,
-                                          )
-                                      },
-                                       onExecuteBoard = { address, amount, feeRate, isMaxSend, selectedUtxos, precomputedFeeSats ->
-                                           val reviewedWalletId = activeWalletId
-                                           val reviewedPreview = arkTransferState as? ArkTransferState.BoardPreview
-                                          // Single-tx self-board (default): build + sign the funding tx in L1,
-                                          // register it with Bark via boardPsbt, then broadcast. Falls back to
-                                          // the legacy 2-tx fund-then-board path when Bark rejects the PSBT.
-                                          requireSpendAuth {
-                                              scope.launch {
-                                                   try {
-                                                       require(reviewedWalletId == viewModel.walletState.value.activeWallet?.id &&
-                                                           reviewedPreview?.walletId == reviewedWalletId &&
-                                                           reviewedPreview?.bitcoinDepositAddress == address) {
-                                                           arkBoardBroadcastMismatchMessage
-                                                       }
-                                                      // Capture the reviewed preview BEFORE marking in-progress:
-                                                      // markBoardFundingInProgress flips transferState, so any
-                                                      // later read would miss the BoardPreview.
-                                                       val preview = reviewedPreview
-                                                      val funding =
-                                                          preview?.boardFunding?.takeIf { it.address == address }
-                                                      arkViewModel.markBoardFundingInProgress()
-                                                      // Phase 1+2 (safe to fall back): build+sign, then register
-                                                      // with Bark. Nothing is registered until boardPsbt succeeds.
-                                                       val outcome =
-                                                           planSingleTxBoard(
-                                                               funding = funding,
-                                                               build = {
-                                                                   viewModel.buildBoardFundingTx(
-                                                                       recipientAddress = address,
-                                                                       amountSats = amount,
-                                                                       feeRate = feeRate,
-                                                                       selectedUtxos = selectedUtxos,
-                                                                       isMaxSend = isMaxSend,
-                                                                       precomputedFeeSats = precomputedFeeSats,
-                                                                   )
-                                                               },
-                                                               register = { psbt, boardFunding ->
-                                                                   arkViewModel.boardSingleTxFunding(psbt, boardFunding)
-                                                               },
-                                                           )
-                                                       // Bark registered a board for a txid we did not sign:
-                                                       // a second funding tx would be unregistered, so stop.
-                                                       if (outcome is SingleTxBoardOutcome.TxidMismatch) {
-                                                           throw IllegalStateException(arkBoardBroadcastMismatchMessage)
-                                                       }
-                                                       if (outcome !is SingleTxBoardOutcome.Registered) {
-                                                          // Single-tx unavailable (legacy preview, build/sign
-                                                          // failed, or boardPsbt rejected): L1 → Bark DEPOSIT
-                                                          // address only (Spark-style). Board later via
-                                                          // maintenance. The fallback must target the deposit
-                                                          // address — never the funding address: a different
-                                                          // tx to the funding address would have no board
-                                                          // registered for its txid. Always resolve the deposit
-                                                          // address rather than reusing `address`: under a stale
-                                                          // dialog it may hold a funding address, which Bark's
-                                                          // on-chain wallet does not watch.
-                                                          val fallbackAddress =
-                                                              arkViewModel.legacyDepositAddressForFallback()
-                                                                  ?: address.takeIf { funding == null }
-                                                           if (fallbackAddress.isNullOrBlank()) {
-                                                               // Surface the real build/register error when there
-                                                               // is no legacy path (e.g. passphrase wallets).
-                                                               throw IllegalStateException(
-                                                                   (outcome as? SingleTxBoardOutcome.Fallback)
-                                                                       ?.cause?.message?.takeIf { it.isNotBlank() }
-                                                                       ?: arkBoardNoFallbackMessage,
-                                                               )
-                                                           }
-                                                          val (txid, _) =
-                                                              viewModel.sendBitcoinForSwap(
-                                                                  recipientAddress = fallbackAddress,
-                                                                  amountSats = amount,
-                                                                  feeRate = feeRate,
-                                                                  selectedUtxos = selectedUtxos,
-                                                                  isMaxSend = isMaxSend,
-                                                                  precomputedFeeSats = precomputedFeeSats,
-                                                              )
-                                                          arkViewModel.completeLayer1Funding(txid)
-                                                          return@launch
-                                                      }
-                                                       val signed = outcome.signed
-                                                       // Phase 3 (no fallback past this point): the board is
-                                                       // registered for signed.txid — broadcast exactly that tx.
-                                                      // A broadcast failure is verified against the network
-                                                      // first (Bark may have broadcast it via Esplora); only a
-                                                      // genuinely missing tx surfaces as an error for retry.
-                                                      // Retrying via prepare mints a fresh funding address and
-                                                      // the unbroadcast board fails once its inputs are spent.
-                                                      val broadcastTxid =
-                                                          viewModel.broadcastBoardFundingTx(
-                                                              signed.signedPsbtBase64,
-                                                          )
-                                                      require(
-                                                          broadcastTxid.equals(
-                                                              signed.txid,
-                                                              ignoreCase = true,
-                                                          ),
-                                                      ) {
-                                                          arkBoardBroadcastMismatchMessage
-                                                      }
-                                                      arkViewModel.completeSingleTxBoard(
-                                                          broadcastTxid,
-                                                      )
-                                                  } catch (e: CancellationException) {
-                                                      throw e
-                                                  } catch (e: Exception) {
-                                                      arkViewModel.markBoardFundingFailed(
-                                                            e.message ?: arkBoardFailedGenericMessage,
-                                                       )
-                                                  }
-                                              }
-                                          }
-                                      },
-                                      onPrepareOffboard = { dest, amount, offboardAll ->
-                                          arkViewModel.prepareOffboard(dest, amount, offboardAll)
-                                      },
-                                      onExecuteOffboard = {
-                                          requireSpendAuth { arkViewModel.executeOffboard() }
-                                      },
-                                      onReset = { arkViewModel.resetTransferState() },
-                                      onGenerateLayer1Address = { viewModel.getNewAddress() },
-                                       onToggleDenomination = toggleLayer2Denomination,
-                                   ) }
-                             }
-                         }
-                     }
                  }
  
                  // Wallet selector overlay panel
@@ -8772,13 +8982,13 @@ fun IbisWalletApp(
                               if (sparkViewModel.isSparkEnabledForWallet(wallet.id)) {
                                   sparkViewModel.refresh()
                               }
-                              // Ark holds a single native session for the selected wallet only —
+                              // Ark holds a single native session for the selected wallet only -
                               // never pull a background wallet in (it would evict the active one).
                               if (
                                   wallet.id == walletState.activeWallet?.id &&
                                   arkViewModel.isArkEnabledForWallet(wallet.id)
                               ) {
-                                  arkViewModel.fullSyncMailboxRecovery(wallet.id)
+                                  arkViewModel.refresh()
                               }
                              if (
                                  wallet.derivationPath != "liquid_ct" &&
@@ -8794,6 +9004,7 @@ fun IbisWalletApp(
                          liquidLayer2Enabled = isLayer2Enabled,
                          sparkLayer2Enabled = isSparkLayer2Enabled,
                          arkLayer2Enabled = isArkLayer2Enabled,
+                         lightningNodeLayer2Enabled = isLightningNodeLayer2Enabled,
                          isLiquidEnabledForWallet = { walletId ->
                              liquidEnabledWallets[walletId]
                                  ?: liquidViewModel.isLiquidEnabledForWallet(walletId)
@@ -8805,6 +9016,10 @@ fun IbisWalletApp(
                          isArkEnabledForWallet = { walletId ->
                              arkEnabledWallets[walletId]
                                  ?: arkViewModel.isArkEnabledForWallet(walletId)
+                         },
+                         isLightningEnabledForWallet = { walletId ->
+                             lightningEnabledWallets[walletId]
+                                 ?: lightningNodeViewModel.isLightningNodeEnabledForWallet(walletId)
                          },
                          isLiquidWatchOnlyForWallet = { walletId ->
                              liquidViewModel.isLiquidWatchOnly(walletId)
@@ -8870,6 +9085,25 @@ fun IbisWalletApp(
                                   }
                               }
                           },
+                          onSetLightningEnabledForWallet = { walletId, enabled ->
+                              lightningNodeViewModel.setLightningNodeEnabledForWallet(walletId, enabled)
+                              if (enabled) {
+                                  liquidViewModel.setLiquidEnabledForWallet(walletId, false)
+                                  sparkViewModel.setSparkEnabledForWallet(walletId, false)
+                                  arkViewModel.setArkEnabledForWallet(walletId, false)
+                              }
+                              if (walletId == walletState.activeWallet?.id) {
+                                  if (enabled) {
+                                      liquidViewModel.setActiveLayer(WalletLayer.LAYER2, walletId)
+                                      liquidViewModel.unloadLiquidWallet()
+                                      sparkViewModel.unloadSparkWallet()
+                                      arkViewModel.unloadArkWallet()
+                                      lightningNodeViewModel.loadLightningWallet(walletId)
+                                  } else {
+                                      lightningNodeViewModel.unloadLightningWallet()
+                                  }
+                              }
+                          },
                          isWalletLockAvailable = isSecurityEnabled,
                         onSetWalletLocked = { walletId, locked ->
                             if (!locked) {
@@ -8878,6 +9112,18 @@ fun IbisWalletApp(
                                 enableWalletLock(walletId)
                             }
                         },
+                    )
+                }
+
+                if (scrimAlpha > 0f) {
+                    // Fade everything below the layer switch pills. The switcher lives at the top
+                    // of every swipeable main screen (48dp including its 4dp vertical inset), so
+                    // leaving that band clear keeps the actual pill visible throughout the fade.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = if (isLayer2Available) 48.dp else 0.dp)
+                            .background(DarkBackground.copy(alpha = scrimAlpha.coerceIn(0f, 1f))),
                     )
                 }
             }
@@ -8890,6 +9136,24 @@ private fun isOnionHostUrl(url: String): Boolean =
         java.net.URI(url.trim()).host?.endsWith(".onion", ignoreCase = true) == true
     } catch (_: Exception) {
         url.contains(".onion", ignoreCase = true)
+    }
+
+/**
+ * True when the endpoint speaks TLS. Ark URLs are scheme-qualified, so a bare host is treated
+ * as https unless it is an onion service (whose http is wrapped in Tor, not plaintext).
+ */
+private fun usesSslScheme(
+    url: String,
+    onion: Boolean,
+): Boolean =
+    when (
+        runCatching {
+            java.net.URI(if ("://" in url) url.trim() else "https://$url").scheme?.lowercase()
+        }.getOrNull()
+    ) {
+        "http" -> false
+        "https" -> true
+        else -> !onion
     }
 
 @Composable
@@ -8940,9 +9204,9 @@ private fun FullSyncProgressDialog(
                         .fillMaxWidth()
                         .heightIn(max = 480.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 CircularProgressIndicator(
                     color = accentColor,
@@ -8982,7 +9246,6 @@ private fun FullSyncProgressDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                @OptIn(ExperimentalLayoutApi::class)
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -9065,7 +9328,7 @@ private fun List<UtxoInfo>.toSparkExitLiveView(): List<SparkExitLiveUtxo> =
 /**
  * Binds the SDK CPFP signer to the reviewed funding selection and wallet.
  * After process death the screen selection is empty while the repository
- * falls back to persisted inputs — the signer resolves the same fallback so
+ * falls back to persisted inputs - the signer resolves the same fallback so
  * its expectations always match what the build actually funds with.
  */
 private fun exitCpfpSigner(

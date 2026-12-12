@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -16,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.model.AddressType
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.ImportQrScannerDialog
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
@@ -55,7 +56,6 @@ private sealed interface DecoderResult {
     ) : DecoderResult
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DecoderScreen(
     onBack: () -> Unit,
@@ -63,6 +63,21 @@ fun DecoderScreen(
     val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<DecoderResult?>(null) }
+    var showQrScanner by remember { mutableStateOf(false) }
+    val applyInputAndDecode: (String) -> Unit = { text ->
+        input = text
+        result = if (text.isBlank()) null else decodePayload(context, text)
+    }
+
+    if (showQrScanner) {
+        ImportQrScannerDialog(
+            onCodeScanned = { scannedText ->
+                applyInputAndDecode(scannedText)
+                showQrScanner = false
+            },
+            onDismiss = { showQrScanner = false },
+        )
+    }
 
     Column(
         modifier =
@@ -114,6 +129,8 @@ fun DecoderScreen(
                     monospace = true,
                     singleLine = false,
                     minHeight = 120,
+                    onScan = { showQrScanner = true },
+                    onPaste = applyInputAndDecode,
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -124,7 +141,7 @@ fun DecoderScreen(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.tools_decode_button),
@@ -357,5 +374,6 @@ internal fun AddressType.labelRes(): Int =
     when (this) {
         AddressType.LEGACY -> R.string.tools_addr_legacy
         AddressType.SEGWIT -> R.string.tools_addr_segwit
+        AddressType.NESTED_SEGWIT -> R.string.tools_addr_nested_segwit
         AddressType.TAPROOT -> R.string.tools_addr_taproot
     }

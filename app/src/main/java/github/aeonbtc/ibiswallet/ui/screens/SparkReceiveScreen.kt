@@ -12,13 +12,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,13 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +57,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -86,8 +84,11 @@ import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.nfc.NfcShareUiState
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.ReceiveActionButton
+import github.aeonbtc.ibiswallet.ui.components.ReceiveModeTab
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
@@ -95,14 +96,16 @@ import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
-import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.buildSparkAddressRequest
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
@@ -140,6 +143,7 @@ fun SparkReceiveScreen(
     onRememberToken: (SparkToken) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val focusManager = LocalFocusManager.current
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
     // A pending (unpaid) LN invoice keeps the Lightning tab selected across
@@ -153,7 +157,7 @@ fun SparkReceiveScreen(
     var isUsdMode by remember { mutableStateOf(false) }
     var showEnlargedQr by remember { mutableStateOf(false) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    // Token mode on the Spark tab (Liquid-USDt parity): null = BTC. The plain
+    // Token mode on the Spark tab (Liquid-USDt parity) - null = BTC. The plain
     // Spark address is shared across assets, so an invoice is only minted for
     // token mode when an amount or label must be embedded.
     var selectedToken by remember { mutableStateOf<SparkToken?>(null) }
@@ -164,7 +168,7 @@ fun SparkReceiveScreen(
     // Session-added tokens (resolved from a typed id below) plus remembered
     // ones, minus anything currently held (held balances render above with
     // live metadata). Lets a first-time USDT invoice be built before any
-    // balance exists — plain Spark addresses need no id at all.
+    // balance exists - plain Spark addresses need no id at all.
     var sessionTokens by remember(walletId) { mutableStateOf(listOf<SparkToken>()) }
     val extraTokens =
         remember(knownTokens, sessionTokens, tokenBalances) {
@@ -198,7 +202,7 @@ fun SparkReceiveScreen(
                     ((usd / btcPrice) * 100_000_000).roundToLong()
                 }
             } else if (useSats) {
-                // Strict digits-only (same policy as the send screens): never
+                // Strict digits-only (same policy as the send screens) - never
                 // silently strip letters into a different amount ("12a3" must
                 // not become 123 sats on a receive request).
                 amountText.trim().toLongOrNull()
@@ -228,7 +232,7 @@ fun SparkReceiveScreen(
     // BTC amount/label requests stay on the reusable static address as a
     // BIP21-style `spark:` URI (readable amount, interoperable with wallets
     // that only know Spark addresses). Only token mode needs an SDK Spark
-    // invoice — the token id has no URI field and Glow-class wallets do not
+    // invoice - the token id has no URI field and Glow-class wallets do not
     // recognize amount-bearing invoices (issue #31).
     val requestKind =
         when {
@@ -260,27 +264,28 @@ fun SparkReceiveScreen(
             else -> baseRequestText
         }
     val currentQrBitmap = qrBitmap
+    val noRequestText = stringResource(R.string.ark_receive_no_request)
     val displayText =
         when (activeKind) {
             SparkReceiveKind.BITCOIN_ADDRESS ->
                 if (privacyMode && requestText != null) {
                     "****"
                 } else {
-                    formatSparkReceiveText(baseRequestText)
+                    formatSparkReceiveText(baseRequestText, noRequestText)
                 }
             else ->
                 when {
                     privacyMode && requestText != null -> "****"
-                    requestText != null -> formatSparkReceiveText(requestText)
-                    else -> "No request generated"
+                    requestText != null -> formatSparkReceiveText(requestText, noRequestText)
+                    else -> noRequestText
                 }
         }
     val screenTitle =
         when (activeKind) {
-            SparkReceiveKind.SPARK_ADDRESS -> "Receive Spark"
-            SparkReceiveKind.BOLT11_INVOICE -> "Receive Lightning"
-            SparkReceiveKind.BITCOIN_ADDRESS -> "Receive Bitcoin"
-            SparkReceiveKind.SPARK_INVOICE -> "Receive Spark"
+            SparkReceiveKind.SPARK_ADDRESS -> stringResource(R.string.spark_receive_title_spark)
+            SparkReceiveKind.BOLT11_INVOICE -> stringResource(R.string.loc_869ffe29)
+            SparkReceiveKind.BITCOIN_ADDRESS -> stringResource(R.string.loc_4126d5db)
+            SparkReceiveKind.SPARK_INVOICE -> stringResource(R.string.spark_receive_title_spark)
         }
     val lightningRequestDescription = descriptionText.trim().takeIf { showLabelField && embedLabelInQr && it.isNotBlank() }.orEmpty()
     val lightningAmountSats = amountSats?.takeIf { isLightningMode && it > 0 }
@@ -297,7 +302,11 @@ fun SparkReceiveScreen(
     val copySparkRequest: () -> Unit = {
         requestText?.let {
             SecureClipboard.copyAndScheduleClear(context, it)
-            Toast.makeText(context, "Request copied", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                context,
+                resources.getString(R.string.ark_receive_request_copied),
+                Toast.LENGTH_SHORT,
+            ).show()
         }
     }
     val shareRequestChooserTitle = stringResource(R.string.loc_ebbd9745)
@@ -318,7 +327,7 @@ fun SparkReceiveScreen(
     }
     // Match the other receive screens by showing a default request immediately.
     // BTC amount/label ride on the static address as a `spark:` URI built
-    // locally above — no invoice round-trip. Token mode still mints an SDK
+    // locally above - no invoice round-trip. Token mode still mints an SDK
     // invoice to bind the token id.
     // walletId/walletReady are keys so switching wallets while staying on this
     // screen re-requests for the new wallet once its SDK handle is loaded; firing
@@ -331,7 +340,7 @@ fun SparkReceiveScreen(
             // Pass the typed label through so the repository persists it for the (cached or fresh)
             // on-chain address; the QR itself only embeds it when the toggle is on.
             SparkReceiveKind.BITCOIN_ADDRESS -> onReceive(requestKind, null, typedLabel.orEmpty(), false, null, null)
-            // Same for the static Spark address: the URI only embeds the label
+            // Same for the static Spark address - the URI only embeds the label
             // when the toggle is on, so local-only labels persist here.
             SparkReceiveKind.SPARK_ADDRESS -> onReceive(requestKind, null, typedLabel.orEmpty(), false, null, null)
             SparkReceiveKind.SPARK_INVOICE ->
@@ -346,7 +355,7 @@ fun SparkReceiveScreen(
         }
     }
 
-    // Pending LN invoices survive navigation: repaint the cached invoice when
+    // Pending LN invoices survive navigation - repaint the cached invoice when
     // (re-)entering the Lightning tab instead of showing an empty form.
     LaunchedEffect(walletId, receiveTab, pendingLnInvoice?.paymentRequest) {
         if (receiveTab == 1 && pendingLnInvoice != null &&
@@ -371,7 +380,7 @@ fun SparkReceiveScreen(
     }
 
     // Local-only labels (embed toggle off) are not in the invoice/URI payload, so attach them to
-    // the generated request here — otherwise they would be silently dropped. Embedded labels are
+    // the generated request here - otherwise they would be silently dropped. Embedded labels are
     // already persisted by the repository on generation; this is idempotent for those.
     LaunchedEffect(baseRequestText, typedLabel, requestKind, isLightningReady) {
         val invoice =
@@ -404,7 +413,7 @@ fun SparkReceiveScreen(
                 }
     }
 
-    // NFC HCE broadcast: same payload as the QR so a tap shares the request.
+    // NFC HCE broadcast - same payload as the QR so a tap shares the request.
     // Suppressed in privacy mode (matching the hidden QR) and for paid LN.
     val mainActivity = context as? MainActivity
     val nfcShareOwner = remember { Any() }
@@ -465,7 +474,7 @@ fun SparkReceiveScreen(
                     ) {
                         Image(
                             bitmap = qrBitmap!!.asImageBitmap(),
-                            contentDescription = "Enlarged QR Code",
+                            contentDescription = stringResource(R.string.loc_ef73e5ab),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit,
                         )
@@ -537,28 +546,45 @@ fun SparkReceiveScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    SparkReceiveTab("Spark", receiveTab == 0, SparkPurple, Modifier.weight(1f)) {
-                        receiveTab = 0
-                        onResetReceive()
-                    }
-                    SparkReceiveTab("Lightning", receiveTab == 1, LightningYellow, Modifier.weight(1f)) {
-                        receiveTab = 1
-                        // A pending invoice is repainted, not discarded, when selecting its tab.
-                        if (pendingLnInvoice != null) {
-                            onPrimeLnInvoice()
-                        } else {
+                    ReceiveModeTab(
+                        label = "Spark",
+                        selected = receiveTab == 0,
+                        selectedColor = SparkPurple,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            receiveTab = 0
                             onResetReceive()
-                        }
-                    }
-                    SparkReceiveTab("On-chain", receiveTab == 2, BitcoinOrange, Modifier.weight(1f)) {
-                        receiveTab = 2
-                        onResetReceive()
-                    }
+                        },
+                    )
+                    ReceiveModeTab(
+                        label = "Lightning",
+                        selected = receiveTab == 1,
+                        selectedColor = LightningYellow,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            receiveTab = 1
+                            // A pending invoice is repainted, not discarded, when selecting its tab.
+                            if (pendingLnInvoice != null) {
+                                onPrimeLnInvoice()
+                            } else {
+                                onResetReceive()
+                            }
+                        },
+                    )
+                    ReceiveModeTab(
+                        label = "On-chain",
+                        selected = receiveTab == 2,
+                        selectedColor = BitcoinOrange,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            receiveTab = 2
+                            onResetReceive()
+                        },
+                    )
                 }
 
                 if (receiveTab == 0) {
                     Spacer(modifier = Modifier.height(12.dp))
-                    @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -606,7 +632,7 @@ fun SparkReceiveScreen(
                     }
                     if (showTokenIdInput) {
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        IbisTextField(
                             value = tokenIdText,
                             onValueChange = {
                                 tokenIdText = it
@@ -614,7 +640,7 @@ fun SparkReceiveScreen(
                                 tokenIdInvalid = false
                                 tokenLookupFailed = false
                             },
-                            label = { Text(stringResource(R.string.spark_token_id_hint)) },
+                            title = stringResource(R.string.spark_token_id_hint),
                             singleLine = true,
                             shape = RoundedCornerShape(8.dp),
                             colors = sparkTextFieldColors(),
@@ -711,7 +737,7 @@ fun SparkReceiveScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
@@ -720,7 +746,7 @@ fun SparkReceiveScreen(
                                 color = SuccessGreen,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            paid?.amountSats?.takeIf { it > 0 }?.let { amount ->
+                            paid.amountSats.takeIf { it > 0 }?.let { amount ->
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text =
@@ -803,7 +829,7 @@ fun SparkReceiveScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(IbisSpacing.RowRoomy),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
@@ -813,7 +839,7 @@ fun SparkReceiveScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Box(
                                 modifier = Modifier
@@ -830,7 +856,7 @@ fun SparkReceiveScreen(
                                 if (currentQrBitmap != null) {
                                     Image(
                                         bitmap = currentQrBitmap.asImageBitmap(),
-                                        contentDescription = "Lightning Invoice QR",
+                                        contentDescription = stringResource(R.string.common_lightning_invoice_qr),
                                         modifier = Modifier.fillMaxSize(),
                                         contentScale = ContentScale.Fit,
                                     )
@@ -843,7 +869,7 @@ fun SparkReceiveScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Row(
                                 modifier =
@@ -854,7 +880,7 @@ fun SparkReceiveScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = formatSparkInvoicePreview(requestText),
+                                    text = formatSparkInvoicePreview(requestText, noRequestText),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontFamily = FontFamily.Monospace,
                                     color = TextSecondary,
@@ -901,7 +927,7 @@ fun SparkReceiveScreen(
                                     )
 
                                     descriptionText.trim().takeIf { it.isNotBlank() }?.let { label ->
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = stringResource(R.string.loc_cf667fec),
                                             style = MaterialTheme.typography.labelMedium,
@@ -935,7 +961,7 @@ fun SparkReceiveScreen(
                     ) {
                         Image(
                             bitmap = qrBitmap!!.asImageBitmap(),
-                            contentDescription = "Receive QR",
+                            contentDescription = stringResource(R.string.ark_receive_qr_cd),
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Fit,
                         )
@@ -954,9 +980,10 @@ fun SparkReceiveScreen(
                             Text(
                                 text =
                                     when {
-                                        privacyMode -> "Hidden"
-                                        activeKind == SparkReceiveKind.BOLT11_INVOICE -> "Generate request"
-                                        else -> "Generating..."
+                                        privacyMode -> stringResource(R.string.ark_receive_hidden)
+                                        activeKind == SparkReceiveKind.BOLT11_INVOICE ->
+                                            stringResource(R.string.ark_receive_generate_request)
+                                        else -> stringResource(R.string.ark_receive_generating)
                                     },
                                 color = TextSecondary,
                                 textAlign = TextAlign.Center,
@@ -970,9 +997,9 @@ fun SparkReceiveScreen(
 
                     Text(
                         text = displayText,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = IbisText.rowTitleLarge,
                         fontFamily = FontFamily.Monospace,
-                        color = if (displayText != "No request generated") MaterialTheme.colorScheme.onBackground else TextSecondary,
+                        color = if (displayText != noRequestText) MaterialTheme.colorScheme.onBackground else TextSecondary,
                         maxLines = if (activeKind == SparkReceiveKind.BOLT11_INVOICE) 1 else 2,
                         overflow = if (activeKind == SparkReceiveKind.BOLT11_INVOICE) TextOverflow.Ellipsis else TextOverflow.Clip,
                         modifier = Modifier
@@ -1055,7 +1082,7 @@ fun SparkReceiveScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_890d7574),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                            style = IbisText.body16,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         SquareToggle(
@@ -1082,7 +1109,11 @@ fun SparkReceiveScreen(
                             ) {
                                 if (isTokenMode) {
                                     Text(
-                                        text = "Amount (${selectedToken?.ticker.orEmpty()})",
+                                        text =
+                                            stringResource(
+                                                R.string.common_amount_ticker_format,
+                                                selectedToken?.ticker.orEmpty(),
+                                            ),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = TextSecondary,
                                     )
@@ -1126,7 +1157,7 @@ fun SparkReceiveScreen(
                                             text = fiatCurrency,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isUsdMode) SparkPurple else TextSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                                         )
                                     }
                                 }
@@ -1148,7 +1179,7 @@ fun SparkReceiveScreen(
                                     null
                                 }
 
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = amountText,
                                 onValueChange = { input ->
                                     when {
@@ -1156,7 +1187,7 @@ fun SparkReceiveScreen(
                                             amountText = filterSparkTokenAmountInput(input, selectedToken?.decimals ?: 6)
                                         }
                                         isUsdMode -> {
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                            if (input.isEmpty() || input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                                 amountText = input
                                             }
                                         }
@@ -1168,7 +1199,7 @@ fun SparkReceiveScreen(
                                         }
 
                                         else -> {
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                                            if (input.isEmpty() || input.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                                 amountText = input
                                             }
                                         }
@@ -1183,6 +1214,8 @@ fun SparkReceiveScreen(
                                             else -> "0.00000000"
                                         },
                                         color = TextSecondary.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 leadingIcon =
@@ -1226,7 +1259,7 @@ fun SparkReceiveScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_cf667fec),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                            style = IbisText.body16,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         SquareToggle(
@@ -1238,10 +1271,10 @@ fun SparkReceiveScreen(
 
                     AnimatedVisibility(visible = showLabelField) {
                         Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = descriptionText,
                                 onValueChange = { descriptionText = it },
-                                placeholder = { Text(stringResource(R.string.loc_9873e592), color = TextSecondary.copy(alpha = 0.5f)) },
+                                placeholder = { Text(stringResource(R.string.loc_9873e592), color = TextSecondary.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -1251,7 +1284,11 @@ fun SparkReceiveScreen(
                                         TextButton(
                                             onClick = {
                                                 onSaveAddressLabel(labelTargetRequest, descriptionText)
-                                                Toast.makeText(context, "Label saved", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.ark_receive_label_saved),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                             },
                                         ) {
                                             Text(stringResource(R.string.loc_f55495e0), color = SparkPurple)
@@ -1269,7 +1306,11 @@ fun SparkReceiveScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.loc_2b196e9d),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                        ),
                                     color = TextSecondary,
                                     modifier = Modifier.padding(end = 8.dp),
                                 )
@@ -1295,7 +1336,7 @@ fun SparkReceiveScreen(
 
         if (isLightningMode && (isLightningReady || isLightningPaid)) {
             Spacer(modifier = Modifier.height(8.dp))
-            Button(
+            IbisPrimaryButton(
                 onClick = {
                     amountText = ""
                     descriptionText = ""
@@ -1307,16 +1348,11 @@ fun SparkReceiveScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LightningYellow,
-                    disabledContainerColor = LightningYellow.copy(alpha = 0.3f),
-                ),
+                        .heightIn(min = 48.dp),
+                accentColor = LightningYellow,
             ) {
                 Text(
                     text = stringResource(R.string.loc_777771dd),
-                    color = DarkSurfaceVariant,
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -1324,7 +1360,7 @@ fun SparkReceiveScreen(
 
         if (isLightningMode && !isLightningReady && !isLightningLoading && !isLightningPaid) {
             Spacer(modifier = Modifier.height(8.dp))
-            Button(
+            IbisPrimaryButton(
                 onClick = {
                     focusManager.clearFocus(force = true)
                     amountSats?.let { amount ->
@@ -1334,17 +1370,12 @@ fun SparkReceiveScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 enabled = amountSats?.let { it > 0 } == true,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LightningYellow,
-                    disabledContainerColor = LightningYellow.copy(alpha = 0.3f),
-                ),
+                accentColor = LightningYellow,
             ) {
                 Text(
                     text = stringResource(R.string.loc_91a0293c),
-                    color = DarkSurfaceVariant,
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -1372,31 +1403,6 @@ private fun SparkAssetChip(
             text = text,
             style = MaterialTheme.typography.labelMedium,
             color = if (selected) SparkPurple else TextSecondary,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
-    }
-}
-
-@Composable
-private fun SparkReceiveTab(
-    label: String,
-    selected: Boolean,
-    selectedColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val inactiveTint = selectedColor.copy(alpha = 0.12f)
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) selectedColor else inactiveTint)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) TextPrimary else TextSecondary,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
@@ -1434,6 +1440,7 @@ private fun SparkLightningInvoiceForm(
     onToggleDenomination: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val labelBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(showLabelField, "spark_lightning_invoice_label")
 
     Card(
@@ -1446,7 +1453,7 @@ private fun SparkLightningInvoiceForm(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(IbisSpacing.RowRoomy),
         ) {
             Text(
                 text = stringResource(R.string.loc_c5f4423b),
@@ -1486,7 +1493,7 @@ private fun SparkLightningInvoiceForm(
                             text = fiatCurrency,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isUsdMode) SparkPurple else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
@@ -1506,12 +1513,12 @@ private fun SparkLightningInvoiceForm(
                     null
                 }
 
-            OutlinedTextField(
+            IbisTextField(
                 value = amountText,
                 onValueChange = { input ->
                     when {
                         isUsdMode -> {
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            if (input.isEmpty() || input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                 onAmountTextChange(input)
                             }
                         }
@@ -1522,7 +1529,7 @@ private fun SparkLightningInvoiceForm(
                             }
                         }
                         else -> {
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                            if (input.isEmpty() || input.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                 onAmountTextChange(input)
                             }
                         }
@@ -1537,6 +1544,8 @@ private fun SparkLightningInvoiceForm(
                             else -> "0.00000000"
                         },
                         color = TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 leadingIcon =
@@ -1575,13 +1584,13 @@ private fun SparkLightningInvoiceForm(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onShowLabelFieldChange(!showLabelField) }
-                        .padding(vertical = 4.dp),
+                        .padding(top = 12.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.loc_cf667fec),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                    style = IbisText.body16,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 SquareToggle(
@@ -1593,10 +1602,10 @@ private fun SparkLightningInvoiceForm(
 
             AnimatedVisibility(visible = showLabelField) {
                 Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
-                    OutlinedTextField(
+                    IbisTextField(
                         value = labelText,
                         onValueChange = onLabelTextChange,
-                        placeholder = { Text(stringResource(R.string.loc_1c8c54ce)) },
+                        placeholder = { Text(stringResource(R.string.loc_1c8c54ce), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
@@ -1613,7 +1622,11 @@ private fun SparkLightningInvoiceForm(
                                             normalizeSparkAddressLabelRef(invoiceText),
                                             labelText.trim(),
                                         )
-                                        Toast.makeText(context, "Label saved", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.ark_receive_label_saved),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     },
                                 ) {
                                     Text(stringResource(R.string.loc_f55495e0), color = LightningYellow)
@@ -1701,16 +1714,16 @@ private fun formatSparkFiat(
     fiatCurrency: String,
 ): String = "${fiatCurrency.uppercase(Locale.US)} ${String.format(Locale.US, "%.2f", amount)}"
 
-private fun formatSparkReceiveText(requestText: String?): String {
-    if (requestText == null) return "No request generated"
+private fun formatSparkReceiveText(requestText: String?, fallback: String): String {
+    if (requestText == null) return fallback
     val edgeCharacters = 10
     val minimumLengthToShorten = edgeCharacters * 2
     if (requestText.length <= minimumLengthToShorten) return requestText
     return "${requestText.take(edgeCharacters)}...${requestText.takeLast(edgeCharacters)}"
 }
 
-private fun formatSparkInvoicePreview(invoice: String?): String {
-    if (invoice == null) return "No request generated"
+private fun formatSparkInvoicePreview(invoice: String?, fallback: String): String {
+    if (invoice == null) return fallback
     val edgeCharacters = 8
     val minimumLengthToShorten = edgeCharacters * 2
     if (invoice.length <= minimumLengthToShorten) return invoice

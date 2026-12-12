@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -33,19 +32,17 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -66,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -73,32 +71,47 @@ import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
+import github.aeonbtc.ibiswallet.data.model.WalletPolicyType
 import github.aeonbtc.ibiswallet.data.model.WalletState
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinSessionStatus
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinUiState
 import github.aeonbtc.ibiswallet.nfc.NdefHostApduService
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.nfc.NfcShareUiState
+import github.aeonbtc.ibiswallet.tor.TorStatus
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.CompactDropdownField
 import github.aeonbtc.ibiswallet.ui.components.DropdownOptionText
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisDropdownMenuItem
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
+import github.aeonbtc.ibiswallet.ui.components.PayjoinReceiverSessionCard
 import github.aeonbtc.ibiswallet.ui.components.ReceiveActionButton
+import github.aeonbtc.ibiswallet.ui.components.ReceiveModeTab
 import github.aeonbtc.ibiswallet.ui.components.ScrollableAlertDialog
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
+import github.aeonbtc.ibiswallet.ui.components.TorStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
+import github.aeonbtc.ibiswallet.ui.theme.TorPurple
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.SpScanStartPolicy
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -124,6 +137,19 @@ fun ReceiveScreen(
     spScanMinHeight: Int = 709632,
     onApplySilentScanStartHeight: (Int?) -> Unit = {},
     onOpenServerSettings: () -> Unit = {},
+    onRefreshSilentPaymentCapability: () -> Unit = {},
+    payjoinEnabled: Boolean = false,
+    hasSpendablePayjoinUtxo: Boolean = false,
+    payjoinState: PayjoinUiState = PayjoinUiState(),
+    payjoinTorEnabled: Boolean = false,
+    onPayjoinTorEnabledChange: (Boolean) -> Unit = {},
+    torStatus: TorStatus = TorStatus.DISCONNECTED,
+    torBootstrapProgress: Int? = null,
+    onStartPayjoinReceive: (ULong?, String?) -> Unit = { _, _ -> },
+    onCancelPayjoinReceive: (String) -> Unit = {},
+    onBroadcastPayjoinFallback: (String) -> Unit = {},
+    onConfirmPayjoinSpend: (String) -> Unit = {},
+    onDismissPayjoinReceive: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val copyReceiveToast = stringResource(R.string.loc_b6b10bfe)
@@ -131,33 +157,81 @@ fun ReceiveScreen(
     val receiveNoShareAppMessage = stringResource(R.string.receive_no_share_app)
     val labelSavedToast = stringResource(R.string.loc_171555e8)
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
-    var silentMode by remember(walletState.activeWallet?.id, silentReceivePreferred) {
-        mutableStateOf(silentReceivePreferred)
-    }
     val showSilentToggle = walletState.canReceiveSilentPayments && !walletState.silentPaymentAddress.isNullOrBlank()
     var showSilentScanDisclosure by remember(walletState.activeWallet?.id) { mutableStateOf(false) }
-    fun setSilentModeWithDisclosure(enabled: Boolean) {
-        silentMode = enabled
-        onSilentReceiveChange(enabled)
-        // One-time privacy disclosure: finding your silent payments requires
-        // sharing the scan key with the Electrum server. Show it the first
-        // time the toggle is switched on; the toggle itself stays effective
-        // regardless of the dialog outcome.
-        if (enabled && !silentScanDisclosureAcknowledged) {
-            showSilentScanDisclosure = true
+    val canReceivePayjoin =
+        payjoinEnabled &&
+            walletState.activeWallet?.isWatchOnly == false &&
+            walletState.activeWallet.policyType != WalletPolicyType.MULTISIG
+    val activePayjoinSession =
+        payjoinState.activeReceiverSession?.takeIf { it.walletId == walletState.activeWallet?.id }
+    val isPayjoinSessionActive =
+        activePayjoinSession != null && !activePayjoinSession.status.isTerminal
+
+    // Receive mode is a segmented choice (Standard / Silent / Payjoin), not a
+    // stack of independent toggles - Silent and Payjoin are mutually exclusive.
+    var receiveMode by remember(walletState.activeWallet?.id) {
+        mutableStateOf(
+            when {
+                isPayjoinSessionActive && canReceivePayjoin -> L1ReceiveMode.PAYJOIN
+                silentReceivePreferred && showSilentToggle -> L1ReceiveMode.SILENT
+                else -> L1ReceiveMode.STANDARD
+            },
+        )
+    }
+    val silentMode = receiveMode == L1ReceiveMode.SILENT
+    // A live session started elsewhere (e.g. re-entering from Balance) surfaces its tab.
+    LaunchedEffect(isPayjoinSessionActive, walletState.activeWallet?.id) {
+        if (isPayjoinSessionActive) {
+            receiveMode = L1ReceiveMode.PAYJOIN
         }
     }
-    val displayAddress =
-        if (silentMode && showSilentToggle) {
-            walletState.silentPaymentAddress
-        } else {
-            walletState.currentAddress
-        }
-    // Loud fail-closed share state: when the server cannot scan SP, sharing
-    // the sp1 address would accept funds this wallet cannot detect. Block
-    // copy/share/NFC payload in that state; the address stays visible so a
-    // pending receive can still be compared, but it cannot be handed out.
+    // Loud warning when the server cannot scan SP: received funds would not be
+    // detected. The address stays visible so a pending receive can still be
+    // compared, and its copy/share actions stay available; only the implicit
+    // NFC broadcast stays off.
     val silentUnavailable = silentMode && showSilentToggle && walletState.silentPaymentsSupported == false
+
+    // A saved SP preference plus a fresh launch can reach this screen before
+    // any sync resolved server.features, leaving the capability unknown (and
+    // the warning hidden). Probe on demand whenever the Silent tab is usable,
+    // not only after it is selected - switching to a non-SP server resets the
+    // capability to null, so returning here must re-resolve it.
+    LaunchedEffect(
+        showSilentToggle,
+        walletState.activeWallet?.id,
+        walletState.silentPaymentsSupported,
+    ) {
+        if (!showSilentToggle || walletState.silentPaymentsSupported != null) return@LaunchedEffect
+        // Retry while the connection is still settling; a definitive answer
+        // restarts this effect and cancels the loop. Without the retry a probe
+        // that ran before the proxy was up would hide the warning for good.
+        repeat(3) {
+            onRefreshSilentPaymentCapability()
+            delay(3_000L)
+        }
+    }
+    val isPayjoinBusy = isPayjoinSessionActive || payjoinState.isCreatingReceiveSession
+    val isPayjoinNegotiating =
+        activePayjoinSession != null &&
+            !activePayjoinSession.status.isTerminal &&
+            activePayjoinSession.status != PayjoinSessionStatus.WAITING_FOR_ORIGINAL
+    val isSilentModeActive = silentMode && showSilentToggle && !isPayjoinBusy
+    // No live payjoin session -> no standard QR under the Payjoin tab. A terminal session
+    // keeps its summary card below, but its address must never be shown as a plain
+    // bitcoin: QR/NFC payload - that silently downgrades a payjoin to an on-chain send (F6).
+    val isPayjoinTerminalSession =
+        receiveMode == L1ReceiveMode.PAYJOIN &&
+            activePayjoinSession != null &&
+            activePayjoinSession.status.isTerminal
+    val showPayjoinSetup = receiveMode == L1ReceiveMode.PAYJOIN && !isPayjoinSessionActive
+    val displayAddress =
+        when {
+            receiveMode == L1ReceiveMode.PAYJOIN ->
+                activePayjoinSession?.takeIf { !it.status.isTerminal }?.receiveAddress
+            isSilentModeActive -> walletState.silentPaymentAddress
+            else -> walletState.currentAddress
+        }
 
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var labelText by remember { mutableStateOf("") }
@@ -167,6 +241,22 @@ fun ReceiveScreen(
     var showEnlargedQr by remember { mutableStateOf(false) }
     var showLabelField by remember { mutableStateOf(false) }
     var embedLabelInQr by remember(walletState.currentAddress) { mutableStateOf(false) }
+    var payjoinTorRouting by remember(walletState.activeWallet?.id, payjoinTorEnabled) {
+        mutableStateOf(payjoinTorEnabled)
+    }
+    // A persisted Tor preference can outlive a cold start, a foreground stop or
+    // a failed bootstrap. While the Payjoin tab is open and the preference is
+    // on, bring Tor back up instead of leaving it at "Tor will start
+    // automatically" forever.
+    LaunchedEffect(receiveMode, payjoinTorRouting, torStatus) {
+        if (
+            receiveMode == L1ReceiveMode.PAYJOIN &&
+            payjoinTorRouting &&
+            torStatus == TorStatus.DISCONNECTED
+        ) {
+            onPayjoinTorEnabledChange(true)
+        }
+    }
     val amountBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(showAmountField, "receive_amount")
     val labelBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(showLabelField, "receive_label")
     val savedAddressLabel = walletState.currentAddressInfo?.label.orEmpty()
@@ -177,7 +267,7 @@ fun ReceiveScreen(
             if (amountText.isEmpty()) {
                 null
             } else if (isUsdMode && btcPrice != null && btcPrice > 0) {
-                // USD input - convert to sats: USD / price * 100_000_000
+                // USD input - convert to sats - USD / price * 100_000_000
                 amountText.toDoubleOrNull()?.let { usd ->
                     ((usd / btcPrice) * 100_000_000).roundToLong()
                 }
@@ -191,36 +281,112 @@ fun ReceiveScreen(
             }
         }
 
+    fun startPayjoinSession() {
+        val reqAmount = amountInSats?.takeIf { showAmountField && it > 0 }?.toULong()
+        val reqLabel = labelText.trim().ifBlank { null }
+        onStartPayjoinReceive(reqAmount, reqLabel)
+    }
+
+    fun cancelWaitingPayjoinForAmountEdit() {
+        if (
+            receiveMode == L1ReceiveMode.PAYJOIN &&
+            activePayjoinSession?.status == PayjoinSessionStatus.WAITING_FOR_ORIGINAL
+        ) {
+            onCancelPayjoinReceive(activePayjoinSession.sessionId)
+        }
+    }
+
+    LaunchedEffect(activePayjoinSession?.sessionId) {
+        val sessionAmount =
+            activePayjoinSession
+                ?.takeIf { !it.status.isTerminal }
+                ?.amountSats
+        if (sessionAmount != null && amountText.isEmpty()) {
+            isUsdMode = false
+            showAmountField = true
+            amountText =
+                if (useSats) {
+                    sessionAmount.toString()
+                } else {
+                    String.format(Locale.US, "%.8f", sessionAmount.toDouble() / 100_000_000.0)
+                }
+        }
+    }
+
+    fun selectReceiveMode(mode: L1ReceiveMode) {
+        if (mode == receiveMode) return
+        // Leaving Payjoin cancels the live session; leaving Silent persists the
+        // preference off so a later Payjoin start is never blocked by it.
+        if (receiveMode == L1ReceiveMode.PAYJOIN && isPayjoinSessionActive) {
+            onCancelPayjoinReceive(activePayjoinSession.sessionId)
+        }
+        if (silentMode && mode != L1ReceiveMode.SILENT) {
+            onSilentReceiveChange(false)
+        }
+        receiveMode = mode
+        when (mode) {
+            L1ReceiveMode.SILENT -> {
+                onSilentReceiveChange(true)
+                // One-time privacy disclosure - finding your silent payments
+                // requires sharing the scan key with the Electrum server.
+                if (!silentScanDisclosureAcknowledged) {
+                    showSilentScanDisclosure = true
+                }
+            }
+            // Selecting the Payjoin tab never starts a session on its own - a
+            // payjoin receive is an explicit user action (New session button).
+            L1ReceiveMode.PAYJOIN,
+            L1ReceiveMode.STANDARD,
+            -> Unit
+        }
+    }
+
     // Build the URI/content for QR code
     val qrContent =
-        remember(displayAddress, amountInSats, showAmountField, labelText, showLabelField, embedLabelInQr) {
-            displayAddress?.let { address ->
-                val bitcoinAmountSats = amountInSats?.takeIf { showAmountField && it > 0 }
-                val label =
-                    labelText.trim().takeIf {
-                        !silentMode && showLabelField && embedLabelInQr && it.isNotBlank()
+        remember(
+            displayAddress,
+            amountInSats,
+            showAmountField,
+            labelText,
+            showLabelField,
+            embedLabelInQr,
+            receiveMode,
+            isPayjoinSessionActive,
+            activePayjoinSession?.pjUri,
+        ) {
+            if (
+                receiveMode == L1ReceiveMode.PAYJOIN &&
+                activePayjoinSession != null &&
+                !activePayjoinSession.status.isTerminal
+            ) {
+                activePayjoinSession.pjUri
+            } else {
+                displayAddress?.let { address ->
+                    val bitcoinAmountSats = amountInSats?.takeIf { showAmountField && it > 0 }
+                    val label =
+                        labelText.trim().takeIf {
+                            !silentMode && showLabelField && embedLabelInQr && it.isNotBlank()
+                        }
+                    if (bitcoinAmountSats != null || label != null) {
+                        val params = mutableListOf<String>()
+                        bitcoinAmountSats?.let {
+                            val btcAmount = it.toDouble() / 100_000_000.0
+                            params += "amount=${String.format(Locale.US, "%.8f", btcAmount)}"
+                        }
+                        label?.let {
+                            params += "label=${java.net.URLEncoder.encode(it, "UTF-8")}"
+                        }
+                        "bitcoin:$address?${params.joinToString("&")}"
+                    } else {
+                        address
                     }
-                if (bitcoinAmountSats != null || label != null) {
-                    val params = mutableListOf<String>()
-                    bitcoinAmountSats?.let {
-                        val btcAmount = it.toDouble() / 100_000_000.0
-                        params += "amount=${String.format(Locale.US, "%.8f", btcAmount)}"
-                    }
-                    label?.let {
-                        params += "label=${java.net.URLEncoder.encode(it, "UTF-8")}"
-                    }
-                    "bitcoin:$address?${params.joinToString("&")}"
-                } else {
-                    address
                 }
             }
         }
     val copyReceiveRequest: () -> Unit = {
-        if (!silentUnavailable) {
-            qrContent?.let { content ->
-                SecureClipboard.copyAndScheduleClear(context, content)
-                Toast.makeText(context, copyReceiveToast, Toast.LENGTH_SHORT).show()
-            }
+        qrContent?.let { content ->
+            SecureClipboard.copyAndScheduleClear(context, content)
+            Toast.makeText(context, copyReceiveToast, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -247,9 +413,9 @@ fun ReceiveScreen(
         }
     }
 
-    // NFC broadcasting: set NDEF payload to current address/BIP21 URI while on this screen.
+    // NFC broadcasting - set NDEF payload to current address/BIP21 URI while on this screen.
     // Another phone tapping this device will receive the same data as scanning the QR code.
-    // Respects the NFC setting in Settings — user can disable broadcasting entirely.
+    // Respects the NFC setting in Settings - user can disable broadcasting entirely.
     val mainActivity = context as? MainActivity
     val nfcShareOwner = remember { Any() }
     val nfcAvailable = context.getNfcAvailability().canBroadcast
@@ -267,7 +433,7 @@ fun ReceiveScreen(
     DisposableEffect(hasNfcSharePayload, qrContent) {
         // Never publish an sp1 address the configured server cannot scan:
         // hasNfcSharePayload already excludes silentUnavailable.
-        if (hasNfcSharePayload && qrContent != null) {
+        if (hasNfcSharePayload) {
             NdefHostApduService.setNdefPayload(qrContent)
         } else {
             NdefHostApduService.setNdefPayload(null)
@@ -384,9 +550,155 @@ fun ReceiveScreen(
                     )
                 }
 
+                if (showSilentToggle || canReceivePayjoin) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ReceiveModeTab(
+                            label = stringResource(R.string.receive_mode_standard),
+                            selected = receiveMode == L1ReceiveMode.STANDARD,
+                            selectedColor = BitcoinOrange,
+                            modifier = Modifier.weight(1f),
+                            onClick = { selectReceiveMode(L1ReceiveMode.STANDARD) },
+                        )
+                        if (showSilentToggle) {
+                            ReceiveModeTab(
+                                label = stringResource(R.string.receive_mode_silent_short),
+                                selected = receiveMode == L1ReceiveMode.SILENT,
+                                selectedColor = BitcoinOrange,
+                                modifier = Modifier.weight(1f),
+                                onClick = { selectReceiveMode(L1ReceiveMode.SILENT) },
+                            )
+                        }
+                        if (canReceivePayjoin) {
+                            ReceiveModeTab(
+                                label = stringResource(R.string.payjoin_label),
+                                selected = receiveMode == L1ReceiveMode.PAYJOIN,
+                                selectedColor = BitcoinOrange,
+                                modifier = Modifier.weight(1f),
+                                onClick = { selectReceiveMode(L1ReceiveMode.PAYJOIN) },
+                            )
+                        }
+                    }
+                }
+
+                if (silentUnavailable) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.receive_silent_server_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ErrorRed,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = onOpenServerSettings,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = stringResource(R.string.sp_scan_start_open_servers),
+                                tint = ErrorRed,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
-                // QR Code - clickable to enlarge
-                Box(
+                if (showPayjoinSetup) {
+                    // Payjoin tab without a live session: start one here instead of
+                    // showing a standard address QR that would not be a payjoin. A
+                    // terminal session also lands here - its address must never be
+                    // rendered as a plain bitcoin: request (F6).
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(220.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(DarkSurface),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (payjoinState.isCreatingReceiveSession) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    color = BitcoinOrange,
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.receive_payjoin_creating),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                )
+                            }
+                        } else {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.padding(16.dp),
+                            ) {
+                                val setupError = payjoinState.lastError?.takeIf { it.isNotBlank() }
+                                if (isPayjoinTerminalSession) {
+                                    Text(
+                                        text = stringResource(R.string.receive_payjoin_session_ended),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                } else if (!hasSpendablePayjoinUtxo) {
+                                    Text(
+                                        text = stringResource(R.string.receive_payjoin_no_utxo_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                } else if (setupError != null) {
+                                    Text(
+                                        text = setupError,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ErrorRed,
+                                        textAlign = TextAlign.Center,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                } else {
+                                    Text(
+                                        text = stringResource(R.string.receive_payjoin_start_hint),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                }
+                                // The session card below the QR area carries the actions for a
+                                // finished session - don't duplicate its New session button here.
+                                if (!isPayjoinTerminalSession) {
+                                    IbisPrimaryButton(
+                                        onClick = { startPayjoinSession() },
+                                        enabled = hasSpendablePayjoinUtxo && walletState.isInitialized,
+                                        accentColor = BitcoinOrange,
+                                        modifier = Modifier.heightIn(min = 40.dp),
+                                    ) {
+                                        Text(stringResource(R.string.receive_payjoin_new_session))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // QR Code - clickable to enlarge
+                    Box(
                     modifier =
                         Modifier
                             .size(220.dp)
@@ -422,11 +734,15 @@ fun ReceiveScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Address display — chunked every 7 chars, two lines
+                // Address display - chunked every 7 chars. The formatter chooses the
+                // line count (2 for short SegWit, 3 for 62-char P2WSH/Taproot), so
+                // never cap maxLines here or a multisig address loses its last line.
                 Text(
                     text = formatChunkedAddress(displayAddress)
                         .ifBlank { stringResource(R.string.loc_fb85740c) },
                     style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 18.sp,
+                        lineHeight = 25.sp,
                         fontFamily = FontFamily.Monospace,
                     ),
                     color =
@@ -436,7 +752,6 @@ fun ReceiveScreen(
                             TextSecondary
                         },
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -456,7 +771,7 @@ fun ReceiveScreen(
                         icon = Icons.Default.ContentCopy,
                         tint = BitcoinOrange,
                         onClick = copyReceiveRequest,
-                        enabled = displayAddress != null && !silentUnavailable,
+                        enabled = displayAddress != null,
                         iconSize = 17.dp,
                     )
                     ReceiveActionButton(
@@ -464,7 +779,7 @@ fun ReceiveScreen(
                         icon = Icons.Default.Refresh,
                         tint = BitcoinOrange,
                         onClick = onGenerateAddress,
-                        enabled = walletState.isInitialized && !silentMode,
+                        enabled = walletState.isInitialized && !isSilentModeActive && !isPayjoinBusy,
                         iconSize = 20.dp,
                     )
                     ReceiveActionButton(
@@ -472,87 +787,89 @@ fun ReceiveScreen(
                         icon = Icons.Default.Share,
                         tint = BitcoinOrange,
                         onClick = {
-                            if (!silentUnavailable) {
-                                qrContent?.let { content ->
-                                    val shareIntent =
-                                        Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_TEXT, content)
-                                        }
-                                    runCatching {
-                                        context.startActivity(
-                                            Intent.createChooser(
-                                                shareIntent,
-                                                receiveShareRequestTitle,
-                                            ),
-                                        )
-                                    }.onFailure {
-                                        Toast
-                                            .makeText(
-                                                context,
-                                                receiveNoShareAppMessage,
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
+                            qrContent?.let { content ->
+                                val shareIntent =
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, content)
                                     }
+                                runCatching {
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            shareIntent,
+                                            receiveShareRequestTitle,
+                                        ),
+                                    )
+                                }.onFailure {
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            receiveNoShareAppMessage,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                 }
                             }
                         },
-                        enabled = qrContent != null && !silentUnavailable,
+                        enabled = qrContent != null,
+                    )
+                }
+                }
+
+                if (receiveMode == L1ReceiveMode.PAYJOIN && activePayjoinSession != null) {
+                    PayjoinReceiverSessionCard(
+                        session = activePayjoinSession,
+                        onBroadcastFallback = { onBroadcastPayjoinFallback(activePayjoinSession.sessionId) },
+                        onCancelSession = { onCancelPayjoinReceive(activePayjoinSession.sessionId) },
+                        onNewSession = { startPayjoinSession() },
+                        onDismiss = onDismissPayjoinReceive,
+                        onConfirmSpend = { onConfirmPayjoinSpend(activePayjoinSession.sessionId) },
+                        modifier = Modifier.padding(top = 12.dp),
                     )
                 }
 
-                // Toggle switches for Amount and Label
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    if (showSilentToggle) {
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        setSilentModeWithDisclosure(!silentMode)
-                                    }
-                                    .padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                if (receiveMode == L1ReceiveMode.PAYJOIN && canReceivePayjoin) {
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    val next = !payjoinTorRouting
+                                    payjoinTorRouting = next
+                                    onPayjoinTorEnabledChange(next)
+                                }
+                                .padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.receive_silent),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                                text = stringResource(R.string.settings_payjoin_tor_title),
+                                style = IbisText.body16,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
-                            SquareToggle(
-                                checked = silentMode,
-                                onCheckedChange = { enabled ->
-                                    setSilentModeWithDisclosure(enabled)
-                                },
-                            )
-                        }
-                        if (silentUnavailable) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.receive_silent_server_unavailable),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = ErrorRed,
-                                    modifier = Modifier.weight(1f),
+                            if (payjoinTorRouting) {
+                                TorStatusIndicator(
+                                    torStatus = torStatus,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.Start,
+                                    bootstrapProgress = torBootstrapProgress,
                                 )
-                                IconButton(
-                                    onClick = onOpenServerSettings,
-                                    modifier = Modifier.size(32.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                                        contentDescription = stringResource(R.string.sp_scan_start_open_servers),
-                                        tint = ErrorRed,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
                             }
                         }
+                        SquareToggle(
+                            checked = payjoinTorRouting,
+                            onCheckedChange = { enabled ->
+                                payjoinTorRouting = enabled
+                                onPayjoinTorEnabledChange(enabled)
+                            },
+                            checkedColor = TorPurple,
+                        )
                     }
+                }
+
+                // Optional request details
+                Column(modifier = Modifier.fillMaxWidth()) {
                     if (showSilentScanDisclosure) {
                         var scanStartUseTip by remember(walletState.activeWallet?.id) {
                             mutableStateOf(true)
@@ -594,7 +911,7 @@ fun ReceiveScreen(
                                     Text(
                                         stringResource(R.string.receive_silent_disclosure_message),
                                         color = TextSecondary,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                                        style = IbisText.rowMeta,
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     Text(
@@ -625,7 +942,7 @@ fun ReceiveScreen(
                                                     .exposedDropdownSize(true)
                                                     .background(DarkSurface),
                                         ) {
-                                            DropdownMenuItem(
+                                            IbisDropdownMenuItem(
                                                 text = {
                                                     DropdownOptionText(
                                                         title = tipLabel,
@@ -638,7 +955,7 @@ fun ReceiveScreen(
                                                     scanStartMenuExpanded = false
                                                 },
                                             )
-                                            DropdownMenuItem(
+                                            IbisDropdownMenuItem(
                                                 text = {
                                                     DropdownOptionText(
                                                         title = stringResource(R.string.sp_scan_start_custom_option),
@@ -655,14 +972,14 @@ fun ReceiveScreen(
                                     }
                                     if (!scanStartUseTip) {
                                         Spacer(modifier = Modifier.height(8.dp))
-                                        OutlinedTextField(
+                                        IbisTextField(
                                             value = scanStartCustom,
                                             onValueChange = { value ->
                                                 if (value.isEmpty() || value.all { it.isDigit() }) {
                                                     scanStartCustom = value
                                                 }
                                             },
-                                            label = { Text(stringResource(R.string.sp_scan_start_custom_hint)) },
+                                            title = stringResource(R.string.sp_scan_start_custom_hint),
                                             singleLine = true,
                                             isError = scanSelection is SpScanStartPolicy.Selection.Invalid &&
                                                 scanStartCustom.isNotBlank(),
@@ -677,7 +994,7 @@ fun ReceiveScreen(
                                                             if (beyondTip) {
                                                                 stringResource(
                                                                     R.string.sp_scan_start_beyond_tip_format,
-                                                                    spScanTipHeight!!,
+                                                                    spScanTipHeight,
                                                                 )
                                                             } else {
                                                                 stringResource(R.string.sp_scan_start_invalid)
@@ -697,17 +1014,17 @@ fun ReceiveScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = stringResource(R.string.sp_scan_start_manage_hint),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = TextSecondary,
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp),
                                     )
                                 }
                             },
                             confirmButton = {
-                                Button(
+                                IbisPrimaryButton(
                                     onClick = {
                                         showSilentScanDisclosure = false
                                         onAcknowledgeSilentScanDisclosure()
@@ -722,11 +1039,7 @@ fun ReceiveScreen(
                                     enabled = scanSelection is SpScanStartPolicy.Selection.Tip ||
                                         scanSelection is SpScanStartPolicy.Selection.Height,
                                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors =
-                                        ButtonDefaults.buttonColors(
-                                            containerColor = BitcoinOrange,
-                                        ),
+                                    accentColor = BitcoinOrange,
                                 ) {
                                     Text(stringResource(R.string.receive_silent_disclosure_ok))
                                 }
@@ -739,19 +1052,31 @@ fun ReceiveScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { showAmountField = !showAmountField }
+                                .clickable(enabled = !isPayjoinNegotiating) {
+                                    showAmountField = !showAmountField
+                                    cancelWaitingPayjoinForAmountEdit()
+                                }
                                 .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = stringResource(R.string.loc_890d7574),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
-                            color = MaterialTheme.colorScheme.onBackground,
+                            style = IbisText.body16,
+                            color =
+                                if (isPayjoinNegotiating) {
+                                    TextSecondary.copy(alpha = 0.4f)
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
                         )
                         SquareToggle(
                             checked = showAmountField,
-                            onCheckedChange = { showAmountField = it },
+                            onCheckedChange = {
+                                showAmountField = it
+                                cancelWaitingPayjoinForAmountEdit()
+                            },
+                            enabled = !isPayjoinNegotiating,
                         )
                     }
 
@@ -783,9 +1108,10 @@ fun ReceiveScreen(
                                         modifier =
                                             Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
+                                                .clickable(enabled = !isPayjoinNegotiating) {
                                                     isUsdMode = !isUsdMode
                                                     amountText = "" // Clear input when switching modes
+                                                    cancelWaitingPayjoinForAmountEdit()
                                                 },
                                         shape = RoundedCornerShape(8.dp),
                                         colors =
@@ -805,19 +1131,20 @@ fun ReceiveScreen(
                                             text = fiatCurrency,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isUsdMode) BitcoinOrange else TextSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                                         )
                                     }
                                 }
                             }
 
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = amountText,
                                 onValueChange = { input ->
+                                    val prev = amountText
                                     when {
                                         isUsdMode -> {
-                                            // USD input: allow decimals up to 2 places
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                            // USD input - allow decimals up to 2 places
+                                            if (input.isEmpty() || input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                                 amountText = input
                                             }
                                         }
@@ -825,11 +1152,14 @@ fun ReceiveScreen(
                                             amountText = input.filter { c -> c.isDigit() }
                                         }
                                         else -> {
-                                            // BTC input: allow decimals up to 8 places
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                                            // BTC input - allow decimals up to 8 places
+                                            if (input.isEmpty() || input.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                                 amountText = input
                                             }
                                         }
+                                    }
+                                    if (amountText != prev) {
+                                        cancelWaitingPayjoinForAmountEdit()
                                     }
                                 },
                                 placeholder = {
@@ -840,6 +1170,8 @@ fun ReceiveScreen(
                                             else -> "0.00000000"
                                         },
                                         color = TextSecondary.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 leadingIcon =
@@ -861,10 +1193,10 @@ fun ReceiveScreen(
                                         unfocusedBorderColor = BorderColor,
                                         cursorColor = BitcoinOrange,
                                     ),
-                                enabled = walletState.currentAddress != null,
+                                enabled = walletState.currentAddress != null && !isPayjoinNegotiating,
                             )
 
-                            // Show conversion: USD when in BTC/sats mode, BTC/sats when in USD mode
+                            // Show conversion - USD when in BTC/sats mode, BTC/sats when in USD mode
                             if (amountText.isNotEmpty() && amountInSats != null && amountInSats > 0 && btcPrice != null && btcPrice > 0) {
                                 val conversionText =
                                     if (privacyMode) {
@@ -900,7 +1232,7 @@ fun ReceiveScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_cf667fec),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                            style = IbisText.body16,
                             color =
                                 if (silentMode) {
                                     TextSecondary.copy(alpha = 0.4f)
@@ -918,10 +1250,10 @@ fun ReceiveScreen(
                     // Label input field (shown when toggled)
                     AnimatedVisibility(visible = showLabelField) {
                         Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = labelText,
                                 onValueChange = { labelText = it },
-                                placeholder = { Text(stringResource(R.string.loc_c5ff4e34)) },
+                                placeholder = { Text(stringResource(R.string.loc_c5ff4e34), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -933,10 +1265,11 @@ fun ReceiveScreen(
                                     ),
                                 enabled = !silentMode && walletState.currentAddress != null,
                                 trailingIcon = {
-                                    if (labelText.isNotEmpty() && walletState.currentAddress != null) {
-                                        androidx.compose.material3.TextButton(
+                                    val labelTargetAddress = displayAddress ?: walletState.currentAddress
+                                    if (labelText.isNotEmpty() && labelTargetAddress != null) {
+                                        TextButton(
                                             onClick = {
-                                                onSaveLabel(walletState.currentAddress, labelText)
+                                                onSaveLabel(labelTargetAddress, labelText)
                                                 Toast.makeText(context, labelSavedToast, Toast.LENGTH_SHORT).show()
                                             },
                                             enabled = !silentMode,
@@ -956,14 +1289,18 @@ fun ReceiveScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.loc_2b196e9d),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (silentMode) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                        ),
+                                    color = if (isSilentModeActive || isPayjoinBusy) TextSecondary.copy(alpha = 0.4f) else TextSecondary,
                                     modifier = Modifier.padding(end = 8.dp),
                                 )
                                 SquareToggle(
-                                    checked = embedLabelInQr,
+                                    checked = embedLabelInQr && !isPayjoinBusy,
                                     onCheckedChange = { embedLabelInQr = it },
-                                    enabled = !silentMode && walletState.currentAddress != null,
+                                    enabled = !isSilentModeActive && !isPayjoinBusy && walletState.currentAddress != null,
                                     trackWidth = 36.dp,
                                     trackHeight = 20.dp,
                                     thumbSize = 14.dp,
@@ -982,7 +1319,7 @@ fun ReceiveScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IbisButton(
                 onClick = onShowAllAddresses,
@@ -1009,6 +1346,12 @@ fun ReceiveScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
     }
+}
+
+private enum class L1ReceiveMode {
+    STANDARD,
+    SILENT,
+    PAYJOIN,
 }
 
 

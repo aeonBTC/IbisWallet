@@ -1,8 +1,7 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
-import android.content.Intent
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -12,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,16 +31,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,6 +66,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -80,28 +75,22 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.net.toUri
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundKeySource
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundState
 import github.aeonbtc.ibiswallet.data.model.Layer2Provider
-import github.aeonbtc.ibiswallet.data.model.LightningPaymentBackend
-import github.aeonbtc.ibiswallet.data.model.LightningPaymentExecutionPlan
 import github.aeonbtc.ibiswallet.data.model.LiquidAsset
+import github.aeonbtc.ibiswallet.data.model.LiquidInputInfo
 import github.aeonbtc.ibiswallet.data.model.LiquidSendKind
 import github.aeonbtc.ibiswallet.data.model.LiquidSendPreview
 import github.aeonbtc.ibiswallet.data.model.LiquidSendState
 import github.aeonbtc.ibiswallet.data.model.LiquidTransaction
 import github.aeonbtc.ibiswallet.data.model.LiquidTxSource
 import github.aeonbtc.ibiswallet.data.model.LiquidWalletState
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentPhase
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentSession
 import github.aeonbtc.ibiswallet.data.model.Recipient
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
@@ -109,28 +98,44 @@ import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.AvailableBalanceMaxRow
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
+import github.aeonbtc.ibiswallet.ui.components.RecipientAddressPreview
+import github.aeonbtc.ibiswallet.ui.components.ReviewAmountRow
+import github.aeonbtc.ibiswallet.ui.components.ReviewTransactionHeader
+import github.aeonbtc.ibiswallet.ui.components.SignTransactionRow
+import github.aeonbtc.ibiswallet.ui.components.TransactionExportDialog
+import github.aeonbtc.ibiswallet.ui.components.TransactionExportFormat
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.SendExternalOriginBanner
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
+import github.aeonbtc.ibiswallet.ui.components.send.ReviewInputLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendReviewInputsHeader
+import github.aeonbtc.ibiswallet.ui.components.send.SendReviewInputsList
+import github.aeonbtc.ibiswallet.ui.components.send.SendReceiptLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendProgressSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStep
+import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStepState
+import github.aeonbtc.ibiswallet.ui.components.send.SendSummary
+import github.aeonbtc.ibiswallet.ui.components.ReviewDivider
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
-import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
-import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
-import github.aeonbtc.ibiswallet.util.LightningKind
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
@@ -138,6 +143,7 @@ import github.aeonbtc.ibiswallet.util.layer2RecipientValidationError
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel
 import github.aeonbtc.ibiswallet.viewmodel.SendScreenDraft
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.abs
@@ -150,7 +156,6 @@ fun LiquidSendScreen(
     btcPrice: Double? = null,
     fiatCurrency: String = SecureStorage.DEFAULT_PRICE_CURRENCY,
     privacyMode: Boolean = false,
-    boltzEnabled: Boolean = true,
     isLiquidWatchOnly: Boolean = false,
     liquidState: LiquidWalletState = LiquidWalletState(),
     liquidUtxos: List<UtxoInfo> = emptyList(),
@@ -174,40 +179,9 @@ fun LiquidSendScreen(
         selectedUtxos: List<UtxoInfo>?,
         label: String?,
     ) -> Unit = { _, _, _, _ -> },
-    onPreviewLightningPayment: (
-        paymentInput: String,
-        kind: LiquidSendKind,
-        amountSats: Long?,
-        feeRate: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ) -> Unit = { _, _, _, _, _, _ -> },
-    onResolveLightningPayment: (
-        paymentInput: String,
-        kind: LiquidSendKind,
-        amountSats: Long?,
-        feeRate: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ) -> Unit = { _, _, _, _, _, _ -> },
-    onSendLBTC: (
-        address: String,
-        amountSats: Long,
-        feeRate: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        isMaxSend: Boolean,
-        label: String?,
-    ) -> Unit = { _, _, _, _, _, _ -> },
-    onSendLBTCMulti: (
-        recipients: List<Recipient>,
-        feeRate: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ) -> Unit = { _, _, _, _ -> },
-    onConfirmLightningPayment: (
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ) -> Unit = { _, _ -> },
+    onSignLiquidSend: () -> Unit = {},
+    onBroadcastSignedLiquidSend: () -> Unit = {},
+    onClearSignedLiquidSend: () -> Unit = {},
     onCreatePset: (
         address: String,
         amountSats: Long,
@@ -224,14 +198,6 @@ fun LiquidSendScreen(
         selectedUtxos: List<UtxoInfo>?,
         label: String?,
     ) -> Unit = { _, _, _, _, _, _ -> },
-    onSendAsset: (
-        address: String,
-        amount: Long,
-        assetId: String,
-        feeRate: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ) -> Unit = { _, _, _, _, _, _ -> },
     onCreateAssetPset: (
         address: String,
         amount: Long,
@@ -240,9 +206,6 @@ fun LiquidSendScreen(
         selectedUtxos: List<UtxoInfo>?,
         label: String?,
     ) -> Unit = { _, _, _, _, _, _ -> },
-    pendingSubmarineSwap: PendingLightningPaymentSession? = null,
-    boltzRescueMnemonic: String? = null,
-    onRetryPendingLightningRefund: (String) -> Unit = {},
     preSelectedUtxo: UtxoInfo? = null,
     onClearPreSelectedUtxo: () -> Unit = {},
     onClearDraft: () -> Unit = {},
@@ -250,8 +213,10 @@ fun LiquidSendScreen(
     onToggleDenomination: () -> Unit = {},
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
+    onPaymentComplete: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var recipientAddress by remember { mutableStateOf(draft.recipientAddress) }
     var amountInput by remember { mutableStateOf(draft.amountInput) }
     var feeRate by remember { mutableDoubleStateOf(resolveLiquidDraftFeeRate(draft)) }
@@ -318,24 +283,17 @@ fun LiquidSendScreen(
     val isAssetMode = sendAsset != null
     val parsedRecipient = remember(recipientAddress, context) { parseSendRecipient(recipientAddress, context) }
     val liquidRecipient = parsedRecipient as? ParsedSendRecipient.Liquid
-    val lightningRecipient = parsedRecipient as? ParsedSendRecipient.Lightning
-    val isLightningPayment = lightningRecipient != null
-    val canEditLightningAmount =
-        lightningRecipient?.let {
-            (it.kind == LightningKind.BOLT12 && it.amountSats == null) ||
-                (it.kind == LightningKind.LNURL && it.amountSats == null)
-        } == true
-    val isMultiAvailable = !isLightningPayment && !isLiquidWatchOnly
-    val isMaxAvailable = !isLightningPayment || canEditLightningAmount
-    val isUsdAmountModeAvailable = (!isLightningPayment || canEditLightningAmount) && !isAssetMode
+    val isMultiAvailable = !isLiquidWatchOnly
+    val isMaxAvailable = true
+    val isUsdAmountModeAvailable = !isAssetMode
     val recipientModeBadges = remember(parsedRecipient) {
         buildRecipientModeBadges(parsedRecipient)
     }
-    val addressValidationError = remember(parsedRecipient, isMultiMode, isAssetMode) {
+    val addressValidationError = remember(parsedRecipient, isMultiMode, isAssetMode, resources) {
         if (isMultiMode) {
             null
         } else if (isAssetMode && parsedRecipient is ParsedSendRecipient.Lightning) {
-            "Lightning is not available for ${sendAsset.ticker} sends"
+            resources.getString(R.string.liquid_lightning_unavailable_format, sendAsset.ticker)
         } else {
             layer2RecipientValidationError(parsedRecipient, Layer2Provider.LIQUID, context = context)
         }
@@ -353,7 +311,7 @@ fun LiquidSendScreen(
         }
     }
     val selectedUtxoSnapshot = selectedUtxos.toList()
-    // Available to spend: selected coin-control UTXOs, else unfrozen UTXOs for the
+    // Available to spend - selected coin-control UTXOs, else unfrozen UTXOs for the
     // send asset (Balance still shows full wallet totals including frozen).
     val availableSats =
         remember(selectedUtxoSnapshot, spendableUtxos, liquidState.balanceSats, liquidState.assetBalances, sendAsset) {
@@ -379,8 +337,6 @@ fun LiquidSendScreen(
     } else {
         parseLiquidAmountInputToSats(amountInput, useSats, isUsdMode, btcPrice)
     }
-    val lightningRequestedAmountSats =
-        lightningRecipient?.amountSats ?: amountSats.takeIf { canEditLightningAmount && it > 0L }
     val multiRecipientList =
         remember(multiRecipients.toList(), useSats, isUsdMode, btcPrice) {
             multiRecipients.mapNotNull { (addressInput, amountInputValue) ->
@@ -447,13 +403,6 @@ fun LiquidSendScreen(
                     multiRecipientList.size >= 2 &&
                         chainSendPreviewReady &&
                         !multiLbtcOverAvailable
-                lightningRecipient != null ->
-                    isAddressValid &&
-                        (
-                            lightningRecipient.amountSats != null ||
-                                !canEditLightningAmount ||
-                                lightningRequestedAmountSats?.let { it > 0L } == true
-                        )
                 liquidRecipient != null ->
                     isAddressValid &&
                         (amountSats > 0L || isMaxMode) &&
@@ -536,11 +485,10 @@ fun LiquidSendScreen(
                     showConfirmDialog = true
                 }
                 is LiquidSendState.Success -> {
+                    // Keep the dialog open so the user actually sees the confirmation.
                     dismissedSendError = null
-                    showConfirmDialog = false
                     clearLocalSendForm()
                     onClearDraft()
-                    onResetSend()
                 }
                 is LiquidSendState.Estimating -> Unit
                 else -> Unit
@@ -592,7 +540,7 @@ fun LiquidSendScreen(
             onResetSend()
             return@LaunchedEffect
         }
-        delay(150)
+        delay(150.milliseconds)
         val effectiveAssetId = (parsedRecipient as? ParsedSendRecipient.Liquid)?.assetId ?: draft.assetId
         val isAssetSend = effectiveAssetId != null && !LiquidAsset.isPolicyAsset(effectiveAssetId)
         when (parsedRecipient) {
@@ -622,21 +570,6 @@ fun LiquidSendScreen(
                 }
             }
 
-            is ParsedSendRecipient.Lightning -> {
-                if (isAddressValid) {
-                    onPreviewLightningPayment(
-                        parsedRecipient.paymentInput,
-                        parsedRecipient.kind.toLiquidSendKind(),
-                        lightningRequestedAmountSats,
-                        feeRate,
-                        selectedUtxoSnapshot.ifEmpty { null },
-                        txLabel,
-                    )
-                } else {
-                    onResetSend()
-                }
-            }
-
             else -> onResetSend()
         }
     }
@@ -656,7 +589,7 @@ fun LiquidSendScreen(
             onResetSend()
             return@LaunchedEffect
         }
-        delay(150)
+        delay(150.milliseconds)
         if (multiRecipientList.size >= 2) {
             onPreviewLiquidSendMulti(
                 multiRecipientList,
@@ -751,16 +684,6 @@ fun LiquidSendScreen(
                             isMaxMode = false
                         }
 
-                        is ParsedSendRecipient.Lightning -> {
-                            val allowManualAmount = parsedScan.kind == LightningKind.BOLT12 && parsedScan.amountSats == null
-                            recipientAddress = parsedScan.paymentInput
-                            amountInput = parsedScan.amountSats?.let { formatLiquidInputAmount(it, useSats, false, btcPrice) }.orEmpty()
-                            if (!allowManualAmount) {
-                                isUsdMode = false
-                            }
-                            isMaxMode = false
-                        }
-
                         else -> Unit
                     }
                 }
@@ -775,6 +698,8 @@ fun LiquidSendScreen(
             when (liquidSendState) {
                 is LiquidSendState.Estimating,
                 is LiquidSendState.ReviewReady,
+                is LiquidSendState.Signing,
+                is LiquidSendState.Signed,
                 is LiquidSendState.Sending,
                 is LiquidSendState.Failed,
                 -> true
@@ -788,7 +713,6 @@ fun LiquidSendScreen(
         val confirmAmountSats = amountSats
         val confirmFeeRate = feeRate
         val confirmIsMaxMode = isMaxMode
-        val confirmRecipients = multiRecipientList.toList()
         val confirmAssetId = (parsedRecipient as? ParsedSendRecipient.Liquid)?.assetId ?: draft.assetId
         val confirmIsAssetSend = confirmAssetId != null && !LiquidAsset.isPolicyAsset(confirmAssetId)
         LiquidSendConfirmationDialog(
@@ -798,21 +722,13 @@ fun LiquidSendScreen(
             btcPrice = btcPrice,
             fiatCurrency = fiatCurrency,
             privacyMode = privacyMode,
+            onSign = onSignLiquidSend,
+            onUnsign = onClearSignedLiquidSend,
+            signedBase64 = (liquidSendState as? LiquidSendState.Signed)?.prepared?.finalizedPsetBase64,
+            onLoadUnsigned = { currentLiquidSendPreview(liquidSendState)?.unsignedPsetBase64 },
             onConfirm = {
-                if (isMultiMode) {
-                    onSendLBTCMulti(
-                        confirmRecipients,
-                        confirmFeeRate,
-                        selectedUtxoSnapshot.ifEmpty { null },
-                        txLabel,
-                    )
-                } else if (lightningRecipient != null) {
-                    onConfirmLightningPayment(
-                        selectedUtxoSnapshot.ifEmpty { null },
-                        txLabel,
-                    )
-                } else if (confirmIsAssetSend) {
-                    if (isLiquidWatchOnly) {
+                if (isLiquidWatchOnly) {
+                    if (confirmIsAssetSend) {
                         showConfirmDialog = false
                         onCreateAssetPset(
                             confirmAddress,
@@ -823,40 +739,29 @@ fun LiquidSendScreen(
                             txLabel,
                         )
                     } else {
-                        onSendAsset(
+                        showConfirmDialog = false
+                        onCreatePset(
                             confirmAddress,
                             confirmAmountSats,
-                            confirmAssetId,
                             confirmFeeRate,
                             selectedUtxoSnapshot.ifEmpty { null },
+                            confirmIsMaxMode,
                             txLabel,
                         )
                     }
-                } else if (isLiquidWatchOnly) {
-                    showConfirmDialog = false
-                    onCreatePset(
-                        confirmAddress,
-                        confirmAmountSats,
-                        confirmFeeRate,
-                        selectedUtxoSnapshot.ifEmpty { null },
-                        confirmIsMaxMode,
-                        txLabel,
-                    )
                 } else {
-                    onSendLBTC(
-                        confirmAddress,
-                        confirmAmountSats,
-                        confirmFeeRate,
-                        selectedUtxoSnapshot.ifEmpty { null },
-                        confirmIsMaxMode,
-                        txLabel,
-                    )
+                    onBroadcastSignedLiquidSend()
                 }
             },
             onDismiss = {
                 when (liquidSendState) {
                     is LiquidSendState.Estimating,
                     is LiquidSendState.ReviewReady -> {
+                        showConfirmDialog = false
+                    }
+                    is LiquidSendState.Signing -> Unit
+                    is LiquidSendState.Signed -> {
+                        onClearSignedLiquidSend()
                         showConfirmDialog = false
                     }
                     is LiquidSendState.Sending -> {
@@ -869,6 +774,9 @@ fun LiquidSendScreen(
                     -> {
                         showConfirmDialog = false
                         onResetSend()
+                        if (liquidSendState is LiquidSendState.Success) {
+                            onPaymentComplete()
+                        }
                     }
                     LiquidSendState.Idle -> {
                         showConfirmDialog = false
@@ -883,8 +791,8 @@ fun LiquidSendScreen(
             tx.height == null && tx.balanceSatoshi < 0 && tx.source == LiquidTxSource.NATIVE
         }
     }
-    val hasPendingPayments = pendingSubmarineSwap != null || pendingLiquidTxs.isNotEmpty()
-    val pendingCount = (if (pendingSubmarineSwap != null) 1 else 0) + pendingLiquidTxs.size
+    val hasPendingPayments = pendingLiquidTxs.isNotEmpty()
+    val pendingCount = pendingLiquidTxs.size
     var pendingCardExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -892,20 +800,18 @@ fun LiquidSendScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (hasPendingPayments) {
             PendingPaymentsCard(
-                pendingSubmarineSwap = pendingSubmarineSwap,
                 pendingLiquidTxs = pendingLiquidTxs,
                 pendingCount = pendingCount,
-                boltzRescueMnemonic = boltzRescueMnemonic,
                 expanded = pendingCardExpanded,
                 onExpandedChange = { pendingCardExpanded = it },
                 privacyMode = privacyMode,
                 useSats = useSats,
-                onRetryLightningRefund = onRetryPendingLightningRefund,
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -957,7 +863,7 @@ fun LiquidSendScreen(
                                         text = currentLabel,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = LiquidTeal,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
                             }
@@ -1012,12 +918,12 @@ fun LiquidSendScreen(
                                 },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (coinControlActive) LiquidTeal else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (externalOriginOrigin != null) {
                     SendExternalOriginBanner(origin = externalOriginOrigin)
@@ -1113,7 +1019,12 @@ fun LiquidSendScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Total (${multiRecipientList.size} recipients)",
+                                        text =
+                                            pluralStringResource(
+                                                R.plurals.liquid_total_recipients_format,
+                                                multiRecipientList.size,
+                                                multiRecipientList.size,
+                                            ),
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Bold,
                                         color = TextSecondary,
@@ -1150,19 +1061,6 @@ fun LiquidSendScreen(
                                     isMaxMode = false
                                 }
 
-                                is ParsedSendRecipient.Lightning -> {
-                                    val allowManualAmount = parsed.kind == LightningKind.BOLT12 && parsed.amountSats == null
-                                    recipientAddress = parsed.paymentInput
-                                    amountInput =
-                                        parsed.amountSats?.let {
-                                            formatLiquidInputAmount(it, useSats, false, btcPrice)
-                                        }.orEmpty()
-                                    if (!allowManualAmount) {
-                                        isUsdMode = false
-                                    }
-                                    isMaxMode = false
-                                }
-
                                 else -> {
                                     recipientAddress = normalized
                                     if (normalized.isEmpty()) {
@@ -1171,13 +1069,13 @@ fun LiquidSendScreen(
                                 }
                             }
                         }
-                    OutlinedTextField(
+                    IbisTextField(
                         value = recipientAddress,
                         onValueChange = onRecipientInput,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(
-                                text = if (isAssetMode) "Liquid address" else if (boltzEnabled) "Liquid, BOLT 11/12, or LN Address" else "Liquid address",
+                                text = stringResource(R.string.loc_4622d13c),
                                 color = TextSecondary.copy(alpha = 0.5f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1188,7 +1086,7 @@ fun LiquidSendScreen(
                                 onScan = { showQrScanner = true },
                                 onPaste = onRecipientInput,
                                 tint = LiquidTeal,
-                                scanContentDescription = "Scan QR Code",
+                                scanContentDescription = stringResource(R.string.loc_59b2cdc5),
                             )
                         },
                         supportingText =
@@ -1215,8 +1113,27 @@ fun LiquidSendScreen(
                                 cursorColor = LiquidTeal,
                             ),
                     )
-
-                    if (recipientModeBadges.isNotEmpty()) {
+                    val previewText =
+                        when (parsedRecipient) {
+                            is ParsedSendRecipient.Liquid -> parsedRecipient.address                            else -> null
+                        }
+                    if (previewText != null) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            recipientModeBadges.forEach { badge ->
+                                RecipientModeBadgeChip(badge = badge)
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                RecipientAddressPreview(address = previewText, topPadding = 0.dp)
+                            }
+                        }
+                    } else if (recipientModeBadges.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1239,16 +1156,16 @@ fun LiquidSendScreen(
                     ) {
                         if (isAssetMode) {
                             Text(
-                                text = "Amount (${sendAsset.ticker})",
+                                text = stringResource(R.string.common_amount_ticker_format, sendAsset.ticker),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
                         } else {
                             AmountLabel(
                                 useSats = useSats,
-                                isUsdMode = isUsdMode && !isLightningPayment,
+                                isUsdMode = isUsdMode,
                                 fiatCurrency = fiatCurrency,
-                                showDenomination = !isLightningPayment || lightningRequestedAmountSats != null,
+                                showDenomination = true,
                                 onToggleDenomination = onToggleDenomination,
                             )
                             if (btcPrice != null && btcPrice > 0) {
@@ -1288,7 +1205,7 @@ fun LiquidSendScreen(
                                                 isUsdAmountModeAvailable -> TextSecondary
                                                 else -> TextSecondary.copy(alpha = 0.5f)
                                             },
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(IbisSpacing.RowCompact),
                                     )
                                 }
                             }
@@ -1311,7 +1228,7 @@ fun LiquidSendScreen(
                             null
                         }
 
-                    OutlinedTextField(
+                    IbisTextField(
                         value = amountInput,
                         onValueChange = { value ->
                             onClearExternalOriginNotice()
@@ -1333,16 +1250,16 @@ fun LiquidSendScreen(
                                 text =
                                     when {
                                         isAssetMode -> "0.00"
-                                        canEditLightningAmount -> if (useSats) "Enter sats" else "0.00000000"
-                                        isLightningPayment -> "Set by payment"
                                         isUsdMode -> "0.00"
                                         useSats -> "0"
                                         else -> "0.00000000"
                                     },
                                 color = TextSecondary.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        enabled = !isLightningPayment || canEditLightningAmount,
+                        enabled = true,
                         leadingIcon =
                             if (isUsdMode && isUsdAmountModeAvailable) {
                                 { Text(fiatCurrency, color = TextSecondary) }
@@ -1387,7 +1304,7 @@ fun LiquidSendScreen(
                             ),
                     )
 
-                    if (amountFieldInlineError != null && (!isLightningPayment || canEditLightningAmount) && amountInput.isNotBlank()) {
+                    if (amountFieldInlineError != null && amountInput.isNotBlank()) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = amountFieldInlineError,
@@ -1476,12 +1393,12 @@ fun LiquidSendScreen(
                             text = stringResource(R.string.loc_cf667fec),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (showLabelField || labelText.isNotBlank()) LiquidTeal else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
 
                     if (showLabelField) {
-                        OutlinedTextField(
+                        IbisTextField(
                             value = labelText,
                             onValueChange = { labelText = it },
                             modifier =
@@ -1491,8 +1408,9 @@ fun LiquidSendScreen(
                             placeholder = {
                                 Text(
                                     stringResource(R.string.loc_642fdbfc),
-                                    style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary.copy(alpha = 0.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             singleLine = true,
@@ -1516,7 +1434,7 @@ fun LiquidSendScreen(
                 LiquidFeeRateSection(
                     feeRateInput = feeRateInput,
                     onFeeRateChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
+                        if (input.isEmpty() || input.matches(AmountInputPatterns.ANY_DECIMAL_REGEX)) {
                             feeRateInput = input
                             input.toDoubleOrNull()?.let {
                                 feeRate = it
@@ -1533,7 +1451,7 @@ fun LiquidSendScreen(
                 if (!liquidState.isInitialized) {
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = liquidState.error ?: "Liquid wallet is not ready yet.",
+                        text = liquidState.error ?: stringResource(R.string.liquid_wallet_not_ready),
                         style = MaterialTheme.typography.bodySmall,
                         color = WarningYellow,
                     )
@@ -1542,25 +1460,15 @@ fun LiquidSendScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
+        IbisPrimaryButton(
             onClick = {
                 if (requireCoinControl && selectedUtxos.isEmpty()) {
                     showCoinControl = true
-                    return@Button
+                    return@IbisPrimaryButton
                 }
-                if (lightningRecipient != null) {
-                    showConfirmDialog = true
-                    onResolveLightningPayment(
-                        lightningRecipient.paymentInput,
-                        lightningRecipient.kind.toLiquidSendKind(),
-                        lightningRequestedAmountSats,
-                        feeRate,
-                        selectedUtxoSnapshot.ifEmpty { null },
-                        txLabel,
-                    )
-                } else if (isMultiMode) {
+                if (isMultiMode) {
                     showConfirmDialog = true
                     onPreviewLiquidSendMulti(
                         multiRecipientList,
@@ -1597,20 +1505,14 @@ fun LiquidSendScreen(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(8.dp),
             enabled = canReview,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = LiquidTeal,
-                    disabledContainerColor = LiquidTeal.copy(alpha = 0.3f),
-                ),
+            accentColor = LiquidTeal,
         ) {
             Text(
                 text =
                     when {
-                        isLightningPayment -> "Review Payment"
                         isLiquidWatchOnly -> stringResource(R.string.loc_pset_review)
-                        else -> "Review Transaction"
+                        else -> stringResource(R.string.loc_81f5c0cf)
                     },
                 style = MaterialTheme.typography.titleMedium,
             )
@@ -1658,17 +1560,23 @@ private fun LiquidFeeRateSection(
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text =
-                    if (privacyMode) {
-                        "Est. fee: $LIQUID_HIDDEN_AMOUNT${vBytesDisplay?.let { " ($it vB)" }.orEmpty()}"
-                    } else {
-                        "Est. fee: ${formatLiquidAmount(feeSats, useSats)}$usdFee${vBytesDisplay?.let { " ($it vB)" }.orEmpty()}"
+                    run {
+                        val feeText =
+                            if (privacyMode) {
+                                "$LIQUID_HIDDEN_AMOUNT${vBytesDisplay?.let { " ($it vB)" }.orEmpty()}"
+                            } else {
+                                "${formatLiquidAmount(feeSats, useSats)}$usdFee${
+                                    vBytesDisplay?.let { " ($it vB)" }.orEmpty()
+                                }"
+                            }
+                        stringResource(R.string.liquid_est_fee_format, feeText)
                     },
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary,
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        IbisTextField(
             value = feeRateInput,
             onValueChange = onFeeRateChange,
             modifier = Modifier.fillMaxWidth(),
@@ -1715,16 +1623,35 @@ private fun LiquidSendConfirmationDialog(
     btcPrice: Double?,
     fiatCurrency: String,
     privacyMode: Boolean,
+    onSign: () -> Unit = {},
+    onUnsign: () -> Unit = {},
+    signedBase64: String? = null,
+    onLoadUnsigned: suspend () -> String? = { null },
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val preview = currentLiquidSendPreview(sendState)
+    var showExportDialog by remember { mutableStateOf(false) }
     val dialogKind =
         preview?.kind ?: when (sendState) {
             is LiquidSendState.Estimating -> sendState.kind
             else -> null
         }
-    val canDismissDialog = (sendState as? LiquidSendState.Sending)?.canDismiss ?: true
+    val canDismissDialog =
+        when (sendState) {
+            is LiquidSendState.Sending -> sendState.canDismiss
+            is LiquidSendState.Signing -> false
+            else -> true
+        }
+    val isSigning = sendState is LiquidSendState.Signing
+    val isSigned = sendState is LiquidSendState.Signed
+    val exportAvailable =
+        !isLiquidWatchOnly &&
+            (
+                sendState is LiquidSendState.ReviewReady ||
+                    sendState is LiquidSendState.Signing ||
+                    sendState is LiquidSendState.Signed
+            )
     ScrollableDialogSurface(
         onDismissRequest = {
             if (canDismissDialog) {
@@ -1741,19 +1668,18 @@ private fun LiquidSendConfirmationDialog(
         actions = {
             when (sendState) {
                 is LiquidSendState.Estimating -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
                         enabled = false,
-                        colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal, contentColor = DarkBackground),
+                        accentColor = LiquidTeal,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = LiquidTeal,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1762,7 +1688,7 @@ private fun LiquidSendConfirmationDialog(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1775,35 +1701,69 @@ private fun LiquidSendConfirmationDialog(
                         Text(stringResource(R.string.loc_51bac044), style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                is LiquidSendState.ReviewReady -> {
-                    Button(
+                is LiquidSendState.ReviewReady,
+                is LiquidSendState.Signing,
+                is LiquidSendState.Signed,
+                -> {
+                    val signError = (sendState as? LiquidSendState.ReviewReady)?.signError
+                    if (!isLiquidWatchOnly) {
+                        SignTransactionRow(
+                            checked = isSigned,
+                            enabled = (!isSigning && sendState is LiquidSendState.ReviewReady) || isSigned,
+                            isSigning = isSigning,
+                            accentColor = LiquidTeal,
+                            onCheckedChange = { checked ->
+                                if (checked) onSign() else onUnsign()
+                            },
+                        )
+                        if (signError != null) {
+                            Text(
+                                text = signError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AccentRed,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    IbisPrimaryButton(
                         onClick = onConfirm,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal, contentColor = DarkBackground),
+                        enabled = !isSigning && (isSigned || isLiquidWatchOnly),
+                        accentColor = LiquidTeal,
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text =
-                                when {
-                                    preview?.kind == LiquidSendKind.LIQUID_ASSET ->
-                                        "Send ${preview.resolvedAsset.ticker}"
-                                    preview?.kind != LiquidSendKind.LBTC -> "Pay Lightning"
-                                    isLiquidWatchOnly -> "Create Unsigned PSET"
-                                    else -> "Send L-BTC"
-                                },
-                            style = MaterialTheme.typography.titleMedium,
-                        )
+                        if (isSigning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                color = LiquidTeal,
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.send_review_signing),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text =
+                                    if (isLiquidWatchOnly) {
+                                        stringResource(R.string.liquid_create_pset)
+                                    } else {
+                                        stringResource(R.string.send_transaction)
+                                    },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1812,25 +1772,25 @@ private fun LiquidSendConfirmationDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
+                        enabled = !isSigning,
                     ) {
                         Text(stringResource(R.string.loc_51bac044), style = MaterialTheme.typography.titleMedium)
                     }
                 }
 
                 is LiquidSendState.Sending -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
                         enabled = false,
-                        colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal, contentColor = DarkBackground),
+                        accentColor = LiquidTeal,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = LiquidTeal,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1843,7 +1803,7 @@ private fun LiquidSendConfirmationDialog(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1855,7 +1815,12 @@ private fun LiquidSendConfirmationDialog(
                         enabled = sendState.canDismiss,
                     ) {
                         Text(
-                            text = if (sendState.canDismiss) "Close" else "Cancel",
+                            text =
+                                if (sendState.canDismiss) {
+                                    stringResource(R.string.loc_d2c0aec0)
+                                } else {
+                                    stringResource(R.string.loc_51bac044)
+                                },
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
@@ -1865,7 +1830,7 @@ private fun LiquidSendConfirmationDialog(
                 is LiquidSendState.Failed,
                 LiquidSendState.Idle,
                 -> {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1881,13 +1846,14 @@ private fun LiquidSendConfirmationDialog(
             }
         },
     ) {
-                Text(
-                    text =
+                ReviewTransactionHeader(
+                    title =
                         dialogKind?.let { liquidSendDialogTitle(sendState, it, isLiquidWatchOnly) }
                             ?: stringResource(R.string.loc_81f5c0cf),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    accentColor = LiquidTeal,
+                    showExport = exportAvailable,
+                    exportEnabled = (!isSigning && sendState is LiquidSendState.ReviewReady) || isSigned,
+                    onExport = { showExportDialog = true },
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -1922,7 +1888,10 @@ private fun LiquidSendConfirmationDialog(
                             }
                         }
                     }
-                    is LiquidSendState.ReviewReady -> LiquidSendReviewContent(
+                    is LiquidSendState.ReviewReady,
+                    is LiquidSendState.Signing,
+                    is LiquidSendState.Signed,
+                    -> LiquidSendReviewContent(
                         preview = preview ?: return@ScrollableDialogSurface,
                         useSats = useSats,
                         btcPrice = btcPrice,
@@ -1930,34 +1899,67 @@ private fun LiquidSendConfirmationDialog(
                         privacyMode = privacyMode,
                     )
 
-                    is LiquidSendState.Sending -> LiquidSendProgressContent(sendState)
+                    is LiquidSendState.Sending ->
+                        LiquidSendProgressContent(
+                            sendState = sendState,
+                            useSats = useSats,
+                            privacyMode = privacyMode,
+                        )
 
                     is LiquidSendState.Success -> {
-                        Text(
-                            text = sendState.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                        val successPreview = sendState.preview
+                        val successAsset = successPreview.resolvedAsset
+                        val successAmount =
+                            when {
+                                privacyMode -> LIQUID_HIDDEN_AMOUNT
+                                successPreview.kind == LiquidSendKind.LIQUID_ASSET -> {
+                                    val raw = successPreview.totalRecipientSats ?: 0L
+                                    val divisor = 10.0.pow(successAsset.precision.toDouble())
+                                    val value =
+                                        String.format(
+                                            Locale.US,
+                                            "%.${successAsset.precision}f",
+                                            raw.toDouble() / divisor,
+                                        )
+                                    "${value.trimEnd('0').trimEnd('.')} ${successAsset.ticker}"
+                                }
+                                else ->
+                                    formatLiquidAmount(
+                                        successPreview.totalRecipientSats ?: 0L,
+                                        useSats,
+                                    )
+                            }
+                        val feeSats = successPreview.feeSats ?: 0L
+                        val totalSats = (successPreview.totalRecipientSats ?: 0L) + feeSats
+                        val amountLines =
+                            if (successPreview.kind == LiquidSendKind.LIQUID_ASSET) {
+                                emptyList()
+                            } else {
+                                buildList {
+                                    if (feeSats > 0) {
+                                        add(
+                                            SendReceiptLine(
+                                                label = stringResource(R.string.loc_f72cc482),
+                                                value = "-${formatLiquidAmount(feeSats, useSats)}",
+                                                valueColor = LiquidTeal,
+                                            ),
+                                        )
+                                    }
+                                    add(
+                                        SendReceiptLine(
+                                            label = stringResource(R.string.loc_03eece5a),
+                                            value = "-${formatLiquidAmount(totalSats, useSats)}",
+                                            emphasize = true,
+                                        ),
+                                    )
+                                }
+                            }
+                        SendSuccessSection(
+                            amountText = successAmount,
+                            accentColor = LiquidTeal,
+                            recipient = successPreview.recipientDisplay,
+                            lines = amountLines,
                         )
-                        sendState.fundingTxid?.let { txid ->
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = txid,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        sendState.settlementTxid?.let { txid ->
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = txid,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextTertiary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
 
                     is LiquidSendState.Failed -> {
@@ -2004,6 +2006,16 @@ private fun LiquidSendConfirmationDialog(
                     LiquidSendState.Idle -> Unit
                 }
     }
+
+    if (showExportDialog) {
+        TransactionExportDialog(
+            format = TransactionExportFormat.PSET,
+            loadUnsigned = onLoadUnsigned,
+            signedBase64 = signedBase64,
+            accentColor = LiquidTeal,
+            onDismiss = { showExportDialog = false },
+        )
+    }
 }
 
 @Composable
@@ -2024,25 +2036,8 @@ private fun LiquidSendReviewContent(
         )
         return
     }
-    if (preview.kind != LiquidSendKind.LBTC) {
-        LightningSendReviewContent(
-            preview = preview,
-            useSats = useSats,
-            btcPrice = btcPrice,
-            fiatCurrency = fiatCurrency,
-            privacyMode = privacyMode,
-        )
-        return
-    }
-
     val accentColor = LiquidTeal
-    val destinationLabel = "Sending To"
-    val sendingSubtitle =
-        if (preview.recipients.size > 1) {
-            "${preview.recipients.size} recipients"
-        } else {
-            preview.recipientDisplay.let { it.take(8) + "..." + it.takeLast(8) }
-        }
+    val destinationLabel = stringResource(R.string.loc_eaf579ea)
     val feeSubtitle =
         preview.txVBytes
             ?.takeIf { it > 0.0 }
@@ -2057,7 +2052,12 @@ private fun LiquidSendReviewContent(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = "${preview.recipients.size} Liquid recipients",
+            text =
+                pluralStringResource(
+                    R.plurals.liquid_recipients_count_liquid_format,
+                    preview.recipients.size,
+                    preview.recipients.size,
+                ),
             style = MaterialTheme.typography.bodyLarge,
             color = TextPrimary,
         )
@@ -2146,17 +2146,28 @@ private fun LiquidSendReviewContent(
     }
 
     Spacer(modifier = Modifier.height(16.dp))
-    LiquidReviewDivider()
+    ReviewDivider()
     Spacer(modifier = Modifier.height(16.dp))
 
+    val reviewInputs = liquidReviewInputLines(preview.inputs, useSats, privacyMode)
+    var reviewInputsExpanded by remember { mutableStateOf(false) }
     preview.totalRecipientSats?.let { amountSats ->
-        LiquidReviewAmountRow(
-            label = "Sending:",
-            subtitle = sendingSubtitle,
+        ReviewAmountRow(
+            label = stringResource(R.string.send_review_sending_label),
             valueText = liquidReviewAmountText(amountSats, useSats, privacyMode, "-"),
             valueSubtext = liquidReviewUsdSubtext(amountSats, btcPrice, fiatCurrency, privacyMode),
             color = AccentRed,
+            footer = {
+                SendReviewInputsHeader(
+                    count = reviewInputs.size,
+                    expanded = reviewInputsExpanded,
+                    onToggle = { reviewInputsExpanded = !reviewInputsExpanded },
+                )
+            },
         )
+        if (reviewInputsExpanded) {
+            SendReviewInputsList(inputs = reviewInputs)
+        }
         Spacer(modifier = Modifier.height(12.dp))
     }
 
@@ -2212,8 +2223,8 @@ private fun LiquidSendReviewContent(
     }
 
     preview.feeSats?.let { feeSats ->
-        LiquidReviewAmountRow(
-            label = "Liquid Network Fee:",
+        ReviewAmountRow(
+            label = stringResource(R.string.liquid_network_fee_label),
             subtitle = feeSubtitle,
             valueText = liquidReviewAmountText(feeSats, useSats, privacyMode, "-"),
             valueSubtext = liquidReviewUsdSubtext(feeSats, btcPrice, fiatCurrency, privacyMode),
@@ -2223,10 +2234,10 @@ private fun LiquidSendReviewContent(
     }
 
     preview.totalSpendSats?.let { total ->
-        LiquidReviewDivider()
+        ReviewDivider()
         Spacer(modifier = Modifier.height(16.dp))
-        LiquidReviewAmountRow(
-            label = "Total",
+        ReviewAmountRow(
+            label = stringResource(R.string.loc_03eece5a),
             valueText = liquidReviewAmountText(total, useSats, privacyMode, "-"),
             valueSubtext = liquidReviewUsdSubtext(total, btcPrice, fiatCurrency, privacyMode),
             color = AccentRed,
@@ -2237,7 +2248,11 @@ private fun LiquidSendReviewContent(
 
     preview.selectedUtxoCount.takeIf { it > 0 }?.let { count ->
         Text(
-            text = stringResource(R.string.loc_f9bcfb07, count),
+            text = pluralStringResource(
+                R.plurals.loc_f9bcfb07,
+                count,
+                count,
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
         )
@@ -2254,21 +2269,16 @@ private fun AssetSendReviewContent(
 ) {
     val asset = preview.resolvedAsset
     val ticker = asset.ticker
+    val assetInputs = assetReviewInputLines(preview.inputs, useSats, privacyMode)
+    var assetInputsExpanded by remember { mutableStateOf(false) }
 
     fun formatAssetValue(rawAmount: Long): String {
         if (privacyMode) return LIQUID_HIDDEN_AMOUNT
-        val divisor = 10.0.pow(asset.precision.toDouble())
-        val full = String.format(Locale.US, "%.${asset.precision}f", rawAmount.toDouble() / divisor)
-        val trimmed = full.trimEnd('0').let { if (it.endsWith('.')) "${it}00" else it }
-        return if (trimmed.contains('.') && trimmed.substringAfter('.').length < 2) {
-            trimmed + "0".repeat(2 - trimmed.substringAfter('.').length)
-        } else {
-            trimmed
-        }
+        return formatLiquidAssetValue(rawAmount, asset)
     }
 
     Text(
-        text = stringResource(R.string.loc_65759a78),
+        text = stringResource(R.string.loc_eaf579ea),
         style = MaterialTheme.typography.bodyLarge,
         color = TextSecondary,
     )
@@ -2282,7 +2292,7 @@ private fun AssetSendReviewContent(
     )
 
     preview.label?.let { label ->
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.loc_cf667fec),
             style = MaterialTheme.typography.bodyLarge,
@@ -2297,17 +2307,27 @@ private fun AssetSendReviewContent(
     }
 
     Spacer(modifier = Modifier.height(16.dp))
-    LiquidReviewDivider()
+    ReviewDivider()
     Spacer(modifier = Modifier.height(16.dp))
 
     preview.totalRecipientSats?.let { amount ->
-        LiquidReviewAmountRow(
-            label = "Payment Amount:",
-            subtitle = "$ticker payment",
+        ReviewAmountRow(
+            label = stringResource(R.string.send_review_sending_label),
+            subtitle = stringResource(R.string.liquid_asset_payment_format, ticker),
             valueText = if (privacyMode) LIQUID_HIDDEN_AMOUNT else "-${formatAssetValue(amount)} $ticker",
             valueSubtext = null,
             color = AccentRed,
+            footer = {
+                SendReviewInputsHeader(
+                    count = assetInputs.size,
+                    expanded = assetInputsExpanded,
+                    onToggle = { assetInputsExpanded = !assetInputsExpanded },
+                )
+            },
         )
+        if (assetInputsExpanded) {
+            SendReviewInputsList(inputs = assetInputs)
+        }
         Spacer(modifier = Modifier.height(12.dp))
     }
 
@@ -2320,7 +2340,7 @@ private fun AssetSendReviewContent(
                 }
                 ?: "${formatFeeRate(preview.feeRate)} sat/vB"
         LiquidReviewFeeRow(
-            label = "Liquid Network Fee:",
+            label = stringResource(R.string.liquid_network_fee_label),
             valueText = liquidReviewAmountText(feeSats, useSats, privacyMode, "-"),
             subtext = if (privacyMode) null else feeRateInfo,
             valueSubtext = liquidReviewUsdSubtext(feeSats, btcPrice, fiatCurrency, privacyMode),
@@ -2329,15 +2349,22 @@ private fun AssetSendReviewContent(
     }
 
     Spacer(modifier = Modifier.height(16.dp))
-    LiquidReviewDivider()
+    ReviewDivider()
     Spacer(modifier = Modifier.height(16.dp))
 
     preview.totalRecipientSats?.let { amount ->
-        LiquidReviewAmountRow(
-            label = "Total",
+        ReviewAmountRow(
+            label = stringResource(R.string.loc_03eece5a),
             valueText = if (privacyMode) LIQUID_HIDDEN_AMOUNT else "-${formatAssetValue(amount)} $ticker",
             valueSubtext = preview.feeSats?.let { fee ->
-                if (privacyMode) null else "+ ${liquidReviewAmountText(fee, useSats, false, "")} fee"
+                if (privacyMode) {
+                    null
+                } else {
+                    stringResource(
+                        R.string.liquid_fee_suffix_format,
+                        "+ ${liquidReviewAmountText(fee, useSats, false, "")}",
+                    )
+                }
             },
             color = AccentRed,
             bold = true,
@@ -2347,187 +2374,13 @@ private fun AssetSendReviewContent(
 
     preview.selectedUtxoCount.takeIf { it > 0 }?.let { count ->
         Text(
-            text = stringResource(R.string.loc_c7ee4baa, count),
+            text = pluralStringResource(
+                R.plurals.loc_c7ee4baa,
+                count,
+                count,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary,
-        )
-    }
-}
-
-@Composable
-private fun LightningSendReviewContent(
-    preview: LiquidSendPreview,
-    useSats: Boolean,
-    btcPrice: Double?,
-    fiatCurrency: String,
-    privacyMode: Boolean,
-) {
-    data class LightningFeeLine(
-        val label: String,
-        val value: Long,
-        val subtext: String? = null,
-        val valueColor: Color,
-    )
-
-    val paymentKindLabel =
-        when (preview.kind) {
-            LiquidSendKind.LIGHTNING_BOLT12 -> "BOLT12 offer"
-            LiquidSendKind.LIGHTNING_BOLT11 -> "Lightning invoice"
-            LiquidSendKind.LIGHTNING_LNURL -> "Lightning Address"
-            LiquidSendKind.LBTC -> "Liquid payment"
-            LiquidSendKind.LIQUID_ASSET -> "${preview.resolvedAsset.ticker} payment"
-        }
-    val boltzFeeSats =
-        when (val executionPlan = preview.executionPlan) {
-            is LightningPaymentExecutionPlan.BoltzQuote -> executionPlan.swapFeeSats
-            is LightningPaymentExecutionPlan.BoltzSwap -> executionPlan.swapFeeSats
-            else -> null
-        }
-    val networkFeeSats =
-        preview.feeSats?.let { totalFee ->
-            when {
-                boltzFeeSats != null -> (totalFee - boltzFeeSats).coerceAtLeast(0L)
-                else -> totalFee
-            }
-        }
-    val feeRateInfo =
-        preview.txVBytes
-            ?.takeIf { it > 0.0 }
-            ?.let { "${formatFeeRate(preview.feeRate)} sat/vB • ${formatVBytes(it)} vB" }
-            ?: "${formatFeeRate(preview.feeRate)} sat/vB"
-    val feeLines =
-        buildList {
-            boltzFeeSats?.takeIf { it > 0L }?.let { fee ->
-                add(
-                    LightningFeeLine(
-                        label = stringResource(R.string.loc_abbfea89),
-                        value = fee,
-                        subtext = stringResource(R.string.loc_dc3dd7c1),
-                        valueColor = LiquidTeal,
-                    ),
-                )
-            }
-            networkFeeSats?.takeIf { it > 0L }?.let { fee ->
-                add(
-                    LightningFeeLine(
-                        label = "Liquid Network Fee:",
-                        value = fee,
-                        subtext = feeRateInfo,
-                        valueColor = LiquidTeal,
-                    ),
-                )
-            }
-        }
-
-    Text(
-        text = stringResource(R.string.loc_65759a78),
-            style = MaterialTheme.typography.bodyLarge,
-        color = TextSecondary,
-    )
-    Spacer(modifier = Modifier.height(4.dp))
-    Text(
-        text = abbreviateMiddle(preview.recipientDisplay, prefixChars = 16, suffixChars = 16, maxLength = 96),
-        style = MaterialTheme.typography.bodyLarge,
-        fontFamily = FontFamily.Monospace,
-        color = TextPrimary,
-        maxLines = 1,
-    )
-
-    val refundAddress =
-        when (val plan = preview.executionPlan) {
-            is LightningPaymentExecutionPlan.BoltzSwap -> plan.refundAddress
-            is LightningPaymentExecutionPlan.BoltzQuote -> plan.refundAddress
-            else -> null
-        }
-    if (refundAddress != null) {
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = stringResource(R.string.loc_245027bd),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = abbreviateMiddle(refundAddress, prefixChars = 16, suffixChars = 16, maxLength = 96),
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            color = TextTertiary,
-            maxLines = 1,
-        )
-    }
-
-    preview.label?.let { label ->
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = stringResource(R.string.loc_cf667fec),
-            style = MaterialTheme.typography.bodyLarge,
-            color = TextSecondary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = LiquidTeal,
-        )
-    }
-
-    Spacer(modifier = Modifier.height(16.dp))
-    LiquidReviewDivider()
-    Spacer(modifier = Modifier.height(16.dp))
-
-    preview.totalRecipientSats?.let { amountSats ->
-        LiquidReviewAmountRow(
-            label = "Payment Amount:",
-            subtitle = paymentKindLabel,
-            valueText = liquidReviewAmountText(amountSats, useSats, privacyMode, "-"),
-            valueSubtext = liquidReviewUsdSubtext(amountSats, btcPrice, fiatCurrency, privacyMode),
-            color = AccentRed,
-        )
-        if (feeLines.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(12.dp))
-        }
-    }
-
-    feeLines.forEachIndexed { index, line ->
-        LiquidReviewFeeRow(
-            label = line.label,
-            valueText = liquidReviewAmountText(line.value, useSats, privacyMode, "-"),
-            subtext = if (privacyMode) null else line.subtext,
-            valueSubtext = liquidReviewUsdSubtext(line.value, btcPrice, fiatCurrency, privacyMode),
-            valueColor = line.valueColor,
-        )
-        if (index < feeLines.lastIndex) {
-            Spacer(modifier = Modifier.height(10.dp))
-        }
-    }
-    preview.totalSpendSats?.let { total ->
-        Spacer(modifier = Modifier.height(16.dp))
-        LiquidReviewDivider()
-        Spacer(modifier = Modifier.height(16.dp))
-        LiquidReviewAmountRow(
-            label = "Total",
-            valueText = liquidReviewAmountText(total, useSats, privacyMode, "-"),
-            valueSubtext = liquidReviewUsdSubtext(total, btcPrice, fiatCurrency, privacyMode),
-            color = AccentRed,
-            bold = true,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-    }
-
-    preview.selectedUtxoCount.takeIf { it > 0 }?.let { count ->
-        Text(
-            text = stringResource(R.string.loc_c7ee4baa, count),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-        )
-    }
-
-    preview.note?.let { note ->
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = note,
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextTertiary,
         )
     }
 }
@@ -2582,75 +2435,6 @@ private fun LiquidReviewFeeRow(
             }
         }
     }
-}
-
-@Composable
-private fun LiquidReviewAmountRow(
-    label: String,
-    valueText: String,
-    color: Color,
-    subtitle: String? = null,
-    valueSubtext: String? = null,
-    bold: Boolean = false,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp),
-        ) {
-            Text(
-                text = label,
-                style = if (bold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-                color = TextSecondary,
-            )
-            if (subtitle != null) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary.copy(alpha = 0.7f),
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.widthIn(min = 96.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            Text(
-                text = valueText,
-                style = if (bold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-                color = color,
-                textAlign = TextAlign.End,
-                softWrap = false,
-            )
-            valueSubtext?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextTertiary,
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun LiquidReviewDivider() {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(BorderColor),
-    )
 }
 
 private fun liquidReviewAmountText(
@@ -2836,18 +2620,13 @@ private fun LiquidCoinControlDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Button(
+                IbisPrimaryButton(
                     onClick = onDismiss,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = LiquidTeal,
-                            contentColor = DarkBackground,
-                        ),
+                    accentColor = LiquidTeal,
                 ) {
                     Text(
                         text = stringResource(R.string.loc_b01f4f95),
@@ -2922,7 +2701,7 @@ private fun LiquidMultiRecipientDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Recipients (${recipients.size})",
+                        text = stringResource(R.string.send_recipients_title_format, recipients.size),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary,
@@ -2976,11 +2755,11 @@ private fun LiquidMultiRecipientDialog(
 
                                 Spacer(modifier = Modifier.height(4.dp))
 
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = address,
                                     onValueChange = { recipients[index] = it.trim() to amount },
                                     modifier = Modifier.fillMaxWidth(),
-                                    placeholder = { Text(stringResource(R.string.loc_4622d13c), color = TextSecondary.copy(alpha = 0.5f)) },
+                                    placeholder = { Text(stringResource(R.string.loc_4622d13c), color = TextSecondary.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     trailingIcon = {
                                         ScanPasteIcons(
                                             onScan = { qrScanRecipientIndex = index },
@@ -2996,7 +2775,7 @@ private fun LiquidMultiRecipientDialog(
                                                 }
                                             },
                                             tint = LiquidTeal,
-                                            scanContentDescription = "Scan QR Code",
+                                            scanContentDescription = stringResource(R.string.loc_59b2cdc5),
                                         )
                                     },
                                     singleLine = true,
@@ -3011,10 +2790,15 @@ private fun LiquidMultiRecipientDialog(
                                             cursorColor = LiquidTeal,
                                         ),
                                 )
+                                if (address.isNotBlank() &&
+                                    parseSendRecipient(address, context) is ParsedSendRecipient.Liquid
+                                ) {
+                                    RecipientAddressPreview(address = address)
+                                }
 
                                 Spacer(modifier = Modifier.height(6.dp))
 
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = amount,
                                     onValueChange = { value ->
                                         recipients[index] =
@@ -3028,12 +2812,17 @@ private fun LiquidMultiRecipientDialog(
                                     placeholder = {
                                         Text(
                                             text =
-                                                when {
-                                                    isUsdMode -> "Amount ($fiatCurrency)"
-                                                    useSats -> "Amount (sats)"
-                                                    else -> "Amount (BTC)"
-                                                },
+                                                stringResource(
+                                                    R.string.common_amount_ticker_format,
+                                                    when {
+                                                        isUsdMode -> fiatCurrency
+                                                        useSats -> stringResource(R.string.loc_9384ed0d)
+                                                        else -> "BTC"
+                                                    },
+                                                ),
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -3050,7 +2839,7 @@ private fun LiquidMultiRecipientDialog(
                                         ),
                                 )
 
-                                val addressError = liquidMultiRecipientError(address)
+                                val addressError = liquidMultiRecipientError(address, context)
                                 if (addressError != null) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -3074,7 +2863,7 @@ private fun LiquidMultiRecipientDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, BorderColor),
-                    contentPadding = PaddingValues(vertical = 10.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.loc_a4657728),
@@ -3093,7 +2882,7 @@ private fun LiquidMultiRecipientDialog(
                             .background(BorderColor),
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 previewError?.let {
                     if (validRecipientCount > 0) {
@@ -3117,7 +2906,12 @@ private fun LiquidMultiRecipientDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Sending ($validRecipientCount recipients)",
+                            text =
+                                pluralStringResource(
+                                    R.plurals.send_sending_recipients_format,
+                                    validRecipientCount,
+                                    validRecipientCount,
+                                ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -3212,7 +3006,11 @@ private fun LiquidMultiRecipientDialog(
                 if (overBudget) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Total exceeds available balance by ${formatLiquidAmount(-remainingSats, useSats)}",
+                        text =
+                            stringResource(
+                                R.string.liquid_total_exceeds_format,
+                                formatLiquidAmount(-remainingSats, useSats),
+                            ),
                         style = MaterialTheme.typography.bodySmall,
                         color = AccentRed,
                     )
@@ -3228,6 +3026,8 @@ private fun currentLiquidSendPreview(sendState: LiquidSendState): LiquidSendPrev
         LiquidSendState.Idle -> null
         is LiquidSendState.Estimating -> sendState.preview
         is LiquidSendState.ReviewReady -> sendState.preview
+        is LiquidSendState.Signing -> sendState.preview
+        is LiquidSendState.Signed -> sendState.preview
         is LiquidSendState.Sending -> sendState.preview
         is LiquidSendState.Success -> sendState.preview
         is LiquidSendState.Failed -> sendState.preview
@@ -3244,6 +3044,8 @@ private fun liquidSendDialogTitle(
         LiquidSendState.Idle,
         is LiquidSendState.Estimating,
         is LiquidSendState.ReviewReady,
+        is LiquidSendState.Signing,
+        is LiquidSendState.Signed,
         -> when (kind) {
             LiquidSendKind.LBTC,
             LiquidSendKind.LIQUID_ASSET,
@@ -3253,67 +3055,74 @@ private fun liquidSendDialogTitle(
                 } else {
                     stringResource(R.string.loc_81f5c0cf)
                 }
-            LiquidSendKind.LIGHTNING_BOLT12 -> stringResource(R.string.loc_pay_bolt12_offer)
-            LiquidSendKind.LIGHTNING_BOLT11 -> stringResource(R.string.loc_pay_lightning_invoice)
-            LiquidSendKind.LIGHTNING_LNURL -> stringResource(R.string.loc_pay_lightning_address)
         }
 
-        is LiquidSendState.Sending ->
-            if (kind == LiquidSendKind.LBTC || kind == LiquidSendKind.LIQUID_ASSET) {
-                stringResource(R.string.liquid_send_status_sending_title)
-            } else {
-                stringResource(R.string.liquid_send_status_sending_lightning_title)
-            }
+        is LiquidSendState.Sending -> stringResource(R.string.liquid_send_status_sending_title)
 
-        is LiquidSendState.Success ->
-            if (kind == LiquidSendKind.LBTC || kind == LiquidSendKind.LIQUID_ASSET) {
-                stringResource(R.string.liquid_send_status_sent_title)
-            } else {
-                stringResource(R.string.loc_30e230be)
-            }
+        is LiquidSendState.Success -> stringResource(R.string.liquid_send_status_sent_title)
 
-        is LiquidSendState.Failed ->
-            if (kind == LiquidSendKind.LBTC || kind == LiquidSendKind.LIQUID_ASSET) {
-                stringResource(R.string.liquid_send_status_failed_title)
-            } else {
-                stringResource(R.string.loc_666a54bd)
-            }
+        is LiquidSendState.Failed -> stringResource(R.string.liquid_send_status_failed_title)
     }
 }
 
 @Composable
-private fun LiquidSendProgressContent(sendState: LiquidSendState.Sending) {
+private fun LiquidSendProgressContent(
+    sendState: LiquidSendState.Sending,
+    useSats: Boolean,
+    privacyMode: Boolean,
+) {
     val preview = sendState.preview
-    val isLightning = preview.kind != LiquidSendKind.LBTC && preview.kind != LiquidSendKind.LIQUID_ASSET
-    Text(
-        text = stringResource(R.string.liquid_send_status_message),
-        style = MaterialTheme.typography.bodyMedium,
-        color = TextPrimary,
-        modifier = Modifier.fillMaxWidth(),
+    val asset = preview.resolvedAsset
+    val amountText =
+        when {
+            privacyMode -> LIQUID_HIDDEN_AMOUNT
+            preview.kind == LiquidSendKind.LIQUID_ASSET -> {
+                val raw = preview.totalRecipientSats ?: 0L
+                val divisor = 10.0.pow(asset.precision.toDouble())
+                val value = String.format(Locale.US, "%.${asset.precision}f", raw.toDouble() / divisor)
+                "${value.trimEnd('0').trimEnd('.')} ${asset.ticker}"
+            }
+            else -> formatLiquidAmount(preview.totalRecipientSats ?: 0L, useSats)
+        }
+    val destination =
+        if (preview.recipients.size > 1) {
+            pluralStringResource(
+                R.plurals.liquid_recipients_count_format,
+                preview.recipients.size,
+                preview.recipients.size,
+            )
+        } else {
+            abbreviateMiddle(preview.recipientDisplay, prefixChars = 8, suffixChars = 8, maxLength = 40)
+        }
+
+    SendSummary(
+        amountText = amountText,
+        accentColor = LiquidTeal,
+        destination = destination,
     )
     Spacer(modifier = Modifier.height(16.dp))
-    LiquidSendProgressStep(
-        title = stringResource(R.string.liquid_send_status_step_review_title),
-        detail = stringResource(R.string.liquid_send_status_step_review_detail),
-        complete = true,
+
+    SendProgressSection(
+        message = stringResource(R.string.liquid_send_status_message),
+        accentColor = LiquidTeal,
+        steps =
+            listOf(
+                SendStep(
+                    title = stringResource(R.string.liquid_send_status_step_review_title),
+                    detail = stringResource(R.string.liquid_send_status_step_review_detail),
+                    state = SendStepState.Complete,
+                ),
+                SendStep(
+                    title = liquidSendProgressTargetTitle(preview),
+                    detail = stringResource(R.string.liquid_send_status_step_sending_detail),
+                    state = SendStepState.Active,
+                ),
+            ),
     )
-    LiquidSendProgressStep(
-        title = liquidSendProgressTargetTitle(preview),
-        detail = sendState.status.ifBlank { stringResource(R.string.liquid_send_status_step_sending_detail) },
-        active = true,
-    )
-    LiquidSendProgressStep(
-        title = stringResource(R.string.liquid_send_status_step_result_title),
-        detail = stringResource(
-            if (isLightning) {
-                R.string.liquid_send_status_step_result_detail_lightning
-            } else {
-                R.string.liquid_send_status_step_result_detail_liquid
-            },
-        ),
-    )
-    val detail = sendState.detail?.takeIf { it.isNotBlank() }
-        ?: if (sendState.canDismiss) stringResource(R.string.liquid_send_status_background_detail) else null
+
+    val detail =
+        sendState.detail?.takeIf { it.isNotBlank() }
+            ?: if (sendState.canDismiss) stringResource(R.string.liquid_send_status_background_detail) else null
     detail?.let {
         Spacer(modifier = Modifier.height(12.dp))
         Text(
@@ -3326,72 +3135,11 @@ private fun LiquidSendProgressContent(sendState: LiquidSendState.Sending) {
 }
 
 @Composable
-private fun LiquidSendProgressStep(
-    title: String,
-    detail: String,
-    complete: Boolean = false,
-    active: Boolean = false,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(top = 3.dp)
-                    .size(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                active -> CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = LiquidTeal,
-                    strokeWidth = 2.dp,
-                )
-                complete -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(LiquidTeal, RoundedCornerShape(2.dp)),
-                )
-                else -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(BorderColor, RoundedCornerShape(2.dp)),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (complete || active) TextPrimary else TextSecondary,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
-        }
-    }
-}
-
 private fun liquidSendProgressTargetTitle(preview: LiquidSendPreview): String =
     when (preview.kind) {
-        LiquidSendKind.LBTC -> "Sending L-BTC"
-        LiquidSendKind.LIQUID_ASSET -> "Sending ${preview.resolvedAsset.ticker}"
-        LiquidSendKind.LIGHTNING_BOLT11,
-        LiquidSendKind.LIGHTNING_BOLT12,
-        LiquidSendKind.LIGHTNING_LNURL,
-        -> "Sending Lightning payment"
+        LiquidSendKind.LBTC -> stringResource(R.string.liquid_sending_asset_format, "L-BTC")
+        LiquidSendKind.LIQUID_ASSET ->
+            stringResource(R.string.liquid_sending_asset_format, preview.resolvedAsset.ticker)
     }
 
 private data class RecipientModeBadge(
@@ -3405,19 +3153,7 @@ private fun buildRecipientModeBadges(
     return when (parsedRecipient) {
         is ParsedSendRecipient.Liquid -> listOf(
             RecipientModeBadge("Liquid", LiquidTeal),
-        )
-        is ParsedSendRecipient.Lightning ->
-            listOf(
-                RecipientModeBadge(
-                    when (parsedRecipient.kind) {
-                        LightningKind.BOLT12 -> "BOLT12"
-                        LightningKind.LNURL -> "LNURL"
-                        LightningKind.BOLT11 -> "BOLT11"
-                    },
-                    WarningYellow,
-                ),
-            )
-        else -> emptyList()
+        )        else -> emptyList()
     }
 }
 
@@ -3431,20 +3167,18 @@ private fun RecipientModeBadgeChip(badge: RecipientModeBadge) {
         Text(
             text = badge.label,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(IbisSpacing.RowCompact),
         )
     }
 }
 
-private fun liquidMultiRecipientError(input: String): String? {
+private fun liquidMultiRecipientError(input: String, context: Context): String? {
     if (input.isBlank()) return null
     return when (val parsed = parseSendRecipient(input.trim())) {
         is ParsedSendRecipient.Liquid -> null
-        is ParsedSendRecipient.Lightning,
-        is ParsedSendRecipient.UnsupportedLightning,
-        -> "Multiple send only supports Liquid recipients"
+        is ParsedSendRecipient.UnsupportedLightning -> context.getString(R.string.liquid_multi_only_liquid)
         is ParsedSendRecipient.Unknown -> parsed.errorMessage
-        else -> "Enter a Liquid address or liquidnetwork URI"
+        else -> context.getString(R.string.liquid_enter_address_hint)
     }
 }
 
@@ -3483,9 +3217,9 @@ private fun filterLiquidAmountInput(
     isUsdMode: Boolean,
 ): String {
     return when {
-        isUsdMode -> if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d{0,2}$"))) value else value.dropLast(1)
-        useSats -> if (value.isEmpty() || value.matches(Regex("^\\d*$"))) value else value.dropLast(1)
-        else -> if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d{0,8}$"))) value else value.dropLast(1)
+        isUsdMode -> if (value.isEmpty() || value.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) value else value.dropLast(1)
+        useSats -> if (value.isEmpty() || value.matches(AmountInputPatterns.INTEGER_REGEX)) value else value.dropLast(1)
+        else -> if (value.isEmpty() || value.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) value else value.dropLast(1)
     }
 }
 
@@ -3522,34 +3256,21 @@ private fun formatLiquidUsd(
     return formatFiat(usdValue, fiatCurrency)
 }
 
-private fun LightningKind.toLiquidSendKind(): LiquidSendKind {
-    return when (this) {
-        LightningKind.BOLT11 -> LiquidSendKind.LIGHTNING_BOLT11
-        LightningKind.BOLT12 -> LiquidSendKind.LIGHTNING_BOLT12
-        LightningKind.LNURL -> LiquidSendKind.LIGHTNING_LNURL
-    }
-}
 
 // ════════════════════════════════════════════
 // Universal Pending Payments Card
 // ════════════════════════════════════════════
 
-private const val BOLTZ_RESCUE_URL = "https://boltz.exchange/rescue/external"
-
 @Composable
 private fun PendingPaymentsCard(
-    pendingSubmarineSwap: PendingLightningPaymentSession?,
     pendingLiquidTxs: List<LiquidTransaction>,
     pendingCount: Int,
-    boltzRescueMnemonic: String?,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     privacyMode: Boolean,
     useSats: Boolean,
-    onRetryLightningRefund: (String) -> Unit,
 ) {
     val expandedItems = remember { mutableStateMapOf<String, Boolean>() }
-    var showRescueKeyDialog by rememberSaveable { mutableStateOf(false) }
     val cardBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(expanded, "pending_payments_card")
 
     Card(
@@ -3579,7 +3300,7 @@ private fun PendingPaymentsCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    contentDescription = stringResource(if (expanded) R.string.loc_729b34d2 else R.string.loc_b47e7391),
                     tint = LiquidTeal,
                 )
             }
@@ -3594,41 +3315,6 @@ private fun PendingPaymentsCard(
                         .padding(top = 12.dp)
                         .bringIntoViewRequester(cardBringIntoViewRequester),
                 ) {
-                    if (pendingSubmarineSwap != null) {
-                        val swapKey = "ln_${pendingSubmarineSwap.swapId}"
-                        val swapExpanded = expandedItems[swapKey] ?: (pendingCount == 1)
-                        val swapBringIntoViewRequester =
-                            rememberBringIntoViewRequesterOnExpand(swapExpanded, "pending_lightning_$swapKey")
-                        PendingItemHeader(
-                            badgeLabel = "Lightning",
-                            badgeColor = LightningYellow,
-                            statusLabel = pendingSubmarineSwap.phase.name.lowercase()
-                                .replaceFirstChar { it.uppercase() },
-                            expanded = swapExpanded,
-                            onExpandedChange = { expandedItems[swapKey] = it },
-                        )
-                        AnimatedVisibility(
-                            visible = swapExpanded,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
-                        ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(swapBringIntoViewRequester)) {
-                                PendingLightningPaymentDetails(
-                                    session = pendingSubmarineSwap,
-                                    boltzRescueMnemonic = boltzRescueMnemonic,
-                                    privacyMode = privacyMode,
-                                    useSats = useSats,
-                                    onShowRescueKey = { showRescueKeyDialog = true },
-                                    onRetryRefund = { onRetryLightningRefund(pendingSubmarineSwap.swapId) },
-                                )
-                            }
-                        }
-                        if (pendingLiquidTxs.isNotEmpty()) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            HorizontalDivider(color = BorderColor)
-                            Spacer(modifier = Modifier.height(8.dp))
-                        }
-                    }
 
                     pendingLiquidTxs.forEachIndexed { index, tx ->
                         val txKey = "lbtc_${tx.txid}"
@@ -3638,7 +3324,7 @@ private fun PendingPaymentsCard(
                         PendingItemHeader(
                             badgeLabel = "Liquid",
                             badgeColor = LiquidTeal,
-                            statusLabel = "Pending",
+                            statusLabel = stringResource(R.string.loc_1b684325),
                             expanded = txExpanded,
                             onExpandedChange = { expandedItems[txKey] = it },
                         )
@@ -3665,13 +3351,6 @@ private fun PendingPaymentsCard(
             }
         }
     }
-
-    if (showRescueKeyDialog && boltzRescueMnemonic != null) {
-        RescueMnemonicDialog(
-            mnemonic = boltzRescueMnemonic,
-            onDismiss = { showRescueKeyDialog = false },
-        )
-    }
 }
 
 @Composable
@@ -3680,7 +3359,7 @@ private fun PendingCountBadge(count: Int) {
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .background(LiquidTeal.copy(alpha = 0.14f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(IbisSpacing.RowCompact),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -3711,11 +3390,11 @@ private fun PendingItemHeader(
             modifier = Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(badgeColor.copy(alpha = 0.16f))
-                .padding(horizontal = 5.dp, vertical = 2.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
             Text(
                 text = badgeLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                style = IbisText.chipLabel,
                 color = badgeColor,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -3730,141 +3409,10 @@ private fun PendingItemHeader(
         Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = if (expanded) "Collapse" else "Expand",
+            contentDescription = stringResource(if (expanded) R.string.loc_729b34d2 else R.string.loc_b47e7391),
             tint = TextSecondary,
             modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-@Composable
-private fun PendingLightningPaymentDetails(
-    session: PendingLightningPaymentSession,
-    boltzRescueMnemonic: String?,
-    privacyMode: Boolean,
-    useSats: Boolean,
-    onShowRescueKey: () -> Unit,
-    onRetryRefund: () -> Unit,
-) {
-    Column(modifier = Modifier.padding(start = 4.dp, top = 4.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column {
-                Text(stringResource(R.string.loc_bd660b8b), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                Text(
-                    text = if (privacyMode) LIQUID_HIDDEN_AMOUNT
-                    else formatLiquidAmount(session.lockupAmountSats, useSats),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BitcoinOrange,
-                )
-            }
-            if (session.paymentAmountSats > 0) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(stringResource(R.string.loc_a295bd91), style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                    Text(
-                        text = if (privacyMode) LIQUID_HIDDEN_AMOUNT
-                        else formatLiquidAmount(session.paymentAmountSats, useSats),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = LiquidTeal,
-                    )
-                }
-            }
-        }
-
-        val rescueKeyAvailable =
-            boltzRescueMnemonic != null &&
-                (session.backend != LightningPaymentBackend.BOLTZ_REST_SUBMARINE ||
-                    session.refundKeySource == BoltzSubmarineRefundKeySource.BOLTZ_RESCUE_MNEMONIC)
-        val retryRefundAvailable =
-            session.backend == LightningPaymentBackend.BOLTZ_REST_SUBMARINE &&
-                session.phase == PendingLightningPaymentPhase.REFUNDING &&
-                session.refundState == BoltzSubmarineRefundState.FAILED
-        if (session.status.isNotBlank() || (session.swapFeeSats > 0 && !privacyMode) || rescueKeyAvailable) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (session.status.isNotBlank()) {
-                        Text(
-                            text = session.status,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                        )
-                    }
-                    session.refundError?.takeIf { it.isNotBlank() }?.let { refundError ->
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = stringResource(R.string.ln_node_failure_reason),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                        )
-                        Text(
-                            text = refundError,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AccentRed,
-                        )
-                    }
-                    if (session.swapFeeSats > 0 && !privacyMode) {
-                        Text(
-                            text = "${stringResource(R.string.loc_abbfea89)} ${formatLiquidAmount(session.swapFeeSats, useSats)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
-                        )
-                    }
-                }
-                if (rescueKeyAvailable) {
-                    Spacer(modifier = Modifier.width(8.dp))
-                    OutlinedButton(
-                        onClick = onShowRescueKey,
-                        modifier = Modifier.height(32.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, BorderColor),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_378dc5c9),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextPrimary,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (retryRefundAvailable) {
-            Spacer(modifier = Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = onRetryRefund,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(40.dp),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, BorderColor),
-            ) {
-                Text(
-                    text = stringResource(R.string.pending_lightning_retry_refund),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextPrimary,
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        PendingDetailRow(label = stringResource(R.string.loc_12c49c0c), value = session.swapId)
-
-        PendingDetailRow(label = stringResource(R.string.loc_f967d9c8), value = session.lockupAddress)
-        PendingDetailRow(label = stringResource(R.string.loc_245027bd), value = session.refundAddress)
-        session.fundingTxid?.let { PendingDetailRow(label = stringResource(R.string.loc_c52f86d9), value = it) }
-        session.refundTxid?.let { PendingDetailRow(label = stringResource(R.string.pending_lightning_refund_txid), value = it) }
-        session.refundPublicKey?.let { PendingDetailRow(label = stringResource(R.string.loc_8236c6fa), value = it) }
-        session.timeoutBlockHeight?.let {
-            PendingDetailRow(label = stringResource(R.string.loc_b2a432e9), value = it.toString())
-        }
     }
 }
 
@@ -3916,7 +3464,7 @@ private fun PendingDetailRow(
 
     LaunchedEffect(showCopied, value) {
         if (!showCopied) return@LaunchedEffect
-        delay(1_500)
+        delay(1_500.milliseconds)
         showCopied = false
     }
 
@@ -3952,7 +3500,7 @@ private fun PendingDetailRow(
             ) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Copy $label",
+                    contentDescription = stringResource(R.string.common_copy_with_label, label),
                     tint = LiquidTeal,
                     modifier = Modifier.size(18.dp),
                 )
@@ -3969,132 +3517,65 @@ private fun PendingDetailRow(
     }
 }
 
-@Composable
-private fun RescueMnemonicDialog(
-    mnemonic: String,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    var showCopied by remember { mutableStateOf(false) }
-    LaunchedEffect(showCopied, mnemonic) {
-        if (!showCopied) return@LaunchedEffect
-        delay(1_500)
-        showCopied = false
-    }
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        SecureDialogSideEffect()
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(12.dp),
-            color = DarkSurface,
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.loc_54bf6d2a),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_7ea64bdf),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(
-                        onClick = {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        BOLTZ_RESCUE_URL.toUri(),
-                                    ),
-                                )
-                            }
-                        },
-                        modifier = Modifier.size(30.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = "Open Boltz rescue page",
-                            tint = LiquidTeal,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.loc_13505d59),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Text(
-                        text = mnemonic,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextPrimary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    IconButton(
-                        onClick = {
-                            SecureClipboard.copyAndScheduleClear(context, mnemonic)
-                            showCopied = true
-                        },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copy Boltz rescue key",
-                            tint = LiquidTeal,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-                if (showCopied) {
-                    Text(
-                        text = stringResource(R.string.loc_e287255d),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = LiquidTeal,
-                    )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = BorderColor)
-                Spacer(modifier = Modifier.height(8.dp))
-                IbisButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    }
-}
-
 private fun truncatePendingValue(value: String, edgeChars: Int = 10): String =
     if (value.length <= edgeChars * 2 + 3) value
     else "${value.take(edgeChars)}...${value.takeLast(edgeChars)}"
 
 private const val MIN_LIQUID_FEE_RATE = 0.1
 private const val LIQUID_HIDDEN_AMOUNT = "****"
+
+/** Format a raw Liquid asset amount with the asset's own precision. */
+private fun formatLiquidAssetValue(
+    rawAmount: Long,
+    asset: LiquidAsset,
+): String {
+    val divisor = 10.0.pow(asset.precision.toDouble())
+    val full = String.format(Locale.US, "%.${asset.precision}f", rawAmount.toDouble() / divisor)
+    val trimmed = full.trimEnd('0').let { if (it.endsWith('.')) "${it}00" else it }
+    return if (trimmed.contains('.') && trimmed.substringAfter('.').length < 2) {
+        trimmed + "0".repeat(2 - trimmed.substringAfter('.').length)
+    } else {
+        trimmed
+    }
+}
+
+/** Review rows for the L-BTC UTXOs a preview spends. */
+private fun liquidReviewInputLines(
+    inputs: List<LiquidInputInfo>,
+    useSats: Boolean,
+    privacyMode: Boolean,
+): List<ReviewInputLine> =
+    inputs.map { input ->
+        ReviewInputLine(
+            outpoint = input.outpoint,
+            amountText =
+                input.amount?.let { amount ->
+                    if (privacyMode) LIQUID_HIDDEN_AMOUNT else formatLiquidAmount(amount, useSats)
+                },
+        )
+    }
+
+/** Review rows for an asset send, formatting each input in its own asset. */
+private fun assetReviewInputLines(
+    inputs: List<LiquidInputInfo>,
+    useSats: Boolean,
+    privacyMode: Boolean,
+): List<ReviewInputLine> =
+    inputs.map { input ->
+        ReviewInputLine(
+            outpoint = input.outpoint,
+            amountText =
+                input.amount?.let { amount ->
+                    val assetId = input.assetId
+                    when {
+                        privacyMode -> LIQUID_HIDDEN_AMOUNT
+                        assetId == null || LiquidAsset.isPolicyAsset(assetId) ->
+                            formatLiquidAmount(amount, useSats)
+                        else -> {
+                            val inputAsset = LiquidAsset.resolve(assetId)
+                            "${formatLiquidAssetValue(amount, inputAsset)} ${inputAsset.ticker}"
+                        }
+                    }
+                },
+        )
+    }

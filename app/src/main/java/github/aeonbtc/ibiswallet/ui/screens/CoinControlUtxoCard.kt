@@ -40,6 +40,7 @@ import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TorPurple
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
@@ -90,7 +91,7 @@ internal fun CoinControlUtxoCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(IbisSpacing.RowStandard),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -117,7 +118,7 @@ internal fun CoinControlUtxoCard(
                         },
                     modifier = Modifier.size(24.dp),
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
@@ -167,7 +168,7 @@ internal fun CoinControlUtxoCard(
                                     Modifier
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(AccentTeal.copy(alpha = 0.16f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = resolvedAsset.ticker,
@@ -186,7 +187,7 @@ internal fun CoinControlUtxoCard(
                                     Modifier
                                         .clip(RoundedCornerShape(4.dp))
                                         .background(WarningYellow.copy(alpha = if (isDisabled) 0.1f else 0.2f))
-                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = stringResource(R.string.loc_1b684325),
@@ -207,7 +208,7 @@ internal fun CoinControlUtxoCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CoinControlInfoField(
                     label = stringResource(R.string.loc_c2f3561d),
@@ -241,7 +242,7 @@ private fun SpBadge(isDisabled: Boolean = false) {
             Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(TorPurple.copy(alpha = if (isDisabled) 0.1f else 0.16f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Text(
             text = "SP",
@@ -262,7 +263,7 @@ private fun DustBadge(isDisabled: Boolean = false) {
             Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(WarningYellow.copy(alpha = if (isDisabled) 0.1f else 0.2f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Text(
             text = stringResource(R.string.dust_badge),

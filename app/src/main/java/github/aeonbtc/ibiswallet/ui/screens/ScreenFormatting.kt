@@ -43,7 +43,7 @@ fun formatSats(sats: ULong): String = satsNumberFormat.get()!!.format(sats.toLon
 
 /**
  * Formats a balance or tx amount. When [includeUnit] is true and [useSats], appends lowercase **sats**
- * after the number (never **Sats** — that casing is reserved for standalone denomination labels).
+ * after the number (never **Sats**: that casing is reserved for standalone denomination labels).
  */
 fun formatAmount(
     sats: ULong,
@@ -61,7 +61,7 @@ fun formatFiat(
 ): String {
     val normalizedCode = currencyCode.uppercase(Locale.US)
     return try {
-        // USD: use US locale so the symbol is "$", not "US$" (default locale disambiguates $ currencies).
+        // USD - use US locale so the symbol is "$", not "US$" (default locale disambiguates $ currencies).
         val formatLocale = if (normalizedCode == "USD") Locale.US else Locale.getDefault()
         currencyFormat(normalizedCode, formatLocale).format(amount)
     } catch (_: IllegalArgumentException) {
@@ -151,7 +151,17 @@ fun formatVBytes(vBytes: Double): String {
 }
 
 /**
- * Display formatting for addresses/invoices: groups of 7 chars.
+ * Recipient preview for send verification - first and last 12 characters of the
+ * address, separated by an ellipsis.
+ */
+fun formatTruncatedAddress(address: String?): String {
+    if (address.isNullOrBlank()) return ""
+    val trimmed = address.trim()
+    return "${trimmed.take(12)}...${trimmed.takeLast(12)}"
+}
+
+/**
+ * Display formatting for addresses/invoices - groups of 7 chars.
  * Short (SegWit) → 2 lines; Taproot → 3 lines.
  * Silent Payment (`sp1`) → 2 chunked lines with a middle ellipsis.
  * Long (Liquid confidential / invoices) → single-line head...tail.

@@ -1,5 +1,6 @@
 package github.aeonbtc.ibiswallet.ui.screens
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -29,26 +30,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,11 +58,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -93,35 +81,39 @@ import github.aeonbtc.ibiswallet.data.model.SwapService
 import github.aeonbtc.ibiswallet.data.model.SwapState
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
-import github.aeonbtc.ibiswallet.ui.components.BoltzRescueKeyButton
-import github.aeonbtc.ibiswallet.ui.components.BoltzRescueMnemonicDialog
+import github.aeonbtc.ibiswallet.ui.components.ExpandableSectionHeader
 import github.aeonbtc.ibiswallet.ui.components.FeeRateOption
 import github.aeonbtc.ibiswallet.ui.components.FeeRateSection
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisFieldDefaults
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.LiquidConnectionBanner
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
+import github.aeonbtc.ibiswallet.ui.components.SwapLimitsRow
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
-import github.aeonbtc.ibiswallet.ui.components.shouldShowBoltzRescueKey
-import github.aeonbtc.ibiswallet.ui.theme.AccentBlue
+import github.aeonbtc.ibiswallet.ui.components.AdvancedToggleRow
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
-import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import java.text.NumberFormat
 import java.util.Locale
@@ -129,6 +121,7 @@ import kotlin.math.roundToLong
 
 private const val MIN_LIQUID_SWAP_FEE_RATE = 0.1
 private const val ESTIMATED_LIQUID_SWAP_TX_VSIZE = 200
+private const val LIQUID_DUST_LIMIT_SATS = 546L
 /**
  * Swap screen for BTC <-> L-BTC peg-in / peg-out.
  *
@@ -139,9 +132,7 @@ private const val ESTIMATED_LIQUID_SWAP_TX_VSIZE = 200
 fun SwapScreen(
     swapState: SwapState = SwapState.Idle,
     pendingSwaps: List<PendingSwapSession> = emptyList(),
-    boltzRescueMnemonic: String? = null,
     swapLimitsByService: Map<SwapService, SwapLimits> = emptyMap(),
-    boltzEnabled: Boolean = true,
     sideSwapEnabled: Boolean = true,
     btcBalanceSats: Long = 0,
     lbtcBalanceSats: Long = 0,
@@ -155,9 +146,7 @@ fun SwapScreen(
     dateFormat: String = SecureStorage.DATE_FORMAT_MM_DD_YY,
     feeEstimationState: FeeEstimationResult = FeeEstimationResult.Disabled,
     minFeeRate: Double = 1.0,
-    preferredService: SwapService = SwapService.BOLTZ,
     onFetchLimits: (SwapDirection, SwapService) -> Unit = { _, _ -> },
-    onPreferredServiceChange: (SwapService) -> Unit = {},
     onRefreshBitcoinFees: () -> Unit = {},
     onPrepareSwapReview: (SwapDirection, Long, SwapService, List<UtxoInfo>?, String?, String?, Boolean, Double?) -> Unit = { _, _, _, _, _, _, _, _ -> },
     onExecuteSwap: (PendingSwapSession, List<UtxoInfo>?) -> Unit = { _, _ -> },
@@ -176,17 +165,11 @@ fun SwapScreen(
 ) {
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
     val unit = if (useSats) "sats" else "BTC"
+    val context = LocalContext.current
+    val resources = LocalResources.current
 
     var direction by remember { mutableStateOf(SwapDirection.BTC_TO_LBTC) }
-    var selectedService by remember {
-        mutableStateOf(
-            resolveInitialSwapService(
-                preferredService = preferredService,
-                boltzEnabled = boltzEnabled,
-                sideSwapEnabled = sideSwapEnabled,
-            ),
-        )
-    }
+    val selectedService = SwapService.SIDESWAP
     var amountInput by rememberSaveable { mutableStateOf("") }
     var isUsdMode by remember { mutableStateOf(false) }
     var isMaxMode by rememberSaveable { mutableStateOf(false) }
@@ -231,6 +214,7 @@ fun SwapScreen(
             useCustomBitcoinFeeRate || useCustomLiquidFeeRate,
             "swap_fees",
         )
+    val labelBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(showLabelField, "swap_label")
     val clearSwapForm = {
         amountInput = ""
         isUsdMode = false
@@ -254,12 +238,6 @@ fun SwapScreen(
         selectedBitcoinUtxos.clear()
         selectedLiquidUtxos.clear()
     }
-    val clearMaxSelectionForServiceChange: (SwapService) -> Unit = { newService ->
-        if (isMaxMode && selectedService != newService) {
-            isMaxMode = false
-            amountInput = ""
-        }
-    }
     val preparedSwap = when (swapState) {
         is SwapState.ReviewReady -> swapState.swap
         else -> null
@@ -277,10 +255,7 @@ fun SwapScreen(
     }
 
     // Fetch limits for both services whenever direction changes.
-    LaunchedEffect(direction, boltzEnabled, sideSwapEnabled) {
-        if (boltzEnabled) {
-            onFetchLimits(direction, SwapService.BOLTZ)
-        }
+    LaunchedEffect(direction, sideSwapEnabled) {
         if (sideSwapEnabled) {
             onFetchLimits(direction, SwapService.SIDESWAP)
         }
@@ -307,9 +282,7 @@ fun SwapScreen(
     val isPegIn = direction == SwapDirection.BTC_TO_LBTC
     val layer1Label = stringResource(R.string.loc_b67a01a5)
     val layer2Label = stringResource(R.string.loc_2f73501f)
-    val boltzLabel = stringResource(R.string.loc_3d1a0df5)
     val sideSwapLabel = stringResource(R.string.loc_c6f76248)
-    val atomicSwapLabel = stringResource(R.string.loc_bebd07bb)
     val trustedPegLabel = stringResource(R.string.loc_e2c90bcd)
     val providerDisabledLabel = stringResource(R.string.loc_cd053ef4)
     val liquidAddressLabel = stringResource(R.string.loc_4622d13c)
@@ -325,14 +298,13 @@ fun SwapScreen(
     val enterFeeRateAboveZeroLabel = stringResource(R.string.loc_f2b5f4d4)
     val feeDetailsLoadingLabel = stringResource(R.string.loc_8a098662)
     val feeDetailsUnavailableLabel = stringResource(R.string.loc_e8f8806d)
-    val nonCustodialSwapLabel = stringResource(R.string.loc_f572fd2a)
     val custodialSwapLabel = stringResource(R.string.loc_5675a8d7)
     val layer1DefaultFeeLabel = stringResource(
         R.string.common_default_format,
         "${formatFeeRate(MIN_LIQUID_SWAP_FEE_RATE)} sat/vB",
     )
-    val fromLabel = if (isPegIn) "BTC" else "L-BTC"
-    val toLabel = if (isPegIn) "L-BTC" else "BTC"
+    val fromLabel = if (isPegIn) "Bitcoin" else "L-BTC"
+    val toLabel = if (isPegIn) "L-BTC" else "Bitcoin"
     val fromColor = if (isPegIn) BitcoinOrange else LiquidTeal
     val toColor = if (isPegIn) LiquidTeal else BitcoinOrange
     val fromLayerLabel = if (isPegIn) layer1Label else layer2Label
@@ -346,7 +318,7 @@ fun SwapScreen(
         }
     val selectedFundingUtxos = if (isPegIn) selectedBitcoinUtxos else selectedLiquidUtxos
     val selectableFundingUtxos = if (isPegIn) spendableBitcoinUtxos else spendableLiquidUtxos
-    // Available for swap funding: selected coin-control UTXOs, else unfrozen only
+    // Available for swap funding - selected coin-control UTXOs, else unfrozen only
     // (Balance screens still show full wallet totals including frozen).
     val availableBalance =
         if (selectedFundingUtxos.isNotEmpty()) {
@@ -357,51 +329,25 @@ fun SwapScreen(
             spendableLiquidUtxos.sumOf { it.amountSats.toLong() }
         }
     val swapLimits = swapLimitsByService[selectedService]?.takeIf { it.direction == direction }
-    val boltzLimits = swapLimitsByService[SwapService.BOLTZ]?.takeIf { it.direction == direction }
     val sideSwapLimits = swapLimitsByService[SwapService.SIDESWAP]?.takeIf { it.direction == direction }
-    val providerOptions = remember(boltzLimits, sideSwapLimits, boltzEnabled, sideSwapEnabled) {
-        listOf(
-            SwapProviderOption(
-                service = SwapService.BOLTZ,
-                label = boltzLabel,
-                description = atomicSwapLabel,
-                feeDetailText = if (boltzEnabled) {
-                    providerFeeDetailText(
-                        limits = boltzLimits,
-                        service = SwapService.BOLTZ,
-                        loadingText = feeDetailsLoadingLabel,
-                        unavailableText = feeDetailsUnavailableLabel,
-                        boltzText = nonCustodialSwapLabel,
-                        sideSwapText = custodialSwapLabel,
-                    )
-                } else {
-                    providerDisabledLabel
-                },
-                accentColor = AccentBlue,
-                enabled = boltzEnabled,
-            ),
-            SwapProviderOption(
-                service = SwapService.SIDESWAP,
-                label = sideSwapLabel,
-                description = trustedPegLabel,
-                feeDetailText = if (sideSwapEnabled) {
-                    providerFeeDetailText(
-                        limits = sideSwapLimits,
-                        service = SwapService.SIDESWAP,
-                        loadingText = feeDetailsLoadingLabel,
-                        unavailableText = feeDetailsUnavailableLabel,
-                        boltzText = nonCustodialSwapLabel,
-                        sideSwapText = custodialSwapLabel,
-                    )
-                } else {
-                    providerDisabledLabel
-                },
-                accentColor = LiquidTeal,
-                enabled = sideSwapEnabled,
-            ),
+    val selectedProvider =
+        SwapProviderOption(
+            service = SwapService.SIDESWAP,
+            label = sideSwapLabel,
+            description = trustedPegLabel,
+            feeDetailText = if (sideSwapEnabled) {
+                providerFeeDetailText(
+                    limits = sideSwapLimits,
+                    loadingText = feeDetailsLoadingLabel,
+                    unavailableText = feeDetailsUnavailableLabel,
+                    sideSwapText = custodialSwapLabel,
+                )
+            } else {
+                providerDisabledLabel
+            },
+            accentColor = LiquidTeal,
+            enabled = sideSwapEnabled,
         )
-    }
-    val selectedProvider = providerOptions.firstOrNull { it.service == selectedService } ?: providerOptions.first()
     val currentCustomDestination = if (isPegIn) customLiquidDestination else customBitcoinDestination
     val destinationOptionEnabled = if (isPegIn) useCustomLiquidDestination else useCustomBitcoinDestination
     val destinationOptionAccentColor = if (isPegIn) LiquidTeal else BitcoinOrange
@@ -491,7 +437,7 @@ fun SwapScreen(
         maxOf(0L, availableBalance - estimatedLiquidFundingFee)
     }
     val sourceAvailableBalance = if (isPegIn) availableBalance else estimatedSpendableBalance
-    val hasSwapApi = boltzEnabled || sideSwapEnabled
+    val hasSwapApi = sideSwapEnabled
     val transientExecutingSwap =
         reviewDialogSwap?.takeIf { swap ->
             swap.swapId == executingReviewSwapId || swap.swapId == broadcastingSwapId
@@ -502,6 +448,7 @@ fun SwapScreen(
         isPegIn,
         preparedSwap?.swapId,
         transientExecutingSwap?.swapId,
+        resources,
     ) {
         val activeReviewedMaxLiquidSwap =
             sequenceOf(preparedSwap, transientExecutingSwap)
@@ -516,9 +463,9 @@ fun SwapScreen(
             activeReviewedMaxLiquidSwap != null -> null
             amountSats == null -> null
             amountSats > estimatedSpendableBalance -> if (isPegIn) {
-                "Amount exceeds available BTC balance"
+                resources.getString(R.string.swap_error_exceeds_btc)
             } else {
-                "Amount exceeds available L-BTC balance"
+                resources.getString(R.string.swap_error_exceeds_lbtc)
             }
             else -> null
         }
@@ -527,15 +474,20 @@ fun SwapScreen(
         amountSats,
         swapLimits,
         selectedService,
+        resources,
     ) {
         when {
             amountSats == null -> null
-            swapLimits != null && !swapLimits.isLoading && swapLimits.error == null &&
-                swapLimits.minAmount > 0 && amountSats < swapLimits.minAmount ->
-                "Below minimum for ${selectedService.name}"
-            swapLimits != null && !swapLimits.isLoading && swapLimits.error == null &&
-                swapLimits.maxAmount > 0 && amountSats > swapLimits.maxAmount ->
-                "Above maximum for ${selectedService.name}"
+            swapLimits != null && !swapLimits.isLoading && swapLimits.error == null -> {
+                val effectiveMin = swapLimits.minAmount.takeIf { it > 0 } ?: LIQUID_DUST_LIMIT_SATS
+                when {
+                    amountSats < effectiveMin ->
+                        resources.getString(R.string.swap_error_below_min_format, selectedService.name)
+                    swapLimits.maxAmount > 0 && amountSats > swapLimits.maxAmount ->
+                        resources.getString(R.string.swap_error_above_max_format, selectedService.name)
+                    else -> null
+                }
+            }
             else -> null
         }
     }
@@ -543,6 +495,9 @@ fun SwapScreen(
     val canRequestQuote =
         !isSwapLocked &&
             selectedProvider.enabled &&
+            swapLimits != null &&
+            !swapLimits.isLoading &&
+            swapLimits.error == null &&
             amountSats != null &&
             amountSats > 0 &&
             balanceWarning == null &&
@@ -624,23 +579,9 @@ fun SwapScreen(
         }
     }
 
-    LaunchedEffect(boltzEnabled, sideSwapEnabled) {
-        when (selectedService) {
-            SwapService.BOLTZ ->
-                if (!boltzEnabled && sideSwapEnabled) {
-                    selectedService = SwapService.SIDESWAP
-                }
-            SwapService.SIDESWAP ->
-                if (!sideSwapEnabled && boltzEnabled) {
-                    selectedService = SwapService.BOLTZ
-                }
-        }
-    }
-
     LaunchedEffect(preparedSwap?.swapId, useSats) {
         preparedSwap?.let { activeSwap ->
             direction = activeSwap.direction
-            selectedService = activeSwap.service
             isUsdMode = false
             isMaxMode = false
             amountInput = if (useSats) {
@@ -735,8 +676,7 @@ fun SwapScreen(
         if (pendingSwaps.isNotEmpty()) {
             PendingSwapsCard(
                 pendingSwaps = pendingSwaps,
-                boltzRescueMnemonic = boltzRescueMnemonic,
-                expanded = pendingSwapsExpanded,
+                    expanded = pendingSwapsExpanded,
                 onExpandedChange = { pendingSwapsExpanded = it },
                 useSats = useSats,
                 unit = unit,
@@ -824,7 +764,7 @@ fun SwapScreen(
                                 } else {
                                     TextSecondary.copy(alpha = 0.5f)
                                 },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
@@ -849,6 +789,7 @@ fun SwapScreen(
                             .clickable(enabled = !isSwapLocked, onClick = toggleDirection),
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        border = BorderStroke(1.dp, BorderColor),
                     ) {
                         Column(
                             modifier = Modifier
@@ -858,20 +799,20 @@ fun SwapScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.loc_19280e4e),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = IbisText.rowMeta,
                                 color = TextTertiary,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = fromLayerLabel,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = IbisText.rowValue,
                                 color = fromColor,
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = fromLabel,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = IbisText.rowSubtitle,
                                 color = fromColor.copy(alpha = 0.7f),
                             )
                         }
@@ -900,6 +841,7 @@ fun SwapScreen(
                             .clickable(enabled = !isSwapLocked, onClick = toggleDirection),
                         shape = RoundedCornerShape(12.dp),
                         colors = CardDefaults.cardColors(containerColor = DarkSurface),
+                        border = BorderStroke(1.dp, BorderColor),
                     ) {
                         Column(
                             modifier = Modifier
@@ -909,25 +851,45 @@ fun SwapScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.loc_4203f666),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = IbisText.rowMeta,
                                 color = TextTertiary,
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = toLayerLabel,
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = IbisText.rowValue,
                                 color = toColor,
                                 fontWeight = FontWeight.Bold,
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = toLabel,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = IbisText.rowSubtitle,
                                 color = toColor.copy(alpha = 0.7f),
                             )
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                SwapLimitsRow(
+                    minText =
+                        when {
+                            swapLimits?.error != null -> stringResource(R.string.loc_9c1c9375)
+                            swapLimits == null || swapLimits.isLoading -> "..."
+                            else -> "${formatAmt(swapLimits.minAmount.takeIf { it > 0 } ?: LIQUID_DUST_LIMIT_SATS, useSats)} $unit"
+                        },
+                    maxText =
+                        when {
+                            swapLimits?.error != null -> stringResource(R.string.loc_9c1c9375)
+                            swapLimits == null || swapLimits.isLoading -> "..."
+                            swapLimits.maxAmount > 0 -> "${formatAmt(swapLimits.maxAmount, useSats)} $unit"
+                            else -> stringResource(R.string.common_none)
+                        },
+                    minHighlighted = swapLimits?.error != null,
+                    maxHighlighted = swapLimits?.error != null,
+                    loading = swapLimits?.error == null && (swapLimits == null || swapLimits.isLoading),
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -986,7 +948,7 @@ fun SwapScreen(
                                 text = fiatCurrency,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isUsdMode) LiquidTeal else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
                     }
@@ -1008,24 +970,24 @@ fun SwapScreen(
                         null
                     }
 
-                OutlinedTextField(
+                IbisTextField(
                     value = amountInput,
                     enabled = !isSwapLocked,
                     onValueChange = { new ->
                         isMaxMode = false
                         when {
                             isUsdMode -> {
-                                if (new.isEmpty() || new.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                if (new.isEmpty() || new.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                     amountInput = new
                                 }
                             }
                             useSats -> {
-                                if (new.isEmpty() || new.matches(Regex("^\\d*$"))) {
+                                if (new.isEmpty() || new.matches(AmountInputPatterns.INTEGER_REGEX)) {
                                     amountInput = new
                                 }
                             }
                             else -> {
-                                if (new.isEmpty() || new.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                                if (new.isEmpty() || new.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                     amountInput = new
                                 }
                             }
@@ -1041,6 +1003,8 @@ fun SwapScreen(
                                 else -> "0.00000000"
                             },
                             color = TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     leadingIcon = if (isUsdMode) {
@@ -1108,13 +1072,6 @@ fun SwapScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = fromColor,
                     )
-                    if (btcPrice != null && btcPrice > 0 && !privacyMode) {
-                        Text(
-                            text = stringResource(R.string.loc_054cdf00),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary.copy(alpha = 0.7f),
-                        )
-                    }
                     Spacer(modifier = Modifier.weight(1f))
                     val maxEnabled = sourceAvailableBalance > 0
                     Card(
@@ -1153,71 +1110,12 @@ fun SwapScreen(
                             } else {
                                 TextSecondary.copy(alpha = 0.5f)
                             },
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
 
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.Start,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Card(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isSwapLocked) { showLabelField = !showLabelField },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (showLabelField || labelText.isNotBlank()) {
-                                LiquidTeal.copy(alpha = 0.15f)
-                            } else {
-                                DarkSurface
-                            },
-                        ),
-                        border = BorderStroke(1.dp, if (showLabelField || labelText.isNotBlank()) LiquidTeal else BorderColor),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_cf667fec),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (showLabelField || labelText.isNotBlank()) LiquidTeal else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                    }
-
-                    if (showLabelField) {
-                        OutlinedTextField(
-                            value = labelText,
-                            onValueChange = { labelText = it },
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 8.dp),
-                            placeholder = {
-                                Text(
-                                    stringResource(R.string.loc_dde5d7d1),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary.copy(alpha = 0.5f),
-                                )
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = LiquidTeal,
-                                unfocusedBorderColor = BorderColor,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary,
-                                cursorColor = LiquidTeal,
-                            ),
-                            enabled = !isSwapLocked,
-                            textStyle = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
                     text = stringResource(R.string.loc_0094f526),
@@ -1226,52 +1124,7 @@ fun SwapScreen(
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
-
-                SwapProviderDropdown(
-                    options = providerOptions,
-                    selectedOption = selectedProvider,
-                    enabled = !isSwapLocked,
-                    onOptionSelected = { option ->
-                        clearMaxSelectionForServiceChange(option.service)
-                        selectedService = option.service
-                        onPreferredServiceChange(option.service)
-                        onResetSwap()
-                    },
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text =
-                            "Min: ${
-                                when {
-                                    swapLimits?.error != null -> "Error"
-                                    swapLimits == null || swapLimits.isLoading -> "..."
-                                    else -> "${formatAmt(swapLimits.minAmount, useSats)} $unit"
-                                }
-                            }",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (swapLimits?.error != null) ErrorRed else TextSecondary,
-                    )
-                    Text(
-                        text =
-                            "Max: ${
-                                when {
-                                    swapLimits?.error != null -> "Error"
-                                    swapLimits == null || swapLimits.isLoading -> "..."
-                                    swapLimits.maxAmount > 0 -> "${formatAmt(swapLimits.maxAmount, useSats)} $unit"
-                                    else -> "None"
-                                }
-                            }",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (swapLimits?.error != null) ErrorRed else TextSecondary,
-                    )
-                }
+                SwapProviderSummary(selectedOption = selectedProvider)
 
                 if (swapLimits?.error != null) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -1285,513 +1138,541 @@ fun SwapScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isSwapLocked) {
-                                showAdvancedOptions = !showAdvancedOptions
-                            }
-                            .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.loc_20a1d916),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
-                    Icon(
-                        imageVector = if (showAdvancedOptions) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription =
-                            if (showAdvancedOptions) {
-                                stringResource(R.string.loc_2d4a03c5)
-                            } else {
-                                stringResource(R.string.loc_f5276b4c)
-                            },
-                        tint = TextSecondary,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = showAdvancedOptions,
-                    enter = expandVertically(),
-                    exit = shrinkVertically(),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .bringIntoViewRequester(advancedOptionsBringIntoViewRequester)
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                    ) {
-                        HorizontalDivider(color = BorderColor)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SwapAdvancedToggleRow(
-                            label = stringResource(R.string.loc_ee7df965),
-                            checked = destinationOptionEnabled,
-                            enabled = !isSwapLocked,
-                            accentColor = destinationOptionAccentColor,
-                            onCheckedChange = { enabled ->
-                                if (isPegIn) {
-                                    useCustomLiquidDestinationState.value = enabled
-                                    if (!enabled) {
-                                        customLiquidDestinationState.value = ""
-                                    }
-                                } else {
-                                    useCustomBitcoinDestinationState.value = enabled
-                                    if (!enabled) {
-                                        customBitcoinDestinationState.value = ""
-                                    }
-                                }
-                                onResetSwap()
-                            },
-                        )
+                ExpandableSectionHeader(
+                    text = stringResource(R.string.loc_20a1d916),
+                    expanded = showAdvancedOptions,
+                    enabled = !isSwapLocked,
+                    onClick = { showAdvancedOptions = !showAdvancedOptions },
+                    content = {
                         AnimatedVisibility(
-                            visible = destinationOptionEnabled,
+                            visible = showAdvancedOptions,
                             enter = expandVertically(),
                             exit = shrinkVertically(),
                         ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(customDestinationBringIntoViewRequester)) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = currentCustomDestination,
-                                    onValueChange = { newValue ->
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .bringIntoViewRequester(advancedOptionsBringIntoViewRequester)
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                            ) {
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.loc_ee7df965),
+                                    checked = destinationOptionEnabled,
+                                    enabled = !isSwapLocked,
+                                    accentColor = destinationOptionAccentColor,
+                                    onCheckedChange = { enabled ->
                                         if (isPegIn) {
-                                            customLiquidDestinationState.value = newValue.trim()
+                                            useCustomLiquidDestinationState.value = enabled
+                                            if (!enabled) {
+                                                customLiquidDestinationState.value = ""
+                                            }
                                         } else {
-                                            customBitcoinDestinationState.value = newValue.trim()
+                                            useCustomBitcoinDestinationState.value = enabled
+                                            if (!enabled) {
+                                                customBitcoinDestinationState.value = ""
+                                            }
                                         }
                                         onResetSwap()
                                     },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp),
-                                    enabled = !isSwapLocked,
-                                    placeholder = {
-                                        Text(
-                                            text = destinationPlaceholder,
-                                            color = TextTertiary,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        ScanPasteIcons(
-                                            onScan = { showCustomDestinationQrScanner = true },
-                                            onPaste = { text ->
-                                                val normalizedInput =
-                                                    when (val parsed = parseSendRecipient(text)) {
-                                                        is ParsedSendRecipient.Liquid -> if (isPegIn) parsed.address else text
-                                                        is ParsedSendRecipient.Bitcoin -> if (isPegIn) text else parsed.address
-                                                        else -> text
-                                                    }
+                                )
+                                AnimatedVisibility(
+                                    visible = destinationOptionEnabled,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(customDestinationBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        IbisTextField(
+                                            value = currentCustomDestination,
+                                            onValueChange = { newValue ->
                                                 if (isPegIn) {
-                                                    customLiquidDestinationState.value = normalizedInput
+                                                    customLiquidDestinationState.value = newValue.trim()
                                                 } else {
-                                                    customBitcoinDestinationState.value = normalizedInput
+                                                    customBitcoinDestinationState.value = newValue.trim()
                                                 }
                                                 onResetSwap()
                                             },
-                                            tint = destinationOptionAccentColor,
-                                            scanContentDescription = "Scan QR Code",
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
                                             enabled = !isSwapLocked,
+                                            placeholder = {
+                                                Text(
+                                                    text = destinationPlaceholder,
+                                                    color = TextTertiary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                ScanPasteIcons(
+                                                    onScan = { showCustomDestinationQrScanner = true },
+                                                    onPaste = { text ->
+                                                        val normalizedInput =
+                                                            when (val parsed = parseSendRecipient(text)) {
+                                                                is ParsedSendRecipient.Liquid -> if (isPegIn) parsed.address else text
+                                                                is ParsedSendRecipient.Bitcoin -> if (isPegIn) text else parsed.address
+                                                                else -> text
+                                                            }
+                                                        if (isPegIn) {
+                                                            customLiquidDestinationState.value = normalizedInput
+                                                        } else {
+                                                            customBitcoinDestinationState.value = normalizedInput
+                                                        }
+                                                        onResetSwap()
+                                                    },
+                                                    tint = destinationOptionAccentColor,
+                                                    scanContentDescription = stringResource(R.string.loc_59b2cdc5),
+                                                    enabled = !isSwapLocked,
+                                                )
+                                            },
+                                            isError = destinationValidationError != null,
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors =
+                                                OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = if (destinationValidationError != null) ErrorRed else destinationOptionAccentColor,
+                                                    unfocusedBorderColor = if (destinationValidationError != null) ErrorRed else BorderColor,
+                                                    cursorColor = destinationOptionAccentColor,
+                                                ),
                                         )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text =
+                                                when {
+                                                    destinationValidationError != null -> destinationValidationError
+                                                    currentCustomDestination.isBlank() -> destinationEmptyPrompt
+                                                    else -> destinationHelperText
+                                                },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (destinationValidationError != null) ErrorRed else TextSecondary,
+                                            modifier = Modifier.padding(start = 12.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.spark_transfer_custom_fee_rate),
+                                    checked = fundingFeeOptionEnabled,
+                                    enabled = !isSwapLocked,
+                                    accentColor = fundingFeeAccentColor,
+                                    onCheckedChange = { enabled ->
+                                        if (isPegIn) {
+                                            useCustomBitcoinFeeRateState.value = enabled
+                                            if (!enabled) {
+                                                customBitcoinFeeRate = minFeeRate
+                                                customBitcoinFeeOptionName = FeeRateOption.HALF_HOUR.name
+                                                customBitcoinFeeRateInput = ""
+                                            }
+                                        } else {
+                                            useCustomLiquidFeeRateState.value = enabled
+                                            if (!enabled) {
+                                                customLiquidFeeRateInputState.value = ""
+                                            }
+                                        }
+                                        onResetSwap()
                                     },
-                                    isError = destinationValidationError != null,
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors =
-                                        OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = if (destinationValidationError != null) ErrorRed else destinationOptionAccentColor,
-                                            unfocusedBorderColor = if (destinationValidationError != null) ErrorRed else BorderColor,
-                                            cursorColor = destinationOptionAccentColor,
-                                        ),
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                AnimatedVisibility(
+                                    visible = fundingFeeOptionEnabled,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(customFeeBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        if (isPegIn) {
+                                            Column(
+                                                modifier =
+                                                    Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(start = 12.dp),
+                                            ) {
+                                                FeeRateSection(
+                                                    feeEstimationState = feeEstimationState,
+                                                    currentFeeRate = customBitcoinFeeRate,
+                                                    minFeeRate = minFeeRate,
+                                                    onFeeRateChange = {
+                                                        customBitcoinFeeRate = it
+                                                        onResetSwap()
+                                                    },
+                                                    selectedOption = customBitcoinFeeOption,
+                                                    onSelectedOptionChange = {
+                                                        customBitcoinFeeOptionName = it.name
+                                                    },
+                                                    customFeeInput = customBitcoinFeeRateInput.takeIf { it.isNotBlank() },
+                                                    onCustomFeeInputChange = {
+                                                        customBitcoinFeeRateInput = it.orEmpty()
+                                                    },
+                                                    onRefreshFees = onRefreshBitcoinFees,
+                                                    enabled = !isSwapLocked,
+                                                )
+                                            }
+                                        } else {
+                                            SwapFundingFeeRateField(
+                                                label = fundingFeeFieldLabel,
+                                                feeRateInput = currentFundingFeeRateInput,
+                                                accentColor = fundingFeeAccentColor,
+                                                helperText = fundingFeeDefaultText,
+                                                errorText = fundingFeeRateValidationError,
+                                                enabled = !isSwapLocked,
+                                                modifier = Modifier.padding(start = 12.dp),
+                                                onFeeRateChange = { input ->
+                                                    if (input.isEmpty() || input.matches(AmountInputPatterns.ANY_DECIMAL_REGEX)) {
+                                                        customLiquidFeeRateInputState.value = input
+                                                        onResetSwap()
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.loc_cf667fec),
+                                    checked = showLabelField,
+                                    enabled = !isSwapLocked,
+                                    accentColor = LiquidTeal,
+                                    onCheckedChange = { enabled ->
+                                        showLabelField = enabled
+                                        if (!enabled) labelText = ""
+                                    },
+                                )
+                                AnimatedVisibility(
+                                    visible = showLabelField,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        IbisTextField(
+                                            value = labelText,
+                                            onValueChange = { labelText = it },
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
+                                            placeholder = {
+                                                Text(
+                                                    stringResource(R.string.loc_dde5d7d1),
+                                                    color = TextSecondary.copy(alpha = 0.5f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = IbisFieldDefaults.colors(LiquidTeal),
+                                            enabled = !isSwapLocked,
+                                            textStyle = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+
+                // 8dp on both sides of the line: above it after the Advanced row (or its expanded
+                // content), below it before the action area.
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = BorderColor)
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // ── Quote / Action area ──
+                when (swapState) {
+                    is SwapState.Idle -> {
+                        IbisPrimaryButton(
+                            onClick = requestSwapReview,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            enabled = canRequestQuote && broadcastingSwapId == null,
+                            accentColor = LiquidTeal,
+                        ) {
+                            Text(
+                                text =
+                                    if (broadcastingSwapId != null) {
+                                        stringResource(R.string.loc_52f64443)
+                                    } else {
+                                        stringResource(R.string.loc_9a0b9f8e)
+                                    },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                    }
+
+                    is SwapState.FetchingQuote,
+                    is SwapState.PreparingReview,
+                    -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = DarkCard),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = LiquidTeal,
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Text(
                                     text =
-                                        when {
-                                            destinationValidationError != null -> destinationValidationError
-                                            currentCustomDestination.isBlank() -> destinationEmptyPrompt
-                                            else -> destinationHelperText
+                                        if (broadcastingSwapId != null) {
+                                            stringResource(R.string.loc_52f64443)
+                                        } else {
+                                            stringResource(R.string.loc_9ff7bb31)
                                         },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (destinationValidationError != null) ErrorRed else TextSecondary,
-                                    modifier = Modifier.padding(start = 12.dp),
+                                    color = TextSecondary,
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SwapAdvancedToggleRow(
-                            label = stringResource(R.string.spark_transfer_custom_fee_rate),
-                            checked = fundingFeeOptionEnabled,
-                            enabled = !isSwapLocked,
-                            accentColor = fundingFeeAccentColor,
-                            onCheckedChange = { enabled ->
-                                if (isPegIn) {
-                                    useCustomBitcoinFeeRateState.value = enabled
-                                    if (!enabled) {
-                                        customBitcoinFeeRate = minFeeRate
-                                        customBitcoinFeeOptionName = FeeRateOption.HALF_HOUR.name
-                                        customBitcoinFeeRateInput = ""
-                                    }
-                                } else {
-                                    useCustomLiquidFeeRateState.value = enabled
-                                    if (!enabled) {
-                                        customLiquidFeeRateInputState.value = ""
-                                    }
-                                }
-                                onResetSwap()
-                            },
-                        )
-                        AnimatedVisibility(
-                            visible = fundingFeeOptionEnabled,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
+                    }
+
+                    is SwapState.ReviewReady -> {
+                        IbisPrimaryButton(
+                            onClick = { showConfirmation = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            accentColor = LiquidTeal,
                         ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(customFeeBringIntoViewRequester)) {
+                            Text(stringResource(R.string.loc_1b4f82ec))
+                        }
+                    }
+
+                    is SwapState.InProgress -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = DarkCard),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(28.dp),
+                                    strokeWidth = 3.dp,
+                                    color = LiquidTeal,
+                                )
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = stringResource(R.string.loc_020518a4),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = TextPrimary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = swapState.status,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    textAlign = TextAlign.Center,
+                                )
                                 Spacer(modifier = Modifier.height(8.dp))
-                                if (isPegIn) {
-                                    Column(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 12.dp),
-                                    ) {
-                                        FeeRateSection(
-                                            feeEstimationState = feeEstimationState,
-                                            currentFeeRate = customBitcoinFeeRate,
-                                            minFeeRate = minFeeRate,
-                                            onFeeRateChange = {
-                                                customBitcoinFeeRate = it
-                                                onResetSwap()
-                                            },
-                                            selectedOption = customBitcoinFeeOption,
-                                            onSelectedOptionChange = {
-                                                customBitcoinFeeOptionName = it.name
-                                            },
-                                            customFeeInput = customBitcoinFeeRateInput.takeIf { it.isNotBlank() },
-                                            onCustomFeeInputChange = {
-                                                customBitcoinFeeRateInput = it.orEmpty()
-                                            },
-                                            onRefreshFees = onRefreshBitcoinFees,
-                                            enabled = !isSwapLocked,
-                                        )
-                                    }
-                                } else {
-                                    SwapFundingFeeRateField(
-                                        label = fundingFeeFieldLabel,
-                                        feeRateInput = currentFundingFeeRateInput,
-                                        accentColor = fundingFeeAccentColor,
-                                        helperText = fundingFeeDefaultText,
-                                        errorText = fundingFeeRateValidationError,
-                                        enabled = !isSwapLocked,
-                                        modifier = Modifier.padding(start = 12.dp),
-                                        onFeeRateChange = { input ->
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
-                                                customLiquidFeeRateInputState.value = input
-                                                onResetSwap()
-                                            }
-                                        },
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.swap_detail_id_format,
+                                            "${swapState.swapId.take(16)}...",
+                                        ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextTertiary,
+                                )
+                            }
+                        }
+                    }
+
+                    is SwapState.Completed -> {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = DarkCard),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.loc_d0375699),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = SuccessGreen,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                swapState.settlementTxid?.takeIf { it.isNotBlank() }?.let { settlementTxid ->
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                R.string.swap_detail_settlement_tx_format,
+                                                "${settlementTxid.take(20)}...",
+                                            ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                    )
+                                }
+                                swapState.fundingTxid?.takeIf { it.isNotBlank() }?.let { fundingTxid ->
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text =
+                                            stringResource(
+                                                R.string.swap_detail_funding_tx_format,
+                                                "${fundingTxid.take(20)}...",
+                                            ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextTertiary,
                                     )
                                 }
                             }
                         }
-                    }
-                }
-            }
-        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-        // ── Quote / Action area ──
-        when (swapState) {
-            is SwapState.Idle -> {
-                Button(
-                    onClick = requestSwapReview,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    enabled = canRequestQuote && broadcastingSwapId == null,
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = LiquidTeal,
-                            disabledContainerColor = LiquidTeal.copy(alpha = 0.3f),
-                        ),
-                ) {
-                    Text(
-                        text =
-                            if (broadcastingSwapId != null) {
-                                stringResource(R.string.loc_52f64443)
-                            } else {
-                                stringResource(R.string.loc_9a0b9f8e)
+                        IbisPrimaryButton(
+                            onClick = {
+                                onResetSwap()
+                                clearSwapForm()
                             },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-
-            is SwapState.FetchingQuote,
-            is SwapState.PreparingReview,
-            -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = LiquidTeal,
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text =
-                                if (broadcastingSwapId != null) {
-                                    stringResource(R.string.loc_52f64443)
-                                } else {
-                                    stringResource(R.string.loc_9ff7bb31)
-                                },
-                            color = TextSecondary,
-                        )
-                    }
-                }
-            }
-
-            is SwapState.ReviewReady -> {
-                Button(
-                    onClick = { showConfirmation = true },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal),
-                ) {
-                    Text(stringResource(R.string.loc_1b4f82ec), color = TextPrimary)
-                }
-            }
-
-            is SwapState.InProgress -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(28.dp),
-                            strokeWidth = 3.dp,
-                            color = LiquidTeal,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.loc_020518a4),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary,
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = swapState.status,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "ID: ${swapState.swapId.take(16)}...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextTertiary,
-                        )
-                    }
-                }
-            }
-
-            is SwapState.Completed -> {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_d0375699),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = SuccessGreen,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        swapState.settlementTxid?.takeIf { it.isNotBlank() }?.let { settlementTxid ->
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Settlement TX: ${settlementTxid.take(20)}...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                            )
-                        }
-                        swapState.fundingTxid?.takeIf { it.isNotBlank() }?.let { fundingTxid ->
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "Funding TX: ${fundingTxid.take(20)}...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextTertiary,
-                            )
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp),
+                            accentColor = LiquidTeal,
+                        ) {
+                            Text(stringResource(R.string.loc_f3b88bca))
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                    is SwapState.Failed -> {
+                        val failedSwap = swapState.swap
+                        var showDetails by remember { mutableStateOf(false) }
+                        val failedDetailsBringIntoViewRequester =
+                            rememberBringIntoViewRequesterOnExpand(showDetails, "failed_swap_details")
 
-                Button(
-                    onClick = {
-                        onResetSwap()
-                        clearSwapForm()
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal),
-                ) {
-                    Text(stringResource(R.string.loc_f3b88bca), color = TextPrimary)
-                }
-            }
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = DarkCard),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.loc_9e5eae21),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = ErrorRed,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = swapState.error,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary,
+                                    textAlign = TextAlign.Center,
+                                )
 
-            is SwapState.Failed -> {
-                val failedSwap = swapState.swap
-                var showDetails by remember { mutableStateOf(false) }
-                val context = LocalContext.current
-                val failedDetailsBringIntoViewRequester =
-                    rememberBringIntoViewRequesterOnExpand(showDetails, "failed_swap_details")
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_9e5eae21),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = ErrorRed,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = swapState.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-
-                        if (failedSwap != null) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = failedSwap.status,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                textAlign = TextAlign.Center,
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            Text(
-                                text = if (showDetails) "Hide Details" else "Show Details",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = LiquidTeal,
-                                modifier = Modifier.clickable { showDetails = !showDetails },
-                            )
-
-                            AnimatedVisibility(visible = showDetails) {
-                                Column(
-                                    modifier = Modifier
-                                        .bringIntoViewRequester(failedDetailsBringIntoViewRequester)
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                ) {
-                                    HorizontalDivider(color = BorderColor)
+                                if (failedSwap != null) {
                                     Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = failedSwap.status,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary,
+                                        textAlign = TextAlign.Center,
+                                    )
 
-                                    CopyableDetailRow(stringResource(R.string.loc_3e5cd869), failedSwap.swapId, context)
-                                    CopyableDetailRow(stringResource(R.string.loc_3e8c11e4), failedSwap.depositAddress, context)
-                                    failedSwap.refundAddress?.let {
-                                        CopyableDetailRow(stringResource(R.string.loc_245027bd), it, context)
-                                    }
-                                    failedSwap.receiveAddress?.let {
-                                        CopyableDetailRow(stringResource(R.string.loc_ff3e9c4d), it, context)
-                                    }
-                                    failedSwap.fundingTxid?.let {
-                                        CopyableDetailRow(stringResource(R.string.loc_c52f86d9), it, context)
+                                    Spacer(modifier = Modifier.height(12.dp))
+
+                                    Text(
+                                        text =
+                                            if (showDetails) {
+                                                stringResource(R.string.common_hide_details)
+                                            } else {
+                                                stringResource(R.string.common_show_details)
+                                            },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LiquidTeal,
+                                        modifier = Modifier.clickable { showDetails = !showDetails },
+                                    )
+
+                                    AnimatedVisibility(visible = showDetails) {
+                                        Column(
+                                            modifier = Modifier
+                                                .bringIntoViewRequester(failedDetailsBringIntoViewRequester)
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                        ) {
+                                            HorizontalDivider(color = BorderColor)
+                                            Spacer(modifier = Modifier.height(8.dp))
+
+                                            CopyableDetailRow(stringResource(R.string.loc_3e5cd869), failedSwap.swapId, context)
+                                            CopyableDetailRow(stringResource(R.string.loc_3e8c11e4), failedSwap.depositAddress, context)
+                                            failedSwap.refundAddress?.let {
+                                                CopyableDetailRow(stringResource(R.string.loc_245027bd), it, context)
+                                            }
+                                            failedSwap.receiveAddress?.let {
+                                                CopyableDetailRow(stringResource(R.string.loc_ff3e9c4d), it, context)
+                                            }
+                                            failedSwap.fundingTxid?.let {
+                                                CopyableDetailRow(stringResource(R.string.loc_c52f86d9), it, context)
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
-                if (failedSwap != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IbisButton(
-                            onClick = { onDismissFailedSwap() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.loc_fff59f5b))
+                        if (failedSwap != null) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                IbisButton(
+                                    onClick = { onDismissFailedSwap() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                ) {
+                                    Text(stringResource(R.string.loc_fff59f5b))
+                                }
+                                IbisPrimaryButton(
+                                    onClick = { onResetSwap() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
+                                    accentColor = LiquidTeal,
+                                ) {
+                                    Text(stringResource(R.string.loc_ef217ee7))
+                                }
+                            }
+                        } else {
+                            IbisPrimaryButton(
+                                onClick = requestSwapReview,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp),
+                                enabled = canRequestQuote && broadcastingSwapId == null,
+                                accentColor = LiquidTeal,
+                            ) {
+                                Text(stringResource(R.string.loc_cddc8112))
+                            }
                         }
-                        Button(
-                            onClick = { onResetSwap() },
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal),
-                        ) {
-                            Text(stringResource(R.string.loc_ef217ee7), color = TextPrimary)
-                        }
-                    }
-                } else {
-                    Button(
-                        onClick = requestSwapReview,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                        enabled = canRequestQuote && broadcastingSwapId == null,
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal),
-                    ) {
-                        Text(stringResource(R.string.loc_cddc8112), color = TextPrimary)
                     }
                 }
             }
@@ -1833,24 +1714,6 @@ fun SwapScreen(
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
-
-private fun resolveInitialSwapService(
-    preferredService: SwapService,
-    boltzEnabled: Boolean,
-    sideSwapEnabled: Boolean,
-): SwapService {
-    return when {
-        preferredService == SwapService.BOLTZ && boltzEnabled -> SwapService.BOLTZ
-        preferredService == SwapService.SIDESWAP && sideSwapEnabled -> SwapService.SIDESWAP
-        boltzEnabled -> SwapService.BOLTZ
-        sideSwapEnabled -> SwapService.SIDESWAP
-        else -> preferredService
-    }
-}
-
-// ════════════════════════════════════════════
-// Private composables
-// ════════════════════════════════════════════
 
 @Composable
 private fun SwapApiRequiredCard(
@@ -1898,7 +1761,7 @@ private fun SwapApiRequiredCard(
 private fun CopyableDetailRow(
     label: String,
     value: String,
-    context: android.content.Context,
+    context: Context,
 ) {
     var copied by remember { mutableStateOf(false) }
     Column(modifier = Modifier.padding(vertical = 4.dp)) {
@@ -1936,7 +1799,6 @@ private fun CopyableDetailRow(
 @Composable
 private fun PendingSwapsCard(
     pendingSwaps: List<PendingSwapSession>,
-    boltzRescueMnemonic: String?,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     useSats: Boolean,
@@ -2005,8 +1867,7 @@ private fun PendingSwapsCard(
                         }
                         PendingSwapRow(
                             pendingSwap = pendingSwap,
-                            boltzRescueMnemonic = boltzRescueMnemonic,
-                            useSats = useSats,
+                                            useSats = useSats,
                             unit = unit,
                             privacyMode = privacyMode,
                             expanded = expandedSwapIds[pendingSwap.swapId] ?: false,
@@ -2024,7 +1885,6 @@ private fun PendingSwapsCard(
 @Composable
 private fun PendingSwapRow(
     pendingSwap: PendingSwapSession,
-    boltzRescueMnemonic: String?,
     useSats: Boolean,
     unit: String,
     privacyMode: Boolean,
@@ -2032,21 +1892,14 @@ private fun PendingSwapRow(
     onExpandedChange: (Boolean) -> Unit,
 ) {
     val providerLabel = pendingSwapProviderLabel(pendingSwap)
-    val providerAccent = if (pendingSwap.service == SwapService.BOLTZ) AccentBlue else LiquidTeal
+    val providerAccent = LiquidTeal
     val isPegIn = pendingSwap.direction == SwapDirection.BTC_TO_LBTC
-    val sendAsset = if (pendingSwap.direction == SwapDirection.BTC_TO_LBTC) "BTC" else "L-BTC"
-    val receiveAsset = if (pendingSwap.direction == SwapDirection.BTC_TO_LBTC) "L-BTC" else "BTC"
+    val sendAsset = if (pendingSwap.direction == SwapDirection.BTC_TO_LBTC) "Bitcoin" else "L-BTC"
+    val receiveAsset = if (pendingSwap.direction == SwapDirection.BTC_TO_LBTC) "L-BTC" else "Bitcoin"
     val sendAccent = if (isPegIn) BitcoinOrange else LiquidTeal
     val receiveAccent = if (isPegIn) LiquidTeal else BitcoinOrange
-    val idLabel =
-        if (pendingSwap.service == SwapService.BOLTZ) {
-            stringResource(R.string.loc_12c49c0c)
-        } else {
-            stringResource(R.string.loc_1598922a)
-        }
+    val idLabel = stringResource(R.string.loc_1598922a)
     val sendAmountText = pendingSwapDisplayAmount(pendingSwap.sendAmount, useSats, unit, privacyMode)
-    val showRescueKeyDialogState = rememberSaveable(pendingSwap.swapId) { mutableStateOf(false) }
-    val showRescueKeyDialog = showRescueKeyDialogState.value
     val rowBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(expanded, "pending_swap_${pendingSwap.swapId}")
 
     Card(
@@ -2122,14 +1975,14 @@ private fun PendingSwapRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         PendingSwapAmountColumn(
-                            label = "Sent",
+                            label = stringResource(R.string.loc_1af68597),
                             value = sendAmountText,
                             asset = sendAsset,
                             accentColor = sendAccent,
                             modifier = Modifier.weight(1f),
                         )
                         PendingSwapAmountColumn(
-                            label = "Est. receive",
+                            label = stringResource(R.string.swap_est_receive),
                             value = pendingSwapDisplayAmount(
                                 pendingSwap.estimatedTerms.receiveAmount,
                                 useSats,
@@ -2154,15 +2007,10 @@ private fun PendingSwapRow(
                             color = TextSecondary,
                             modifier = Modifier.weight(1f),
                         )
-                        if (shouldShowBoltzRescueMnemonic(pendingSwap, boltzRescueMnemonic)) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            BoltzRescueKeyButton(
-                                onClick = { showRescueKeyDialogState.value = true },
-                            )
-                        }
+
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -2170,44 +2018,31 @@ private fun PendingSwapRow(
                     pendingSwap.label?.takeIf { it.isNotBlank() }?.let {
                         PendingSwapDetailRow(stringResource(R.string.loc_cf667fec), it)
                     }
-                    PendingSwapDetailRow("Deposit Address", pendingSwap.depositAddress)
-                    pendingSwap.receiveAddress?.let { PendingSwapDetailRow("Destination Address", it) }
-                    pendingSwap.refundAddress?.let { PendingSwapDetailRow("Refund Address", it) }
-                    pendingSwap.fundingTxid?.let { PendingSwapDetailRow("Funding Txid", it) }
-                    pendingSwap.settlementTxid?.let { PendingSwapDetailRow("Settlement Txid", it) }
+                    PendingSwapDetailRow(
+                        stringResource(R.string.loc_3e8c11e4),
+                        pendingSwap.depositAddress,
+                    )
+                    pendingSwap.receiveAddress?.let {
+                        PendingSwapDetailRow(stringResource(R.string.loc_ff3e9c4d), it)
+                    }
+                    pendingSwap.refundAddress?.let {
+                        PendingSwapDetailRow(stringResource(R.string.loc_245027bd), it)
+                    }
+                    pendingSwap.fundingTxid?.let {
+                        PendingSwapDetailRow(stringResource(R.string.loc_c52f86d9), it)
+                    }
+                    pendingSwap.settlementTxid?.let {
+                        PendingSwapDetailRow(stringResource(R.string.common_settlement_txid), it)
+                    }
                 }
             }
         }
     }
 
-    if (showRescueKeyDialog && shouldShowBoltzRescueMnemonic(pendingSwap, boltzRescueMnemonic)) {
-        BoltzRescueMnemonicDialog(
-            mnemonic = boltzRescueMnemonic.orEmpty(),
-            accentColor = LiquidTeal,
-            onDismiss = { showRescueKeyDialogState.value = false },
-        )
-    }
-}
-
-private fun pendingSwapProgressValue(pendingSwap: PendingSwapSession): String {
-    return pendingSwap.status.ifBlank { fallbackPendingSwapStatus(pendingSwap) }
 }
 
 private fun pendingSwapProviderLabel(pendingSwap: PendingSwapSession): String {
-    return if (pendingSwap.service == SwapService.BOLTZ) "Boltz" else "SideSwap"
-}
-
-private fun fallbackPendingSwapStatus(pendingSwap: PendingSwapSession): String {
-    val providerLabel = pendingSwapProviderLabel(pendingSwap)
-    return when {
-        pendingSwap.phase == PendingSwapPhase.REVIEW -> "Exact $providerLabel order prepared. Funding not started yet."
-        pendingSwap.phase == PendingSwapPhase.FUNDING ->
-            "Funding may already be in flight. Verifying $providerLabel status."
-        pendingSwap.fundingTxid != null -> "Funding broadcast. Waiting for $providerLabel payout..."
-        pendingSwap.direction == SwapDirection.BTC_TO_LBTC ->
-            "Waiting for BTC deposit to ${pendingSwap.depositAddress}"
-        else -> "Waiting for L-BTC deposit to ${pendingSwap.depositAddress}"
-    }
+    return "SideSwap"
 }
 
 @Composable
@@ -2288,7 +2123,7 @@ private fun PendingSwapDetailRow(
 
     LaunchedEffect(showCopied, value) {
         if (!showCopied) return@LaunchedEffect
-        delay(1_500)
+        delay(1_500.milliseconds)
         showCopied = false
     }
 
@@ -2324,7 +2159,7 @@ private fun PendingSwapDetailRow(
             ) {
                 Icon(
                     imageVector = Icons.Default.ContentCopy,
-                    contentDescription = "Copy $label",
+                    contentDescription = stringResource(R.string.common_copy_with_label, label),
                     tint = LiquidTeal,
                     modifier = Modifier.size(18.dp),
                 )
@@ -2376,57 +2211,29 @@ private fun RouteBadge(
     }
 }
 
-private data class SwapProviderOption(
-    val service: SwapService,
-    val label: String,
-    val description: String,
-    val feeDetailText: String,
-    val accentColor: Color,
-    val enabled: Boolean,
-)
-
 @Composable
-private fun SwapProviderDropdown(
-    options: List<SwapProviderOption>,
+private fun SwapProviderSummary(
     selectedOption: SwapProviderOption,
-    enabled: Boolean,
-    onOptionSelected: (SwapProviderOption) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var fieldWidthPx by remember { mutableIntStateOf(0) }
-    val borderColor = if (expanded) selectedOption.accentColor else BorderColor
-    val density = LocalDensity.current
-    val menuModifier = if (fieldWidthPx > 0) {
-        Modifier.width(with(density) { fieldWidthPx.toDp() })
-    } else {
-        Modifier
-    }
-
-    Box(modifier = modifier.fillMaxWidth()) {
-        Card(
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+        border = BorderStroke(1.dp, BorderColor),
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { coordinates ->
-                    val width = coordinates.size.width
-                    if (fieldWidthPx != width) {
-                        fieldWidthPx = width
-                    }
-                }
-                .clickable(enabled = enabled) { expanded = true },
-            shape = RoundedCornerShape(8.dp),
-            colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
-            border = BorderStroke(1.dp, borderColor),
+                .padding(IbisSpacing.RowStandard),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = selectedOption.label,
-                    color = if (enabled) selectedOption.accentColor else TextSecondary,
+                    color = selectedOption.accentColor,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -2437,85 +2244,26 @@ private fun SwapProviderDropdown(
                     color = TextSecondary,
                     textAlign = TextAlign.End,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.loc_4818a44f),
-                    tint = if (enabled) TextSecondary else TextSecondary.copy(alpha = 0.5f),
-                )
             }
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = menuModifier
-                .background(DarkSurface),
-        ) {
-            options.forEach { option ->
-                val isSelected = option.service == selectedOption.service
-                val accent = option.accentColor
-                DropdownMenuItem(
-                    enabled = option.enabled,
-                    modifier = Modifier
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isSelected) accent.copy(alpha = 0.16f) else DarkSurface,
-                        ),
-                    text = {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = option.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = if (option.enabled) {
-                                        accent
-                                    } else {
-                                        accent.copy(alpha = 0.5f)
-                                    },
-                                    fontWeight = if (isSelected) {
-                                        FontWeight.SemiBold
-                                    } else {
-                                        FontWeight.Medium
-                                    },
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = option.feeDetailText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (option.enabled) {
-                                        TextSecondary
-                                    } else {
-                                        TextSecondary.copy(alpha = 0.6f)
-                                    },
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Text(
-                                text = option.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (option.enabled) {
-                                    if (isSelected) accent.copy(alpha = 0.82f) else TextSecondary
-                                } else {
-                                    TextSecondary.copy(alpha = 0.6f)
-                                },
-                                textAlign = TextAlign.End,
-                            )
-                        }
-                    },
-                    onClick = {
-                        onOptionSelected(option)
-                        expanded = false
-                    },
-                )
-            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = selectedOption.feeDetailText,
+                style = MaterialTheme.typography.bodySmall,
+                color = TextTertiary,
+            )
         }
     }
 }
+
+private data class SwapProviderOption(
+
+    val service: SwapService,
+    val label: String,
+    val description: String,
+    val feeDetailText: String,
+    val accentColor: Color,
+    val enabled: Boolean,
+)
 
 private fun resolveSwapFundingSelection(
     pendingSwap: PendingSwapSession,
@@ -2707,18 +2455,13 @@ private fun SwapCoinControlDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Button(
+                IbisPrimaryButton(
                     onClick = onDismiss,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = accentColor,
-                            contentColor = DarkBackground,
-                        ),
+                    accentColor = accentColor,
                 ) {
                     Text(
                         text = stringResource(R.string.loc_b01f4f95),
@@ -2732,10 +2475,8 @@ private fun SwapCoinControlDialog(
 
 private fun providerFeeDetailText(
     limits: SwapLimits?,
-    service: SwapService,
     loadingText: String,
     unavailableText: String,
-    boltzText: String,
     sideSwapText: String,
 ): String {
     if (limits == null || limits.isLoading) {
@@ -2745,10 +2486,7 @@ private fun providerFeeDetailText(
         return unavailableText
     }
 
-    return when (service) {
-        SwapService.BOLTZ -> boltzText
-        SwapService.SIDESWAP -> sideSwapText
-    }
+    return sideSwapText
 }
 
 
@@ -2810,7 +2548,7 @@ private fun truncateAddress(address: String, edgeChars: Int = 10): String =
 private fun AddressRow(
     label: String,
     value: String,
-    context: android.content.Context,
+    context: Context,
 ) {
     val displayValue = truncateAddress(value)
     var showCopied by remember { mutableStateOf(false) }
@@ -2818,7 +2556,7 @@ private fun AddressRow(
 
     LaunchedEffect(showCopied, value) {
         if (!showCopied) return@LaunchedEffect
-        delay(1_500)
+        delay(1_500.milliseconds)
         showCopied = false
     }
 
@@ -2888,12 +2626,13 @@ private fun SwapReviewDialog(
     val hidden = "****"
     val context = LocalContext.current
     fun fmt(sats: Long) = "${formatAmt(sats, useSats)} $unit"
-    val serviceAccent = if (pendingSwap.service == SwapService.BOLTZ) AccentBlue else LiquidTeal
+    val serviceAccent = LiquidTeal
     val sendAccent = if (isPegIn) BitcoinOrange else LiquidTeal
     val receiveAccent = if (isPegIn) LiquidTeal else BitcoinOrange
     val sendLayerLabel = if (isPegIn) stringResource(R.string.loc_b67a01a5) else stringResource(R.string.loc_2f73501f)
     val receiveLayerLabel = if (isPegIn) stringResource(R.string.loc_2f73501f) else stringResource(R.string.loc_b67a01a5)
     val copySwapIdLabel = stringResource(R.string.loc_c0b66d5a)
+    val changeLabel = stringResource(R.string.loc_47fbfb16)
     val orderId = pendingSwap.swapId
     val fundingNetworkFee = estimated.fundingNetworkFeeFor(pendingSwap.direction)
     val payoutNetworkFee = estimated.payoutNetworkFeeFor(pendingSwap.direction)
@@ -2933,13 +2672,8 @@ private fun SwapReviewDialog(
         val value: Long,
         val subtext: String? = null,
     )
-    val serviceLabel =
-        when (pendingSwap.service) {
-            SwapService.BOLTZ -> stringResource(R.string.loc_776ee9d4)
-            SwapService.SIDESWAP -> stringResource(R.string.loc_88bc08a6)
-        }
+    val serviceLabel = stringResource(R.string.loc_88bc08a6)
     val providerTransferFeesLabel = stringResource(R.string.loc_6203b65d)
-    val estimatedByBoltzText = stringResource(R.string.loc_9283713e)
     val estimatedBySideSwapText = stringResource(R.string.loc_5154065c)
     val feeLines = buildList {
         if (fundingNetworkFee > 0L) {
@@ -2947,11 +2681,7 @@ private fun SwapReviewDialog(
         }
         add(ReviewFeeLine(serviceLabel, estimated.serviceFee, serviceFeePercentText))
         if (estimated.providerMinerFee > 0L) {
-            val providerSubtext =
-                when (pendingSwap.service) {
-                    SwapService.BOLTZ -> estimatedByBoltzText
-                    SwapService.SIDESWAP -> estimatedBySideSwapText
-                }
+            val providerSubtext = estimatedBySideSwapText
             add(ReviewFeeLine(providerTransferFeesLabel, estimated.providerMinerFee, providerSubtext))
         }
         if (payoutNetworkFee > 0L) {
@@ -2960,12 +2690,7 @@ private fun SwapReviewDialog(
     }
     val feesCardTitle = stringResource(R.string.loc_00a16e52)
     val totalFeeLabel = stringResource(R.string.loc_7d9effcf)
-    val totalFeeSats =
-        if (pendingSwap.service == SwapService.BOLTZ) {
-            estimated.totalSwapDeductionsFor(pendingSwap.direction)
-        } else {
-            estimated.totalFee
-        }
+    val totalFeeSats = estimated.totalFee
     val collapsedFeeText = if (privacyMode) hidden else fmt(totalFeeSats)
     val collapsedFeeUsdText = swapReviewUsdText(totalFeeSats, btcPrice, fiatCurrency, privacyMode)
     val totalFeeText = if (privacyMode) hidden else fmt(totalFeeSats)
@@ -2979,19 +2704,19 @@ private fun SwapReviewDialog(
 
     LaunchedEffect(showSwapIdCopied, orderId) {
         if (!showSwapIdCopied) return@LaunchedEffect
-        delay(1_500)
+        delay(1_500.milliseconds)
         showSwapIdCopied = false
     }
 
     LaunchedEffect(addressesExpanded, orderId) {
         if (!addressesExpanded) return@LaunchedEffect
-        delay(180)
+        delay(180.milliseconds)
         addressesBringIntoViewRequester.bringIntoView()
     }
 
     LaunchedEffect(feesExpanded, orderId) {
         if (!feesExpanded) return@LaunchedEffect
-        delay(180)
+        delay(180.milliseconds)
         feesBringIntoViewRequester.bringIntoView()
     }
 
@@ -2999,31 +2724,28 @@ private fun SwapReviewDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = DarkCard,
-        contentPadding = PaddingValues(20.dp),
         actions = {
-            Button(
+            IbisPrimaryButton(
                 onClick = {
                     onConfirm()
                 },
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 enabled = !isExecuting,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = LiquidTeal),
+                accentColor = LiquidTeal,
             ) {
                 if (isExecuting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = TextPrimary,
+                        color = LiquidTeal,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
                 Text(
                     if (isExecuting) stringResource(R.string.loc_94bea00f) else stringResource(R.string.loc_7a4eb12d),
-                    color = TextPrimary,
                 )
             }
 
@@ -3038,7 +2760,7 @@ private fun SwapReviewDialog(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = BorderColor)
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -3137,7 +2859,7 @@ private fun SwapReviewDialog(
                                 color = TextTertiary,
                                 modifier = Modifier
                                     .background(DarkSurface)
-                                    .padding(horizontal = 10.dp),
+                                    .padding(horizontal = 12.dp),
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
@@ -3167,21 +2889,16 @@ private fun SwapReviewDialog(
                                 textAlign = TextAlign.Center,
                             )
                         }
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         HorizontalDivider(color = BorderColor.copy(alpha = 0.3f))
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.Top,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text =
-                                        if (pendingSwap.service == SwapService.SIDESWAP) {
-                                            stringResource(R.string.loc_1598922a)
-                                        } else {
-                                            stringResource(R.string.loc_12c49c0c)
-                                        },
+                                    text = stringResource(R.string.loc_1598922a),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = TextSecondary,
                                 )
@@ -3226,9 +2943,9 @@ private fun SwapReviewDialog(
                         }
 
                         label?.let {
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             HorizontalDivider(color = BorderColor.copy(alpha = 0.3f))
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text = stringResource(R.string.loc_cf667fec),
                                 style = MaterialTheme.typography.bodyLarge,
@@ -3293,7 +3010,7 @@ private fun SwapReviewDialog(
                                     context = context,
                                 )
                                 pendingSwap.receiveAddress?.takeIf { it.isNotBlank() }?.let { receiveAddress ->
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     AddressRow(
                                         label = stringResource(R.string.loc_3083a5d1),
                                         value = receiveAddress,
@@ -3301,11 +3018,29 @@ private fun SwapReviewDialog(
                                     )
                                 }
                                 pendingSwap.refundAddress?.takeIf { it.isNotBlank() }?.let { refundAddress ->
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     AddressRow(
                                         label = stringResource(R.string.loc_245027bd),
                                         value = refundAddress,
                                         context = context,
+                                    )
+                                }
+                                estimated.fundingChangeSats?.takeIf { it > 0L }?.let { changeSats ->
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    FeeRow(
+                                        label = changeLabel,
+                                        value = if (privacyMode) hidden else fmt(changeSats),
+                                        subtext =
+                                            estimated.fundingChangeAddress
+                                                ?.takeIf { it.isNotBlank() }
+                                                ?.let { truncateAddress(it) },
+                                        valueSubtext =
+                                            swapReviewUsdText(
+                                                changeSats,
+                                                btcPrice,
+                                                fiatCurrency,
+                                                privacyMode,
+                                            ),
                                     )
                                 }
                             }
@@ -3429,13 +3164,6 @@ private fun SwapReviewDialog(
     }
 }
 
-internal fun shouldShowBoltzRescueMnemonic(
-    pendingSwap: PendingSwapSession,
-    boltzRescueMnemonic: String?,
-): Boolean {
-    return pendingSwap.phase == PendingSwapPhase.IN_PROGRESS &&
-        shouldShowBoltzRescueKey(pendingSwap.service, boltzRescueMnemonic)
-}
 
 @Composable
 private fun SwapFundingFeeRateField(
@@ -3457,7 +3185,7 @@ private fun SwapFundingFeeRateField(
             color = TextSecondary,
         )
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        IbisTextField(
             value = feeRateInput,
             onValueChange = onFeeRateChange,
             modifier = Modifier.fillMaxWidth(),
@@ -3486,41 +3214,6 @@ private fun SwapFundingFeeRateField(
                     unfocusedTextColor = TextPrimary,
                     cursorColor = accentColor,
                 ),
-        )
-    }
-}
-
-@Composable
-private fun SwapAdvancedToggleRow(
-    label: String,
-    checked: Boolean,
-    enabled: Boolean,
-    accentColor: Color,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled) { onCheckedChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors =
-                CheckboxDefaults.colors(
-                    checkedColor = accentColor,
-                    uncheckedColor = TextSecondary,
-                ),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.5f),
         )
     }
 }

@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -34,29 +33,27 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -75,13 +72,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.model.LiquidElectrumConfig
+import github.aeonbtc.ibiswallet.data.model.ServerConnectionTest
 import github.aeonbtc.ibiswallet.tor.TorState
 import github.aeonbtc.ibiswallet.tor.TorStatus
+import github.aeonbtc.ibiswallet.tor.formatTorBootstrappingLabel
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.ScrollableAlertDialog
+import github.aeonbtc.ibiswallet.ui.components.ServerConnectionTestBlock
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
@@ -90,19 +92,22 @@ import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TorPurple
+import github.aeonbtc.ibiswallet.util.ServerConnectError
+import github.aeonbtc.ibiswallet.util.ServerUrlValidator
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /**
  * Liquid Electrum server configuration screen.
- * Mirrors ElectrumConfigScreen exactly — same layout, components, and interaction patterns.
+ * Mirrors ElectrumConfigScreen exactly - same layout, components, and interaction patterns.
  * Uses LiquidTeal accent instead of BitcoinOrange.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiquidServerConfigScreen(
     modifier: Modifier = Modifier,
@@ -118,6 +123,8 @@ fun LiquidServerConfigScreen(
     onSaveServer: (LiquidElectrumConfig) -> LiquidElectrumConfig = { it },
     onDeleteServer: (String) -> Unit = {},
     onConnectToServer: (String) -> Unit = {},
+    // "Test connection" probe - never changes the active connection
+    onTestServer: suspend (LiquidElectrumConfig) -> ServerConnectionTest = { ServerConnectionTest.Failure(null) },
     // Tor status
     torState: TorState = TorState(),
     isTorEnabled: Boolean = false,
@@ -150,14 +157,12 @@ fun LiquidServerConfigScreen(
         QrScannerDialog(
             onCodeScanned = { code: String ->
                 val parsed = github.aeonbtc.ibiswallet.util.QrFormatParser.parseServerQr(code)
-                serverUrl = parsed.host
+                serverUrl = ServerUrlValidator.stripSpaces(parsed.host)
                 if (parsed.port != null) {
                     serverPort = parsed.port.toString()
                 }
                 if (parsed.ssl != null) {
                     useSsl = parsed.ssl
-                } else if (parsed.port != null) {
-                    useSsl = parsed.port == 995
                 }
                 showQrScanner = false
             },
@@ -174,7 +179,6 @@ fun LiquidServerConfigScreen(
     serverToDelete?.let { server ->
         IbisConfirmDialog(
             onDismissRequest = {
-                @Suppress("AssignedValueIsNeverRead")
                 serverToDelete = null
             },
             title = stringResource(R.string.loc_b94b1995),
@@ -238,8 +242,8 @@ fun LiquidServerConfigScreen(
                     activeServer?.let { server ->
                         {
                             serverToEdit = server
-                            serverUrl = server.url
-                            serverPort = server.port.toString()
+                            serverUrl = ServerUrlValidator.stripSpaces(server.url)
+                            serverPort = ServerUrlValidator.stripSpaces(server.port.toString())
                             serverName = server.name
                             useSsl = server.useSsl
                             showAddServerForm = true
@@ -321,7 +325,7 @@ fun LiquidServerConfigScreen(
                                 tint = LiquidTeal,
                                 modifier = Modifier.size(22.dp),
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.loc_cc38cb35),
                                 style = MaterialTheme.typography.titleMedium,
@@ -449,8 +453,8 @@ fun LiquidServerConfigScreen(
                                                 onConnect = { onConnectToServer(server.id) },
                                                 onEdit = {
                                                     serverToEdit = server
-                                                    serverUrl = server.url
-                                                    serverPort = server.port.toString()
+                                                    serverUrl = ServerUrlValidator.stripSpaces(server.url)
+                                                    serverPort = ServerUrlValidator.stripSpaces(server.port.toString())
                                                     serverName = server.name
                                                     useSsl = server.useSsl
                                                     showAddServerForm = true
@@ -516,29 +520,21 @@ fun LiquidServerConfigScreen(
                     isValidUrl = isValidUrl,
                     isValidPort = isValidPort,
                     onNameChange = { serverName = it },
-                    onUrlChange = { serverUrl = it },
-                    onPortChange = { serverPort = it },
+                    onUrlChange = { serverUrl = ServerUrlValidator.stripSpaces(it) },
+                    onPortChange = { serverPort = ServerUrlValidator.stripSpaces(it) },
                     onScanQr = { showQrScanner = true },
                     onPasteServer = { text ->
                         val parsed = github.aeonbtc.ibiswallet.util.QrFormatParser.parseServerQr(text)
-                        serverUrl = parsed.host
+                        serverUrl = ServerUrlValidator.stripSpaces(parsed.host)
                         if (parsed.port != null) {
                             serverPort = parsed.port.toString()
                         }
                         if (parsed.ssl != null) {
                             useSsl = parsed.ssl
-                        } else if (parsed.port != null) {
-                            useSsl = parsed.port == 995
                         }
                     },
-                    onSslChange = { newUseSsl ->
-                        useSsl = newUseSsl
-                        if (newUseSsl && serverPort == "60601") {
-                            serverPort = "995"
-                        } else if (!newUseSsl && serverPort == "995") {
-                            serverPort = "60601"
-                        }
-                    },
+                    onSslChange = { useSsl = it },
+                    onTestServer = onTestServer,
                     onSave = {
                         if (isConnecting) {
                             onCancelConnection()
@@ -619,7 +615,7 @@ private fun LiquidProtocolBadge(useSsl: Boolean) {
             text = if (useSsl) "SSL" else "TCP",
             style = MaterialTheme.typography.labelSmall,
             color = if (useSsl) LightningYellow else TextSecondary,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         )
     }
 }
@@ -636,7 +632,7 @@ private fun LiquidTorBadge() {
             text = stringResource(R.string.loc_c89a3806),
             style = MaterialTheme.typography.labelSmall,
             color = purple,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
         )
     }
 }
@@ -729,7 +725,7 @@ fun LiquidCurrentServerCard(
                             modifier = Modifier.size(22.dp),
                         )
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = headerTitle ?: stringResource(R.string.loc_8d4cd2b4),
                         style = MaterialTheme.typography.titleMedium,
@@ -790,7 +786,8 @@ fun LiquidCurrentServerCard(
                             Text(
                                 text =
                                     when {
-                                        isTorBootstrapping -> stringResource(R.string.loc_268af6fe)
+                                        isTorBootstrapping ->
+                                            stringResource(R.string.loc_268af6fe)
                                         isConnecting -> stringResource(R.string.loc_066df953)
                                         isConnected -> stringResource(R.string.loc_98469a16)
                                         else -> stringResource(R.string.loc_bb72c083)
@@ -935,20 +932,31 @@ fun LiquidCurrentServerCard(
                 // Error message
                 if (error != null && !isConnecting && !isConnected) {
                     Spacer(modifier = Modifier.height(8.dp))
+                    val connectDetail = ServerConnectError.detailOf(error)
                     Text(
-                        text = error,
+                        // Connect failures show the localized status line; other
+                        // messages (server not found, operation errors) stay verbatim.
+                        text = if (connectDetail != null) stringResource(R.string.loc_11c5bc85) else error,
                         style = MaterialTheme.typography.bodySmall,
                         color = ErrorRed,
                     )
+                    if (connectDetail != null) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = connectDetail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                        )
+                    }
                 }
             } else {
-                // No server — show add button
+                // No server - show add button
                 OutlinedButton(
                     onClick = { onAddServer?.invoke() },
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, BorderColor),
                     colors =
@@ -1008,7 +1016,7 @@ private fun LiquidSavedServerItem(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .padding(IbisSpacing.RowStandard),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showDragHandle) {
@@ -1023,7 +1031,7 @@ private fun LiquidSavedServerItem(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1059,7 +1067,7 @@ private fun LiquidSavedServerItem(
                 }
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             Box(
                 contentAlignment = Alignment.Center,
@@ -1123,8 +1131,11 @@ private fun LiquidTorStatusCard(
         if (isTorActive) {
             when (torState.status) {
                 TorStatus.CONNECTED -> stringResource(R.string.loc_4cb2f934)
-                TorStatus.CONNECTING -> stringResource(R.string.loc_10c5a9ae)
-                TorStatus.STARTING -> stringResource(R.string.loc_10c5a9ae)
+                TorStatus.CONNECTING, TorStatus.STARTING ->
+                    formatTorBootstrappingLabel(
+                        stringResource(R.string.loc_10c5a9ae),
+                        torState.bootstrapProgress,
+                    )
                 TorStatus.ERROR -> stringResource(R.string.loc_9c1c9375)
                 TorStatus.DISCONNECTED, TorStatus.STOPPING -> stringResource(R.string.loc_51851e0f)
             }
@@ -1151,7 +1162,7 @@ private fun LiquidTorStatusCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                    .padding(IbisSpacing.RowRoomy),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Image(
@@ -1180,7 +1191,7 @@ private fun LiquidTorStatusCard(
                             color = statusColor.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(6.dp),
                         )
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(IbisSpacing.RowCompact),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
@@ -1202,7 +1213,6 @@ private fun LiquidTorStatusCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LiquidServerConfigDialog(
     isEditMode: Boolean,
@@ -1219,9 +1229,21 @@ private fun LiquidServerConfigDialog(
     onScanQr: () -> Unit,
     onPasteServer: (String) -> Unit,
     onSslChange: (Boolean) -> Unit,
+    onTestServer: suspend (LiquidElectrumConfig) -> ServerConnectionTest,
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    val testScope = rememberCoroutineScope()
+    var isTesting by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<ServerConnectionTest?>(null) }
+    var testGeneration by remember { mutableStateOf(0) }
+
+    // Any edit invalidates an earlier verdict.
+    LaunchedEffect(serverUrl, serverPort, useSsl) {
+        testResult = null
+        testGeneration++
+    }
+
     ScrollableAlertDialog(
         onDismissRequest = onCancel,
         containerColor = DarkCard,
@@ -1235,7 +1257,7 @@ private fun LiquidServerConfigDialog(
                     tint = LiquidTeal,
                     modifier = Modifier.size(24.dp),
                 )
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isEditMode) stringResource(R.string.loc_eff04021) else stringResource(R.string.loc_e46232fe),
                     style = MaterialTheme.typography.titleLarge,
@@ -1246,7 +1268,7 @@ private fun LiquidServerConfigDialog(
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     text = stringResource(R.string.loc_fe11d138),
@@ -1254,7 +1276,7 @@ private fun LiquidServerConfigDialog(
                     color = TextSecondary,
                 )
 
-                OutlinedTextField(
+                IbisTextField(
                     value = serverName,
                     onValueChange = onNameChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -1262,6 +1284,8 @@ private fun LiquidServerConfigDialog(
                         Text(
                             stringResource(R.string.loc_4c1a268a),
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     singleLine = true,
@@ -1282,7 +1306,7 @@ private fun LiquidServerConfigDialog(
                     color = TextSecondary,
                 )
 
-                OutlinedTextField(
+                IbisTextField(
                     value = serverUrl,
                     onValueChange = onUrlChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -1290,6 +1314,8 @@ private fun LiquidServerConfigDialog(
                         Text(
                             stringResource(R.string.loc_b68a3a98),
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     trailingIcon = {
@@ -1318,7 +1344,7 @@ private fun LiquidServerConfigDialog(
                     color = TextSecondary,
                 )
 
-                OutlinedTextField(
+                IbisTextField(
                     value = serverPort,
                     onValueChange = onPortChange,
                     modifier = Modifier.fillMaxWidth(),
@@ -1326,6 +1352,8 @@ private fun LiquidServerConfigDialog(
                         Text(
                             stringResource(R.string.loc_42405d7b),
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     singleLine = true,
@@ -1377,23 +1405,50 @@ private fun LiquidServerConfigDialog(
                         onCheckedChange = onSslChange,
                     )
                 }
+
+                ServerConnectionTestBlock(
+                    result = testResult,
+                    isTesting = isTesting,
+                    enabled = isValidUrl && isValidPort,
+                    accentColor = LiquidTeal,
+                    address = serverUrl.trim(),
+                    port = serverPort,
+                    onTest = {
+                        serverPort.toIntOrNull()?.let { port ->
+                            testScope.launch {
+                                val generation = testGeneration
+                                isTesting = true
+                                try {
+                                    val result =
+                                        onTestServer(
+                                            LiquidElectrumConfig(
+                                                url = serverUrl.trim(),
+                                                port = port,
+                                                useSsl = useSsl,
+                                                name = serverName.trim(),
+                                                useTor = serverUrl.trim().endsWith(".onion"),
+                                            ),
+                                        )
+                                    if (generation == testGeneration) testResult = result
+                                } finally {
+                                    isTesting = false
+                                }
+                            }
+                        }
+                    },
+                )
             }
         },
         confirmButton = {
             val isEnabled = isValidName && isValidUrl && isValidPort
-            Button(
+            IbisPrimaryButton(
                 onClick = onSave,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                        .heightIn(min = 48.dp),
                 enabled = isEnabled,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = LiquidTeal,
-                        disabledContainerColor = LiquidTeal.copy(alpha = 0.3f),
-                    ),
+                accentColor = LiquidTeal,
             ) {
                 Text(
                     text = if (isEditMode) stringResource(R.string.loc_9f89304e) else stringResource(R.string.loc_f55495e0),
@@ -1403,7 +1458,6 @@ private fun LiquidServerConfigDialog(
         },
         dismissButton = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
                 IbisButton(

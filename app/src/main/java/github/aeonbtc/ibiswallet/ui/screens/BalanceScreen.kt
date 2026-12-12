@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -10,9 +9,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,30 +37,21 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -86,8 +74,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -96,7 +82,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -111,37 +96,49 @@ import github.aeonbtc.ibiswallet.data.model.SwapService
 import github.aeonbtc.ibiswallet.data.model.TransactionDetails
 import github.aeonbtc.ibiswallet.data.model.TransactionSearchResult
 import github.aeonbtc.ibiswallet.data.model.WalletState
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinUiState
 import github.aeonbtc.ibiswallet.localization.ProvideLocalizedResources
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
-import github.aeonbtc.ibiswallet.ui.components.BalanceAmountText
-import github.aeonbtc.ibiswallet.ui.components.BoltzRescueKeyButton
-import github.aeonbtc.ibiswallet.ui.components.BoltzRescueMnemonicDialog
+import github.aeonbtc.ibiswallet.ui.components.cardGlow
+import github.aeonbtc.ibiswallet.ui.components.TransactionFilterButton
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
 import github.aeonbtc.ibiswallet.ui.components.ElectrumConnectionBanner
 import github.aeonbtc.ibiswallet.ui.components.FeeRateSection
+import github.aeonbtc.ibiswallet.ui.components.HistoricalFiatText
+import github.aeonbtc.ibiswallet.ui.components.HIDDEN_AMOUNT
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCard
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardActions
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardState
 import github.aeonbtc.ibiswallet.ui.components.MAX_FEE_RATE_SAT_VB
-import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
+import github.aeonbtc.ibiswallet.ui.components.PayjoinReceiverSessionCard
+import github.aeonbtc.ibiswallet.ui.components.PayjoinSenderSessionCard
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.QuickReceiveDialog
+import github.aeonbtc.ibiswallet.ui.components.ScaledDialog
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
+import github.aeonbtc.ibiswallet.ui.components.SkeletonHistoryList
 import github.aeonbtc.ibiswallet.ui.components.StatusBadge
 import github.aeonbtc.ibiswallet.ui.components.TransactionHistoryHideAllDialog
+import github.aeonbtc.ibiswallet.ui.components.TxPendingIcon
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
-import github.aeonbtc.ibiswallet.ui.components.shouldShowBoltzRescueKey
-import github.aeonbtc.ibiswallet.ui.theme.AccentBlue
+import github.aeonbtc.ibiswallet.ui.components.TorBrowserErrorDialog
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
-import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrangeLight
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
@@ -151,6 +148,8 @@ import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
 import github.aeonbtc.ibiswallet.util.startActivityWithTaskFallback
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.delay
 
 /**
  * Method for speeding up a transaction
@@ -161,7 +160,6 @@ enum class SpeedUpMethod {
     REDIRECT,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BalanceScreen(
     walletState: WalletState = WalletState(),
@@ -197,7 +195,6 @@ fun BalanceScreen(
     onToggleDenomination: () -> Unit = {},
     onManageWallets: () -> Unit = {},
     onScanQrResult: (String) -> Unit = {},
-    boltzRescueMnemonic: String? = null,
     showLayer2RequiredPlaceholder: Boolean = false,
     onOpenSettings: () -> Unit = {},
     isElectrumConnected: Boolean = false,
@@ -209,6 +206,15 @@ fun BalanceScreen(
     onDismissElectrumBanner: () -> Unit = {},
     dustUtxoCount: Int = 0,
     onReviewDust: () -> Unit = {},
+    payjoinState: PayjoinUiState = PayjoinUiState(),
+    onApprovePayjoinProposal: (String) -> Unit = {},
+    onBroadcastPayjoinSenderFallback: (String) -> Unit = {},
+    onCancelPayjoinSenderSession: (String) -> Unit = {},
+    onDismissPayjoinSenderSession: () -> Unit = {},
+    onBroadcastPayjoinReceiverFallback: (String) -> Unit = {},
+    onCancelPayjoinReceiverSession: (String) -> Unit = {},
+    onConfirmPayjoinReceiverSpend: (String) -> Unit = {},
+    onDismissPayjoinReceiverSession: () -> Unit = {},
 ) {
     if (showLayer2RequiredPlaceholder) {
         Layer2RequiredPlaceholder(
@@ -238,7 +244,7 @@ fun BalanceScreen(
 
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
 
-    // NFC reader mode: tapping an NFC tag with a bitcoin address or URI
+    // NFC reader mode - tapping an NFC tag with a bitcoin address or URI
     // routes through pendingSendInput -> Send screen.
     val context = LocalContext.current
     val mainActivity = context as? MainActivity
@@ -314,7 +320,6 @@ fun BalanceScreen(
                             ?.let(onDeleteAddressLabelFromTransaction)
                     }
             },
-            boltzRescueMnemonic = boltzRescueMnemonic,
             onHideFromHistory = {
                 transactionPendingHistoryDelete = tx
             },
@@ -350,15 +355,30 @@ fun BalanceScreen(
     }
 
     // Track pull-to-refresh separately from sync state so background/auto syncs
-    // don't cause the page to stretch — only user-initiated pull gestures do.
+    // don't cause the page to stretch - only user-initiated pull gestures do.
     var isPullRefreshing by remember { mutableStateOf(false) }
     val pullToRefreshState = rememberPullToRefreshState()
+    // Set once the pull has observed a live sync, so a completed sync clears the
+    // indicator immediately while a sync that never started still can't latch it.
+    var pullObservedSync by remember { mutableStateOf(false) }
 
-    // Clear pull-refreshing state when sync finishes
-    LaunchedEffect(walletState.isSyncing) {
-        if (!walletState.isSyncing) {
-            isPullRefreshing = false
+    LaunchedEffect(isPullRefreshing, walletState.isSyncing) {
+        if (!isPullRefreshing) {
+            pullObservedSync = false
+            return@LaunchedEffect
         }
+        if (walletState.isSyncing) {
+            pullObservedSync = true
+            return@LaunchedEffect
+        }
+        // sync() can exit before it ever raises isSyncing (offline, wallet not
+        // loaded, early error). Give the ViewModel a beat to start the sync,
+        // then release the indicator - PullToRefreshBox ignores further pulls
+        // while isRefreshing is latched.
+        if (!pullObservedSync) {
+            delay(PULL_REFRESH_START_GRACE_MS.milliseconds)
+        }
+        isPullRefreshing = false
     }
 
     val transactionsById = remember(walletState.transactions) { walletState.transactions.associateBy { it.txid } }
@@ -388,7 +408,7 @@ fun BalanceScreen(
         isSearchFiltering = true
         searchResultTxids = emptyList()
         searchTotalCount = 0
-        kotlinx.coroutines.delay(150)
+        delay(150.milliseconds)
         val result = searchTransactions(trimmedQuery, displayLimit)
         searchResultTxids = result.txids
         searchTotalCount = result.totalCount
@@ -441,18 +461,6 @@ fun BalanceScreen(
                     },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!isElectrumConnected && !isElectrumConnecting && !electrumBannerDismissed) {
-                item {
-                    ElectrumConnectionBanner(
-                        isConnecting = false,
-                        hasServerConfigured = hasElectrumServerConfigured,
-                        onConnect = onConnectElectrumServer,
-                        onOpenServerSettings = onOpenElectrumServerSettings,
-                        onWorkOffline = onDismissElectrumBanner,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
             if (dustUtxoCount > 0) {
                 item {
                     DustReviewBanner(
@@ -463,511 +471,250 @@ fun BalanceScreen(
                 }
             }
             item {
-                val cardAccentColor = BitcoinOrange
-
-                Card(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = DarkCard,
-                        ),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(10.dp),
-                    ) {
-                        // Top row — privacy toggle (left) + sync button (right)
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(32.dp)
-                                    .padding(bottom = 4.dp)
-                                    .align(Alignment.TopCenter),
-                        ) {
-                            // Privacy toggle — pinned to the left
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .align(Alignment.CenterStart)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .pointerInput(privacyMode) {
-                                            awaitEachGesture {
-                                                awaitFirstDown(requireUnconsumed = false)
-                                                if (privacyMode) {
-                                                    val releasedBeforeReveal =
-                                                        withTimeoutOrNull(350L) {
-                                                            waitForUpOrCancellation()
-                                                        } != null
-                                                    if (!releasedBeforeReveal) {
-                                                        onTogglePrivacy()
-                                                        waitForUpOrCancellation()
-                                                    }
-                                                } else {
-                                                    waitForUpOrCancellation()?.let {
-                                                        onTogglePrivacy()
-                                                    }
-                                                }
-                                            }
-                                        },
-                            ) {
-                                Icon(
-                                    imageVector = if (privacyMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = stringResource(R.string.loc_990bb023),
-                                    tint = if (privacyMode) BitcoinOrange else TextSecondary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-
-                            // Sync button — pinned to the right
-                            val isSyncing = walletState.isSyncing
-                            val syncEnabled = walletState.isInitialized && !walletState.isSyncing
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .align(Alignment.CenterEnd)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .clickable(enabled = syncEnabled) {
-                                            onSync()
-                                        },
-                            ) {
-                                if (isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        color = cardAccentColor,
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Sync,
-                                        contentDescription = stringResource(R.string.loc_8c195a44),
-                                        tint =
-                                            if (walletState.isInitialized) {
-                                                TextSecondary
-                                            } else {
-                                                TextSecondary.copy(
-                                                    alpha = 0.3f,
-                                                )
-                                            },
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            }
-
-                            if (isNfcReaderActive) {
-                                val nfcStatusLabel =
-                                    when (nfcReaderState) {
-                                        NfcReaderUiState.Inactive,
-                                        NfcReaderUiState.Ready,
-                                        -> stringResource(R.string.nfc_status_ready)
-                                        NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
-                                        NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
-                                    }
-                                val nfcStatusColor =
+                val nfcStatusLabel =
+                    if (isNfcReaderActive) {
+                        when (nfcReaderState) {
+                            NfcReaderUiState.Inactive,
+                            NfcReaderUiState.Ready,
+                            -> stringResource(R.string.nfc_status_ready)
+                            NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
+                            NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
+                        }
+                    } else {
+                        null
+                    }
+                if (!walletState.isInitialized) {
+                    EmptyWalletCard(onAddWallet = onManageWallets)
+                } else {
+                    LayerBalanceCard(
+                        state =
+                            LayerBalanceCardState(
+                                amountSats = walletState.balanceSats.toLong(),
+                                useSats = useSats,
+                                privacyMode = privacyMode,
+                                accentColor = BitcoinOrange,
+                                fiatText =
+                                    if (btcPrice != null && btcPrice > 0) {
+                                        if (privacyMode) {
+                                            HIDDEN_AMOUNT
+                                        } else {
+                                            formatFiat(
+                                                (walletState.balanceSats.toDouble() / 100_000_000.0) * btcPrice,
+                                                fiatCurrency,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                isSyncEnabled = true,
+                                isSyncing = walletState.isSyncing,
+                                nfcLabel = nfcStatusLabel,
+                                nfcColor =
                                     if (nfcReaderState == NfcReaderUiState.Detecting) {
                                         BitcoinOrange
                                     } else {
                                         SuccessGreen
-                                    }
-                                NfcStatusIndicator(
-                                    label = nfcStatusLabel,
-                                    contentDescription = nfcStatusLabel,
-                                    modifier = Modifier.align(Alignment.Center),
-                                    color = nfcStatusColor,
-                                )
-                            }
-                        }
-
-                        // Balance content — vertically centered in the card
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            // Main balance with inline denomination — tap to toggle BTC/sats
-                            BalanceAmountText(
-                                amountText =
-                                    if (privacyMode) {
-                                        HIDDEN_AMOUNT
-                                    } else if (useSats) {
-                                        formatAmount(walletState.balanceSats, true)
-                                    } else {
-                                        formatAmount(walletState.balanceSats, false)
                                     },
-                                showBtcSymbol = !privacyMode && !useSats,
-                                showSatsUnit = !privacyMode && useSats,
-                                onClick = onToggleDenomination,
-                            )
-
-                            // USD value
-                            if (btcPrice != null && btcPrice > 0) {
-                                val usdValue = (walletState.balanceSats.toDouble() / 100_000_000.0) * btcPrice
-                                Text(
-                                    text = if (privacyMode) HIDDEN_AMOUNT else formatFiat(usdValue, fiatCurrency),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                                    color = TextSecondary,
-                                )
-                            }
-
-                        }
-
-                        // Quick receive button — pinned to bottom left
-                        val quickReceiveEnabled = walletState.currentAddress != null
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .align(Alignment.BottomStart)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(DarkSurfaceVariant)
-                                    .clickable(enabled = quickReceiveEnabled) {
-                                        showQuickReceive = true
-                                    },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCode,
-                                contentDescription = stringResource(R.string.loc_a397da3c),
-                                tint = cardAccentColor,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-
-                        // QR scan button — pinned to bottom right
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .align(Alignment.BottomEnd)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(DarkSurfaceVariant)
-                                    .clickable(enabled = walletState.isInitialized) {
-                                        showQrScanner = true
-                                    },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCodeScanner,
-                                contentDescription = stringResource(R.string.loc_60129540),
-                                tint = cardAccentColor,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
+                                heightDp = 140,
+                                animationKey = walletState.activeWallet?.id,
+                            ),
+                        actions =
+                            LayerBalanceCardActions(
+                                onToggleDenomination = onToggleDenomination,
+                                onTogglePrivacy = onTogglePrivacy,
+                                onSync = onSync,
+                                onQuickReceive = { showQuickReceive = true },
+                                onScan = { showQrScanner = true },
+                                quickReceiveEnabled = walletState.currentAddress != null,
+                            ),
+                    )
                 }
             }
 
-            item {
-                Spacer(modifier = Modifier.height(4.dp))
-
-                // Import wallet prompt if not initialized
-                if (!walletState.isInitialized) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = DarkCard,
-                            ),
-                    ) {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.loc_fc29713a),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(R.string.loc_2311c49c),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Button(
-                                onClick = onManageWallets,
-                                modifier = Modifier.height(48.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, BitcoinOrangeLight),
-                                colors =
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = BitcoinOrange,
-                                    ),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.loc_c2677517))
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                // Transactions header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.loc_f61cc0f6),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        if (walletState.transactions.isNotEmpty()) {
-                            TransactionFilterButton(
-                                icon = Icons.Default.Delete,
-                                contentDescription = stringResource(R.string.transaction_history_hide_all_content_description),
-                                tint = TextSecondary,
-                                isSelected = true,
-                                onClick = { showDeleteAllHistoryDialog = true },
-                            )
-                        }
-                        if (historicalBtcPrices.isNotEmpty()) {
-                            TransactionFilterButton(
-                                icon = Icons.Default.Schedule,
-                                contentDescription =
-                                    if (showHistoricalTxPrices) {
-                                        stringResource(R.string.tx_history_show_current_prices)
-                                    } else {
-                                        stringResource(R.string.tx_history_show_historical_prices)
-                                    },
-                                tint = BitcoinOrange,
-                                isSelected = showHistoricalTxPrices,
-                                onClick = { onShowHistoricalTxPricesChange(!showHistoricalTxPrices) },
-                            )
-                        }
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier =
-                            Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(DarkSurfaceVariant)
-                                .clickable {
-                                    isSearchActive = !isSearchActive
-                                    if (!isSearchActive) searchQuery = ""
-                                },
-                    ) {
-                        Icon(
-                            imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
-                            contentDescription =
-                                if (isSearchActive) {
-                                    stringResource(R.string.loc_dda0ea3a)
-                                } else {
-                                    stringResource(R.string.loc_b35cde91)
-                                },
-                            tint = if (isSearchActive) {
-                                BitcoinOrange
-                            } else {
-                                TextSecondary
-                            },
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-
-                // Search field
-                if (isSearchActive) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.loc_0177e398),
-                                color = TextSecondary.copy(alpha = 0.5f),
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BitcoinOrange,
-                                unfocusedBorderColor = BorderColor,
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                cursorColor = BitcoinOrange,
-                            ),
-                        trailingIcon = {
-                            if (isSearchFiltering) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = BitcoinOrange,
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                        },
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-
-            val visibleCount = visibleTransactions.size
-            val hasMore = visibleCount < totalCount
-            val showTransactionLoadingState =
-                totalCount == 0 &&
-                    (
-                        walletState.isTransactionHistoryLoading ||
-                            (walletState.isSyncing && walletState.transactions.isEmpty())
-                    )
-
-            if (showTransactionLoadingState) {
+            // Server connection banner - directly under the balance card
+            if (!isElectrumConnected && !isElectrumConnecting && !electrumBannerDismissed) {
                 item {
-                    Card(
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ElectrumConnectionBanner(
+                        isConnecting = false,
+                        hasServerConfigured = hasElectrumServerConfigured,
+                        onConnect = onConnectElectrumServer,
+                        onOpenServerSettings = onOpenElectrumServerSettings,
+                        onWorkOffline = onDismissElectrumBanner,
+                    )
+                }
+            }
+
+            payjoinState.activeSenderSession
+                ?.takeIf {
+                    it.walletId == walletState.activeWallet?.id &&
+                        (
+                            !it.status.isTerminal ||
+                                (it.finalTxid == null && it.status != github.aeonbtc.ibiswallet.data.payjoin.PayjoinSessionStatus.CANCELLED)
+                            )
+                }?.let { senderSession ->
+                    item {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PayjoinSenderSessionCard(
+                            session = senderSession,
+                            onApproveProposal = { onApprovePayjoinProposal(senderSession.sessionId) },
+                            onBroadcastFallback = { onBroadcastPayjoinSenderFallback(senderSession.sessionId) },
+                            onCancelSession = { onCancelPayjoinSenderSession(senderSession.sessionId) },
+                            onDismiss = onDismissPayjoinSenderSession,
+                            useSats = denomination == SecureStorage.DENOMINATION_SATS,
+                            privacyMode = privacyMode,
+                        )
+                    }
+                }
+
+            payjoinState.activeReceiverSession
+                ?.takeIf {
+                    it.walletId == walletState.activeWallet?.id &&
+                        (!it.status.isTerminal || (it.fallbackAvailable && it.finalTxid == null))
+                }?.let { receiverSession ->
+                    item {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        PayjoinReceiverSessionCard(
+                            session = receiverSession,
+                            onBroadcastFallback = { onBroadcastPayjoinReceiverFallback(receiverSession.sessionId) },
+                            onCancelSession = { onCancelPayjoinReceiverSession(receiverSession.sessionId) },
+                            onNewSession = {},
+                            onDismiss = onDismissPayjoinReceiverSession,
+                            showNewSessionButton = false,
+                            onConfirmSpend = { onConfirmPayjoinReceiverSpend(receiverSession.sessionId) },
+                        )
+                    }
+                }
+
+            if (walletState.isInitialized) {
+                item {
+                    Spacer(modifier = Modifier.height(IbisSpacing.Sm))
+
+                    // Transactions header
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = DarkCard,
-                            ),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 18.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                color = BitcoinOrange,
-                                strokeWidth = 2.dp,
+                            Text(
+                                text = stringResource(R.string.loc_f61cc0f6),
+                                style = IbisText.rowTitleLarge,
+                                color = MaterialTheme.colorScheme.onBackground,
                             )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text =
-                                        walletState.syncProgress?.status
-                                            ?: if (walletState.isTransactionHistoryLoading) {
-                                                stringResource(R.string.loc_1ed8a5e9)
-                                            } else {
-                                                stringResource(R.string.loc_1817b4ae)
-                                            },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onBackground,
+                            if (walletState.transactions.isNotEmpty()) {
+                                TransactionFilterButton(
+                                    icon = Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.transaction_history_hide_all_content_description),
+                                    tint = TextSecondary,
+                                    isSelected = true,
+                                    onClick = { showDeleteAllHistoryDialog = true },
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text =
-                                        if (walletState.isTransactionHistoryLoading) {
-                                            stringResource(R.string.loc_c4bda1e4)
+                            }
+                            if (historicalBtcPrices.isNotEmpty()) {
+                                TransactionFilterButton(
+                                    icon = Icons.Default.Schedule,
+                                    contentDescription =
+                                        if (showHistoricalTxPrices) {
+                                            stringResource(R.string.tx_history_show_current_prices)
                                         } else {
-                                            stringResource(R.string.loc_6998e348)
+                                            stringResource(R.string.tx_history_show_historical_prices)
                                         },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    tint = BitcoinOrange,
+                                    isSelected = showHistoricalTxPrices,
+                                    onClick = { onShowHistoricalTxPricesChange(!showHistoricalTxPrices) },
                                 )
                             }
                         }
-                    }
-                }
-            } else if (totalCount == 0 && !isSearchFiltering) {
-                item {
-                    // Empty state for transactions
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = DarkCard,
-                            ),
-                    ) {
                         Box(
+                            contentAlignment = Alignment.Center,
                             modifier =
                                 Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 48.dp),
-                            contentAlignment = Alignment.Center,
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(DarkSurfaceVariant)
+                                    .clickable {
+                                        isSearchActive = !isSearchActive
+                                        if (!isSearchActive) searchQuery = ""
+                                    },
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text =
-                                        if (isSearching) {
-                                            stringResource(R.string.loc_167ce23f)
-                                        } else {
-                                            stringResource(R.string.loc_a317d3d8)
-                                        },
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = TextSecondary,
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text =
-                                        if (isSearching) {
-                                            stringResource(R.string.loc_9febfd40)
-                                        } else if (walletState.isInitialized) {
-                                            stringResource(R.string.loc_2aebf14e)
-                                        } else {
-                                            stringResource(R.string.loc_2311c49c)
-                                        },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary.copy(alpha = 0.7f),
-                                )
-                            }
+                            Icon(
+                                imageVector = if (isSearchActive) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription =
+                                    if (isSearchActive) {
+                                        stringResource(R.string.loc_dda0ea3a)
+                                    } else {
+                                        stringResource(R.string.loc_b35cde91)
+                                    },
+                                tint = if (isSearchActive) {
+                                    BitcoinOrange
+                                } else {
+                                    TextSecondary
+                                },
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
-                }
-            } else {
-                items(visibleTransactions, key = { it.txid }) { tx ->
-                    val label =
-                        LabelUtils.resolve(
-                            transactionLabels[tx.txid],
-                            tx.address?.let { addressLabels[it] },
-                        )
 
-                    TransactionItem(
-                        transaction = tx,
-                        useSats = useSats,
-                        dateFormat = dateFormat,
-                        label = label,
-                        btcPrice = btcPrice,
-                        historicalBtcPrice =
-                            if (showHistoricalTxPrices) {
-                                historicalBtcPrices[tx.txid]
-                            } else {
-                                null
-                            },
-                        fiatCurrency = fiatCurrency,
-                        privacyMode = privacyMode,
-                        onClick = { selectedTransaction = tx },
-                    )
+                    // Search field
+                    if (isSearchActive) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        IbisSearchField(
+                            query = searchQuery,
+                            onQueryChange = { searchQuery = it },
+                            placeholder = stringResource(R.string.loc_0177e398),
+                            accent = BitcoinOrange,
+                            modifier = Modifier.fillMaxWidth(),
+                            trailingContent =
+                                if (isSearchFiltering) {
+                                    {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(16.dp),
+                                            color = BitcoinOrange,
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                if (!isSearching && walletState.isTransactionHistoryLoading) {
+                val visibleCount = visibleTransactions.size
+                val hasMore = visibleCount < totalCount
+                val showTransactionLoadingState =
+                    totalCount == 0 &&
+                        (
+                            walletState.isTransactionHistoryLoading ||
+                                (walletState.isSyncing && walletState.transactions.isEmpty())
+                        )
+
+                if (showTransactionLoadingState) {
                     item {
+                        SkeletonHistoryList(rows = 4)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text =
+                                walletState.syncProgress?.status
+                                    ?: if (walletState.isTransactionHistoryLoading) {
+                                        stringResource(R.string.loc_1ed8a5e9)
+                                    } else {
+                                        stringResource(R.string.loc_1817b4ae)
+                                    },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                } else if (totalCount == 0 && !isSearchFiltering) {
+                    item {
+                        // Empty state for transactions
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
@@ -976,64 +723,111 @@ fun BalanceScreen(
                                     containerColor = DarkCard,
                                 ),
                         ) {
-                            Row(
+                            Box(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        .padding(vertical = 48.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = BitcoinOrange,
-                                    strokeWidth = 2.dp,
-                                )
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
                                     Text(
-                                        text = stringResource(R.string.loc_54c6a9a6),
+                                        text =
+                                            if (isSearching) {
+                                                stringResource(R.string.loc_167ce23f)
+                                            } else {
+                                                stringResource(R.string.loc_a317d3d8)
+                                            },
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onBackground,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = stringResource(R.string.loc_c5f386a2),
-                                        style = MaterialTheme.typography.bodyMedium,
                                         color = TextSecondary,
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text =
+                                            if (isSearching) {
+                                                stringResource(R.string.loc_9febfd40)
+                                            } else if (walletState.isInitialized) {
+                                                stringResource(R.string.loc_2aebf14e)
+                                            } else {
+                                                stringResource(R.string.loc_2311c49c)
+                                            },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextSecondary.copy(alpha = 0.7f),
                                     )
                                 }
                             }
                         }
+                    }
+                } else {
+                    items(visibleTransactions, key = { it.txid }) { tx ->
+                        val label =
+                            LabelUtils.resolve(
+                                transactionLabels[tx.txid],
+                                tx.address?.let { addressLabels[it] },
+                            )
+
+                        TransactionItem(
+                            transaction = tx,
+                            useSats = useSats,
+                            dateFormat = dateFormat,
+                            label = label,
+                            btcPrice = btcPrice,
+                            historicalBtcPrice =
+                                if (showHistoricalTxPrices) {
+                                    historicalBtcPrices[tx.txid]
+                                } else {
+                                    null
+                                },
+                            fiatCurrency = fiatCurrency,
+                            privacyMode = privacyMode,
+                            onClick = { selectedTransaction = tx },
+                            modifier = Modifier.animateItem(),
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                     }
-                }
 
-                // Progressive "Show More" / "Show All" buttons
-                if (hasMore) {
-                    item {
-                        val remaining = totalCount - visibleCount
-                        TextButton(
-                            onClick = {
-                                displayLimit = if (displayLimit <= 25) {
-                                    100
-                                } else {
-                                    Int.MAX_VALUE
-                                }
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
-                        ) {
+                    if (!isSearching && walletState.isTransactionHistoryLoading) {
+                        item {
+                            SkeletonHistoryList(rows = 3)
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text =
-                                    if (displayLimit <= 25) {
-                                        "Show More"
-                                    } else {
-                                        "Show All ($remaining remaining)"
-                                    },
+                                text = stringResource(R.string.loc_c5f386a2),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary,
+                                modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                    }
+
+                    // Progressive "Show More" / "Show All" buttons
+                    if (hasMore) {
+                        item {
+                            val remaining = totalCount - visibleCount
+                            TextButton(
+                                onClick = {
+                                    displayLimit = if (displayLimit <= 25) {
+                                        100
+                                    } else {
+                                        Int.MAX_VALUE
+                                    }
+                                },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text =
+                                        if (displayLimit <= 25) {
+                                            stringResource(R.string.loc_0ee47e3c)
+                                        } else {
+                                            stringResource(R.string.common_show_all_remaining_format, remaining)
+                                        },
+                                    color = TextSecondary,
+                                )
+                            }
                         }
                     }
                 }
@@ -1045,7 +839,7 @@ fun BalanceScreen(
         }
     }
 
-    // QR Scanner Dialog — must be outside LazyColumn
+    // QR Scanner Dialog - must be outside LazyColumn
     if (showQrScanner) {
         QrScannerDialog(
             onCodeScanned = { code ->
@@ -1056,7 +850,7 @@ fun BalanceScreen(
         )
     }
 
-    // Quick Receive Dialog — must be outside LazyColumn
+    // Quick Receive Dialog - must be outside LazyColumn
     val quickReceiveAddress = walletState.currentAddress
     if (showQuickReceive && quickReceiveAddress != null) {
         QuickReceiveDialog(
@@ -1064,6 +858,56 @@ fun BalanceScreen(
             onDismiss = { showQuickReceive = false },
             accentColor = BitcoinOrange,
         )
+    }
+}
+
+/**
+ * Generic card shown on the Bitcoin balance screen while no wallet is loaded.
+ *
+ * Deliberately not a [LayerBalanceCard]: the privacy eye, sync chip and receive/scan
+ * tiles are meaningless without a wallet, so the empty state shows only the add-wallet
+ * action and a short hint.
+ */
+@Composable
+private fun EmptyWalletCard(
+    onAddWallet: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = DarkCard),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 140.dp)
+                    .padding(IbisSpacing.Xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.balance_no_wallet_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(IbisSpacing.Lg))
+            IbisPrimaryButton(
+                onClick = onAddWallet,
+                modifier = Modifier.heightIn(min = 48.dp),
+                accentColor = BitcoinOrange,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(stringResource(R.string.loc_c2677517))
+            }
+        }
     }
 }
 
@@ -1093,7 +937,7 @@ private fun Layer2RequiredPlaceholder(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                            .padding(horizontal = 16.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -1102,20 +946,20 @@ private fun Layer2RequiredPlaceholder(
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.loc_7821917a),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     IbisButton(
                         onClick = onOpenSettings,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.loc_a48e1208), style = MaterialTheme.typography.titleMedium)
                     }
@@ -1137,6 +981,7 @@ private fun TransactionItem(
     privacyMode: Boolean = false,
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val swapDetails = transaction.swapDetails
     val isReceived =
@@ -1151,10 +996,12 @@ private fun TransactionItem(
             transaction.timestamp?.let { formatBalanceTimestamp(it, dateFormat) }.orEmpty()
         }
     val effectiveBtcPrice = historicalBtcPrice ?: btcPrice
+    // Pending rows share the balance-card accent wash, in the pending color.
+    val statusTint = if (!transaction.isConfirmed) BitcoinOrange else null
 
     Card(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .combinedClickable(
                     onClick = onClick,
@@ -1170,6 +1017,7 @@ private fun TransactionItem(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .cardGlow(statusTint)
                     .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1206,34 +1054,28 @@ private fun TransactionItem(
                 )
             }
 
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
             // Details
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text =
-                            when {
-                                transaction.isSwapHistory || swapDetails != null ->
-                                    stringResource(R.string.loc_85a12a5f)
-                                isReceived -> stringResource(R.string.loc_301a5b91)
-                                else -> stringResource(R.string.loc_1af68597)
-                            },
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                }
+                Text(
+                    text =
+                        when {
+                            transaction.isSwapHistory || swapDetails != null ->
+                                stringResource(R.string.loc_85a12a5f)
+                            isReceived -> stringResource(R.string.loc_301a5b91)
+                            else -> stringResource(R.string.loc_1af68597)
+                        },
+                    style = IbisText.rowTitle,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                )
                 if (label != null) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        style = IbisText.rowSubtitle,
                         color = AccentTeal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1242,8 +1084,9 @@ private fun TransactionItem(
                 // Date and time
                 Text(
                     text = formattedTimestamp,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    style = IbisText.rowMeta,
                     color = TextSecondary,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
@@ -1257,30 +1100,30 @@ private fun TransactionItem(
                         val amount = formatAmount(absSats, useSats)
                         if (useSats) "$sign$amount sats" else "$sign$amount"
                     }
-                Text(
-                    text = amountText,
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isReceived) AccentGreen else AccentRed,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    softWrap = false,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!transaction.isConfirmed) {
+                        TxPendingIcon()
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = amountText,
+                        style = IbisText.rowTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isReceived) AccentGreen else AccentRed,
+                        textAlign = TextAlign.End,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        softWrap = false,
+                    )
+                }
                 // USD value
                 if (effectiveBtcPrice != null && effectiveBtcPrice > 0 && !privacyMode) {
                     val usdValue = (absSats.toDouble() / 100_000_000.0) * effectiveBtcPrice
+                    Spacer(modifier = Modifier.height(2.dp))
                     HistoricalFiatText(
                         text = formatFiat(usdValue, fiatCurrency),
                         isHistorical = historicalBtcPrice != null && historicalBtcPrice > 0,
                         tint = BitcoinOrange,
-                    )
-                }
-                if (!transaction.isConfirmed) {
-                    StatusBadge(
-                        label = stringResource(R.string.loc_1b684325),
-                        color = BitcoinOrange,
-                        modifier = Modifier.align(Alignment.End),
                     )
                 }
             }
@@ -1333,87 +1176,9 @@ private fun swapDisplayAmountSats(transaction: TransactionDetails): Long {
 }
 
 @Composable
-private fun swapProviderLabel(service: SwapService): String =
-    when (service) {
-        SwapService.BOLTZ -> stringResource(R.string.loc_3d1a0df5)
-        SwapService.SIDESWAP -> stringResource(R.string.loc_c6f76248)
-    }
+private fun swapProviderLabel(service: SwapService): String = stringResource(R.string.loc_c6f76248)
 
-private fun swapProviderColor(service: SwapService): Color =
-    when (service) {
-        SwapService.BOLTZ -> AccentBlue
-        SwapService.SIDESWAP -> AccentTeal
-    }
-
-@Composable
-private fun swapDepositLabel(details: LiquidSwapDetails): String =
-    when (details.direction) {
-        SwapDirection.BTC_TO_LBTC -> stringResource(R.string.loc_37a5c459)
-        SwapDirection.LBTC_TO_BTC -> stringResource(R.string.loc_53204016)
-    }
-
-@Composable
-private fun swapReceiveLabel(details: LiquidSwapDetails): String =
-    when (details.direction) {
-        SwapDirection.BTC_TO_LBTC -> stringResource(R.string.loc_8f9ee8e6)
-        SwapDirection.LBTC_TO_BTC -> stringResource(R.string.loc_a6feda9e)
-    }
-
-private fun swapPrimaryAmountColor(direction: SwapDirection): Color =
-    when (direction) {
-        SwapDirection.BTC_TO_LBTC -> BitcoinOrange
-        SwapDirection.LBTC_TO_BTC -> AccentTeal
-    }
-
-private fun swapExpectedReceiveColor(direction: SwapDirection): Color =
-    when (direction) {
-        SwapDirection.BTC_TO_LBTC -> AccentTeal
-        SwapDirection.LBTC_TO_BTC -> BitcoinOrange
-    }
-
-@Composable
-private fun swapDetailPrimaryAmountText(
-    transaction: TransactionDetails,
-    details: LiquidSwapDetails,
-    useSats: Boolean,
-    privacyMode: Boolean,
-): String? {
-    val asset = if (details.direction == SwapDirection.BTC_TO_LBTC) "BTC" else "L-BTC"
-    val amountSats =
-        when (details.role) {
-            LiquidSwapTxRole.FUNDING -> swapFundingAmountSats(transaction, details)
-            LiquidSwapTxRole.SETTLEMENT -> details.sendAmountSats.takeIf { it > 0L }
-        } ?: return null
-    return formatSwapAssetAmount(amountSats, asset, useSats, privacyMode)
-}
-
-@Composable
-private fun swapDetailExpectedReceiveText(
-    transaction: TransactionDetails,
-    details: LiquidSwapDetails,
-    useSats: Boolean,
-    privacyMode: Boolean,
-): String? {
-    val asset = if (details.direction == SwapDirection.BTC_TO_LBTC) "L-BTC" else "BTC"
-    val amountSats =
-        when (details.role) {
-            LiquidSwapTxRole.FUNDING -> details.expectedReceiveAmountSats.takeIf { it > 0L }
-            LiquidSwapTxRole.SETTLEMENT -> swapSettlementAmountSats(transaction, details)
-        } ?: return null
-    return formatSwapAssetAmount(amountSats, asset, useSats, privacyMode)
-}
-
-@Composable
-private fun formatSwapAssetAmount(
-    amountSats: Long,
-    asset: String,
-    useSats: Boolean,
-    privacyMode: Boolean,
-): String {
-    if (privacyMode) return HIDDEN_AMOUNT
-    val unit = if (useSats) stringResource(R.string.loc_9384ed0d) else "BTC"
-    return "${formatAmount(amountSats.toULong(), useSats)} $unit $asset"
-}
+private fun swapProviderColor(service: SwapService): Color = AccentTeal
 
 private fun truncateSwapDetailValue(
     value: String,
@@ -1457,7 +1222,7 @@ private fun SwapDetailCopyRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 amountText?.let {
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodyMedium,
@@ -1561,74 +1326,9 @@ private fun SwapDetailDirectionBadge(
     }
 }
 
-@Composable
-private fun TransactionFilterButton(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier =
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (isSelected) tint.copy(alpha = 0.16f) else DarkSurfaceVariant)
-                .clickable(onClick = onClick),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (isSelected) tint else TextSecondary,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
 
-private const val HIDDEN_AMOUNT = "****"
-
-@Composable
-private fun HistoricalFiatText(
-    text: String,
-    isHistorical: Boolean,
-    tint: Color,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
-) {
-    val style =
-        if (large) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Normal,
-            )
-        } else {
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
-        }
-    val iconSize = if (large) 18.dp else 14.dp
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (isHistorical) {
-            Icon(
-                imageVector = Icons.Default.Schedule,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-        Text(
-            text = text,
-            style = style,
-            color = TextSecondary,
-            textAlign = TextAlign.End,
-        )
-    }
-}
+// Grace period before concluding that a pull-to-refresh never started a sync.
+private const val PULL_REFRESH_START_GRACE_MS = 1_500L
 
 /**
  * Transaction Detail Dialog
@@ -1655,7 +1355,6 @@ fun TransactionDetailDialog(
     onSpeedUp: ((SpeedUpMethod, Double, String?) -> Unit)? = null,
     onSaveLabel: (String) -> Unit = {},
     onDeleteLabel: (() -> Unit)? = null,
-    boltzRescueMnemonic: String? = null,
     onHideFromHistory: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
@@ -1677,36 +1376,35 @@ fun TransactionDetailDialog(
     var showCopiedChangeAddress by remember { mutableStateOf(false) }
     var copiedSwapField by remember { mutableStateOf<String?>(null) }
     var swapDetailsExpanded by remember { mutableStateOf(false) }
-    var showRescueKeyDialog by remember { mutableStateOf(false) }
 
     // Auto-dismiss copy notifications after 3 seconds
     LaunchedEffect(showCopiedAmount) {
         if (showCopiedAmount) {
-            kotlinx.coroutines.delay(3000)
+            delay(3000.milliseconds)
             showCopiedAmount = false
         }
     }
     LaunchedEffect(showCopiedTxid) {
         if (showCopiedTxid) {
-            kotlinx.coroutines.delay(3000)
+            delay(3000.milliseconds)
             showCopiedTxid = false
         }
     }
     LaunchedEffect(showCopiedAddress) {
         if (showCopiedAddress) {
-            kotlinx.coroutines.delay(3000)
+            delay(3000.milliseconds)
             showCopiedAddress = false
         }
     }
     LaunchedEffect(showCopiedChangeAddress) {
         if (showCopiedChangeAddress) {
-            kotlinx.coroutines.delay(3000)
+            delay(3000.milliseconds)
             showCopiedChangeAddress = false
         }
     }
     LaunchedEffect(copiedSwapField) {
         if (copiedSwapField != null) {
-            kotlinx.coroutines.delay(3000)
+            delay(3000.milliseconds)
             copiedSwapField = null
         }
     }
@@ -1727,7 +1425,7 @@ fun TransactionDetailDialog(
     var isEditingLabel by remember { mutableStateOf(false) }
     var labelText by remember(label) { mutableStateOf(label ?: "") }
 
-    // State for fetched vsize from Electrum (fractional: weight/4.0)
+    // State for fetched vsize from Electrum (fractional - weight/4.0)
     var fetchedVsize by remember { mutableStateOf<Double?>(null) }
 
     // Fetch actual vsize from Electrum when dialog opens (for sent transactions with fee info)
@@ -1796,18 +1494,6 @@ fun TransactionDetailDialog(
         )
     }
 
-    if (
-        showRescueKeyDialog &&
-        swapDetails != null &&
-        shouldShowBoltzRescueKey(swapDetails.service, boltzRescueMnemonic)
-    ) {
-        BoltzRescueMnemonicDialog(
-            mnemonic = boltzRescueMnemonic.orEmpty(),
-            accentColor = BitcoinOrange,
-            onDismiss = { showRescueKeyDialog = false },
-        )
-    }
-
     // Speed Up dialog
     if (showSpeedUpDialog && speedUpMethod != null && onSpeedUp != null) {
         val dialogVsize = fetchedVsize ?: transaction.vsize
@@ -1859,7 +1545,7 @@ fun TransactionDetailDialog(
         )
     }
 
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties =
             DialogProperties(
@@ -1940,7 +1626,7 @@ fun TransactionDetailDialog(
                             imageVector = Icons.Default.Delete,
                             contentDescription = stringResource(R.string.transaction_history_hide_confirm),
                             tint = TextSecondary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Column(
@@ -2030,7 +1716,6 @@ fun TransactionDetailDialog(
                                     isHistorical = true,
                                     tint = BitcoinOrange,
                                     large = true,
-                                    modifier = Modifier.padding(top = 1.dp),
                                 )
                             }
                         }
@@ -2130,11 +1815,22 @@ fun TransactionDetailDialog(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary,
                                 )
-                                if (canOpenBlockExplorer) {
-                                    TransactionExplorerBadge(
-                                        tint = BitcoinOrange,
-                                        onClick = openBlockExplorer,
-                                    )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (transaction.isPayjoin) {
+                                        StatusBadge(
+                                            label = stringResource(R.string.payjoin_label),
+                                            color = BitcoinOrange,
+                                        )
+                                    }
+                                    if (canOpenBlockExplorer) {
+                                        TransactionExplorerBadge(
+                                            tint = BitcoinOrange,
+                                            onClick = openBlockExplorer,
+                                        )
+                                    }
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
@@ -2310,7 +2006,7 @@ fun TransactionDetailDialog(
                                             color = MaterialTheme.colorScheme.onBackground,
                                         )
                                         transaction.addressAmount?.let { amount ->
-                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text =
                                                     if (privacyMode) {
@@ -2392,7 +2088,7 @@ fun TransactionDetailDialog(
                                                 color = MaterialTheme.colorScheme.onBackground,
                                             )
                                             transaction.changeAmount?.let { amount ->
-                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Spacer(modifier = Modifier.height(4.dp))
                                                 Text(
                                                     text =
                                                         if (privacyMode) {
@@ -2485,7 +2181,7 @@ fun TransactionDetailDialog(
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onBackground,
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
                                 Text(
                                     text =
@@ -2517,13 +2213,15 @@ fun TransactionDetailDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             if (isEditingLabel) {
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = labelText,
                                     onValueChange = { labelText = it },
                                     placeholder = {
                                         Text(
                                             stringResource(R.string.loc_822c6f45),
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     singleLine = true,
@@ -2606,20 +2304,10 @@ fun TransactionDetailDialog(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         SwapDetailDirectionBadge(direction = details.direction)
-                                        if (shouldShowBoltzRescueKey(details.service, boltzRescueMnemonic)) {
-                                            BoltzRescueKeyButton(
-                                                onClick = { showRescueKeyDialog = true },
-                                            )
-                                        }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     SwapDetailCopyRow(
-                                        label =
-                                            if (details.service == SwapService.BOLTZ) {
-                                                stringResource(R.string.loc_12c49c0c)
-                                            } else {
-                                                stringResource(R.string.loc_1598922a)
-                                            },
+                                        label = stringResource(R.string.loc_1598922a),
                                         value = details.swapId,
                                         copyLabel = swapIdLabel,
                                         copied = copiedSwapField == "swap_id",
@@ -2631,54 +2319,38 @@ fun TransactionDetailDialog(
                                             copiedSwapField = "swap_id"
                                         },
                                     )
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     SwapDetailCopyRow(
-                                        label = swapDepositLabel(details),
+                                        label = swapDepositAddressLabel,
                                         value = details.depositAddress,
                                         copyLabel = swapDepositAddressLabel,
-                                        amountText =
-                                            swapDetailPrimaryAmountText(
-                                                transaction = transaction,
-                                                details = details,
-                                                useSats = useSats,
-                                                privacyMode = privacyMode,
-                                            ),
-                                        amountColor = swapPrimaryAmountColor(details.direction),
-                                        copied = copiedSwapField == "deposit_address",
+                                        copied = copiedSwapField == "swap_deposit_address",
                                         onCopy = {
                                             SecureClipboard.copyAndScheduleClear(
                                                 context,
                                                 details.depositAddress,
                                             )
-                                            copiedSwapField = "deposit_address"
+                                            copiedSwapField = "swap_deposit_address"
                                         },
                                     )
-                                    details.receiveAddress?.let { receiveAddress ->
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                    details.receiveAddress?.takeIf { it.isNotBlank() }?.let { receiveAddress ->
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         SwapDetailCopyRow(
-                                            label = swapReceiveLabel(details),
+                                            label = swapReceiveAddressLabel,
                                             value = receiveAddress,
                                             copyLabel = swapReceiveAddressLabel,
-                                            amountText =
-                                                swapDetailExpectedReceiveText(
-                                                    transaction = transaction,
-                                                    details = details,
-                                                    useSats = useSats,
-                                                    privacyMode = privacyMode,
-                                                ),
-                                            amountColor = swapExpectedReceiveColor(details.direction),
-                                            copied = copiedSwapField == "receive_address",
+                                            copied = copiedSwapField == "swap_receive_address",
                                             onCopy = {
                                                 SecureClipboard.copyAndScheduleClear(
                                                     context,
                                                     receiveAddress,
                                                 )
-                                                copiedSwapField = "receive_address"
+                                                copiedSwapField = "swap_receive_address"
                                             },
                                         )
                                     }
                                     details.refundAddress?.let { refundAddress ->
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         SwapDetailCopyRow(
                                             label = refundAddressLabel,
                                             value = refundAddress,
@@ -2698,7 +2370,7 @@ fun TransactionDetailDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
                 // Close button
@@ -2706,7 +2378,7 @@ fun TransactionDetailDialog(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
                 }
@@ -2720,76 +2392,6 @@ fun TransactionDetailDialog(
  * Tor Browser Error Dialog
  * Shows when Tor Browser is not installed but needed for onion addresses
  */
-@Composable
-private fun TorBrowserErrorDialog(onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-            ),
-    ) {
-        ProvideLocalizedResources {
-            Surface(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = DarkSurface,
-            ) {
-                Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // Warning icon
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.loc_9c1c9375),
-                    tint = AccentRed,
-                    modifier = Modifier.size(48.dp),
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Header
-                Text(
-                    text = stringResource(R.string.loc_3a15e5cd),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = stringResource(R.string.loc_71c1fcab),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = BorderColor)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Close button
-                IbisButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-        }
-    }
-}
 
 /**
  * Speed Up Transaction Dialog
@@ -2869,7 +2471,7 @@ internal fun SpeedUpDialog(
             resolvedCustomDestination != null
 
     // Estimated child tx vsize for CPFP (1 input + 1 output, conservative estimate)
-    // P2WPKH: ~110 vB, P2TR: ~111 vB, adding buffer for safety
+    // P2WPKH - ~110 vB, P2TR - ~111 vB, adding buffer for safety
     val estimatedChildVsize = 150L
 
     // Dust limit - use 546 sats (Bitcoin Core default, covers all output types)
@@ -2889,7 +2491,7 @@ internal fun SpeedUpDialog(
             }
             SpeedUpMethod.CPFP -> {
                 if (appliedFeeRate > 0.0) {
-                    // Package-aware: child pays target rate for parent+child vsize
+                    // Package-aware - child pays target rate for parent+child vsize
                     // minus the fee the parent already pays (matches cpfp()).
                     val parentVsize = vsize ?: 0.0
                     val parentFee = currentFee?.toLong() ?: 0L
@@ -2922,7 +2524,7 @@ internal fun SpeedUpDialog(
                 if (additionalCost == null || additionalCost <= 0) {
                     true
                 } else {
-                    // Need: totalFunds >= fee + dustLimit (to have valid change output)
+                    // Need - totalFunds >= fee + dustLimit (to have valid change output)
                     fundsForFee.toLong() >= additionalCost + dustLimit
                 }
             }
@@ -3009,7 +2611,7 @@ internal fun SpeedUpDialog(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(16.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.loc_85507fe1),
@@ -3096,7 +2698,7 @@ internal fun SpeedUpDialog(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(12.dp),
+                                    .padding(16.dp),
                         ) {
                             Text(
                                 text =
@@ -3254,7 +2856,7 @@ internal fun SpeedUpDialog(
                     ) {
                         Column {
                             Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = customDestinationInput,
                                 onValueChange = { customDestinationInput = it.trim() },
                                 modifier =
@@ -3265,6 +2867,8 @@ internal fun SpeedUpDialog(
                                     Text(
                                         text = stringResource(R.string.loc_a18fd453),
                                         color = TextSecondary.copy(alpha = 0.7f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 trailingIcon = {
@@ -3291,7 +2895,7 @@ internal fun SpeedUpDialog(
                                         cursorColor = BitcoinOrange,
                                     ),
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text =
                                     customDestinationError
@@ -3309,7 +2913,7 @@ internal fun SpeedUpDialog(
 
                 // Confirm button
                 val canConfirm = isValidFeeRate && canAfford && customDestinationError == null && hasValidCustomDestination
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         onConfirm(
                             appliedFeeRate,
@@ -3323,14 +2927,9 @@ internal fun SpeedUpDialog(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                     enabled = canConfirm,
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                            disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                        ),
+                    accentColor = BitcoinOrange,
                 ) {
                     Text(
                         text =
@@ -3343,7 +2942,7 @@ internal fun SpeedUpDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -3352,7 +2951,7 @@ internal fun SpeedUpDialog(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.loc_51bac044),
@@ -3414,7 +3013,7 @@ private fun DustReviewBanner(
                 Modifier
                     .fillMaxWidth()
                     .clickable(onClick = onReview)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(IbisSpacing.RowRoomy),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

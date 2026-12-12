@@ -3,7 +3,7 @@ package github.aeonbtc.ibiswallet.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,11 +26,12 @@ import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
- * Auto-disarm for HCE PSBT sharing. HCE is promiscuous — any nearby reader
- * receives the payload while armed — so sharing must never outlive the
+ * Auto-disarm for HCE PSBT sharing. HCE is promiscuous - any nearby reader
+ * receives the payload while armed - so sharing must never outlive the
  * user's intent. Screens also disarm on dispose, cancel, and navigation.
  */
 const val PSBT_HCE_SHARE_TIMEOUT_MS = 60_000L
@@ -42,7 +43,7 @@ const val PSBT_HCE_SHARE_TIMEOUT_MS = 60_000L
  * is the caller's job via [onDisarmTagSession].
  *
  * @param payloadBase64 PSBT to present (unsigned, partial, or signed).
- * @param sizeOk false when the payload exceeds the NFC size cap — renders the
+ * @param sizeOk false when the payload exceeds the NFC size cap - renders the
  * too-large note instead of the share button.
  * @param nfcShareAvailable HCE broadcast capability ([canBroadcast]).
  * @param shareArmed hoisted armed state owned by the caller.
@@ -59,7 +60,7 @@ fun PsbtNfcShareSection(
 ) {
     LaunchedEffect(shareArmed, mainActivity) {
         if (shareArmed) {
-            delay(PSBT_HCE_SHARE_TIMEOUT_MS)
+            delay(PSBT_HCE_SHARE_TIMEOUT_MS.milliseconds)
             mainActivity?.disarmPsbtHceShare()
             onShareArmedChange(false)
         }
@@ -91,7 +92,7 @@ fun PsbtNfcShareSection(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .heightIn(min = 48.dp),
             shape = RoundedCornerShape(8.dp),
             border = BorderStroke(1.dp, BorderColor),
         ) {

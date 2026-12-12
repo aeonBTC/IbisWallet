@@ -27,6 +27,17 @@ data class IbisThemeColors(
     val surface: Color,
     val surfaceVariant: Color,
     val card: Color,
+    /**
+     * Alpha of the accent wash painted across the top-left of layer balance cards.
+     * Kept low on AMOLED so pure black stays pure black.
+     */
+    val cardGlowAlpha: Float,
+    /**
+     * Alpha of the accent wash painted on a history row whose movement is pending
+     * or failed. Stronger than [cardGlowAlpha] so the row state reads at a glance,
+     * but still scaled down on AMOLED so black stays near-black.
+     */
+    val historyRowGlowAlpha: Float,
 )
 
 val StandardIbisThemeColors =
@@ -35,6 +46,8 @@ val StandardIbisThemeColors =
         surface = StandardDarkSurface,
         surfaceVariant = StandardDarkSurfaceVariant,
         card = StandardDarkCard,
+        cardGlowAlpha = 0.10f,
+        historyRowGlowAlpha = 0.24f,
     )
 
 val AmoledIbisThemeColors =
@@ -43,6 +56,8 @@ val AmoledIbisThemeColors =
         surface = AmoledSurface,
         surfaceVariant = AmoledSurfaceVariant,
         card = AmoledCard,
+        cardGlowAlpha = 0.05f,
+        historyRowGlowAlpha = 0.12f,
     )
 
 val LocalIbisThemeColors = staticCompositionLocalOf { StandardIbisThemeColors }
@@ -82,10 +97,15 @@ val TorPurple = Color(0xFF9B59B6)
 // Dedicated Lightning accent
 val LightningYellow = Color(0xFFEEB311)
 
-// Layer 2 accents — muted palette matching ArkRust weight
+// Layer 2 accents - muted palette matching ArkRust weight
 val LiquidTeal = Color(0xFF4A8F86)
 val SparkPurple = Color(0xFF6B5A8F)
-// Ark — muted red, distinct from ErrorRed and BitcoinOrange
+
+// Balance-card wash for Spark. SparkPurple is a blue-violet, and the card base is also
+// blue-grey, so at the shared glow alpha it only lightens the card instead of tinting it.
+// This brighter, magenta-leaning sibling keeps the wash reading as violet.
+val SparkPurpleLight = Color(0xFFB96BDD)
+// Ark - muted red, distinct from ErrorRed and BitcoinOrange
 val ArkRust = Color(0xFFB05A52)
 
 // Drawer menu icon accent - muted orange

@@ -6,24 +6,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -41,25 +36,18 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Undo
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -81,20 +69,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
@@ -112,13 +96,23 @@ import github.aeonbtc.ibiswallet.data.repository.ArkDepositPolicy
 import github.aeonbtc.ibiswallet.localization.ProvideLocalizedResources
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
-import github.aeonbtc.ibiswallet.ui.components.BalanceAmountText
+import github.aeonbtc.ibiswallet.ui.components.ArkMarkIcon
+import github.aeonbtc.ibiswallet.ui.components.cardGlow
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
+import github.aeonbtc.ibiswallet.ui.components.HIDDEN_AMOUNT
+import github.aeonbtc.ibiswallet.ui.components.HistoricalFiatText
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
-import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCard
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardActions
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardState
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.QuickReceiveDialog
+import github.aeonbtc.ibiswallet.ui.components.ScaledDialog
 import github.aeonbtc.ibiswallet.ui.components.TransactionHistoryHideAllDialog
+import github.aeonbtc.ibiswallet.ui.components.TxFailedIcon
+import github.aeonbtc.ibiswallet.ui.components.TxPendingIcon
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
@@ -129,14 +123,18 @@ import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.ArkExplorer
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.startActivityWithTaskFallback
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.time.Instant
@@ -145,7 +143,6 @@ import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.abs
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArkBalanceScreen(
     arkState: ArkWalletState,
@@ -162,6 +159,8 @@ fun ArkBalanceScreen(
     layer1BlockHeight: UInt? = null,
     mempoolUrl: String = "https://mempool.space",
     mempoolServer: String = SecureStorage.MEMPOOL_SPACE,
+    arkExplorer: String = SecureStorage.ARK_EXPLORER_RBITCOIN,
+    arkExplorerUrl: String = ArkExplorer.BASE_URL,
     movementLabels: Map<String, String>,
     /** Labels saved on the receive screen, keyed by address/invoice. Shown when no movement label exists. */
     addressLabels: Map<String, String> = emptyMap(),
@@ -178,6 +177,12 @@ fun ArkBalanceScreen(
     onOpenArkBackup: () -> Unit = onOpenLifecycle,
     onQuickRefreshVtxos: () -> Unit = {},
     isDbBackupProtected: Boolean = false,
+    /**
+     * Auto-backup is armed (toggle on + folder linked) and has already written at
+     * least one snapshot. The wallet is protected automatically, so the required
+     * popup stays hidden even when the newest movement postdates the last write.
+     */
+    autoDbBackupManaged: Boolean = false,
     /** Process-lifetime dismiss (survives leaving Balance); clears on app restart. */
     backupAlertDismissed: Boolean = false,
     onDismissBackupAlert: () -> Unit = {},
@@ -185,7 +190,7 @@ fun ArkBalanceScreen(
     refreshAlertSnoozed: Boolean = false,
     onSnoozeRefreshAlert: () -> Unit = {},
     autoRefreshEnabled: Boolean = false,
-    /** True while a mailbox rescan is running — the Manage cog shows a spinner. */
+    /** True while a mailbox rescan is running - the Manage cog shows a spinner. */
     isMailboxRescanning: Boolean = false,
     /** Open Manage → Boarding tab for unboarded on-chain funds. */
     onOpenBoarding: () -> Unit = onOpenLifecycle,
@@ -205,7 +210,7 @@ fun ArkBalanceScreen(
     var showLightningTransactions by remember { mutableStateOf(false) }
     var showBitcoinTransactions by remember { mutableStateOf(false) }
     val pullToRefreshState = rememberPullToRefreshState()
-    // NFC reader mode: tapping a tag routes through pendingSendInput.
+    // NFC reader mode - tapping a tag routes through pendingSendInput.
     val arkBalanceNfcContext = LocalContext.current
     val mainActivity = arkBalanceNfcContext as? MainActivity
     val nfcReaderOwner = remember { Any() }
@@ -223,16 +228,20 @@ fun ArkBalanceScreen(
     val needsBackupAlert =
         arkState.isInitialized &&
             arkState.hasVtxoActivity &&
-            !isDbBackupProtected
+            !isDbBackupProtected &&
+            // Auto-backup writes a snapshot a few seconds after activity; don't
+            // raise the "back up now" popup in that window, or on a cold start
+            // where the newest synthetic movement simply postdates the last write.
+            !autoDbBackupManaged
     // Checkbox is local; dismiss flag is process-lifetime from ViewModel (app restart only).
     var backupRiskAcknowledged by remember(arkState.walletId) { mutableStateOf(false) }
-    // Local session guard: hides synchronously on Later/Back up so the popup only spawns
+    // Local session guard - hides synchronously on Later/Back up so the popup only spawns
     // once per walletId per session, even if the parent dismiss flag lags a frame.
     var backupDismissedLocally by remember(arkState.walletId) { mutableStateOf(false) }
     val showBackupRequiredDialog = needsBackupAlert && !backupAlertDismissed && !backupDismissedLocally
     // Recommended (not yet due) can be dismissed this session; due / near-expiry cannot.
     var refreshAlertDismissed by remember(arkState.walletId) { mutableStateOf(false) }
-    // Expired-but-unswept VTXOs need action: cooperative refresh may still
+    // Expired-but-unswept VTXOs need action - cooperative refresh may still
     // succeed, unilateral exit is guaranteed. They force the blocking alert
     // regardless of auto-refresh or pending rounds.
     val hasExpiredVtxos = arkState.hasExpiredVtxos
@@ -249,7 +258,7 @@ fun ArkBalanceScreen(
         hasExpiredVtxos ||
             arkState.needsRefresh ||
             (blocksUntilRefresh != null && blocksUntilRefresh <= ARK_REFRESH_BLOCKING_BLOCKS)
-    // A refresh submitted for the next ASP round already covers the due VTXOs —
+    // A refresh submitted for the next ASP round already covers the due VTXOs -
     // don't keep nagging with the optional heads-up. When the soon signal comes
     // only from blocksUntilRequiredRefresh (due lists empty), any tracked pending
     // refresh means the user already acted.
@@ -350,7 +359,7 @@ fun ArkBalanceScreen(
                 }
             }
         }
-    // Fatal-proofing: LazyColumn keys throw on duplicates, so collapse here
+    // Fatal-proofing - LazyColumn keys throw on duplicates, so collapse here
     // regardless of upstream guarantees (cached/journaled paints, Bark dupes).
     val paintSafeMovements =
         remember(filteredMovements) {
@@ -400,9 +409,6 @@ fun ArkBalanceScreen(
             dismissEnabled = backupRiskAcknowledged,
             confirmColor = ArkRust,
             maxWidth = 720.dp,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-            bottomSpacing = 20.dp,
-            actionHeight = 48.dp,
             titleStyle = MaterialTheme.typography.titleLarge,
             actionTextStyle = MaterialTheme.typography.bodyLarge,
             properties =
@@ -429,14 +435,14 @@ fun ArkBalanceScreen(
                     color = ErrorRed.copy(alpha = 0.10f),
                     border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(IbisSpacing.RowRoomy)) {
                         Text(
                             text = stringResource(R.string.ark_backup_required_status),
                             style = MaterialTheme.typography.titleMedium,
                             color = ErrorRed,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = stringResource(R.string.ark_backup_required_message),
                             style = MaterialTheme.typography.bodyLarge,
@@ -444,7 +450,7 @@ fun ArkBalanceScreen(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier =
                         Modifier
@@ -477,7 +483,11 @@ fun ArkBalanceScreen(
         val accent = if (refreshIsBlocking) ErrorRed else WarningYellow
         val blocksSuffix =
             if (blocksUntilRefresh != null) {
-                stringResource(R.string.ark_refresh_required_blocks_suffix, blocksUntilRefresh)
+                pluralStringResource(
+                    R.plurals.ark_refresh_required_blocks_suffix,
+                    blocksUntilRefresh,
+                    blocksUntilRefresh,
+                )
             } else {
                 ""
             }
@@ -501,9 +511,6 @@ fun ArkBalanceScreen(
             dismissEnabled = true,
             confirmColor = ArkRust,
             maxWidth = 720.dp,
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 22.dp),
-            bottomSpacing = 20.dp,
-            actionHeight = 48.dp,
             titleStyle = MaterialTheme.typography.titleLarge,
             actionTextStyle = MaterialTheme.typography.bodyLarge,
             properties =
@@ -530,7 +537,7 @@ fun ArkBalanceScreen(
                     color = accent.copy(alpha = 0.10f),
                     border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(modifier = Modifier.padding(IbisSpacing.RowRoomy)) {
                         Text(
                             text =
                                 if (hasExpiredVtxos) {
@@ -544,12 +551,13 @@ fun ArkBalanceScreen(
                             color = accent,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text =
                                 if (hasExpiredVtxos) {
-                                    stringResource(
-                                        R.string.ark_expired_required_message,
+                                    pluralStringResource(
+                                        R.plurals.ark_expired_required_message,
+                                        refreshDueCount,
                                         refreshDueCount,
                                         if (privacyMode) {
                                             ARK_HIDDEN_AMOUNT
@@ -633,6 +641,8 @@ fun ArkBalanceScreen(
             ownArkAddress = arkState.currentAddress,
             mempoolUrl = mempoolUrl,
             mempoolServer = mempoolServer,
+            arkExplorer = arkExplorer,
+            arkExplorerUrl = arkExplorerUrl,
             onSaveLabel = { onSaveMovementLabel(movement.id, it) },
             onHideFromHistory = { movementPendingDelete = movement },
             onDismiss = { selectedMovement = null },
@@ -682,6 +692,70 @@ fun ArkBalanceScreen(
                 )
             }
 
+            // Funds that are owned but not currently spendable - in-flight
+            // refresh/board/exit sats plus VTXOs that need a refresh before they
+            // can be sent again (bark 0.8.0 keeps those out of spendableSats).
+            // Surfaced so a mid-refresh/expired balance never reads as missing
+            // money.
+            val pendingSummary = arkPendingBalanceSummary(arkState)
+            val pendingTotal = pendingSummary.totalSats
+            if (pendingTotal > 0L) {
+                val pendingFormatRes =
+                    when (pendingSummary.kind) {
+                        ArkPendingKind.REFRESH -> R.string.ark_balance_pending_refresh_format
+                        ArkPendingKind.BOARDING -> R.string.ark_balance_pending_boarding_format
+                        ArkPendingKind.EXIT -> R.string.ark_balance_pending_exit_format
+                        ArkPendingKind.SEND -> R.string.ark_balance_pending_send_format
+                        ArkPendingKind.OFFBOARD -> R.string.ark_balance_pending_offboard_format
+                        ArkPendingKind.MIXED -> R.string.ark_balance_pending_format
+                    }
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(containerColor = DarkCard),
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(IbisSpacing.RowStandard),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(ArkRust),
+                            )
+                            Text(
+                                text =
+                                    if (privacyMode) {
+                                        stringResource(pendingFormatRes, ARK_HIDDEN_AMOUNT)
+                                    } else {
+                                        stringResource(
+                                            pendingFormatRes,
+                                            formatAmount(
+                                                pendingTotal.toULong(),
+                                                useSats,
+                                                includeUnit = true,
+                                            ),
+                                        )
+                                    },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ArkRust,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
             val hasUnboardedOnchain =
                 arkState.onchainTotalSats > 0L || arkState.onchainUtxos.isNotEmpty()
             if (hasUnboardedOnchain) {
@@ -699,7 +773,7 @@ fun ArkBalanceScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(IbisSpacing.RowStandard),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -746,7 +820,7 @@ fun ArkBalanceScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(IbisSpacing.Sm))
                 val manageVtxosColor =
                     if (arkState.isInitialized) {
                         ArkRust
@@ -764,7 +838,7 @@ fun ArkBalanceScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_f61cc0f6),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = IbisText.rowTitleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         if (arkState.movements.isNotEmpty()) {
@@ -823,7 +897,7 @@ fun ArkBalanceScreen(
                                     imageVector = Icons.Default.Settings,
                                     contentDescription = stringResource(R.string.ark_refresh_exit_button),
                                     tint = manageVtxosColor,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -880,26 +954,12 @@ fun ArkBalanceScreen(
                 }
                 if (isSearchActive) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                    IbisSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.ark_search_history_placeholder),
+                        accent = ArkRust,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.ark_search_history_placeholder),
-                                color = TextSecondary.copy(alpha = 0.5f),
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = ArkRust,
-                                unfocusedBorderColor = BorderColor,
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                cursorColor = ArkRust,
-                            ),
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -996,6 +1056,7 @@ fun ArkBalanceScreen(
                             arkState.requiredBoardConfirmations
                                 ?: ARK_BOARD_REQUIRED_CONFIRMATIONS,
                         onClick = { selectedMovement = movement },
+                        modifier = Modifier.animateItem(),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                 }
@@ -1030,243 +1091,63 @@ private fun ArkBalanceCard(
     isNfcReaderActive: Boolean = false,
     nfcReaderState: NfcReaderUiState = NfcReaderUiState.Inactive,
 ) {
-    Card(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(140.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = DarkCard),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(10.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 32.dp)
-                        .padding(bottom = 4.dp)
-                        .align(Alignment.TopCenter),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .size(32.dp)
-                            .align(Alignment.CenterStart)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(DarkSurfaceVariant)
-                            .pointerInput(privacyMode) {
-                                awaitEachGesture {
-                                    awaitFirstDown(requireUnconsumed = false)
-                                    if (privacyMode) {
-                                        val releasedBeforeReveal =
-                                            withTimeoutOrNull(350L) {
-                                                waitForUpOrCancellation()
-                                            } != null
-                                        if (!releasedBeforeReveal) {
-                                            onTogglePrivacy()
-                                            waitForUpOrCancellation()
-                                        }
-                                    } else {
-                                        waitForUpOrCancellation()?.let {
-                                            onTogglePrivacy()
-                                        }
-                                    }
-                                }
-                            },
-                ) {
-                    Icon(
-                        imageVector =
-                            if (privacyMode) {
-                                Icons.Default.VisibilityOff
-                            } else {
-                                Icons.Default.Visibility
-                            },
-                        contentDescription = stringResource(R.string.loc_990bb023),
-                        tint = if (privacyMode) ArkRust else TextSecondary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-
-                val syncEnabled = arkState.isInitialized && !arkState.isSyncing
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .size(32.dp)
-                            .align(Alignment.CenterEnd)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(DarkSurfaceVariant)
-                            .clickable(enabled = syncEnabled) { onRefresh() },
-                ) {
-                    if (arkState.isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = ArkRust,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = stringResource(R.string.loc_8c195a44),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-
-                if (isNfcReaderActive) {
-                    val nfcStatusLabel =
-                        when (nfcReaderState) {
-                            NfcReaderUiState.Inactive,
-                            NfcReaderUiState.Ready,
-                            -> stringResource(R.string.nfc_status_ready)
-                            NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
-                            NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
-                        }
-                    val nfcStatusColor =
-                        if (nfcReaderState == NfcReaderUiState.Detecting) {
-                            ArkRust
-                        } else {
-                            SuccessGreen
-                        }
-                    NfcStatusIndicator(
-                        label = nfcStatusLabel,
-                        contentDescription = nfcStatusLabel,
-                        modifier = Modifier.align(Alignment.Center),
-                        color = nfcStatusColor,
-                    )
-                }
+    val nfcStatusLabel =
+        if (isNfcReaderActive) {
+            when (nfcReaderState) {
+                NfcReaderUiState.Inactive,
+                NfcReaderUiState.Ready,
+                -> stringResource(R.string.nfc_status_ready)
+                NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
+                NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
             }
-
-            // Funds that are owned but not currently spendable: in-flight
-            // refresh/board/exit sats plus VTXOs that need a refresh before they
-            // can be sent again (bark 0.8.0 keeps those out of spendableSats).
-            // Surfaced so a mid-refresh/expired header never reads as missing
-            // money.
-            val pendingSummary = arkPendingBalanceSummary(arkState)
-            val pendingTotal = pendingSummary.totalSats
-
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                // Boarded Ark only (spendable VTXOs). Unboarded on-chain is the boarding banner.
-                val displaySats = arkState.spendableSats
-                BalanceAmountText(
-                    amountText =
-                        if (privacyMode) {
-                            ARK_HIDDEN_AMOUNT
-                        } else if (useSats) {
-                            formatAmount(displaySats.toULong(), true)
-                        } else {
-                            formatAmount(displaySats.toULong(), false)
-                        },
-                    showBtcSymbol = !privacyMode && !useSats,
-                    showSatsUnit = !privacyMode && useSats,
-                    onClick = onToggleDenomination,
-                )
-                if (btcPrice != null && btcPrice > 0) {
-                    val fiatValue = (displaySats.toDouble() / 100_000_000.0) * btcPrice
-                    Text(
-                        text =
-                            if (privacyMode) {
-                                ARK_HIDDEN_AMOUNT
-                            } else {
-                                formatFiat(fiatValue, fiatCurrency)
-                            },
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                        color = TextSecondary,
-                    )
-                }
-            }
-
-            // Bottom control strip: QR corners only.
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 32.dp)
-                        .align(Alignment.BottomCenter),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(DarkSurfaceVariant)
-                            .clickable(enabled = arkState.isInitialized) { onQuickReceive() },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCode,
-                        contentDescription = stringResource(R.string.loc_a397da3c),
-                        tint = ArkRust,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-
-                if (pendingTotal > 0L) {
-                    val pendingFormatRes =
-                        when (pendingSummary.kind) {
-                            ArkPendingKind.REFRESH -> R.string.ark_balance_pending_refresh_format
-                            ArkPendingKind.BOARDING -> R.string.ark_balance_pending_boarding_format
-                            ArkPendingKind.EXIT -> R.string.ark_balance_pending_exit_format
-                            ArkPendingKind.SEND -> R.string.ark_balance_pending_send_format
-                            ArkPendingKind.OFFBOARD -> R.string.ark_balance_pending_offboard_format
-                            ArkPendingKind.MIXED -> R.string.ark_balance_pending_format
-                        }
-                    Text(
-                        text =
-                            if (privacyMode) {
-                                stringResource(pendingFormatRes, "****")
-                            } else {
-                                stringResource(
-                                    pendingFormatRes,
-                                    formatAmount(pendingTotal.toULong(), useSats, includeUnit = true),
-                                )
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ArkRust,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .padding(top = 4.dp, start = 8.dp, end = 8.dp),
-                    )
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier =
-                        Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(DarkSurfaceVariant)
-                            .clickable(enabled = arkState.isInitialized) { onScan() },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.QrCodeScanner,
-                        contentDescription = stringResource(R.string.loc_60129540),
-                        tint = ArkRust,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
+        } else {
+            null
         }
-    }
+    // Boarded Ark only (spendable VTXOs). Unboarded on-chain is the boarding banner.
+    val displaySats = arkState.spendableSats
+    LayerBalanceCard(
+        state =
+            LayerBalanceCardState(
+                amountSats = displaySats,
+                useSats = useSats,
+                privacyMode = privacyMode,
+                accentColor = ArkRust,
+                fiatText =
+                    if (btcPrice != null && btcPrice > 0) {
+                        if (privacyMode) {
+                            HIDDEN_AMOUNT
+                        } else {
+                            formatFiat(
+                                (displaySats.toDouble() / 100_000_000.0) * btcPrice,
+                                fiatCurrency,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                isSyncEnabled = arkState.isInitialized,
+                isSyncing = arkState.isSyncing,
+                nfcLabel = nfcStatusLabel,
+                nfcColor =
+                    if (nfcReaderState == NfcReaderUiState.Detecting) {
+                        ArkRust
+                    } else {
+                        SuccessGreen
+                    },
+                animationKey = arkState.walletId,
+            ),
+        actions =
+            LayerBalanceCardActions(
+                onToggleDenomination = onToggleDenomination,
+                onTogglePrivacy = onTogglePrivacy,
+                onSync = onRefresh,
+                onQuickReceive = onQuickReceive,
+                onScan = onScan,
+                privacyToggleEnabled = arkState.isInitialized,
+                quickReceiveEnabled = arkState.isInitialized,
+                scanEnabled = arkState.isInitialized,
+            ),
+    )
 }
 
 /** Within this many blocks of required refresh, the popup cannot be dismissed. */
@@ -1288,6 +1169,7 @@ private fun ArkMovementRow(
     layer1Transactions: List<TransactionDetails> = emptyList(),
     requiredBoardConfirmations: Int = ARK_BOARD_REQUIRED_CONFIRMATIONS,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val amount = movement.displayBalanceSats()
     val isRecoveredL1 = ArkDepositPolicy.isRecoveredOnchainMovement(movement)
@@ -1298,7 +1180,7 @@ private fun ArkMovementRow(
     val isRefresh = arkMovementIsRefresh(movement)
     val isUnfinishedBoard = arkMovementIsUnfinishedBoardDeposit(movement)
     // Boarding only starts once Bark has a board tx for the funding. Before that
-    // the funding is a plain L1 UTXO — never hold it to the ASP board threshold.
+    // the funding is a plain L1 UTXO - never hold it to the ASP board threshold.
     val hasBoardTx = !movement.boardTxid.isNullOrBlank()
     val boardingStarted =
         hasBoardTx || movement.status.equals("boarding", ignoreCase = true)
@@ -1306,7 +1188,7 @@ private fun ArkMovementRow(
         isBoardDeposit &&
             isReceive &&
             !boardingStarted
-    // Pre-board funding follows regular L1 rules: a linked confirmed L1 tx or
+    // Pre-board funding follows regular L1 rules - a linked confirmed L1 tx or
     // 1+ Esplora funding confs counts as confirmed (external deposits have no
     // linked L1 row, only funding depth).
     val preBoardRowConfirmed =
@@ -1315,6 +1197,20 @@ private fun ArkMovementRow(
         movement.requiredBoardConfirmations?.takeIf { it >= 0 }
             ?: requiredBoardConfirmations.takeIf { it >= 0 }
             ?: ARK_BOARD_REQUIRED_CONFIRMATIONS
+    // Compact badge depth - the board tx is what the ASP counts, so show X/Y
+    // instead of a bare "Pending" while a manual (two-tx) board confirms.
+    val boardProgressLabel =
+        if (isBoardDeposit && isReceive && boardingStarted) {
+            ArkDepositPolicy.progressConfirmations(
+                boardTxid = movement.boardTxid,
+                boardConfirmations = movement.boardConfirmations,
+                fundingConfirmations = movement.fundingConfirmations,
+            )?.let { confs ->
+                ArkDepositPolicy.boardProgressLabel(confs, requiredConfs) ?: "0/$requiredConfs"
+            }
+        } else {
+            null
+        }
     // Boarding-phase deposits stay pending until the board tx hits ASP confs.
     // Pre-board funding follows regular L1 rules (see isPreBoardRow above).
     val boardDepositConfsMet =
@@ -1325,27 +1221,35 @@ private fun ArkMovementRow(
                 boardConfirmations = movement.boardConfirmations,
                 requiredBoardConfirmations = requiredConfs,
             )
+    // Mirror the detail sheet exactly: a completed board (status Successful /
+    // completedAt set) must not fall back to the pre-board "awaiting L1" branch.
+    // The old form only checked preBoardRowConfirmed, so a finished manual board
+    // whose funding depth was no longer attached kept a Pending badge forever.
     val isPending =
-        if (isPreBoardRow) {
-            !isRecoveredL1 && !isFailed && !preBoardRowConfirmed
-        } else {
-            !isRecoveredL1 &&
-                !boardDepositConfsMet &&
-                (
-                    arkMovementIsPending(movement) ||
-                        (isBoardDeposit && isReceive && movement.boardTxid.isNullOrBlank())
-                ) &&
-                !isFailed &&
-                !(
-                    !isBoardDeposit &&
-                        layer1Confirmed &&
-                        arkMovementRail(movement) == ArkHistoryRail.BITCOIN
-                )
+        when {
+            isFailed || isRecoveredL1 -> false
+            isPreBoardRow -> arkMovementIsPending(movement) && !preBoardRowConfirmed
+            isUnfinishedBoard -> !boardDepositConfsMet
+            else ->
+                arkMovementIsPending(movement) &&
+                    !(
+                        !isBoardDeposit &&
+                            layer1Confirmed &&
+                            arkMovementRail(movement) == ArkHistoryRail.BITCOIN
+                    )
+        }
+
+    // Pending rows carry the pending wash, failed rows the error wash.
+    val statusTint =
+        when {
+            isFailed -> ErrorRed
+            isPending -> BitcoinOrange
+            else -> null
         }
     val icon =
         when {
             isRefresh -> Icons.Default.Sync
-            isRecoveredL1 -> Icons.Default.Undo
+            isRecoveredL1 -> Icons.AutoMirrored.Filled.Undo
             isReceive -> Icons.AutoMirrored.Filled.CallReceived
             else -> Icons.AutoMirrored.Filled.CallMade
         }
@@ -1382,7 +1286,7 @@ private fun ArkMovementRow(
 
     Card(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
@@ -1392,6 +1296,7 @@ private fun ArkMovementRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .cardGlow(statusTint)
                     .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1423,7 +1328,7 @@ private fun ArkMovementRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
+                        style = IbisText.rowTitle,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         modifier = Modifier.weight(1f, fill = false),
@@ -1434,91 +1339,66 @@ private fun ArkMovementRow(
                 if (!label.isNullOrBlank() && label != title) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        style = IbisText.rowSubtitle,
                         color = ArkRust,
                         maxLines = 1,
                     )
                 }
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    style = IbisText.rowMeta,
                     color = TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text =
-                        if (privacyMode) {
-                            ARK_HIDDEN_AMOUNT
-                        } else if (isFailed || isRecoveredL1) {
-                            formatAmount(absAmount, useSats, includeUnit = true)
-                        } else {
-                            "${if (isReceive) "+" else "-"}${formatAmount(absAmount, useSats, includeUnit = true)}"
-                        },
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = amountColor,
-                    textAlign = TextAlign.End,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        isFailed -> TxFailedIcon()
+                        isPending -> TxPendingIcon()
+                    }
+                    if (isFailed || isPending) {
+                        Spacer(modifier = Modifier.size(4.dp))
+                    }
+                    Text(
+                        text =
+                            if (privacyMode) {
+                                ARK_HIDDEN_AMOUNT
+                            } else if (isFailed || isRecoveredL1) {
+                                formatAmount(absAmount, useSats, includeUnit = true)
+                            } else {
+                                "${if (isReceive) "+" else "-"}${formatAmount(absAmount, useSats, includeUnit = true)}"
+                            },
+                        style = IbisText.rowTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = amountColor,
+                        textAlign = TextAlign.End,
+                    )
+                }
                 val effectiveBtcPrice = historicalBtcPrice ?: btcPrice
                 if (!privacyMode && effectiveBtcPrice != null && effectiveBtcPrice > 0) {
-                    ArkHistoricalFiatText(
+                    Spacer(modifier = Modifier.height(2.dp))
+                    HistoricalFiatText(
                         text = formatFiat(abs(amount) / 100_000_000.0 * effectiveBtcPrice, fiatCurrency),
                         isHistorical = historicalBtcPrice != null && historicalBtcPrice > 0,
                     )
                 }
-                when {
-                    isFailed ->
-                        ArkPendingBadge(
-                            text = arkMovementDisplayStatus(movement.status),
-                            color = ErrorRed,
+                // Board confirmations stay visible under the timer mark.
+                if (isPending) {
+                    boardProgressLabel?.let {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = it,
+                            style = IbisText.rowMeta,
+                            color = TextSecondary,
                         )
-                    isPending ->
-                        ArkPendingBadge(text = stringResource(R.string.loc_1b684325))
+                    }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ArkHistoricalFiatText(
-    text: String,
-    isHistorical: Boolean,
-    large: Boolean = false,
-) {
-    val style =
-        if (large) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Normal,
-            )
-        } else {
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
-        }
-    val iconSize = if (large) 18.dp else 14.dp
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (isHistorical) {
-            Icon(
-                imageVector = Icons.Default.Schedule,
-                contentDescription = null,
-                tint = BitcoinOrange,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-        Text(
-            text = text,
-            color = TextSecondary,
-            style = style,
-            textAlign = TextAlign.End,
-        )
     }
 }
 
@@ -1578,71 +1458,6 @@ private fun ArkHistoryMarkFilterButton(
     }
 }
 
-/** Ark mark: distinctive Unicode A (not a plain Latin-A monogram). */
-@Composable
-private fun ArkMarkIcon(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    // Math double-struck 𝔸 has uneven metrics; fill the box and nudge for optical center.
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier,
-    ) {
-        Text(
-            text = "\uD835\uDD38",
-            color = tint,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .wrapContentSize(Alignment.Center)
-                    .offset(y = (-1.5).dp),
-            style =
-                TextStyle(
-                    color = tint,
-                    // ~match 20dp Material icon visual weight inside the same chip.
-                    fontSize = 20.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle =
-                        LineHeightStyle(
-                            alignment = LineHeightStyle.Alignment.Center,
-                            trim = LineHeightStyle.Trim.Both,
-                        ),
-                ),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
-    }
-}
-
-@Composable
-private fun ArkPendingBadge(
-    text: String,
-    color: Color = BitcoinOrange,
-) {
-    Box(
-        modifier =
-            Modifier
-                .padding(top = 2.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(color.copy(alpha = 0.16f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
-            color = color,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
-        )
-    }
-}
 
 private enum class ArkHistoryRail {
     BITCOIN,
@@ -1730,6 +1545,11 @@ private fun arkMovementIsUnilateralExit(movement: ArkMovement): Boolean {
     return blob.contains("exit") && !blob.contains("offboard")
 }
 
+/** Manual (two-tx) board sweep - the board tx is a separate line from the deposit. */
+private fun arkMovementIsManualBoardSweep(movement: ArkMovement): Boolean =
+    ArkDepositPolicy.isBoardDepositMovement(movement) &&
+        !movement.boardFundingTxid.isNullOrBlank()
+
 private fun arkMovementIsExitClaim(movement: ArkMovement): Boolean =
     movement.subsystemKind.contains("exit-claim", ignoreCase = true)
 
@@ -1753,7 +1573,7 @@ private fun arkMovementIsRefresh(movement: ArkMovement): Boolean {
     return fee != null && fee == absAmount
 }
 
-/** True for center Swap control board/offboard — not peer BTC/LN/Ark send/receive. */
+/** True for center Swap control board/offboard - not peer BTC/LN/Ark send/receive. */
 private fun arkMovementIsCenterSwap(
     movement: ArkMovement,
     layer1Transactions: List<TransactionDetails> = emptyList(),
@@ -1765,21 +1585,21 @@ private fun arkMovementIsCenterSwap(
             .lowercase(Locale.US)
     if (blob.contains("lightning")) return false
     if (arkMovementIsRefresh(movement)) return false
-    // Synthetic unboarded deposit: Received (self-fund or external) unless its funding
+    // Synthetic unboarded deposit - Received (self-fund or external) unless its funding
     // txid exactly matches an L1 tx started from the center Swap control. Heuristic
-    // (amount/time) matches are ignored here — they could mislabel external deposits.
+    // (amount/time) matches are ignored here - they could mislabel external deposits.
     if (ArkDepositPolicy.isSyntheticPendingOnchainDeposit(movement)) {
         val candidates = listOfNotNull(resolvedLayer1) + layer1Transactions
         return ArkDepositPolicy.isFundedByCenterSwap(movement, candidates)
     }
-    // Board/deposit inbound: Swap only when L1 funding was center Swap (Transfer).
+    // Board/deposit inbound - Swap only when L1 funding was center Swap (Transfer).
     if (
         (blob.contains("board") && !blob.contains("offboard")) ||
         blob.contains("deposit")
     ) {
         return (resolvedLayer1 ?: arkResolveLayer1Transaction(movement, layer1Transactions))?.isSwapHistory == true
     }
-    // Offboard/withdraw: Swap only when L1 leg is tagged center-swap. Self-fund and plain
+    // Offboard/withdraw - Swap only when L1 leg is tagged center-swap. Self-fund and plain
     // on-chain sends ?' Sent (not Swap).
     if (blob.contains("offboard") || blob.contains("withdraw")) {
         return (resolvedLayer1 ?: arkResolveLayer1Transaction(movement, layer1Transactions))?.isSwapHistory == true
@@ -1805,6 +1625,11 @@ private fun arkMovementDisplayTitle(
     if (ArkDepositPolicy.isRecoveredOnchainMovement(movement)) {
         return stringResource(R.string.ark_history_title_recovered)
     }
+    // Manual board - the board tx that swept the deposit into a VTXO (its own
+    // history line; the deposit is a separate "Received" row).
+    if (arkMovementIsManualBoardSweep(movement)) {
+        return stringResource(R.string.ark_history_title_boarded)
+    }
     // Center Swap control board/offboard → Swap; peer pays → Received/Sent. LN excluded.
     if (arkMovementIsCenterSwap(movement, layer1Transactions, resolvedLayer1)) {
         return stringResource(R.string.loc_85a12a5f)
@@ -1817,7 +1642,7 @@ private fun arkMovementDisplayTitle(
 }
 
 /**
- * History label: per-movement label first, then receive-screen address/invoice labels.
+ * History label - per-movement label first, then receive-screen address/invoice labels.
  * Address labels are keyed by bare address/invoice, so match movement counterparties
  * (received-on, sent-to, lightning invoice) exactly, then case-insensitively.
  */
@@ -1873,6 +1698,8 @@ private fun arkMovementStatusIsTerminalComplete(status: String): Boolean {
             "confirmed",
             "settled",
             "success",
+            // Bark reports terminal board/offboard movements as "Successful".
+            "successful",
             "finished",
             "done",
             "ok",
@@ -1889,8 +1716,8 @@ private fun arkMovementStatusIsExplicitPending(status: String): Boolean {
     if (n == ArkDepositPolicy.STATUS_RECOVERED_L1) {
         return false
     }
-    // Status-only — do not use subsystem names like "board" (those never go away after boarding).
-    // Avoid bare "confirm" substring: it matches "confirmed"/"confirmation" and sticks pending.
+    // Status-only - do not use subsystem names like "board" (those never go away after boarding).
+    // Avoid bare "confirm" substring - it matches "confirmed"/"confirmation" and sticks pending.
     return n.isBlank() ||
         n in
         setOf(
@@ -1916,7 +1743,7 @@ private fun arkMovementHasCompletedAt(movement: ArkMovement): Boolean =
     !movement.completedAt.isNullOrBlank()
 
 /**
- * Still waiting for ASP board into spendable VTXOs — true only for unfinished board movements.
+ * Still waiting for ASP board into spendable VTXOs - true only for unfinished board movements.
  * Once boarded, Bark sets status / completedAt; subsystem still says "board" forever.
  */
 private fun arkMovementIsUnfinishedBoardDeposit(movement: ArkMovement): Boolean {
@@ -1929,7 +1756,7 @@ private fun arkMovementIsUnfinishedBoardDeposit(movement: ArkMovement): Boolean 
             .joinToString(" ")
             .lowercase(Locale.US)
     if (!(kindBlob.contains("board") && !kindBlob.contains("offboard"))) return false
-    // Unfinished board: no completedAt, status still open / pending-ish.
+    // Unfinished board - no completedAt, status still open / pending-ish.
     return arkMovementStatusIsExplicitPending(movement.status) ||
         movement.status.isBlank() ||
         movement.outputVtxoIds.isEmpty()
@@ -1940,15 +1767,15 @@ private fun arkMovementIsPending(movement: ArkMovement): Boolean {
     if (arkMovementIsFailed(movement.status)) return false
     if (arkMovementHasCompletedAt(movement)) return false
     if (arkMovementStatusIsTerminalComplete(movement.status)) return false
-    // Refresh rounds often keep status="pending" after the round tx is known — treat settled.
-    // NOTE: outputVtxoIds alone is NOT completion evidence: delegated/scheduled
+    // Refresh rounds often keep status="pending" after the round tx is known - treat settled.
+    // NOTE - outputVtxoIds alone is NOT completion evidence - delegated/scheduled
     // rounds publish expected outputs at submit time, long before execution.
     if (arkMovementIsRefresh(movement)) {
         if (movement.onchainTxids.any { it.isNotBlank() }) return false
         return arkMovementStatusIsExplicitPending(movement.status) || movement.status.isBlank()
     }
     if (arkMovementStatusIsExplicitPending(movement.status)) return true
-    // Board deposits only while still unfinished — never forever by subsystem name alone.
+    // Board deposits only while still unfinished - never forever by subsystem name alone.
     return arkMovementIsUnfinishedBoardDeposit(movement)
 }
 
@@ -1973,19 +1800,29 @@ private fun arkLooksLikeRawStatus(value: String): Boolean {
     return n in setOf("pending", "complete", "completed", "failed", "error")
 }
 
+private val ARK_JARGON_BARK_BOARD_REGEX = Regex("(?i)bark\\.board")
+private val ARK_JARGON_BARK_OFFBOARD_REGEX = Regex("(?i)bark\\.offboard")
+private val ARK_JARGON_BOARD_ALL_REGEX = Regex("(?i)board\\s*all")
+private val ARK_JARGON_OFFBOARD_ALL_REGEX = Regex("(?i)offboard\\s*all")
+private val ARK_JARGON_BOARDING_REGEX = Regex("(?i)\\bboarding\\b")
+private val ARK_JARGON_OFFBOARDING_REGEX = Regex("(?i)\\boffboarding\\b")
+private val ARK_JARGON_OFFBOARD_REGEX = Regex("(?i)\\boffboard\\b")
+private val ARK_JARGON_BOARD_REGEX = Regex("(?i)\\bboard\\b")
+private val ARK_JARGON_BARK_PREFIX_REGEX = Regex("(?i)^bark\\.")
+
 @Composable
 private fun humanizeArkJargon(value: String): String {
     if (value.isBlank()) return value
     return value
-        .replace(Regex("(?i)bark\\.board"), stringResource(R.string.ark_balance_jargon_deposit))
-        .replace(Regex("(?i)bark\\.offboard"), stringResource(R.string.ark_balance_jargon_withdrawal))
-        .replace(Regex("(?i)board\\s*all"), stringResource(R.string.ark_balance_jargon_deposit_all))
-        .replace(Regex("(?i)offboard\\s*all"), stringResource(R.string.ark_balance_jargon_withdraw_all))
-        .replace(Regex("(?i)\\bboarding\\b"), stringResource(R.string.ark_balance_jargon_boarding))
-        .replace(Regex("(?i)\\boffboarding\\b"), stringResource(R.string.ark_balance_jargon_offboarding))
-        .replace(Regex("(?i)\\boffboard\\b"), stringResource(R.string.ark_balance_jargon_offboard))
-        .replace(Regex("(?i)\\bboard\\b"), stringResource(R.string.ark_balance_jargon_board))
-        .replace(Regex("(?i)^bark\\."), "")
+        .replace(ARK_JARGON_BARK_BOARD_REGEX, stringResource(R.string.ark_balance_jargon_deposit))
+        .replace(ARK_JARGON_BARK_OFFBOARD_REGEX, stringResource(R.string.ark_balance_jargon_withdrawal))
+        .replace(ARK_JARGON_BOARD_ALL_REGEX, stringResource(R.string.ark_balance_jargon_deposit_all))
+        .replace(ARK_JARGON_OFFBOARD_ALL_REGEX, stringResource(R.string.ark_balance_jargon_withdraw_all))
+        .replace(ARK_JARGON_BOARDING_REGEX, stringResource(R.string.ark_balance_jargon_boarding))
+        .replace(ARK_JARGON_OFFBOARDING_REGEX, stringResource(R.string.ark_balance_jargon_offboarding))
+        .replace(ARK_JARGON_OFFBOARD_REGEX, stringResource(R.string.ark_balance_jargon_offboard))
+        .replace(ARK_JARGON_BOARD_REGEX, stringResource(R.string.ark_balance_jargon_board))
+        .replace(ARK_JARGON_BARK_PREFIX_REGEX, "")
         .replace('.', ' ')
         .trim()
         .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString() }
@@ -2026,7 +1863,7 @@ private fun parseArkTimestampMillis(raw: String): Long? {
         return OffsetDateTime.parse(value).toInstant().toEpochMilli()
     }
 
-    // Common Bark / SQLite variants: "yyyy-MM-dd HH:mm:ss[.SSS][Z|+00:00]"
+    // Common Bark / SQLite variants - "yyyy-MM-dd HH:mm:ss[.SSS][Z|+00:00]"
     val patterns =
         listOf(
             "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
@@ -2058,7 +1895,7 @@ private fun parseArkTimestampMillis(raw: String): Long? {
             }.getOrNull()
         if (parsed != null && parsed > 0L) return parsed
     }
-    // Last resort: treat space as T for Instant.
+    // Last resort - treat space as T for Instant.
     runCatching {
         return Instant.parse(value.replace(' ', 'T')).toEpochMilli()
     }.getOrNull()
@@ -2081,10 +1918,12 @@ private fun ArkMovementDetailSheet(
     layer1Transaction: TransactionDetails? = null,
     layer1BlockHeight: UInt? = null,
     requiredBoardConfirmations: Int = ARK_BOARD_REQUIRED_CONFIRMATIONS,
-    /** Wallet Ark receive address — display fallback for inbound ARKOOR when Bark omits peers. */
+    /** Wallet Ark receive address - display fallback for inbound ARKOOR when Bark omits peers. */
     ownArkAddress: String? = null,
     mempoolUrl: String = "https://mempool.space",
     mempoolServer: String = SecureStorage.MEMPOOL_SPACE,
+    arkExplorer: String = SecureStorage.ARK_EXPLORER_RBITCOIN,
+    arkExplorerUrl: String = ArkExplorer.BASE_URL,
     onSaveLabel: (String) -> Unit,
     onHideFromHistory: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -2111,7 +1950,7 @@ private fun ArkMovementDetailSheet(
     val isBoardDeposit = arkMovementIsBoardDeposit(movement)
     val isUnfinishedBoard = arkMovementIsUnfinishedBoardDeposit(movement)
     // Boarding only starts once Bark has a board tx for the funding. Before that
-    // the funding is a plain L1 UTXO — never hold it to the ASP board threshold.
+    // the funding is a plain L1 UTXO - never hold it to the ASP board threshold.
     val boardingStarted =
         !movement.boardTxid.isNullOrBlank() ||
             movement.status.equals("boarding", ignoreCase = true)
@@ -2120,15 +1959,9 @@ private fun ArkMovementDetailSheet(
         movement.requiredBoardConfirmations?.takeIf { it >= 0 }
             ?: requiredBoardConfirmations.takeIf { it >= 0 }
             ?: ARK_BOARD_REQUIRED_CONFIRMATIONS
-    // Prefer positive funding over board=0 (Kotlin `0 ?: funding` stays 0).
-    val actualDepositConfirmations =
-        ArkDepositPolicy.depositDepthConfirmations(
-            boardConfirmations = movement.boardConfirmations,
-            fundingConfirmations = movement.fundingConfirmations,
-        )
-    // Progress toward ASP threshold: board tx confs once boarded, else funding depth.
+    // Progress toward ASP threshold - board tx confs once boarded, else funding depth.
     // When Bark/Esplora conf fields are still null, fall back to linked L1 depth (or 0)
-    // so unfinished onboard always shows Pending X/required — never bare "Pending".
+    // so unfinished onboard always shows Pending X/required - never bare "Pending".
     val movementProgressConfirmations =
         ArkDepositPolicy.progressConfirmations(
             boardTxid = movement.boardTxid,
@@ -2139,14 +1972,14 @@ private fun ArkMovementDetailSheet(
         when {
             movementProgressConfirmations != null -> movementProgressConfirmations
             isBoardDeposit && isReceive && (isUnfinishedBoard || arkMovementIsPending(movement)) ->
-                if (layer1Transaction != null) {
+                // Only an actual linked L1 row can stand in for an unknown board tx.
+                // Without it, leave depth unknown instead of printing a false 0/N.
+                layer1Transaction?.let {
                     arkBoardConfirmationCount(
-                        layer1Transaction,
+                        it,
                         layer1BlockHeight,
                         resolvedRequiredBoardConfirmations,
                     )
-                } else {
-                    0
                 }
             else -> null
         }
@@ -2156,13 +1989,11 @@ private fun ArkMovementDetailSheet(
                 progressConfirmations,
                 resolvedRequiredBoardConfirmations,
             )
-                ?: ArkDepositPolicy.boardProgressLabel(0, resolvedRequiredBoardConfirmations)
-                ?: "0/$resolvedRequiredBoardConfirmations"
         } else {
             null
         }
     // ASP threshold applies to the board tx only. Pre-board (no board tx yet) is never
-    // "met" — deep funding confs alone do not mean boarding happened.
+    // "met": deep funding confs alone do not mean boarding happened.
     val boardConfsMet =
         isBoardDeposit &&
             isReceive &&
@@ -2172,7 +2003,7 @@ private fun ArkMovementDetailSheet(
                 requiredBoardConfirmations = resolvedRequiredBoardConfirmations,
             )
     val layer1Confirmed = layer1Transaction?.isConfirmed == true
-    // Pre-board funding follows regular L1 rules: a linked confirmed L1 tx or
+    // Pre-board funding follows regular L1 rules - a linked confirmed L1 tx or
     // 1+ Esplora funding confs counts as confirmed (external deposits have no
     // linked L1 row, only funding depth).
     val preBoardConfirmed =
@@ -2223,7 +2054,7 @@ private fun ArkMovementDetailSheet(
             isPending -> pendingLabel
             layer1Transaction != null && layer1Transaction.isConfirmed ->
                 stringResource(R.string.loc_4ab75d7f)
-            layer1Transaction != null && !layer1Transaction.isConfirmed && !isBoardDeposit ->
+            layer1Transaction != null && !isBoardDeposit ->
                 pendingLabel
             else -> arkMovementDisplayStatus(movement.status)
         }
@@ -2275,6 +2106,25 @@ private fun ArkMovementDetailSheet(
         }
     val showOnchainExplorer =
         mempoolServer != SecureStorage.MEMPOOL_DISABLED && mempoolUrl.isNotBlank()
+    // One explorer badge per movement: the Bitcoin rail opens its on-chain tx,
+    // everything else opens the Ark VTXO page.
+    val showOnchainExplorerBadge = showOnchainExplorer && isBitcoinRail && onchainTxid != null
+    val showArkExplorerBadge = !showOnchainExplorerBadge
+    // A VTXO id is the outpoint of the Ark transaction's output, which is what the
+    // selected Ark explorer looks up. Lightning movements have no VTXOs.
+    val explorerVtxoId =
+        if (isLightningRail) {
+            null
+        } else {
+            movement.outputVtxoIds.firstNotNullOfOrNull { ArkExplorer.normalizeVtxoId(it) }
+                ?: movement.inputVtxoIds.firstNotNullOfOrNull { ArkExplorer.normalizeVtxoId(it) }
+        }
+    val arkExplorerPageUrl =
+        if (arkExplorer == SecureStorage.ARK_EXPLORER_DISABLED) {
+            null
+        } else {
+            ArkExplorer.vtxoUrl(arkExplorerUrl, explorerVtxoId)
+        }
     val lightningFeeSats =
         if (isLightningRail && !isReceive) {
             movement.offchainFeeSats.takeIf { it > 0L }
@@ -2299,9 +2149,9 @@ private fun ArkMovementDetailSheet(
                     ?: movement.offchainFeeSats.takeIf { it > 0L && !isReceive }
         }
     // Prefer Bark addresses / Ibis-stored dest; receive falls back to wallet Ark address
-    // (display only — not written into history, so it won't force receive-address rotation).
-    // Board deposits: L1 counterparty address is the paid deposit address (most accurate).
-    // Refresh rounds have no peer — omit recipient entirely.
+    // (display only - not written into history, so it won't force receive-address rotation).
+    // Board deposits - L1 counterparty address is the paid deposit address (most accurate).
+    // Refresh rounds have no peer - omit recipient entirely.
     val recoveredDestination =
         movement.sentToAddresses
             .firstOrNull { it.isNotBlank() && !it.trimStart().startsWith("{") }
@@ -2333,7 +2183,7 @@ private fun ArkMovementDetailSheet(
                     .firstOrNull { it.isNotBlank() && !it.trimStart().startsWith("{") }
                     ?: layer1Transaction?.address?.takeIf { it.isNotBlank() }
         }
-    // Fee row: refresh fee, on-chain / Ark sends, and Lightning sends when fee is known.
+    // Fee row - refresh fee, on-chain / Ark sends, and Lightning sends when fee is known.
     val showArkFeeRow =
         isRefresh ||
             (!isReceive && networkFeeSats != null && networkFeeSats > 0L)
@@ -2345,15 +2195,15 @@ private fun ArkMovementDetailSheet(
             val intended = abs(movement.intendedBalanceSats).takeIf { it > 0L }
             when {
                 intended != null && intended <= total -> intended
-                fee > 0L && fee < total -> total - fee
+                fee in 1L until total -> total - fee
                 else -> total
             }
         } else {
             null
         }
     // Match header amount (Ark movement net). L1 addressAmount is the on-chain
-    // output before ASP board fee — using it caused mismatches (e.g. 73138 vs 73055).
-    // Refresh is fee-only — no recipient amount row.
+    // output before ASP board fee - using it caused mismatches (e.g. 73138 vs 73055).
+    // Refresh is fee-only - no recipient amount row.
     val recipientAmountSats =
         when {
             isRefresh -> null
@@ -2374,6 +2224,7 @@ private fun ArkMovementDetailSheet(
 
     var showCopiedAmount by remember { mutableStateOf(false) }
     var showCopiedTxid by remember { mutableStateOf(false) }
+    var showCopiedVtxo by remember { mutableStateOf(false) }
     var showCopiedRecipient by remember { mutableStateOf(false) }
     var showCopiedHash by remember { mutableStateOf(false) }
     var showCopiedInvoice by remember { mutableStateOf(false) }
@@ -2388,36 +2239,42 @@ private fun ArkMovementDetailSheet(
 
     LaunchedEffect(showCopiedAmount) {
         if (showCopiedAmount) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopiedAmount = false
         }
     }
     LaunchedEffect(showCopiedTxid) {
         if (showCopiedTxid) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopiedTxid = false
+        }
+    }
+    LaunchedEffect(showCopiedVtxo) {
+        if (showCopiedVtxo) {
+            delay(3000.milliseconds)
+            showCopiedVtxo = false
         }
     }
     LaunchedEffect(showCopiedRecipient) {
         if (showCopiedRecipient) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopiedRecipient = false
         }
     }
     LaunchedEffect(showCopiedHash) {
         if (showCopiedHash) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopiedHash = false
         }
     }
     LaunchedEffect(showCopiedInvoice) {
         if (showCopiedInvoice) {
-            delay(3000)
+            delay(3000.milliseconds)
             showCopiedInvoice = false
         }
     }
 
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -2492,7 +2349,7 @@ private fun ArkMovementDetailSheet(
                                 contentDescription =
                                     stringResource(R.string.transaction_history_hide_confirm),
                                 tint = TextSecondary,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2500,7 +2357,7 @@ private fun ArkMovementDetailSheet(
                                 imageVector =
                                     when {
                                         isRefresh -> Icons.Default.Sync
-                                        isRecoveredL1 -> Icons.Default.Undo
+                                        isRecoveredL1 -> Icons.AutoMirrored.Filled.Undo
                                         isReceive -> Icons.AutoMirrored.Filled.CallReceived
                                         else -> Icons.AutoMirrored.Filled.CallMade
                                     },
@@ -2549,7 +2406,7 @@ private fun ArkMovementDetailSheet(
                             val effectiveBtcPrice = historicalBtcPrice ?: btcPrice
                             if (effectiveBtcPrice != null && effectiveBtcPrice > 0 && !privacyMode) {
                                 Spacer(modifier = Modifier.height(2.dp))
-                                ArkHistoricalFiatText(
+                                HistoricalFiatText(
                                     text =
                                         formatFiat(
                                             abs(amount) / 100_000_000.0 * effectiveBtcPrice,
@@ -2585,7 +2442,7 @@ private fun ArkMovementDetailSheet(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary,
                                 )
-                                if (showOnchainExplorer) {
+                                if (showOnchainExplorerBadge) {
                                     onchainTxid?.let { explorerTxid ->
                                         ArkExplorerBadge(
                                             tint = BitcoinOrange,
@@ -2594,6 +2451,20 @@ private fun ArkMovementDetailSheet(
                                                     context = context,
                                                     mempoolUrl = mempoolUrl,
                                                     txid = explorerTxid,
+                                                    onTorBrowserMissing = { showTorBrowserError = true },
+                                                )
+                                            },
+                                        )
+                                    }
+                                }
+                                if (showArkExplorerBadge) {
+                                    arkExplorerPageUrl?.let { pageUrl ->
+                                        ArkExplorerBadge(
+                                            tint = ArkRust,
+                                            onClick = {
+                                                arkOpenVtxoExplorer(
+                                                    context = context,
+                                                    url = pageUrl,
                                                     onTorBrowserMissing = { showTorBrowserError = true },
                                                 )
                                             },
@@ -2635,7 +2506,7 @@ private fun ArkMovementDetailSheet(
                                 }
                             }
 
-                            // Bitcoin rails: txid → received at/recipient → fee (L1-style).
+                            // Bitcoin rails - txid → received at/recipient → fee (L1-style).
                             // Other rails keep payment/movement identifiers first.
                             if (onchainTxid != null) {
                                 HorizontalDivider(
@@ -2678,7 +2549,40 @@ private fun ArkMovementDetailSheet(
                                 }
                             }
 
-                            // Recipient / Received at — non-LN peer payments only.
+                            // Ark VTXO - the outpoint the Ark transaction produced (or spent
+                            // when the movement left no change). Opens the selected Ark explorer.
+                            if (explorerVtxoId != null) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    color = TextSecondary.copy(alpha = 0.1f),
+                                )
+                                Text(
+                                    text = stringResource(R.string.ark_detail_vtxo_id_title),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                ArkDetailCopyRow(
+                                    value = explorerVtxoId,
+                                    copyLabel = stringResource(R.string.ark_detail_vtxo_id_copy),
+                                    copied = showCopiedVtxo,
+                                    accentColor = ArkRust,
+                                    showFullValue = true,
+                                    onCopy = {
+                                        SecureClipboard.copyAndScheduleClear(context, explorerVtxoId)
+                                        showCopiedVtxo = true
+                                    },
+                                )
+                                if (showCopiedVtxo) {
+                                    Text(
+                                        text = stringResource(R.string.loc_e287255d),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = ArkRust,
+                                    )
+                                }
+                            }
+
+                            // Recipient / Received at - non-LN peer payments only.
                             // Refresh fee has no counterparty; omit the unknown-recipient row.
                             val showRecipientSection =
                                 !isLightningRail && !isRefresh && recipientOrSource != null
@@ -2791,7 +2695,7 @@ private fun ArkMovementDetailSheet(
                                         fontFamily = FontFamily.Monospace,
                                         color = MaterialTheme.colorScheme.onBackground,
                                     )
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
                                 val feeDisplaySats = networkFeeSats ?: 0L
                                 Text(
@@ -2822,23 +2726,27 @@ private fun ArkMovementDetailSheet(
                                         if (isReceive) {
                                             when {
                                                 isConfirmed && !isUnfinishedBoard ->
-                                                    stringResource(
-                                                        R.string.ark_deposit_note_confirmed_format,
+                                                    pluralStringResource(
+                                                        R.plurals.ark_deposit_note_confirmed_format,
+                                                        resolvedRequiredBoardConfirmations,
                                                         resolvedRequiredBoardConfirmations,
                                                     )
                                                 boardConfsMet && isUnfinishedBoard ->
-                                                    stringResource(
-                                                        R.string.ark_deposit_note_confirmed_format,
+                                                    pluralStringResource(
+                                                        R.plurals.ark_deposit_note_confirmed_format,
+                                                        resolvedRequiredBoardConfirmations,
                                                         resolvedRequiredBoardConfirmations,
                                                     )
                                                 isPreBoardDeposit && preBoardConfirmed ->
-                                                    stringResource(
-                                                        R.string.ark_deposit_note_preboard_format,
+                                                    pluralStringResource(
+                                                        R.plurals.ark_deposit_note_preboard_format,
+                                                        resolvedRequiredBoardConfirmations,
                                                         resolvedRequiredBoardConfirmations,
                                                     )
                                                 else ->
-                                                    stringResource(
-                                                        R.string.ark_deposit_note_pending_format,
+                                                    pluralStringResource(
+                                                        R.plurals.ark_deposit_note_pending_format,
+                                                        resolvedRequiredBoardConfirmations,
                                                         resolvedRequiredBoardConfirmations,
                                                     )
                                             }
@@ -2850,7 +2758,7 @@ private fun ArkMovementDetailSheet(
                                 )
                             }
 
-                            // LN: Invoice (with amount under it) then payment hash — matches LN Node details.
+                            // LN - Invoice (with amount under it) then payment hash - matches LN Node details.
                             if (isLightningRail) {
                                 invoice?.let { inv ->
                                     HorizontalDivider(
@@ -2997,13 +2905,15 @@ private fun ArkMovementDetailSheet(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             if (isEditingLabel) {
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = labelText,
                                     onValueChange = { labelText = it },
                                     placeholder = {
                                         Text(
                                             text = stringResource(R.string.loc_822c6f45),
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     singleLine = true,
@@ -3047,7 +2957,7 @@ private fun ArkMovementDetailSheet(
                             }
                         }
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
             }
         }
@@ -3064,7 +2974,7 @@ private fun ArkDetailCopyRow(
     amountText: String? = null,
     amountColor: Color = TextSecondary,
     /**
-     * When true, show the full value and let layout wrap (txids — matches L1).
+     * When true, show the full value and let layout wrap (txids - matches L1).
      * When false, apply L1 address-style head...tail truncation.
      */
     showFullValue: Boolean = false,
@@ -3083,7 +2993,7 @@ private fun ArkDetailCopyRow(
                 overflow = TextOverflow.Ellipsis,
             )
             amountText?.let {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -3153,33 +3063,10 @@ private fun arkBoardConfirmationCount(
         .toInt()
 }
 
-private fun arkBoardConfirmationProgress(
-    layer1Transaction: TransactionDetails?,
-    layer1BlockHeight: UInt?,
-    requiredConfirmations: Int = ARK_BOARD_REQUIRED_CONFIRMATIONS,
-): String {
-    val required = requiredConfirmations.takeIf { it > 0 } ?: ARK_BOARD_REQUIRED_CONFIRMATIONS
-    val confs = arkBoardConfirmationCount(layer1Transaction, layer1BlockHeight, required)
-    return "$confs/$required"
-}
-
-private fun arkBoardHasRequiredConfirmations(
-    layer1Transaction: TransactionDetails?,
-    layer1BlockHeight: UInt?,
-    requiredConfirmations: Int = ARK_BOARD_REQUIRED_CONFIRMATIONS,
-): Boolean {
-    val required = requiredConfirmations.takeIf { it > 0 } ?: ARK_BOARD_REQUIRED_CONFIRMATIONS
-    val transaction = layer1Transaction ?: return false
-    if (!transaction.isConfirmed) return false
-    val confirmationHeight = transaction.confirmationTime?.height ?: return false
-    val blockHeight = layer1BlockHeight ?: return false
-    return blockHeight.toLong() - confirmationHeight.toLong() + 1L >= required.toLong()
-}
-
 /**
  * Prefer explicit metadata txids, then amount/time heuristics.
  *
- * Important: Ibis L1 → Ark appears as an **outgoing** L1 spend to Bark's deposit
+ * Important - Ibis L1 → Ark appears as an **outgoing** L1 spend to Bark's deposit
  * address, while the Ark movement is **incoming**. Match across directions.
  * External deposits only appear in L1 history when this wallet funded them.
  */
@@ -3207,8 +3094,8 @@ private fun arkResolveLayer1Transaction(
         parseArkTimestampMillis(movement.createdAt)
             ?: parseArkTimestampMillis(movement.completedAt.orEmpty())
             ?: parseArkTimestampMillis(movement.updatedAt)
-    // Deposit (Ark +): match L1 sends whose recipient amount/outflow ≈ deposit.
-    // Withdrawal (Ark -): match L1 receives/inflows of similar size.
+    // Deposit (Ark +) - match L1 sends whose recipient amount/outflow ≈ deposit.
+    // Withdrawal (Ark -) - match L1 receives/inflows of similar size.
     val candidates =
         layer1Transactions.filter { tx ->
             val txAbs = abs(tx.amountSats)
@@ -3248,7 +3135,7 @@ private fun arkResolveLayer1Transaction(
         abs(txMs - movementMs)
     }?.takeIf { tx ->
         val txMs = tx.timestamp?.let(::normalizeArkEpoch) ?: return@takeIf true
-        // Within ~3 days — deposits can lag while waiting confs / board.
+        // Within ~3 days - deposits can lag while waiting confs / board.
         abs(txMs - movementMs) <= 3L * 24 * 60 * 60 * 1000
     }
 }
@@ -3262,7 +3149,7 @@ private fun ArkExplorerBadge(
         verticalAlignment = Alignment.CenterVertically,
         modifier =
             Modifier
-                .heightIn(min = 28.dp)
+                .height(28.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(tint.copy(alpha = 0.16f))
                 .clickable(onClick = onClick)
@@ -3272,16 +3159,13 @@ private fun ArkExplorerBadge(
             text = stringResource(R.string.loc_1e89ceb8),
             style = MaterialTheme.typography.labelMedium,
             color = tint,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            softWrap = false,
         )
         Spacer(modifier = Modifier.width(4.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = null,
+            contentDescription = stringResource(R.string.loc_f07d5799),
             tint = tint,
-            modifier = Modifier.size(14.dp),
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -3300,6 +3184,26 @@ private fun arkOpenBitcoinExplorer(
             mempoolUrl.endsWith(".onion")
         }
     if (isOnionAddress) {
+        val intent =
+            Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                setPackage("org.torproject.torbrowser")
+            }
+        try {
+            context.startActivityWithTaskFallback(intent)
+        } catch (_: Exception) {
+            onTorBrowserMissing()
+        }
+    } else {
+        context.startActivityWithTaskFallback(Intent(Intent.ACTION_VIEW, url.toUri()))
+    }
+}
+
+private fun arkOpenVtxoExplorer(
+    context: Context,
+    url: String,
+    onTorBrowserMissing: () -> Unit,
+) {
+    if (ArkExplorer.isOnionUrl(url)) {
         val intent =
             Intent(Intent.ACTION_VIEW, url.toUri()).apply {
                 setPackage("org.torproject.torbrowser")
@@ -3333,7 +3237,7 @@ private fun ArkTorBrowserErrorDialog(onDismiss: () -> Unit) {
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
+                            .padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(

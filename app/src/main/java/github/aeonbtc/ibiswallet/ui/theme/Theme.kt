@@ -1,14 +1,16 @@
 package github.aeonbtc.ibiswallet.ui.theme
 
 import android.app.Activity
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Density
@@ -70,21 +72,42 @@ fun IbisWalletTheme(
             )
         }
     val typography = remember(typeface) { ibisTypography(typeface) }
+    val textStyles = remember(typography, typeface) { ibisTextStyles(typography, typeface) }
+
+    // Press feedback only. Material's ripple also paints hover and focus state layers, which
+    // leave a permanent disc behind icon buttons (the top-bar arrows especially) whenever a
+    // mouse, stylus or keyboard focus sits on them. Pressed / dragged still light up and then
+    // fade out, which is the only feedback the app wants.
+    val rippleConfiguration =
+        remember {
+            RippleConfiguration(
+                rippleAlpha =
+                    RippleAlpha(
+                        pressedAlpha = 0.12f,
+                        focusedAlpha = 0f,
+                        draggedAlpha = 0.12f,
+                        hoveredAlpha = 0f,
+                    ),
+            )
+        }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as Activity).window
-            window.statusBarColor = themeColors.background.toArgb()
-            window.navigationBarColor = themeColors.surface.toArgb()
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
-            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = false
+            // Bar backgrounds are drawn by the app's own top and bottom bars once
+            // edge-to-edge is enabled. Only the icon appearance needs setting here.
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = false
+            controller.isAppearanceLightNavigationBars = false
         }
     }
 
     CompositionLocalProvider(
         LocalDensity provides clampedDensity,
         LocalIbisThemeColors provides themeColors,
+        LocalIbisTextStyles provides textStyles,
+        LocalRippleConfiguration provides rippleConfiguration,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

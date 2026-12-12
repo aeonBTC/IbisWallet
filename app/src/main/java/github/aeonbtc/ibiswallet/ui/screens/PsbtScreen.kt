@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -33,12 +32,9 @@ import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sensors
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -47,7 +43,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -76,6 +71,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.components.IbisDropdownMenuItem
+import github.aeonbtc.ibiswallet.ui.components.IbisFieldDefaults
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.nfc.NfcPsbtCodec
@@ -90,10 +89,10 @@ import github.aeonbtc.ibiswallet.ui.components.AnimatedQrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.PasteTileButton
+import github.aeonbtc.ibiswallet.ui.components.fieldCornerInset
 import github.aeonbtc.ibiswallet.ui.components.rememberAnimatedQrEncodingPlan
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
@@ -108,6 +107,7 @@ import github.aeonbtc.ibiswallet.util.requiresRejection
 import github.aeonbtc.ibiswallet.util.readBytesWithLimit
 import github.aeonbtc.ibiswallet.viewmodel.PsbtState
 import github.aeonbtc.ibiswallet.viewmodel.WalletUiState
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
@@ -146,7 +146,6 @@ private fun resolvePsbtBbqrFrameDelayMs(density: SecureStorage.QrDensity): Long 
 // substituted PSBT from later background taps.
 private const val PSBT_NFC_IMPORT_TIMEOUT_MS = 60_000L
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PsbtScreen(
     psbtState: PsbtState,
@@ -177,7 +176,7 @@ fun PsbtScreen(
     val psbtTooLargeForNfc =
         signerExportPsbtBytes != null && !NfcPsbtCodec.isExportableSize(signerExportPsbtBytes)
 
-    // NFC signing: tap a hardware wallet (Coldcard-compatible) to push the
+    // NFC signing - tap a hardware wallet (Coldcard-compatible) to push the
     // unsigned PSBT and tap again to pull the signed PSBT back. Reader mode
     // is screen-scoped; taps route to the PSBT path while armed.
     val nfcReaderOwner = remember { Any() }
@@ -200,7 +199,7 @@ fun PsbtScreen(
     // Which card owns the current NFC error (export and import cards
     // each render their own error line so it appears in context).
     var nfcErrorIsExport by remember { mutableStateOf(false) }
-    // Read payloads wait behind explicit user acceptance — a tap that lands
+    // Read payloads wait behind explicit user acceptance - a tap that lands
     // while another transfer is on screen replaces nothing automatically.
     var nfcPendingRead by remember { mutableStateOf<PsbtNfcEvent.ReadSucceeded?>(null) }
     val nfcSentToast = stringResource(R.string.psbt_nfc_sent)
@@ -210,12 +209,12 @@ fun PsbtScreen(
                 is PsbtNfcEvent.WriteSucceeded -> {
                     nfcExportArmed = false
                     nfcErrorRes = null
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     Toast.makeText(context, nfcSentToast, Toast.LENGTH_SHORT).show()
                 }
                 is PsbtNfcEvent.WriteFailed -> {
                     nfcExportArmed = false
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     nfcErrorIsExport = true
                     nfcErrorRes =
                         if (event.error == PsbtNfcWriteError.TOO_LARGE) {
@@ -227,12 +226,12 @@ fun PsbtScreen(
                 is PsbtNfcEvent.ReadSucceeded -> {
                     nfcImportArmed = false
                     nfcErrorRes = null
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     nfcPendingRead = event
                 }
                 is PsbtNfcEvent.ReadFailed -> {
                     nfcImportArmed = false
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     nfcErrorIsExport = false
                     nfcErrorRes =
                         when (event.error) {
@@ -250,7 +249,7 @@ fun PsbtScreen(
     // Armed import sessions expire; the reader stays passive until re-armed.
     LaunchedEffect(nfcImportArmed, mainActivity) {
         if (nfcImportArmed) {
-            delay(PSBT_NFC_IMPORT_TIMEOUT_MS)
+            delay(PSBT_NFC_IMPORT_TIMEOUT_MS.milliseconds)
             if (nfcImportArmed) {
                 mainActivity?.disarmPsbtNfc()
                 nfcImportArmed = false
@@ -261,7 +260,7 @@ fun PsbtScreen(
     }
 
     // Explicit acceptance before a wirelessly received payload touches the
-    // wallet input — accepting replaces whatever is currently there.
+    // wallet input - accepting replaces whatever is currently there.
     nfcPendingRead?.let { read ->
         IbisConfirmDialog(
             onDismissRequest = { nfcPendingRead = null },
@@ -275,6 +274,14 @@ fun PsbtScreen(
             },
         )
     }
+
+    // Hoisted so the picker callbacks never read resources from LocalContext
+    // (stale after a configuration change).
+    val psbtSavedToast = stringResource(R.string.sign_saved_toast)
+    val psbtSaveFailedToast = stringResource(R.string.sign_save_failed_toast)
+    val psbtFileRejectedToast = stringResource(R.string.psbt_file_rejected)
+    val psbtReadFailedToast = stringResource(R.string.loc_pset_read_failed)
+    val psbtCopiedToast = stringResource(R.string.sign_copied_toast)
 
     // File picker for saving unsigned PSBT
     val savePsbtLauncher =
@@ -292,9 +299,13 @@ fun PsbtScreen(
                             )
                         stream.write(bytes)
                     }
-                    Toast.makeText(context, "PSBT saved", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, psbtSavedToast, Toast.LENGTH_SHORT).show()
                 } catch (_: Exception) {
-                    Toast.makeText(context, "Failed to save PSBT", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        psbtSaveFailedToast,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             }
         }
@@ -313,11 +324,19 @@ fun PsbtScreen(
                         ) {
                             onSignedDataReceived(result.data)
                         } else {
-                            Toast.makeText(context, "Rejected ambiguous or non-Bitcoin file", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                psbtFileRejectedToast,
+                                Toast.LENGTH_SHORT,
+                            ).show()
                         }
                     }
                 } catch (_: Exception) {
-                    Toast.makeText(context, "Failed to read file", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        psbtReadFailedToast,
+                        Toast.LENGTH_SHORT,
+                    ).show()
                 }
             }
         }
@@ -412,13 +431,13 @@ fun PsbtScreen(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = psbtState.broadcastStatus ?: "Broadcasting transaction...",
+                    text = psbtState.broadcastStatus ?: stringResource(R.string.loc_pset_broadcasting),
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextSecondary,
                 )
             }
 
-            // Step 3: Signed data received — confirm before broadcast
+            // Step 3 - Signed data received - confirm before broadcast
             psbtState.signedData != null -> {
                 BroadcastConfirmation(
                     psbtState = psbtState,
@@ -447,9 +466,9 @@ fun PsbtScreen(
                         Text(
                             text =
                                 if (psbtState.requiredSignatures != null) {
-                                    "Export Partial PSBT"
+                                    stringResource(R.string.psbt_export_partial_title)
                                 } else {
-                                    "Step 1: Export Unsigned PSBT"
+                                    stringResource(R.string.psbt_export_unsigned_title)
                                 },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
@@ -461,9 +480,9 @@ fun PsbtScreen(
                         Text(
                             text =
                                 if (psbtState.requiredSignatures != null) {
-                                    "Pass this PSBT to the next signer."
+                                    stringResource(R.string.psbt_export_partial_hint)
                                 } else {
-                                    "Scan or save PSBT for signing."
+                                    stringResource(R.string.psbt_export_unsigned_hint)
                                 },
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
@@ -474,7 +493,12 @@ fun PsbtScreen(
 
                         psbtState.requiredSignatures?.let { required ->
                             Text(
-                                text = "Signatures: ${psbtState.presentSignatures}/$required",
+                                text =
+                                    stringResource(
+                                        R.string.psbt_signatures_format,
+                                        psbtState.presentSignatures,
+                                        required,
+                                    ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color =
                                     if (psbtState.isReadyToBroadcast) {
@@ -567,7 +591,7 @@ fun PsbtScreen(
 
                         Spacer(modifier = Modifier.height(12.dp))
 
-                        // Export options: Copy + Save to File
+                        // Export options - Copy + Save to File
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
@@ -608,7 +632,11 @@ fun PsbtScreen(
                                         context,
                                         signerExportPsbtBase64,
                                     )
-                                    Toast.makeText(context, "PSBT copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(
+                                        context,
+                                        psbtCopiedToast,
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
                                 },
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
@@ -630,7 +658,7 @@ fun PsbtScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // NFC export: push the PSBT to a hardware wallet
+                        // NFC export - push the PSBT to a hardware wallet
                         // (Coldcard-compatible). Large PSBTs stay on QR/file.
                         if (!nfcAvailable) {
                             Text(
@@ -651,16 +679,16 @@ fun PsbtScreen(
                                 onClick = {
                                     mainActivity?.disarmPsbtHceShare()
                                     nfcShareArmed = false
-                                    signerExportPsbtBase64?.let { mainActivity?.armPsbtNfcExport(it) }
+                                    signerExportPsbtBase64.let { mainActivity?.armPsbtNfcExport(it) }
                                     nfcExportArmed = mainActivity != null
                                     nfcImportArmed = false
                                     nfcErrorRes = null
                                 },
-                                enabled = signerExportPsbtBase64 != null && mainActivity != null,
+                                enabled = mainActivity != null,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp),
+                                        .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
                             ) {
@@ -709,10 +737,10 @@ fun PsbtScreen(
                             }
                         }
 
-                        if (signerExportPsbtBase64 != null) {
+                        if (signerExportPsbtBase64.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            // HCE share: present the PSBT for another phone
+                            // HCE share - present the PSBT for another phone
                             // with import armed to pull with a tap.
                             PsbtNfcShareSection(
                                 payloadBase64 = signerExportPsbtBase64,
@@ -758,7 +786,7 @@ fun PsbtScreen(
                             // Recipient
                             if (!psbtState.recipientAddress.isNullOrBlank()) {
                                 PsbtDetailRow(
-                                    label = "To",
+                                    label = stringResource(R.string.loc_4203f666),
                                     value =
                                         psbtState.recipientAddress.take(12) + "..." +
                                             psbtState.recipientAddress.takeLast(8),
@@ -767,14 +795,14 @@ fun PsbtScreen(
 
                             // Send amount
                             PsbtDetailRow(
-                                label = "Amount",
+                                label = stringResource(R.string.loc_890d7574),
                                 value = maskedAmount(psbtState.recipientAmountSats),
                             )
 
                             // Change
                             if (psbtState.changeAmountSats != null) {
                                 PsbtDetailRow(
-                                    label = "Change",
+                                    label = stringResource(R.string.loc_47fbfb16),
                                     value = maskedAmount(psbtState.changeAmountSats),
                                     valueColor = if (!psbtState.changeIsMine) ErrorRed else MaterialTheme.colorScheme.onBackground,
                                 )
@@ -798,7 +826,7 @@ fun PsbtScreen(
 
                             // Fee
                             PsbtDetailRow(
-                                label = "Fee",
+                                label = stringResource(R.string.sign_fee_label),
                                 value = maskedAmount(psbtState.actualFeeSats),
                                 valueColor = BitcoinOrange,
                             )
@@ -839,18 +867,13 @@ fun PsbtScreen(
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Button(
+                        IbisPrimaryButton(
                             onClick = { showScanner = true },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = BitcoinOrange,
-                                    contentColor = DarkBackground,
-                                ),
+                                    .heightIn(min = 48.dp),
+                            accentColor = BitcoinOrange,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.QrCodeScanner,
@@ -861,9 +884,9 @@ fun PsbtScreen(
                             Text(
                                 text =
                                     if (psbtState.requiredSignatures != null) {
-                                        "Import Partial"
+                                        stringResource(R.string.psbt_import_partial)
                                     } else {
-                                        "Scan QR"
+                                        stringResource(R.string.sign_scan_qr)
                                     },
                                 style = MaterialTheme.typography.titleMedium,
                             )
@@ -884,7 +907,7 @@ fun PsbtScreen(
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .height(48.dp),
+                                        .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
                             ) {
@@ -898,9 +921,9 @@ fun PsbtScreen(
                                 Text(
                                     text =
                                         if (psbtState.requiredSignatures != null) {
-                                            "Load Partial"
+                                            stringResource(R.string.psbt_load_partial)
                                         } else {
-                                            "Load File"
+                                            stringResource(R.string.loc_pset_load_file)
                                         },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = TextSecondary,
@@ -912,7 +935,7 @@ fun PsbtScreen(
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .height(48.dp),
+                                        .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
                             ) {
@@ -933,7 +956,7 @@ fun PsbtScreen(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // NFC import: tap the hardware wallet to pull the
+                        // NFC import - tap the hardware wallet to pull the
                         // signed PSBT (or finalized transaction) back.
                         if (nfcAvailable && !nfcImportArmed) {
                             OutlinedButton(
@@ -949,7 +972,7 @@ fun PsbtScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .height(48.dp),
+                                        .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
                             ) {
@@ -1067,7 +1090,7 @@ fun PsbtScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -1117,7 +1140,7 @@ private fun BroadcastConfirmation(
             // Transaction breakdown
             if (!psbtState.recipientAddress.isNullOrBlank()) {
                 PsbtDetailRow(
-                    label = "To",
+                    label = stringResource(R.string.loc_4203f666),
                     value =
                         psbtState.recipientAddress.take(12) + "..." +
                             psbtState.recipientAddress.takeLast(8),
@@ -1125,13 +1148,13 @@ private fun BroadcastConfirmation(
             }
 
             PsbtDetailRow(
-                label = "Amount",
+                label = stringResource(R.string.loc_890d7574),
                 value = maskedAmount(psbtState.recipientAmountSats),
             )
 
             if (psbtState.changeAmountSats != null) {
                 PsbtDetailRow(
-                    label = "Change",
+                    label = stringResource(R.string.loc_47fbfb16),
                     value = maskedAmount(psbtState.changeAmountSats),
                     valueColor = if (!psbtState.changeIsMine) ErrorRed else MaterialTheme.colorScheme.onBackground,
                 )
@@ -1155,7 +1178,7 @@ private fun BroadcastConfirmation(
 
             if (psbtState.actualFeeSats > 0UL) {
                 PsbtDetailRow(
-                    label = "Fee",
+                    label = stringResource(R.string.sign_fee_label),
                     value = maskedAmount(psbtState.actualFeeSats),
                     valueColor = BitcoinOrange,
                 )
@@ -1166,27 +1189,22 @@ private fun BroadcastConfirmation(
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(4.dp))
                 PsbtDetailRow(
-                    label = "Total",
+                    label = stringResource(R.string.loc_03eece5a),
                     value = maskedAmount(psbtState.recipientAmountSats + psbtState.actualFeeSats),
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Confirm broadcast
-            Button(
+            IbisPrimaryButton(
                 onClick = onConfirm,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                        .heightIn(min = 48.dp),
                 enabled = uiState.isConnected,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = BitcoinOrange,
-                        contentColor = DarkBackground,
-                    ),
+                accentColor = BitcoinOrange,
             ) {
                 Text(
                     text = stringResource(R.string.loc_f45861d1),
@@ -1211,7 +1229,7 @@ private fun BroadcastConfirmation(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, BorderColor),
             ) {
@@ -1226,7 +1244,7 @@ private fun BroadcastConfirmation(
 
     // Error display
     if (psbtState.error != null) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -1273,7 +1291,7 @@ private fun PasteSignedTransactionDialog(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(16.dp),
             ) {
                 Text(
                     text = stringResource(R.string.loc_ea6d758a),
@@ -1295,7 +1313,7 @@ private fun PasteSignedTransactionDialog(
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    OutlinedTextField(
+                    IbisTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
                         modifier =
@@ -1309,7 +1327,7 @@ private fun PasteSignedTransactionDialog(
                             )
                         },
                         textStyle =
-                            MaterialTheme.typography.bodySmall.copy(
+                            MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
                         shape = RoundedCornerShape(8.dp),
@@ -1326,7 +1344,7 @@ private fun PasteSignedTransactionDialog(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(4.dp),
+                                .fieldCornerInset(),
                     )
                 }
 
@@ -1342,15 +1360,10 @@ private fun PasteSignedTransactionDialog(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { onSubmit(inputText.trim()) },
                         enabled = inputText.isNotBlank(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = BitcoinOrange,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = BitcoinOrange,
                     ) {
                         Text(stringResource(R.string.loc_389db675))
                     }
@@ -1396,17 +1409,17 @@ internal fun QrDensityDropdown(
     val options =
         listOf(
             QrDropdownOption(
-                title = "Low",
+                title = stringResource(R.string.qr_density_low),
                 onClick = { onDensitySelected(SecureStorage.QrDensity.LOW) },
                 selected = currentDensity == SecureStorage.QrDensity.LOW,
             ),
             QrDropdownOption(
-                title = "Medium",
+                title = stringResource(R.string.qr_density_medium),
                 onClick = { onDensitySelected(SecureStorage.QrDensity.MEDIUM) },
                 selected = currentDensity == SecureStorage.QrDensity.MEDIUM,
             ),
             QrDropdownOption(
-                title = "High",
+                title = stringResource(R.string.qr_density_high),
                 onClick = { onDensitySelected(SecureStorage.QrDensity.HIGH) },
                 selected = currentDensity == SecureStorage.QrDensity.HIGH,
             ),
@@ -1414,7 +1427,7 @@ internal fun QrDensityDropdown(
 
     QrDropdown(
         currentValue = currentDensity.displayName(),
-        label = "QR Density",
+        label = stringResource(R.string.qr_density_label),
         options = options,
         modifier = modifier,
     )
@@ -1442,17 +1455,18 @@ private fun QrExportFormatDropdown(
 
     QrDropdown(
         currentValue = currentFormat.displayName(),
-        label = "QR Format",
+        label = stringResource(R.string.sign_qr_format_label),
         options = options,
         modifier = modifier,
     )
 }
 
+@Composable
 private fun SecureStorage.QrDensity.displayName(): String =
     when (this) {
-        SecureStorage.QrDensity.LOW -> "Low"
-        SecureStorage.QrDensity.MEDIUM -> "Medium"
-        SecureStorage.QrDensity.HIGH -> "High"
+        SecureStorage.QrDensity.LOW -> stringResource(R.string.qr_density_low)
+        SecureStorage.QrDensity.MEDIUM -> stringResource(R.string.qr_density_medium)
+        SecureStorage.QrDensity.HIGH -> stringResource(R.string.qr_density_high)
     }
 
 private fun PsbtQrExportFormat.displayName(): String =
@@ -1483,7 +1497,7 @@ private fun QrDropdown(
             style = MaterialTheme.typography.labelMedium,
             color = TextSecondary,
         )
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
         ExposedDropdownMenuBox(
             expanded = expanded,
             onExpandedChange = { expanded = it },
@@ -1503,7 +1517,7 @@ private fun QrDropdown(
                         .background(DarkSurface),
             ) {
                 options.forEach { option ->
-                    DropdownMenuItem(
+                    IbisDropdownMenuItem(
                         text = {
                             QrDropdownOptionText(
                                 title = option.title,
@@ -1518,7 +1532,7 @@ private fun QrDropdown(
                             if (option.selected) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = "Selected",
+                                    contentDescription = stringResource(R.string.common_selected),
                                     tint = BitcoinOrange,
                                 )
                             }
@@ -1537,7 +1551,7 @@ private fun QrDropdownOptionText(
 ) {
     Text(
         text = title,
-        style = TextStyle(fontSize = 14.5.sp),
+        style = TextStyle(fontSize = 15.sp),
         color = if (selected) BitcoinOrange else MaterialTheme.colorScheme.onBackground,
     )
 }
@@ -1583,7 +1597,7 @@ internal fun QrBrightnessSlider(
     }
 }
 
-/** Format sats for display: shows BTC for large amounts, sats for small */
+/** Format sats for display - shows BTC for large amounts, sats for small */
 private fun formatPsbtAmount(sats: ULong): String {
     return if (sats >= 100_000UL) {
         val btc = sats.toLong() / 100_000_000.0

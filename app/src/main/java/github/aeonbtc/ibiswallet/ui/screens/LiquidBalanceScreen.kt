@@ -1,13 +1,14 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
+import github.aeonbtc.ibiswallet.ui.components.TransactionFilterButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import kotlin.time.Duration.Companion.milliseconds
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -37,22 +38,15 @@ import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -74,8 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -83,46 +75,41 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundState
 import github.aeonbtc.ibiswallet.data.model.LiquidAsset
 import github.aeonbtc.ibiswallet.data.model.LiquidAssetBalance
-import github.aeonbtc.ibiswallet.data.model.LiquidSwapDetails
 import github.aeonbtc.ibiswallet.data.model.LiquidSwapTxRole
 import github.aeonbtc.ibiswallet.data.model.LiquidTransaction
 import github.aeonbtc.ibiswallet.data.model.LiquidTxSource
 import github.aeonbtc.ibiswallet.data.model.LiquidWalletState
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentPhase
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentSession
 import github.aeonbtc.ibiswallet.data.model.SwapDirection
 import github.aeonbtc.ibiswallet.data.model.SwapService
 import github.aeonbtc.ibiswallet.data.model.TransactionSearchResult
 import github.aeonbtc.ibiswallet.localization.ProvideLocalizedResources
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
-import github.aeonbtc.ibiswallet.ui.components.BalanceAmountText
-import github.aeonbtc.ibiswallet.ui.components.BoltzRescueKeyButton
-import github.aeonbtc.ibiswallet.ui.components.BoltzRescueMnemonicDialog
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
+import github.aeonbtc.ibiswallet.ui.components.HistoricalFiatText
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
 import github.aeonbtc.ibiswallet.ui.components.LiquidConnectionBanner
 import github.aeonbtc.ibiswallet.ui.components.LiquidTransactionItem
-import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.QuickReceiveDialog
+import github.aeonbtc.ibiswallet.ui.components.ScaledDialog
+import github.aeonbtc.ibiswallet.ui.components.HIDDEN_AMOUNT
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCard
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardActions
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardState
 import github.aeonbtc.ibiswallet.ui.components.TransactionHistoryHideAllDialog
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
-import github.aeonbtc.ibiswallet.ui.components.shouldShowBoltzRescueKey
-import github.aeonbtc.ibiswallet.ui.theme.AccentBlue
+import github.aeonbtc.ibiswallet.ui.components.TorBrowserErrorDialog
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
@@ -131,8 +118,7 @@ import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
-import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
-import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
@@ -142,7 +128,6 @@ import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.startActivityWithTaskFallback
 import kotlin.math.pow
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiquidBalanceScreen(
     denomination: String = SecureStorage.DENOMINATION_BTC,
@@ -158,18 +143,16 @@ fun LiquidBalanceScreen(
     onTogglePrivacy: () -> Unit = {},
     liquidAddressLabels: Map<String, String> = emptyMap(),
     liquidTransactionLabels: Map<String, String> = emptyMap(),
-    lookupPendingLightningPayment: (String) -> PendingLightningPaymentSession? = { null },
     onSaveLiquidTransactionLabel: (String, String) -> Unit = { _, _ -> },
     onDeleteLiquidTransactionLabel: (String) -> Unit = {},
     onDeleteLiquidTransactionFromHistory: (String) -> Unit = {},
     onDeleteAllLiquidTransactionsFromHistory: () -> Unit = {},
     onSaveLiquidAddressLabelFromTransaction: (String, String) -> Unit = { _, _ -> },
     onDeleteLiquidAddressLabelFromTransaction: (String) -> Unit = {},
-    searchTransactions: suspend (String, Boolean, Boolean, Boolean, Boolean, Int) -> TransactionSearchResult =
-        { _, _, _, _, _, _ -> TransactionSearchResult(emptyList(), 0) },
+    searchTransactions: suspend (String, Boolean, Boolean, Boolean, Int) -> TransactionSearchResult =
+        { _, _, _, _, _ -> TransactionSearchResult(emptyList(), 0) },
     onToggleDenomination: () -> Unit = {},
     onScanQrResult: (String) -> Unit = {},
-    boltzRescueMnemonic: String? = null,
     liquidState: LiquidWalletState = LiquidWalletState(),
     onSyncLiquid: () -> Unit = {},
     isLiquidConnected: Boolean = false,
@@ -187,7 +170,6 @@ fun LiquidBalanceScreen(
     var showQuickReceive by remember { mutableStateOf(false) }
     var isSearchActive by remember { mutableStateOf(false) }
     var showSwapTransactions by remember { mutableStateOf(false) }
-    var showLightningTransactions by remember { mutableStateOf(false) }
     var showLiquidTransactions by remember { mutableStateOf(false) }
     var showUsdtTransactions by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -237,7 +219,6 @@ fun LiquidBalanceScreen(
             liquidExplorer = liquidExplorer,
             liquidExplorerUrl = liquidExplorerUrl,
             label = txLabel,
-            pendingLightningPayment = lookupPendingLightningPayment(tx.txid),
             onSaveLabel = { label ->
                 onSaveLiquidTransactionLabel(tx.txid, label)
             },
@@ -248,7 +229,6 @@ fun LiquidBalanceScreen(
                         linkedAddress?.let(onDeleteLiquidAddressLabelFromTransaction)
                     }
             },
-            boltzRescueMnemonic = boltzRescueMnemonic,
             onHideFromHistory = {
                 liquidTransactionPendingHistoryDelete = tx
             },
@@ -293,12 +273,11 @@ fun LiquidBalanceScreen(
     }
 
     val hasSourceFilters =
-        showSwapTransactions || showLightningTransactions || showLiquidTransactions || showUsdtTransactions
+        showSwapTransactions || showLiquidTransactions || showUsdtTransactions
     val sourceFilteredTransactions =
         remember(
             liquidState.transactions,
             showSwapTransactions,
-            showLightningTransactions,
             showLiquidTransactions,
             showUsdtTransactions,
         ) {
@@ -307,13 +286,6 @@ fun LiquidBalanceScreen(
             } else {
                 liquidState.transactions.filter { tx ->
                     (showSwapTransactions && tx.source == LiquidTxSource.CHAIN_SWAP) ||
-                        (
-                            showLightningTransactions &&
-                                (
-                                    tx.source == LiquidTxSource.LIGHTNING_RECEIVE_SWAP ||
-                                        tx.source == LiquidTxSource.LIGHTNING_SEND_SWAP
-                                )
-                        ) ||
                         (showLiquidTransactions && tx.source == LiquidTxSource.NATIVE) ||
                         (showUsdtTransactions && tx.deltaForAsset(LiquidAsset.USDT_ASSET_ID) != 0L)
                 }
@@ -328,7 +300,6 @@ fun LiquidBalanceScreen(
         isSearchActive,
         searchQuery.trim(),
         showSwapTransactions,
-        showLightningTransactions,
         showLiquidTransactions,
         showUsdtTransactions,
     ) {
@@ -340,7 +311,6 @@ fun LiquidBalanceScreen(
         liquidTransactionLabels,
         searchQuery,
         showSwapTransactions,
-        showLightningTransactions,
         showLiquidTransactions,
         showUsdtTransactions,
         displayLimit,
@@ -356,12 +326,11 @@ fun LiquidBalanceScreen(
         isSearchFiltering = true
         searchResultTxids = emptyList()
         searchTotalCount = 0
-        kotlinx.coroutines.delay(150)
+        kotlinx.coroutines.delay(150.milliseconds)
         val result =
             searchTransactions(
                 trimmedQuery,
                 showSwapTransactions,
-                showLightningTransactions,
                 showLiquidTransactions,
                 showUsdtTransactions,
                 displayLimit,
@@ -429,188 +398,62 @@ fun LiquidBalanceScreen(
                 }
             }
             item {
-                Card(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(10.dp),
-                    ) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .height(32.dp)
-                                    .padding(bottom = 4.dp)
-                                    .align(Alignment.TopCenter),
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .align(Alignment.CenterStart)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .pointerInput(privacyMode) {
-                                            awaitEachGesture {
-                                                awaitFirstDown(requireUnconsumed = false)
-                                                if (privacyMode) {
-                                                    val releasedBeforeReveal =
-                                                        withTimeoutOrNull(350L) {
-                                                            waitForUpOrCancellation()
-                                                        } != null
-                                                    if (!releasedBeforeReveal) {
-                                                        onTogglePrivacy()
-                                                        waitForUpOrCancellation()
-                                                    }
-                                                } else {
-                                                    waitForUpOrCancellation()?.let {
-                                                        onTogglePrivacy()
-                                                    }
-                                                }
-                                            }
-                                        },
-                            ) {
-                                Icon(
-                                    imageVector = if (privacyMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = stringResource(R.string.loc_990bb023),
-                                    tint = if (privacyMode) LiquidTeal else TextSecondary,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-
-                            val syncEnabled = liquidState.isInitialized && !liquidState.isSyncing
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .align(Alignment.CenterEnd)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(DarkSurfaceVariant)
-                                        .clickable(enabled = syncEnabled) { onSyncLiquid() },
-                            ) {
-                                if (liquidState.isSyncing) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        color = LiquidTeal,
-                                        strokeWidth = 2.dp,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Default.Sync,
-                                        contentDescription = stringResource(R.string.loc_8c195a44),
-                                        tint = TextSecondary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                }
-                            }
-
-                            if (isNfcReaderActive) {
-                                val nfcStatusLabel =
-                                    when (nfcReaderState) {
-                                        NfcReaderUiState.Inactive,
-                                        NfcReaderUiState.Ready,
-                                        -> stringResource(R.string.nfc_status_ready)
-                                        NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
-                                        NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
-                                    }
-                                val nfcStatusColor =
-                                    if (nfcReaderState == NfcReaderUiState.Detecting) {
-                                        BitcoinOrange
-                                    } else {
-                                        SuccessGreen
-                                    }
-                                NfcStatusIndicator(
-                                    label = nfcStatusLabel,
-                                    contentDescription = nfcStatusLabel,
-                                    modifier = Modifier.align(Alignment.Center),
-                                    color = nfcStatusColor,
-                                )
-                            }
+                val nfcStatusLabel =
+                    if (isNfcReaderActive) {
+                        when (nfcReaderState) {
+                            NfcReaderUiState.Inactive,
+                            NfcReaderUiState.Ready,
+                            -> stringResource(R.string.nfc_status_ready)
+                            NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
+                            NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
                         }
-
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            val lbtcSats = liquidState.balanceSats
-                            BalanceAmountText(
-                                amountText =
+                    } else {
+                        null
+                    }
+                val lbtcSats = liquidState.balanceSats
+                LayerBalanceCard(
+                    state =
+                        LayerBalanceCardState(
+                            amountSats = lbtcSats,
+                            useSats = useSats,
+                            privacyMode = privacyMode,
+                            accentColor = LiquidTeal,
+                            fiatText =
+                                if (btcPrice != null && btcPrice > 0) {
                                     if (privacyMode) {
                                         HIDDEN_AMOUNT
-                                    } else if (useSats) {
-                                        formatAmount(lbtcSats.toULong(), true)
                                     } else {
-                                        formatAmount(lbtcSats.toULong(), false)
-                                    },
-                                showBtcSymbol = !privacyMode && !useSats,
-                                showSatsUnit = !privacyMode && useSats,
-                                onClick = onToggleDenomination,
-                            )
-                            if (btcPrice != null && btcPrice > 0) {
-                                val usdValue = (lbtcSats.toDouble() / 100_000_000.0) * btcPrice
-                                Text(
-                                    text = if (privacyMode) HIDDEN_AMOUNT else formatFiat(usdValue, fiatCurrency),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                                    color = TextSecondary,
-                                )
-                            }
-                        }
-
-                        val quickReceiveEnabled = liquidState.currentAddress != null
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .align(Alignment.BottomStart)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(DarkSurfaceVariant)
-                                    .clickable(enabled = quickReceiveEnabled) {
-                                        showQuickReceive = true
-                                    },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCode,
-                                contentDescription = stringResource(R.string.loc_a397da3c),
-                                tint = LiquidTeal,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier =
-                                Modifier
-                                    .size(32.dp)
-                                    .align(Alignment.BottomEnd)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(DarkSurfaceVariant)
-                                    .clickable(enabled = liquidState.isInitialized) {
-                                        showQrScanner = true
-                                    },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.QrCodeScanner,
-                                contentDescription = stringResource(R.string.loc_60129540),
-                                tint = LiquidTeal,
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-                    }
-                }
+                                        formatFiat(
+                                            (lbtcSats.toDouble() / 100_000_000.0) * btcPrice,
+                                            fiatCurrency,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                            isSyncEnabled = liquidState.isInitialized,
+                            isSyncing = liquidState.isSyncing,
+                            nfcLabel = nfcStatusLabel,
+                            nfcColor =
+                                if (nfcReaderState == NfcReaderUiState.Detecting) {
+                                    LiquidTeal
+                                } else {
+                                    SuccessGreen
+                                },
+                            animationKey = liquidState.walletId,
+                        ),
+                    actions =
+                        LayerBalanceCardActions(
+                            onToggleDenomination = onToggleDenomination,
+                            onTogglePrivacy = onTogglePrivacy,
+                            onSync = onSyncLiquid,
+                            onQuickReceive = { showQuickReceive = true },
+                            onScan = { showQrScanner = true },
+                            privacyToggleEnabled = liquidState.isInitialized,
+                            quickReceiveEnabled = liquidState.currentAddress != null,
+                            scanEnabled = liquidState.isInitialized,
+                        ),
+                )
             }
 
             if (liquidState.hasNonLbtcAssets) {
@@ -624,7 +467,7 @@ fun LiquidBalanceScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(IbisSpacing.Sm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -636,11 +479,11 @@ fun LiquidBalanceScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_f61cc0f6),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = IbisText.rowTitleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         if (liquidState.transactions.isNotEmpty()) {
-                            LiquidTransactionFilterButton(
+                            TransactionFilterButton(
                                 icon = Icons.Default.Delete,
                                 contentDescription = stringResource(R.string.transaction_history_hide_all_content_description),
                                 tint = TextSecondary,
@@ -649,7 +492,7 @@ fun LiquidBalanceScreen(
                             )
                         }
                         if (historicalBtcPrices.isNotEmpty()) {
-                            LiquidTransactionFilterButton(
+                            TransactionFilterButton(
                                 icon = Icons.Default.Schedule,
                                 contentDescription =
                                     if (showHistoricalTxPrices) {
@@ -667,21 +510,14 @@ fun LiquidBalanceScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        LiquidTransactionFilterButton(
+                        TransactionFilterButton(
                             icon = Icons.Default.WaterDrop,
                             contentDescription = stringResource(R.string.loc_1bdca9b7),
                             tint = LiquidTeal,
                             isSelected = showLiquidTransactions,
                             onClick = { showLiquidTransactions = !showLiquidTransactions },
                         )
-                        LiquidTransactionFilterButton(
-                            icon = Icons.Default.Bolt,
-                            contentDescription = stringResource(R.string.loc_ce31119b),
-                            tint = LightningYellow,
-                            isSelected = showLightningTransactions,
-                            onClick = { showLightningTransactions = !showLightningTransactions },
-                        )
-                        LiquidTransactionFilterButton(
+                        TransactionFilterButton(
                             icon = Icons.Default.CurrencyBitcoin,
                             contentDescription = stringResource(R.string.loc_ea6a9a53),
                             tint = BitcoinOrange,
@@ -725,35 +561,24 @@ fun LiquidBalanceScreen(
 
                 if (isSearchActive) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                    IbisSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.loc_0177e398),
+                        accent = LiquidTeal,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                stringResource(R.string.loc_0177e398),
-                                color = TextSecondary.copy(alpha = 0.5f),
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = LiquidTeal,
-                                unfocusedBorderColor = BorderColor,
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                cursorColor = LiquidTeal,
-                            ),
-                        trailingIcon = {
+                        trailingContent =
                             if (isSearchFiltering) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    color = LiquidTeal,
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-                        },
+                                {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        color = LiquidTeal,
+                                        strokeWidth = 2.dp,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                     )
                 }
 
@@ -815,6 +640,7 @@ fun LiquidBalanceScreen(
                         tx = tx,
                         denomination = denomination,
                         dateFormat = dateFormat,
+                        modifier = Modifier.animateItem(),
                         btcPrice = btcPrice,
                         fiatCurrency = fiatCurrency,
                         historicalBtcPrice =
@@ -891,45 +717,6 @@ fun LiquidBalanceScreen(
 }
 
 @Composable
-private fun LiquidHistoricalFiatText(
-    text: String,
-    isHistorical: Boolean,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
-) {
-    val style =
-        if (large) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Normal,
-            )
-        } else {
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
-        }
-    val iconSize = if (large) 18.dp else 14.dp
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        if (isHistorical) {
-            Icon(
-                imageVector = Icons.Default.Schedule,
-                contentDescription = null,
-                tint = BitcoinOrange,
-                modifier = Modifier.size(iconSize),
-            )
-        }
-        Text(
-            text = text,
-            style = style,
-            color = TextSecondary,
-        )
-    }
-}
-
-@Composable
 private fun LiquidTransactionDetailDialog(
     transaction: LiquidTransaction,
     useSats: Boolean,
@@ -941,70 +728,20 @@ private fun LiquidTransactionDetailDialog(
     liquidExplorer: String = SecureStorage.LIQUID_EXPLORER_DISABLED,
     liquidExplorerUrl: String = "",
     label: String? = null,
-    pendingLightningPayment: PendingLightningPaymentSession? = null,
     onSaveLabel: (String) -> Unit = {},
     onDeleteLabel: (() -> Unit)? = null,
-    boltzRescueMnemonic: String? = null,
     onHideFromHistory: () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val effectiveLabel = label?.takeIf { it.isNotBlank() } ?: transaction.memo.takeIf { it.isNotBlank() }
     val chainSwapDetails = transaction.swapDetails?.takeIf { transaction.source == LiquidTxSource.CHAIN_SWAP }
-    val lightningPaymentDetails =
-        pendingLightningPayment?.takeIf {
-            transaction.source == LiquidTxSource.LIGHTNING_SEND_SWAP
-        }
-    val lightningSwapDetails =
-        when (transaction.source) {
-            LiquidTxSource.LIGHTNING_SEND_SWAP -> transaction.swapDetails ?: lightningPaymentDetails?.let(::pendingLightningSessionToSwapDetails)
-            LiquidTxSource.LIGHTNING_RECEIVE_SWAP -> transaction.swapDetails
-            else -> null
-        }
-    val lightningFailureReason =
-        lightningSwapDetails?.failureReason?.takeIf { it.isNotBlank() }
-            ?: lightningPaymentDetails?.refundError?.takeIf { it.isNotBlank() }
-            ?: lightningSwapDetails?.status
-                ?.takeIf {
-                    it.isNotBlank() &&
-                        (
-                            lightningPaymentDetails?.phase == PendingLightningPaymentPhase.FAILED ||
-                                lightningPaymentDetails?.refundState ==
-                                BoltzSubmarineRefundState.FAILED ||
-                                it.contains("fail", ignoreCase = true)
-                            )
-                }
     val swapRole = chainSwapDetails?.role
     val isReceive =
         when (swapRole) {
             LiquidSwapTxRole.FUNDING -> false
             LiquidSwapTxRole.SETTLEMENT -> true
             null -> transaction.balanceSatoshi >= 0
-        }
-    val lightningFundingAmountSats =
-        if (!isReceive) {
-            lightningSwapDetails?.sendAmountSats?.takeIf { it > 0L }
-        } else {
-            null
-        }
-    val lightningPaymentAmountSats =
-        if (!isReceive) {
-            lightningSwapDetails?.expectedReceiveAmountSats?.takeIf { it > 0L }
-        } else {
-            null
-        }
-    val lightningSwapFeeSats =
-        if (!isReceive && lightningFundingAmountSats != null && lightningPaymentAmountSats != null) {
-            (lightningFundingAmountSats - lightningPaymentAmountSats).takeIf { it > 0L }
-        } else {
-            null
-        }
-    val chainSwapFundingAmountSats =
-        if (swapRole == LiquidSwapTxRole.FUNDING) {
-            (kotlin.math.abs(transaction.balanceSatoshi) - transaction.fee).takeIf { it > 0L }
-                ?: chainSwapDetails.sendAmountSats.takeIf { it > 0L }
-        } else {
-            null
         }
     val chainSwapSettlementAmountSats =
         if (swapRole == LiquidSwapTxRole.SETTLEMENT) {
@@ -1016,8 +753,6 @@ private fun LiquidTransactionDetailDialog(
         }
     val amountAbs =
         when {
-            !isReceive && lightningFundingAmountSats != null ->
-                (lightningFundingAmountSats + transaction.fee).coerceAtLeast(0L).toULong()
             swapRole == LiquidSwapTxRole.FUNDING ->
                 (chainSwapDetails.sendAmountSats.takeIf { it > 0L } ?: kotlin.math.abs(transaction.balanceSatoshi)).toULong()
             swapRole == LiquidSwapTxRole.SETTLEMENT ->
@@ -1031,37 +766,9 @@ private fun LiquidTransactionDetailDialog(
             "${if (isReceive) "+" else "-"}${formatAmount(amountAbs, useSats)} ${liquidBalanceUnitLabel(useSats)}"
         }
     val accentColor = if (isReceive) AccentGreen else AccentRed
-    val lightningPrimaryValue =
-        if (isReceive) {
-            lightningSwapDetails?.invoice ?: lightningSwapDetails?.paymentInput
-        } else {
-            lightningSwapDetails?.paymentInput ?: lightningSwapDetails?.resolvedPaymentInput ?: lightningSwapDetails?.invoice
-        }
-    val lightningPrimaryLabel =
-        if (isReceive) {
-            stringResource(R.string.loc_ac616807)
-        } else {
-            stringResource(R.string.loc_eaf579ea)
-        }
-    val lightningPrimaryAmountSats =
-        lightningPaymentAmountSats ?: lightningSwapDetails?.expectedReceiveAmountSats?.takeIf { it > 0L } ?: amountAbs.toLong()
-    val hasLightningAdvancedDetails =
-        lightningSwapDetails != null &&
-            (
-                !lightningSwapDetails.depositAddress.isBlank() ||
-                    !lightningSwapDetails.refundAddress.isNullOrBlank() ||
-                    !lightningSwapDetails.invoice.isNullOrBlank() ||
-                    !lightningSwapDetails.resolvedPaymentInput.isNullOrBlank() ||
-                    lightningSwapDetails.timeoutBlockHeight != null ||
-                    !lightningSwapDetails.refundPublicKey.isNullOrBlank() ||
-                    !lightningSwapDetails.claimPublicKey.isNullOrBlank() ||
-                    !lightningSwapDetails.swapTree.isNullOrBlank() ||
-                    !lightningSwapDetails.blindingKey.isNullOrBlank()
-            )
     val showSourceSection =
         transaction.source != LiquidTxSource.NATIVE &&
             chainSwapDetails == null &&
-            lightningSwapDetails == null &&
             (transaction.walletAddress == null || !isReceive) &&
             transaction.changeAddress == null
     val scrollState = rememberScrollState()
@@ -1116,16 +823,10 @@ private fun LiquidTransactionDetailDialog(
     var showCopiedTxid by remember { mutableStateOf(false) }
     var showCopiedAddress by remember { mutableStateOf(false) }
     var showCopiedRecipient by remember { mutableStateOf(false) }
-    var showCopiedLightningReference by remember { mutableStateOf(false) }
-    var showCopiedLightningSwapId by remember { mutableStateOf(false) }
     var showCopiedChangeAddress by remember { mutableStateOf(false) }
     var copiedSwapField by remember { mutableStateOf<String?>(null) }
     var swapDetailsExpanded by remember { mutableStateOf(false) }
-    var lightningAdvancedExpanded by remember { mutableStateOf(false) }
-    var showRescueKeyDialog by remember { mutableStateOf(false) }
     val swapDetailsBringIntoViewRequester = rememberBringIntoViewRequesterOnExpand(swapDetailsExpanded, "liquid_balance_swap_details")
-    val lightningAdvancedBringIntoViewRequester =
-        rememberBringIntoViewRequesterOnExpand(lightningAdvancedExpanded, "liquid_balance_lightning_advanced")
     var isEditingLabel by remember { mutableStateOf(false) }
     var labelText by remember(effectiveLabel) { mutableStateOf(effectiveLabel.orEmpty()) }
     var showTorBrowserError by remember { mutableStateOf(false) }
@@ -1148,73 +849,49 @@ private fun LiquidTransactionDetailDialog(
     }
 
     if (showTorBrowserError) {
-        LiquidTorBrowserErrorDialog(
+        TorBrowserErrorDialog(
             onDismiss = { showTorBrowserError = false },
-        )
-    }
-
-    if (
-        showRescueKeyDialog &&
-        chainSwapDetails != null &&
-        shouldShowBoltzRescueKey(chainSwapDetails.service, boltzRescueMnemonic)
-    ) {
-        BoltzRescueMnemonicDialog(
-            mnemonic = boltzRescueMnemonic.orEmpty(),
-            accentColor = LiquidTeal,
-            onDismiss = { showRescueKeyDialog = false },
         )
     }
 
     LaunchedEffect(showCopiedAmount) {
         if (showCopiedAmount) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAmount = false
         }
     }
     LaunchedEffect(showCopiedTxid) {
         if (showCopiedTxid) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedTxid = false
         }
     }
     LaunchedEffect(showCopiedAddress) {
         if (showCopiedAddress) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAddress = false
         }
     }
     LaunchedEffect(showCopiedRecipient) {
         if (showCopiedRecipient) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedRecipient = false
-        }
-    }
-    LaunchedEffect(showCopiedLightningReference) {
-        if (showCopiedLightningReference) {
-            kotlinx.coroutines.delay(3000)
-            showCopiedLightningReference = false
-        }
-    }
-    LaunchedEffect(showCopiedLightningSwapId) {
-        if (showCopiedLightningSwapId) {
-            kotlinx.coroutines.delay(3000)
-            showCopiedLightningSwapId = false
         }
     }
     LaunchedEffect(showCopiedChangeAddress) {
         if (showCopiedChangeAddress) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedChangeAddress = false
         }
     }
     LaunchedEffect(copiedSwapField) {
         if (copiedSwapField != null) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             copiedSwapField = null
         }
     }
 
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -1289,7 +966,7 @@ private fun LiquidTransactionDetailDialog(
                             imageVector = Icons.Default.Delete,
                             contentDescription = stringResource(R.string.transaction_history_hide_confirm),
                             tint = TextSecondary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1366,14 +1043,14 @@ private fun LiquidTransactionDetailDialog(
                             }
                             if (btcPrice != null && btcPrice > 0 && !privacyMode) {
                                 Spacer(modifier = Modifier.height(2.dp))
-                                LiquidHistoricalFiatText(
+                                HistoricalFiatText(
                                     text = formatFiat(amountAbs.toDouble() / 100_000_000.0 * btcPrice, fiatCurrency),
                                     isHistorical = false,
                                     large = true,
                                 )
                             }
                             if (historicalBtcPrice != null && historicalBtcPrice > 0 && !privacyMode) {
-                                LiquidHistoricalFiatText(
+                                HistoricalFiatText(
                                     text =
                                         formatFiat(
                                             amountAbs.toDouble() / 100_000_000.0 * historicalBtcPrice,
@@ -1420,16 +1097,13 @@ private fun LiquidTransactionDetailDialog(
                                 }
                             }
                             Spacer(modifier = Modifier.height(4.dp))
-                            val hasLightningFailure = !lightningFailureReason.isNullOrBlank()
                             val statusColor =
                                 when {
-                                    hasLightningFailure -> ErrorRed
                                     transaction.height != null -> AccentGreen
                                     else -> BitcoinOrange
                                 }
                             val statusText =
                                 when {
-                                    hasLightningFailure -> stringResource(R.string.ln_node_status_failed)
                                     transaction.height != null -> stringResource(R.string.loc_4ab75d7f)
                                     else -> stringResource(R.string.loc_1b684325)
                                 }
@@ -1442,7 +1116,6 @@ private fun LiquidTransactionDetailDialog(
                                     Icon(
                                         imageVector =
                                             when {
-                                                hasLightningFailure -> Icons.Default.Close
                                                 transaction.height != null -> Icons.Default.CheckCircle
                                                 else -> Icons.Default.Schedule
                                             },
@@ -1466,23 +1139,6 @@ private fun LiquidTransactionDetailDialog(
                                 }
                             }
 
-                            lightningFailureReason?.let { reason ->
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                    color = TextSecondary.copy(alpha = 0.1f),
-                                )
-                                Text(
-                                    text = stringResource(R.string.ln_node_failure_reason),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = reason,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = ErrorRed,
-                                )
-                            }
                         }
 
                         HorizontalDivider(
@@ -1547,77 +1203,6 @@ private fun LiquidTransactionDetailDialog(
                             )
                         }
 
-                        if (isReceive && lightningPrimaryValue != null) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                color = TextSecondary.copy(alpha = 0.1f),
-                            )
-                            Column {
-                                Text(lightningPrimaryLabel, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top,
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = truncateSwapDetailValue(lightningPrimaryValue),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                        )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text =
-                                                if (privacyMode) {
-                                                    HIDDEN_AMOUNT
-                                                } else {
-                                                    "+${formatAmount(lightningPrimaryAmountSats.toULong(), useSats)} ${liquidBalanceUnitLabel(useSats)}"
-                                                },
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = AccentGreen,
-                                        )
-                                    }
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier =
-                                            Modifier
-                                                .layout { measurable, constraints ->
-                                                    val placeable = measurable.measure(constraints)
-                                                    val liftPx = 4.dp.roundToPx()
-                                                    layout(placeable.width, (placeable.height - liftPx).coerceAtLeast(0)) {
-                                                        placeable.placeRelative(0, -liftPx)
-                                                    }
-                                                }
-                                                .size(32.dp)
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .background(DarkSurfaceVariant)
-                                                .clickable {
-                                                    SecureClipboard.copyAndScheduleClear(
-                                                        context,
-                                                        lightningPrimaryValue,
-                                                    )
-                                                    showCopiedLightningReference = true
-                                                },
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.ContentCopy,
-                                            contentDescription = stringResource(R.string.loc_1bb54c32),
-                                            tint = if (showCopiedLightningReference) LiquidTeal else TextSecondary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                                if (showCopiedLightningReference) {
-                                    Text(
-                                        text = stringResource(R.string.loc_e287255d),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = LiquidTeal,
-                                    )
-                                }
-                            }
-                        }
-
                         if (isReceive && transaction.walletAddress != null) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
@@ -1642,7 +1227,7 @@ private fun LiquidTransactionDetailDialog(
                                             color = MaterialTheme.colorScheme.onBackground,
                                         )
                                         transaction.walletAddressAmountSats?.let { amount ->
-                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             val addrNonLbtc = transaction.assetDeltas.entries.firstOrNull {
                                                 !LiquidAsset.isPolicyAsset(it.key) && it.value != 0L
                                             }
@@ -1701,13 +1286,7 @@ private fun LiquidTransactionDetailDialog(
                                 }
                             }
                         }
-
-                        val recipientValue =
-                            when {
-                                !isReceive && !lightningPrimaryValue.isNullOrBlank() -> lightningPrimaryValue
-                                transaction.recipientAddress != null -> transaction.recipientAddress
-                                else -> lightningPrimaryValue.orEmpty()
-                            }
+                        val recipientValue = transaction.recipientAddress.orEmpty()
                         if (!isReceive && recipientValue.isNotBlank()) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
@@ -1731,14 +1310,12 @@ private fun LiquidTransactionDetailDialog(
                                             fontFamily = FontFamily.Monospace,
                                             color = MaterialTheme.colorScheme.onBackground,
                                         )
-                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Spacer(modifier = Modifier.height(4.dp))
                                         val sentNonLbtc = transaction.assetDeltas.entries.firstOrNull {
                                             !LiquidAsset.isPolicyAsset(it.key) && it.value != 0L
                                         }
                                         val sentAmountText = if (privacyMode) {
                                             HIDDEN_AMOUNT
-                                        } else if (lightningSwapDetails != null) {
-                                            "-${formatAmount(lightningPrimaryAmountSats.toULong(), useSats)} ${liquidBalanceUnitLabel(useSats)}"
                                         } else if (sentNonLbtc != null) {
                                             val asset = LiquidAsset.resolve(sentNonLbtc.key)
                                             val divisor = 10.0.pow(asset.precision.toDouble())
@@ -1777,12 +1354,7 @@ private fun LiquidTransactionDetailDialog(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.ContentCopy,
-                                            contentDescription =
-                                                if (!isReceive && !lightningPrimaryValue.isNullOrBlank()) {
-                                                    stringResource(R.string.loc_dd12fe68)
-                                                } else {
-                                                    stringResource(R.string.loc_06d539e7)
-                                                },
+                                            contentDescription = stringResource(R.string.loc_06d539e7),
                                             tint = if (showCopiedRecipient) LiquidTeal else TextSecondary,
                                             modifier = Modifier.size(18.dp),
                                         )
@@ -1797,93 +1369,6 @@ private fun LiquidTransactionDetailDialog(
                                 }
                             }
                         }
-
-                        if (!isReceive && lightningSwapFeeSats != null) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                color = TextSecondary.copy(alpha = 0.1f),
-                            )
-                            Text(
-                                text = stringResource(R.string.loc_61bda033),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary,
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = if (privacyMode) {
-                                    HIDDEN_AMOUNT
-                                } else {
-                                    "-${formatAmount(lightningSwapFeeSats.toULong(), useSats)} ${liquidBalanceUnitLabel(useSats)}"
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = LiquidTeal,
-                            )
-                        }
-
-                        lightningSwapDetails?.swapId
-                            ?.takeIf { it.isNotBlank() }
-                            ?.let { lightningSwapId ->
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                    color = TextSecondary.copy(alpha = 0.1f),
-                                )
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.loc_3e5cd869),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary,
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.Top,
-                                    ) {
-                                        Text(
-                                            text = truncateSwapDetailValue(lightningSwapId),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontFamily = FontFamily.Monospace,
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier =
-                                                Modifier
-                                                    .layout { measurable, constraints ->
-                                                        val placeable = measurable.measure(constraints)
-                                                        val liftPx = 4.dp.roundToPx()
-                                                        layout(placeable.width, (placeable.height - liftPx).coerceAtLeast(0)) {
-                                                            placeable.placeRelative(0, -liftPx)
-                                                        }
-                                                    }
-                                                    .size(32.dp)
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(DarkSurfaceVariant)
-                                                    .clickable {
-                                                        SecureClipboard.copyAndScheduleClear(
-                                                            context,
-                                                            lightningSwapId,
-                                                        )
-                                                        showCopiedLightningSwapId = true
-                                                    },
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.ContentCopy,
-                                                contentDescription = stringResource(R.string.loc_0f0b54c6),
-                                                tint = if (showCopiedLightningSwapId) LiquidTeal else TextSecondary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                    if (showCopiedLightningSwapId) {
-                                        Text(
-                                            text = stringResource(R.string.loc_e287255d),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = LiquidTeal,
-                                        )
-                                    }
-                                }
-                            }
 
                         if (!isReceive && transaction.changeAddress != null) {
                             HorizontalDivider(
@@ -1909,7 +1394,7 @@ private fun LiquidTransactionDetailDialog(
                                             color = MaterialTheme.colorScheme.onBackground,
                                         )
                                         transaction.changeAmountSats?.let { amount ->
-                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = if (privacyMode) {
                                                     HIDDEN_AMOUNT
@@ -1984,7 +1469,7 @@ private fun LiquidTransactionDetailDialog(
                                     fontFamily = FontFamily.Monospace,
                                     color = MaterialTheme.colorScheme.onBackground,
                                 )
-                                Spacer(modifier = Modifier.height(3.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                             }
                             Text(
                                 text = if (privacyMode) {
@@ -1995,197 +1480,6 @@ private fun LiquidTransactionDetailDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = LiquidTeal,
                             )
-                        }
-
-                        lightningSwapDetails?.takeIf { hasLightningAdvancedDetails }?.let { details ->
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 6.dp),
-                                color = TextSecondary.copy(alpha = 0.1f),
-                            )
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { lightningAdvancedExpanded = !lightningAdvancedExpanded },
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.loc_45f80a27),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Icon(
-                                    imageVector =
-                                        if (lightningAdvancedExpanded) {
-                                            Icons.Default.KeyboardArrowUp
-                                        } else {
-                                            Icons.Default.KeyboardArrowDown
-                                        },
-                                    contentDescription =
-                                        if (lightningAdvancedExpanded) {
-                                            stringResource(R.string.loc_2254b16b)
-                                        } else {
-                                            stringResource(R.string.loc_0c3d4854)
-                                        },
-                                    tint = LiquidTeal,
-                                )
-                            }
-
-                            if (lightningAdvancedExpanded) {
-                                Column(modifier = Modifier.bringIntoViewRequester(lightningAdvancedBringIntoViewRequester)) {
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    if (details.depositAddress.isNotBlank()) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        SwapDetailCopyRow(
-                                            label =
-                                                if (isReceive) {
-                                                    stringResource(R.string.loc_950671ea)
-                                                } else {
-                                                    stringResource(R.string.loc_f967d9c8)
-                                                },
-                                            value = details.depositAddress,
-                                            copyLabel =
-                                                if (isReceive) {
-                                                    stringResource(R.string.loc_950671ea)
-                                                } else {
-                                                    stringResource(R.string.loc_f967d9c8)
-                                                },
-                                            copied = copiedSwapField == "lightning_deposit_address",
-                                            onCopy = {
-                                                SecureClipboard.copyAndScheduleClear(
-                                                    context,
-                                                    details.depositAddress,
-                                                )
-                                                copiedSwapField = "lightning_deposit_address"
-                                            },
-                                        )
-                                    }
-                                    details.refundAddress?.let { refundAddress ->
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SwapDetailCopyRow(
-                                            label = stringResource(R.string.loc_245027bd),
-                                            value = refundAddress,
-                                            copyLabel = stringResource(R.string.loc_245027bd),
-                                            copied = copiedSwapField == "lightning_refund_address",
-                                            onCopy = {
-                                                SecureClipboard.copyAndScheduleClear(
-                                                    context,
-                                                    refundAddress,
-                                                )
-                                                copiedSwapField = "lightning_refund_address"
-                                            },
-                                        )
-                                    }
-                                }
-                                details.invoice
-                                    ?.takeIf { it.isNotBlank() && it != lightningPrimaryValue }
-                                    ?.let { invoice ->
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SwapDetailCopyRow(
-                                            label = stringResource(R.string.loc_5fd82ed8),
-                                            value = invoice,
-                                            copyLabel = stringResource(R.string.loc_5fd82ed8),
-                                            copied = copiedSwapField == "lightning_invoice",
-                                            onCopy = {
-                                                SecureClipboard.copyAndScheduleClear(
-                                                    context,
-                                                    invoice,
-                                                )
-                                                copiedSwapField = "lightning_invoice"
-                                            },
-                                        )
-                                    }
-                                details.resolvedPaymentInput
-                                    ?.takeIf {
-                                        it.isNotBlank() &&
-                                            it != lightningPrimaryValue &&
-                                            it != details.invoice
-                                    }?.let { resolvedInput ->
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SwapDetailCopyRow(
-                                            label = stringResource(R.string.loc_35e0bd00),
-                                            value = resolvedInput,
-                                            copyLabel = stringResource(R.string.loc_35e0bd00),
-                                            copied = copiedSwapField == "lightning_resolved_input",
-                                            onCopy = {
-                                                SecureClipboard.copyAndScheduleClear(
-                                                    context,
-                                                    resolvedInput,
-                                                )
-                                                copiedSwapField = "lightning_resolved_input"
-                                            },
-                                        )
-                                    }
-                                details.timeoutBlockHeight?.let { timeout ->
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    SwapDetailTextRow(timeout.toString())
-                                }
-                                details.refundPublicKey?.let { refundPublicKey ->
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    SwapDetailCopyRow(
-                                        label = stringResource(R.string.loc_8236c6fa),
-                                        value = refundPublicKey,
-                                        copyLabel = stringResource(R.string.loc_8236c6fa),
-                                        copied = copiedSwapField == "lightning_refund_pubkey",
-                                        onCopy = {
-                                            SecureClipboard.copyAndScheduleClear(
-                                                context,
-                                                refundPublicKey,
-                                            )
-                                            copiedSwapField = "lightning_refund_pubkey"
-                                        },
-                                    )
-                                }
-                                details.claimPublicKey?.let { claimPublicKey ->
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    SwapDetailCopyRow(
-                                        label = stringResource(R.string.loc_852cf06d),
-                                        value = claimPublicKey,
-                                        copyLabel = stringResource(R.string.loc_852cf06d),
-                                        copied = copiedSwapField == "lightning_claim_pubkey",
-                                        onCopy = {
-                                            SecureClipboard.copyAndScheduleClear(
-                                                context,
-                                                claimPublicKey,
-                                            )
-                                            copiedSwapField = "lightning_claim_pubkey"
-                                        },
-                                    )
-                                }
-                                details.swapTree?.let { swapTree ->
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    SwapDetailCopyRow(
-                                        label = stringResource(R.string.loc_da29bafe),
-                                        value = swapTree,
-                                        copyLabel = stringResource(R.string.loc_da29bafe),
-                                        copied = copiedSwapField == "lightning_swap_tree",
-                                        onCopy = {
-                                            SecureClipboard.copyAndScheduleClear(
-                                                context,
-                                                swapTree,
-                                            )
-                                            copiedSwapField = "lightning_swap_tree"
-                                        },
-                                    )
-                                }
-                                details.blindingKey?.let { blindingKey ->
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    SwapDetailCopyRow(
-                                        label = stringResource(R.string.loc_fadd6716),
-                                        value = blindingKey,
-                                        copyLabel = stringResource(R.string.loc_fadd6716),
-                                        copied = copiedSwapField == "lightning_blinding_key",
-                                        onCopy = {
-                                            SecureClipboard.copyAndScheduleClear(
-                                                context,
-                                                blindingKey,
-                                            )
-                                            copiedSwapField = "lightning_blinding_key"
-                                        },
-                                    )
-                                }
-                            }
                         }
 
                         if (showSourceSection) {
@@ -2219,13 +1513,15 @@ private fun LiquidTransactionDetailDialog(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         if (isEditingLabel) {
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = labelText,
                                 onValueChange = { labelText = it },
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.loc_822c6f45),
                                         color = TextSecondary.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 singleLine = true,
@@ -2309,20 +1605,10 @@ private fun LiquidTransactionDetailDialog(
                                         SwapDetailDirectionBadge(
                                             direction = swapDetails.direction,
                                         )
-                                        if (shouldShowBoltzRescueKey(swapDetails.service, boltzRescueMnemonic)) {
-                                            BoltzRescueKeyButton(
-                                                onClick = { showRescueKeyDialog = true },
-                                            )
-                                        }
                                     }
                                     Spacer(modifier = Modifier.height(8.dp))
                                     SwapDetailCopyRow(
-                                        label =
-                                            if (swapDetails.service == SwapService.BOLTZ) {
-                                                stringResource(R.string.loc_12c49c0c)
-                                            } else {
-                                                stringResource(R.string.loc_1598922a)
-                                            },
+                                        label = stringResource(R.string.loc_1598922a),
                                         value = swapDetails.swapId,
                                         copyLabel = stringResource(R.string.loc_3e5cd869),
                                         copied = copiedSwapField == "swap_id",
@@ -2334,53 +1620,9 @@ private fun LiquidTransactionDetailDialog(
                                             copiedSwapField = "swap_id"
                                         },
                                     )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    SwapDetailCopyRow(
-                                        label = swapDepositLabel(swapDetails),
-                                        value = swapDetails.depositAddress,
-                                        copyLabel = stringResource(R.string.loc_d5ff2eb5),
-                                        amountText =
-                                            swapPrimaryAmountText(
-                                                details = swapDetails,
-                                                useSats = useSats,
-                                                privacyMode = privacyMode,
-                                                actualAmountSats = chainSwapFundingAmountSats,
-                                            ),
-                                        amountColor = swapPrimaryAmountColor(swapDetails.direction),
-                                        copied = copiedSwapField == "deposit_address",
-                                        onCopy = {
-                                            SecureClipboard.copyAndScheduleClear(
-                                                context,
-                                                swapDetails.depositAddress,
-                                            )
-                                            copiedSwapField = "deposit_address"
-                                        },
-                                    )
-                                    swapDetails.receiveAddress?.let { receiveAddress ->
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SwapDetailCopyRow(
-                                            label = swapReceiveLabel(swapDetails),
-                                            value = receiveAddress,
-                                            copyLabel = stringResource(R.string.loc_907247e2),
-                                            amountText = swapExpectedReceiveText(
-                                                details = swapDetails,
-                                                useSats = useSats,
-                                                privacyMode = privacyMode,
-                                                actualAmountSats = chainSwapSettlementAmountSats,
-                                            ),
-                                            amountColor = swapExpectedReceiveColor(swapDetails.direction),
-                                            copied = copiedSwapField == "receive_address",
-                                            onCopy = {
-                                                SecureClipboard.copyAndScheduleClear(
-                                                    context,
-                                                    receiveAddress,
-                                                )
-                                                copiedSwapField = "receive_address"
-                                            },
-                                        )
-                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     swapDetails.refundAddress?.let { refundAddress ->
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         SwapDetailCopyRow(
                                             label = stringResource(R.string.loc_245027bd),
                                             value = refundAddress,
@@ -2400,14 +1642,14 @@ private fun LiquidTransactionDetailDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
                 IbisButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.loc_d2c0aec0),
@@ -2418,125 +1660,6 @@ private fun LiquidTransactionDetailDialog(
         }
         }
     }
-}
-
-@Composable
-private fun LiquidTorBrowserErrorDialog(onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        SecureDialogSideEffect()
-        ProvideLocalizedResources {
-            Surface(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = DarkSurface,
-            ) {
-                Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = stringResource(R.string.loc_9c1c9375),
-                    tint = AccentRed,
-                    modifier = Modifier.size(48.dp),
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Text(
-                    text = stringResource(R.string.loc_3a15e5cd),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = stringResource(R.string.loc_71c1fcab),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = BorderColor)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                IbisButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_d2c0aec0),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-            }
-        }
-        }
-    }
-}
-
-@Composable
-private fun SwapDetailTextRow(
-    value: String,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.loc_b2a432e9),
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-    }
-}
-
-private fun pendingLightningSessionToSwapDetails(session: PendingLightningPaymentSession): LiquidSwapDetails {
-    val markFailed =
-        session.phase == PendingLightningPaymentPhase.FAILED ||
-            session.refundState == BoltzSubmarineRefundState.FAILED ||
-            session.status.contains("fail", ignoreCase = true)
-    val failure =
-        session.refundError?.takeIf { it.isNotBlank() }
-            ?: session.status.takeIf { markFailed && it.isNotBlank() }
-    return LiquidSwapDetails(
-        service = SwapService.BOLTZ,
-        direction = SwapDirection.LBTC_TO_BTC,
-        swapId = session.swapId,
-        role = LiquidSwapTxRole.FUNDING,
-        depositAddress = session.lockupAddress,
-        refundAddress = session.refundAddress,
-        sendAmountSats = session.lockupAmountSats,
-        expectedReceiveAmountSats = session.paymentAmountSats,
-        paymentInput = session.paymentInput,
-        resolvedPaymentInput = session.resolvedPaymentInput,
-        invoice = session.fetchedInvoice,
-        status = session.status,
-        failureReason = failure,
-        timeoutBlockHeight = session.timeoutBlockHeight,
-        refundPublicKey = session.refundPublicKey,
-        claimPublicKey = session.boltzClaimPublicKey,
-        swapTree = session.swapTree,
-        blindingKey = session.blindingKey,
-    )
 }
 
 @Composable
@@ -2572,7 +1695,7 @@ private fun SwapDetailCopyRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 amountText?.let {
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = it,
                         style = MaterialTheme.typography.bodyMedium,
@@ -2675,84 +1798,9 @@ private fun SwapDetailDirectionBadge(
 }
 
 @Composable
-private fun swapProviderLabel(service: SwapService): String =
-    when (service) {
-        SwapService.BOLTZ -> stringResource(R.string.loc_3d1a0df5)
-        SwapService.SIDESWAP -> stringResource(R.string.loc_c6f76248)
-    }
+private fun swapProviderLabel(service: SwapService): String = stringResource(R.string.loc_c6f76248)
 
-private fun swapProviderColor(service: SwapService): Color =
-    when (service) {
-        SwapService.BOLTZ -> AccentBlue
-        SwapService.SIDESWAP -> LiquidTeal
-    }
-
-@Composable
-private fun swapDepositLabel(details: LiquidSwapDetails): String =
-    when (details.direction) {
-        SwapDirection.BTC_TO_LBTC -> stringResource(R.string.loc_fd2abe42)
-        SwapDirection.LBTC_TO_BTC -> stringResource(R.string.loc_948bf4a1)
-    }
-
-@Composable
-private fun swapReceiveLabel(details: LiquidSwapDetails): String =
-    when (details.direction) {
-        SwapDirection.BTC_TO_LBTC -> stringResource(R.string.loc_8f9ee8e6)
-        SwapDirection.LBTC_TO_BTC -> stringResource(R.string.loc_a6feda9e)
-    }
-
-private fun swapPrimaryAmountColor(direction: SwapDirection): Color =
-    when (direction) {
-        SwapDirection.BTC_TO_LBTC -> BitcoinOrange
-        SwapDirection.LBTC_TO_BTC -> LiquidTeal
-    }
-
-private fun swapExpectedReceiveColor(direction: SwapDirection): Color =
-    when (direction) {
-        SwapDirection.BTC_TO_LBTC -> LiquidTeal
-        SwapDirection.LBTC_TO_BTC -> BitcoinOrange
-    }
-
-@Composable
-private fun swapPrimaryAmountText(
-    details: LiquidSwapDetails,
-    useSats: Boolean,
-    privacyMode: Boolean,
-    actualAmountSats: Long? = null,
-): String {
-    val asset = when (details.direction) {
-        SwapDirection.BTC_TO_LBTC -> "BTC"
-        SwapDirection.LBTC_TO_BTC -> "L-BTC"
-    }
-    val displayAmountSats = actualAmountSats ?: details.sendAmountSats
-    return formatSwapAssetAmount(displayAmountSats, asset, useSats, privacyMode)
-}
-
-@Composable
-private fun swapExpectedReceiveText(
-    details: LiquidSwapDetails,
-    useSats: Boolean,
-    privacyMode: Boolean,
-    actualAmountSats: Long? = null,
-): String {
-    val asset = when (details.direction) {
-        SwapDirection.BTC_TO_LBTC -> "L-BTC"
-        SwapDirection.LBTC_TO_BTC -> "BTC"
-    }
-    val displayAmountSats = actualAmountSats ?: details.expectedReceiveAmountSats
-    return formatSwapAssetAmount(displayAmountSats, asset, useSats, privacyMode)
-}
-
-@Composable
-private fun formatSwapAssetAmount(
-    amountSats: Long,
-    asset: String,
-    useSats: Boolean,
-    privacyMode: Boolean,
-): String {
-    if (privacyMode) return HIDDEN_AMOUNT
-    return "${formatAmount(amountSats.toULong(), useSats)} ${liquidBalanceUnitLabel(useSats)} $asset"
-}
+private fun swapProviderColor(service: SwapService): Color = LiquidTeal
 
 private fun truncateSwapDetailValue(
     value: String,
@@ -2762,8 +1810,6 @@ private fun truncateSwapDetailValue(
     if (value.length <= leadingChars + trailingChars + 3) return value
     return "${value.take(leadingChars)}...${value.takeLast(trailingChars)}"
 }
-
-private const val HIDDEN_AMOUNT = "****"
 
 @Composable
 private fun liquidBalanceUnitLabel(useSats: Boolean): String =
@@ -2784,46 +1830,12 @@ private fun liquidTransactionKindLabel(transaction: LiquidTransaction): String {
         }
     return when (transaction.source) {
         LiquidTxSource.CHAIN_SWAP -> stringResource(R.string.loc_85a12a5f)
-        LiquidTxSource.LIGHTNING_RECEIVE_SWAP,
-        LiquidTxSource.LIGHTNING_SEND_SWAP,
-        ->
-            if (isReceive) {
-                stringResource(R.string.loc_301a5b91)
-            } else {
-                stringResource(R.string.loc_1af68597)
-            }
         LiquidTxSource.NATIVE ->
             if (isReceive) {
                 stringResource(R.string.loc_301a5b91)
             } else {
                 stringResource(R.string.loc_1af68597)
             }
-    }
-}
-
-@Composable
-private fun LiquidTransactionFilterButton(
-    icon: ImageVector,
-    contentDescription: String,
-    tint: Color,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier =
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (isSelected) tint.copy(alpha = 0.16f) else DarkSurfaceVariant)
-                .clickable(onClick = onClick),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (isSelected) tint else TextSecondary,
-            modifier = Modifier.size(20.dp),
-        )
     }
 }
 
@@ -2886,8 +1898,6 @@ private fun TransactionExplorerBadge(
 private fun transactionSourceDetail(transaction: LiquidTransaction): String =
     when (transaction.source) {
         LiquidTxSource.CHAIN_SWAP -> stringResource(R.string.liquid_source_chain_swap)
-        LiquidTxSource.LIGHTNING_RECEIVE_SWAP -> stringResource(R.string.liquid_source_lightning_receive_swap)
-        LiquidTxSource.LIGHTNING_SEND_SWAP -> stringResource(R.string.liquid_source_lightning_send_swap)
         LiquidTxSource.NATIVE -> if (transaction.balanceSatoshi >= 0) {
             stringResource(R.string.liquid_source_native_receive)
         } else {

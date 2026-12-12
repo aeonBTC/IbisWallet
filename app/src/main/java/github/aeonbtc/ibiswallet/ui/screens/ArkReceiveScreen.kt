@@ -12,13 +12,13 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,13 +31,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -77,8 +74,11 @@ import github.aeonbtc.ibiswallet.nfc.NdefHostApduService
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.nfc.NfcShareUiState
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.ReceiveActionButton
+import github.aeonbtc.ibiswallet.ui.components.ReceiveModeTab
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
@@ -87,18 +87,21 @@ import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
-import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.ArkAmountUtils
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.normalizeSparkAddressLabelRef
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -127,8 +130,9 @@ fun ArkReceiveScreen(
     onSaveAddressLabel: (String, String) -> Unit = { _, _ -> },
     onResetReceive: () -> Unit,
     onToggleDenomination: () -> Unit,
-    /** False for BIP39-passphrase wallets: on-chain deposit can never board. */
+    /** False for BIP39-passphrase wallets - on-chain deposit can never board. */
     isOnchainDepositAvailable: Boolean = true,
+    dateFormat: String = SecureStorage.DATE_FORMAT_MM_DD_YY,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -225,14 +229,14 @@ fun ArkReceiveScreen(
             paid != null &&
             paid.kind == ArkReceiveKind.BOLT11_INVOICE
     // A paid invoice is shown briefly for confirmation, then cleared like a
-    // manual reset: a settled invoice can never be paid again, so leaving its
+    // manual reset - a settled invoice can never be paid again, so leaving its
     // QR up only invites confusion. Guarded to the same payment request so a
     // manually started new invoice is never wiped.
     val paidRequest = paid?.takeIf { isLightningPaid }?.paymentRequest
     LaunchedEffect(paidRequest) {
         if (paidRequest.isNullOrBlank()) return@LaunchedEffect
-        delay(LIGHTNING_PAID_AUTO_CLEAR_MS)
-        if ((receiveState as? ArkReceiveState.Paid)?.paymentRequest != paidRequest) {
+        delay(LIGHTNING_PAID_AUTO_CLEAR_MS.milliseconds)
+        if (receiveState.paymentRequest != paidRequest) {
             return@LaunchedEffect
         }
         amountText = ""
@@ -277,7 +281,7 @@ fun ArkReceiveScreen(
     LaunchedEffect(walletId) {
         onPrimeCachedReceive()
     }
-    // Tab switch: paint that kind from cache immediately (don't wait on mutex/refresh).
+    // Tab switch - paint that kind from cache immediately (don't wait on mutex/refresh).
     LaunchedEffect(walletId, requestKind) {
         when (requestKind) {
             ArkReceiveKind.BOLT11_INVOICE -> Unit
@@ -474,16 +478,28 @@ fun ArkReceiveScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    ArkReceiveTab(stringResource(R.string.ark_title), receiveTab == 0, ArkRust, Modifier.weight(1f)) {
-                        receiveTab = 0
-                    }
-                    ArkReceiveTab(stringResource(R.string.ark_movement_lightning), receiveTab == 1, LightningYellow, Modifier.weight(1f)) {
-                        receiveTab = 1
-                    }
+                    ReceiveModeTab(
+                        label = stringResource(R.string.ark_title),
+                        selected = receiveTab == 0,
+                        selectedColor = ArkRust,
+                        modifier = Modifier.weight(1f),
+                        onClick = { receiveTab = 0 },
+                    )
+                    ReceiveModeTab(
+                        label = stringResource(R.string.ark_movement_lightning),
+                        selected = receiveTab == 1,
+                        selectedColor = LightningYellow,
+                        modifier = Modifier.weight(1f),
+                        onClick = { receiveTab = 1 },
+                    )
                     if (isOnchainDepositAvailable) {
-                        ArkReceiveTab(stringResource(R.string.ark_receive_tab_onchain), receiveTab == 2, BitcoinOrange, Modifier.weight(1f)) {
-                            receiveTab = 2
-                        }
+                        ReceiveModeTab(
+                            label = stringResource(R.string.ark_receive_tab_onchain),
+                            selected = receiveTab == 2,
+                            selectedColor = BitcoinOrange,
+                            modifier = Modifier.weight(1f),
+                            onClick = { receiveTab = 2 },
+                        )
                     }
                 }
 
@@ -500,7 +516,7 @@ fun ArkReceiveScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 20.dp),
+                                    .padding(horizontal = 16.dp, vertical = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
@@ -509,7 +525,7 @@ fun ArkReceiveScreen(
                                 color = SuccessGreen,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            paid?.amountSats?.takeIf { it > 0 }?.let { amount ->
+                            paid.amountSats.takeIf { it > 0 }?.let { amount ->
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
                                     text =
@@ -592,7 +608,7 @@ fun ArkReceiveScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(IbisSpacing.RowRoomy),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
@@ -602,7 +618,7 @@ fun ArkReceiveScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Box(
                                 modifier = Modifier
@@ -632,7 +648,7 @@ fun ArkReceiveScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
                             Row(
                                 modifier =
@@ -701,9 +717,21 @@ fun ArkReceiveScreen(
                                             color = TextSecondary,
                                         )
                                     }
+                                    ready?.expiresAtSecs?.takeIf { it > 0L }?.let { expiresAt ->
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Text(
+                                            text =
+                                                stringResource(
+                                                    R.string.ark_receive_invoice_expires_format,
+                                                    formatFullTimestamp(expiresAt * 1_000L, dateFormat),
+                                                ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary,
+                                        )
+                                    }
 
                                     descriptionText.trim().takeIf { it.isNotBlank() }?.let { label ->
-                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = stringResource(R.string.loc_cf667fec),
                                             style = MaterialTheme.typography.labelMedium,
@@ -787,7 +815,7 @@ fun ArkReceiveScreen(
 
                     Text(
                         text = displayText,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = IbisText.rowTitleLarge,
                         fontFamily = FontFamily.Monospace,
                         color = if (requestText != null) MaterialTheme.colorScheme.onBackground else TextSecondary,
                         maxLines = if (activeKind == ArkReceiveKind.BOLT11_INVOICE) 1 else 2,
@@ -806,7 +834,6 @@ fun ArkReceiveScreen(
                 if (!isLightningMode) {
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    @OptIn(ExperimentalLayoutApi::class)
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -866,7 +893,7 @@ fun ArkReceiveScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_890d7574),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                            style = IbisText.body16,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         SquareToggle(
@@ -929,7 +956,7 @@ fun ArkReceiveScreen(
                                             text = fiatCurrency,
                                             style = MaterialTheme.typography.labelMedium,
                                             color = if (isUsdMode) ArkRust else TextSecondary,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                                         )
                                     }
                                 }
@@ -944,23 +971,23 @@ fun ArkReceiveScreen(
                                     btcPrice > 0
                                 ) {
                                     if (privacyMode) {
-                                        "≈ ****"
+                                        "â‰ˆ ****"
                                     } else if (isUsdMode) {
-                                        "≈ ${formatArkAmountForReceive(amountSats, useSats)} ${arkDisplayUnit(useSats)}"
+                                        "â‰ˆ ${formatArkAmountForReceive(amountSats, useSats)} ${arkDisplayUnit(useSats)}"
                                     } else {
                                         val usdValue = (amountSats / 100_000_000.0) * btcPrice
-                                        "≈ ${formatArkFiat(usdValue, fiatCurrency)}"
+                                        "â‰ˆ ${formatArkFiat(usdValue, fiatCurrency)}"
                                     }
                                 } else {
                                     null
                                 }
 
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = amountText,
                                 onValueChange = { input ->
                                     when {
                                         isUsdMode -> {
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                            if (input.isEmpty() || input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                                 amountText = input
                                             }
                                         }
@@ -968,7 +995,7 @@ fun ArkReceiveScreen(
                                             amountText = input.filter { c -> c.isDigit() }
                                         }
                                         else -> {
-                                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                                            if (input.isEmpty() || input.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                                 amountText = input
                                             }
                                         }
@@ -982,6 +1009,8 @@ fun ArkReceiveScreen(
                                             else -> "0.00000000"
                                         },
                                         color = TextSecondary.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 leadingIcon =
@@ -1025,7 +1054,7 @@ fun ArkReceiveScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_cf667fec),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                            style = IbisText.body16,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         SquareToggle(
@@ -1037,10 +1066,10 @@ fun ArkReceiveScreen(
 
                     AnimatedVisibility(visible = showLabelField) {
                         Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = descriptionText,
                                 onValueChange = { descriptionText = it },
-                                placeholder = { Text(stringResource(R.string.loc_9873e592), color = TextSecondary.copy(alpha = 0.5f)) },
+                                placeholder = { Text(stringResource(R.string.loc_9873e592), color = TextSecondary.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(8.dp),
@@ -1068,7 +1097,11 @@ fun ArkReceiveScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.loc_2b196e9d),
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style =
+                                        MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                        ),
                                     color = TextSecondary,
                                     modifier = Modifier.padding(end = 8.dp),
                                 )
@@ -1094,7 +1127,7 @@ fun ArkReceiveScreen(
 
         if (isLightningMode && (isLightningReady || isLightningPaid)) {
             Spacer(modifier = Modifier.height(8.dp))
-            Button(
+            IbisPrimaryButton(
                 onClick = {
                     amountText = ""
                     descriptionText = ""
@@ -1106,16 +1139,11 @@ fun ArkReceiveScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LightningYellow,
-                    disabledContainerColor = LightningYellow.copy(alpha = 0.3f),
-                ),
+                        .heightIn(min = 48.dp),
+                accentColor = LightningYellow,
             ) {
                 Text(
                     text = stringResource(R.string.loc_777771dd),
-                    color = DarkSurfaceVariant,
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
@@ -1123,7 +1151,7 @@ fun ArkReceiveScreen(
 
         if (isLightningMode && !isLightningReady && !isLightningLoading && !isLightningPaid) {
             Spacer(modifier = Modifier.height(8.dp))
-            Button(
+            IbisPrimaryButton(
                 onClick = {
                     focusManager.clearFocus(force = true)
                     amountSats?.let { amount ->
@@ -1138,48 +1166,18 @@ fun ArkReceiveScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 enabled = amountSats?.let { it > 0 } == true,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = LightningYellow,
-                    disabledContainerColor = LightningYellow.copy(alpha = 0.3f),
-                ),
+                accentColor = LightningYellow,
             ) {
                 Text(
                     text = stringResource(R.string.loc_91a0293c),
-                    color = DarkSurfaceVariant,
                     style = MaterialTheme.typography.titleMedium,
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-    }
-}
-
-@Composable
-private fun ArkReceiveTab(
-    label: String,
-    selected: Boolean,
-    selectedColor: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val inactiveTint = selectedColor.copy(alpha = 0.12f)
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) selectedColor else inactiveTint)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) TextPrimary else TextSecondary,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-        )
     }
 }
 
@@ -1228,7 +1226,7 @@ private fun ArkLightningInvoiceForm(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(IbisSpacing.RowRoomy),
         ) {
             Text(
                 text = stringResource(R.string.loc_c5f4423b),
@@ -1268,7 +1266,7 @@ private fun ArkLightningInvoiceForm(
                             text = fiatCurrency,
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isUsdMode) ArkRust else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
@@ -1277,30 +1275,30 @@ private fun ArkLightningInvoiceForm(
             val conversionText =
                 if (amountText.isNotEmpty() && amountInSats != null && amountInSats > 0 && btcPrice != null && btcPrice > 0) {
                     if (privacyMode) {
-                        "≈ ****"
+                        "â‰ˆ ****"
                     } else if (isUsdMode) {
-                        "≈ ${formatArkAmountForReceive(amountInSats, useSats)} ${arkDisplayUnit(useSats)}"
+                        "â‰ˆ ${formatArkAmountForReceive(amountInSats, useSats)} ${arkDisplayUnit(useSats)}"
                     } else {
                         val usdValue = (amountInSats / 100_000_000.0) * btcPrice
-                        "≈ ${formatArkFiat(usdValue, fiatCurrency)}"
+                        "â‰ˆ ${formatArkFiat(usdValue, fiatCurrency)}"
                     }
                 } else {
                     null
                 }
 
-            OutlinedTextField(
+            IbisTextField(
                 value = amountText,
                 onValueChange = { input ->
                     when {
                         isUsdMode -> {
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                            if (input.isEmpty() || input.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                 onAmountTextChange(input)
                             }
                         }
 
                         useSats -> onAmountTextChange(input.filter { c -> c.isDigit() })
                         else -> {
-                            if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                            if (input.isEmpty() || input.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                 onAmountTextChange(input)
                             }
                         }
@@ -1315,6 +1313,8 @@ private fun ArkLightningInvoiceForm(
                             else -> "0.00000000"
                         },
                         color = TextTertiary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 leadingIcon =
@@ -1353,13 +1353,13 @@ private fun ArkLightningInvoiceForm(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { onShowLabelFieldChange(!showLabelField) }
-                        .padding(vertical = 4.dp),
+                        .padding(top = 12.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.loc_cf667fec),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                    style = IbisText.body16,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 SquareToggle(
@@ -1371,10 +1371,10 @@ private fun ArkLightningInvoiceForm(
 
             AnimatedVisibility(visible = showLabelField) {
                 Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
-                    OutlinedTextField(
+                    IbisTextField(
                         value = labelText,
                         onValueChange = onLabelTextChange,
-                        placeholder = { Text(stringResource(R.string.loc_1c8c54ce)) },
+                        placeholder = { Text(stringResource(R.string.loc_1c8c54ce), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(8.dp),
@@ -1527,8 +1527,9 @@ private fun buildArkAddressRequest(
     return "$baseAddress?${params.joinToString("&")}"
 }
 
+/** Confirmation beat before a paid Lightning invoice auto-clears. */
+private const val LIGHTNING_PAID_AUTO_CLEAR_MS = 2_500L
+
 private fun ArkReceiveState.errorMessage(): String? =
     (this as? ArkReceiveState.Error)?.message
 
-/** Confirmation beat before a paid Lightning invoice auto-clears. */
-private const val LIGHTNING_PAID_AUTO_CLEAR_MS = 2_500L

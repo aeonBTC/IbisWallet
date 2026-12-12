@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -34,19 +33,15 @@ import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -73,6 +68,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.nfc.NfcPsbtCodec
@@ -84,13 +80,14 @@ import github.aeonbtc.ibiswallet.ui.components.AnimatedQrCodeBytes
 import github.aeonbtc.ibiswallet.ui.components.AnimatedQrExportProfile
 import github.aeonbtc.ibiswallet.ui.components.AnimatedQrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.PasteTileButton
+import github.aeonbtc.ibiswallet.ui.components.fieldCornerInset
 import github.aeonbtc.ibiswallet.ui.components.rememberAnimatedQrEncodingPlan
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
@@ -104,13 +101,14 @@ import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.parseTxFileBytes
 import github.aeonbtc.ibiswallet.util.readBytesWithLimit
 import github.aeonbtc.ibiswallet.viewmodel.SignPsbtState
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
 /**
  * Offline PSBT signer for the cold-storage flow.
  *
  * A watch-only coordinator (e.g. another Ibis install on an online phone)
- * builds the unsigned PSBT; this device — holding the seed but kept offline —
+ * builds the unsigned PSBT; this device - holding the seed but kept offline -
  * imports it, shows a full review (outputs, fee, ownership), signs with its
  * keys, and exports the signed PSBT back. This screen never broadcasts.
  *
@@ -147,7 +145,6 @@ private fun resolveSignBbqrFrameDelayMs(density: SecureStorage.QrDensity): Long 
 // substituted PSBT from later background taps.
 private const val PSBT_NFC_IMPORT_TIMEOUT_MS = 60_000L
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SignTransactionScreen(
     signState: SignPsbtState,
@@ -186,7 +183,7 @@ fun SignTransactionScreen(
     val signedTooLargeForNfc =
         signedPsbtBytes != null && !NfcPsbtCodec.isExportableSize(signedPsbtBytes)
 
-    // NFC import/export: tap an NFC tag to pull the unsigned PSBT or push
+    // NFC import/export - tap an NFC tag to pull the unsigned PSBT or push
     // the signed PSBT back (Coldcard-compatible wire format). Reader mode is
     // screen-scoped; taps route to the PSBT path while armed.
     val nfcReaderOwner = remember { Any() }
@@ -207,10 +204,10 @@ fun SignTransactionScreen(
     var nfcShareArmed by remember { mutableStateOf(false) }
     var nfcErrorRes by remember { mutableStateOf<Int?>(null) }
     var nfcErrorIsExport by remember { mutableStateOf(false) }
-    // Read payloads wait behind explicit user acceptance — a tap that lands
+    // Read payloads wait behind explicit user acceptance - a tap that lands
     // while another transfer is on screen replaces nothing automatically.
     var nfcPendingRead by remember { mutableStateOf<PsbtNfcEvent.ReadSucceeded?>(null) }
-    // A completed signature ends any armed import session: taps must never
+    // A completed signature ends any armed import session - taps must never
     // silently overwrite the reviewed input while the export is displayed.
     // (Export arming only happens afterwards, from the export section.)
     LaunchedEffect(signedPsbtBase64, mainActivity) {
@@ -226,12 +223,12 @@ fun SignTransactionScreen(
                 is PsbtNfcEvent.WriteSucceeded -> {
                     nfcExportArmed = false
                     nfcErrorRes = null
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     Toast.makeText(context, nfcSentToast, Toast.LENGTH_SHORT).show()
                 }
                 is PsbtNfcEvent.WriteFailed -> {
                     nfcExportArmed = false
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     nfcErrorIsExport = true
                     nfcErrorRes =
                         if (event.error == PsbtNfcWriteError.TOO_LARGE) {
@@ -243,12 +240,12 @@ fun SignTransactionScreen(
                 is PsbtNfcEvent.ReadSucceeded -> {
                     nfcImportArmed = false
                     nfcErrorRes = null
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     nfcPendingRead = event
                 }
                 is PsbtNfcEvent.ReadFailed -> {
                     nfcImportArmed = false
-                    mainActivity?.disarmPsbtNfc()
+                    mainActivity.disarmPsbtNfc()
                     nfcErrorIsExport = false
                     nfcErrorRes =
                         when (event.error) {
@@ -266,7 +263,7 @@ fun SignTransactionScreen(
     // Armed import sessions expire; the reader stays passive until re-armed.
     LaunchedEffect(nfcImportArmed, mainActivity) {
         if (nfcImportArmed) {
-            delay(PSBT_NFC_IMPORT_TIMEOUT_MS)
+            delay(PSBT_NFC_IMPORT_TIMEOUT_MS.milliseconds)
             if (nfcImportArmed) {
                 mainActivity?.disarmPsbtNfc()
                 nfcImportArmed = false
@@ -277,7 +274,7 @@ fun SignTransactionScreen(
     }
 
     // Explicit acceptance before a wirelessly received payload touches the
-    // signer input — accepting replaces whatever is currently there.
+    // signer input - accepting replaces whatever is currently there.
     nfcPendingRead?.let { read ->
         IbisConfirmDialog(
             onDismissRequest = { nfcPendingRead = null },
@@ -293,7 +290,7 @@ fun SignTransactionScreen(
     }
 
     // File picker for loading an unsigned/partial PSBT (.psbt, .txt, or any file).
-    // Every non-null parse is forwarded to the signer input — the classifier
+    // Every non-null parse is forwarded to the signer input - the classifier
     // turns wrong-kind payloads (raw hex, PSET, ambiguous) into explicit
     // errors instead of silently ignoring the file.
     val loadPsbtLauncher =
@@ -308,7 +305,7 @@ fun SignTransactionScreen(
                         }
                     }
                 } catch (_: Exception) {
-                    // File read failed — ignore silently; user can retry
+                    // File read failed - ignore silently; user can retry
                 }
             }
         }
@@ -429,7 +426,7 @@ fun SignTransactionScreen(
                 },
             )
         } else {
-            // Step 1 — Import unsigned/partial PSBT
+            // Step 1 - Import unsigned/partial PSBT
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -460,18 +457,13 @@ fun SignTransactionScreen(
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { showScanner = true },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = BitcoinOrange,
-                                contentColor = DarkBackground,
-                            ),
+                                .heightIn(min = 48.dp),
+                        accentColor = BitcoinOrange,
                     ) {
                         Icon(
                             imageVector = Icons.Default.QrCodeScanner,
@@ -499,7 +491,7 @@ fun SignTransactionScreen(
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .height(48.dp),
+                                    .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, BorderColor),
                         ) {
@@ -522,7 +514,7 @@ fun SignTransactionScreen(
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .height(48.dp),
+                                    .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, BorderColor),
                         ) {
@@ -543,7 +535,7 @@ fun SignTransactionScreen(
 
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // NFC import: tap the tag carrying the unsigned PSBT.
+                    // NFC import - tap the tag carrying the unsigned PSBT.
                     if (nfcAvailable && !nfcImportArmed) {
                         OutlinedButton(
                             onClick = {
@@ -558,7 +550,7 @@ fun SignTransactionScreen(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
+                                    .heightIn(min = 48.dp),
                             shape = RoundedCornerShape(8.dp),
                             border = BorderStroke(1.dp, BorderColor),
                         ) {
@@ -630,7 +622,7 @@ fun SignTransactionScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Step 2 — Review & Sign
+            // Step 2 - Review & Sign
             val preview = signState.preview
             if (preview != null) {
                 Card(
@@ -726,7 +718,7 @@ fun SignTransactionScreen(
                             )
                         }
                         SignDetailRow(
-                            label = "Inputs",
+                            label = stringResource(R.string.sign_inputs_label),
                             value =
                                 stringResource(
                                     R.string.sign_inputs_format,
@@ -784,25 +776,19 @@ fun SignTransactionScreen(
 
                         val canSign =
                             reviewed && !signState.isSigning && !signState.isDecoding
-                        Button(
+                        IbisPrimaryButton(
                             onClick = onSign,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
-                            shape = RoundedCornerShape(8.dp),
+                                    .heightIn(min = 48.dp),
                             enabled = canSign,
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = BitcoinOrange,
-                                    contentColor = DarkBackground,
-                                    disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                                ),
+                            accentColor = BitcoinOrange,
                         ) {
                             if (signState.isSigning) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(24.dp),
-                                    color = DarkBackground,
+                                    color = BitcoinOrange,
                                     strokeWidth = 2.dp,
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -865,12 +851,12 @@ fun SignTransactionScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
 /**
- * Step 3: signed PSBT ready — export it back to the online coordinator via
+ * Step 3 - signed PSBT ready - export it back to the online coordinator via
  * animated QR, file, copy, or NFC tag. Nothing here broadcasts.
  */
 @Composable
@@ -1054,7 +1040,7 @@ private fun SignExportSection(
                     }
 
                     SignQrExportFormat.BBQR -> {
-                        // Null-guarded above by effectiveFormat: bytes are present here.
+                        // Null-guarded above by effectiveFormat - bytes are present here.
                         AnimatedQrCodeBytes(
                             data = signedPsbtBytes ?: ByteArray(0),
                             qrSize = exportQrSize,
@@ -1123,7 +1109,7 @@ private fun SignExportSection(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // NFC export: push the signed PSBT to a tag for the online
+            // NFC export - push the signed PSBT to a tag for the online
             // coordinator to pull. Large PSBTs stay on QR/file.
             if (!nfcAvailable) {
                 Text(
@@ -1151,7 +1137,7 @@ private fun SignExportSection(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, BorderColor),
                 ) {
@@ -1200,7 +1186,7 @@ private fun SignExportSection(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // HCE share: present the signed PSBT for the online phone
+            // HCE share - present the signed PSBT for the online phone
             // with import armed to pull with a tap.
             PsbtNfcShareSection(
                 payloadBase64 = signedPsbtBase64,
@@ -1221,7 +1207,7 @@ private fun SignExportSection(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(48.dp),
+                .heightIn(min = 48.dp),
     ) {
         Text(
             text = stringResource(R.string.sign_start_over),
@@ -1351,7 +1337,7 @@ private fun SignPastePsbtDialog(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(16.dp),
             ) {
                 Text(
                     text = stringResource(R.string.sign_step1_title),
@@ -1363,7 +1349,7 @@ private fun SignPastePsbtDialog(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    IbisTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
                         modifier =
@@ -1377,7 +1363,7 @@ private fun SignPastePsbtDialog(
                             )
                         },
                         textStyle =
-                            MaterialTheme.typography.bodySmall.copy(
+                            MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
                         shape = RoundedCornerShape(8.dp),
@@ -1394,7 +1380,7 @@ private fun SignPastePsbtDialog(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(4.dp),
+                                .fieldCornerInset(),
                     )
                 }
 
@@ -1410,15 +1396,10 @@ private fun SignPastePsbtDialog(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { onSubmit(inputText.trim()) },
                         enabled = inputText.isNotBlank(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = BitcoinOrange,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = BitcoinOrange,
                     ) {
                         Text(stringResource(R.string.loc_389db675))
                     }
@@ -1428,7 +1409,7 @@ private fun SignPastePsbtDialog(
     }
 }
 
-/** Format sats for display: shows BTC for large amounts, sats for small */
+/** Format sats for display - shows BTC for large amounts, sats for small */
 private fun formatSignAmount(sats: ULong): String {
     return if (sats >= 100_000UL) {
         val btc = sats.toLong() / 100_000_000.0

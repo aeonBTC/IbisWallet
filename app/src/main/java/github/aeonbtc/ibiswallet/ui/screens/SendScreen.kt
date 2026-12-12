@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -9,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,13 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -43,7 +38,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,42 +68,75 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import github.aeonbtc.ibiswallet.data.model.SendProgressStatus
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.DryRunResult
 import github.aeonbtc.ibiswallet.data.model.FeeEstimationResult
 import github.aeonbtc.ibiswallet.data.model.Recipient
+import github.aeonbtc.ibiswallet.data.model.ReviewInput
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.model.WalletState
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinUiState
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinUriParser
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.AvailableBalanceMaxRow
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
+import github.aeonbtc.ibiswallet.ui.components.PayjoinSenderSessionCard
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
+import github.aeonbtc.ibiswallet.ui.components.RecipientAddressPreview
+import github.aeonbtc.ibiswallet.ui.components.RecipientRailBadge
+import github.aeonbtc.ibiswallet.ui.components.ReviewTransactionHeader
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
 import github.aeonbtc.ibiswallet.ui.components.SendExternalOriginBanner
+import github.aeonbtc.ibiswallet.ui.components.SignTransactionRow
+import github.aeonbtc.ibiswallet.ui.components.SquareToggle
+import github.aeonbtc.ibiswallet.ui.components.StatusBadge
+import github.aeonbtc.ibiswallet.ui.components.TransactionExportDialog
+import github.aeonbtc.ibiswallet.ui.components.TransactionExportFormat
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
+import github.aeonbtc.ibiswallet.ui.components.send.SendProgressSection
+import github.aeonbtc.ibiswallet.ui.components.send.ReviewInputLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendReviewInputs
+import github.aeonbtc.ibiswallet.ui.components.send.SendReviewInputsHeader
+import github.aeonbtc.ibiswallet.ui.components.send.SendReviewInputsList
+import github.aeonbtc.ibiswallet.ui.components.send.SendReviewValueColumn
+import github.aeonbtc.ibiswallet.ui.components.send.SendStep
+import github.aeonbtc.ibiswallet.ui.components.send.SendStepState
+import github.aeonbtc.ibiswallet.ui.components.send.SendReceiptLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessInfo
+import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.send.SendSummary
+import github.aeonbtc.ibiswallet.ui.components.send.abbreviateReviewAddress
+import github.aeonbtc.ibiswallet.ui.components.send.reviewUsdSubtext
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
 import github.aeonbtc.ibiswallet.util.SilentPayment
 import github.aeonbtc.ibiswallet.util.canOpenBitcoinSendReview
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.viewmodel.SendScreenDraft
+import github.aeonbtc.ibiswallet.viewmodel.SendSigningState
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel
 import github.aeonbtc.ibiswallet.viewmodel.WalletUiState
+import kotlin.time.Duration.Companion.milliseconds
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.util.Locale
@@ -144,29 +172,43 @@ fun SendScreen(
         feeRate: Double,
         selectedUtxos: List<UtxoInfo>?,
         isMaxSend: Boolean,
-    ) -> Unit = { _, _, _, _, _ -> },
+        excludeSilentPaymentUtxos: Boolean,
+    ) -> Unit = { _, _, _, _, _, _ -> },
     onEstimateFeeMulti: (
         recipients: List<Recipient>,
         feeRate: Double,
         selectedUtxos: List<UtxoInfo>?,
     ) -> Unit = { _, _, _ -> },
     onClearDryRun: () -> Unit = {},
-    onSend: (
+    sendSigningState: SendSigningState = SendSigningState(),
+    onSignSend: (
         address: String,
         amountSats: ULong,
         feeRate: Double,
         selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-        isMaxSend: Boolean,
         precomputedFeeSats: Long?,
-    ) -> Unit = { _, _, _, _, _, _, _ -> },
-    onSendMulti: (
+        excludeSilentPaymentUtxos: Boolean,
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onSignSendMulti: (
         recipients: List<Recipient>,
         feeRate: Double,
         selectedUtxos: List<UtxoInfo>?,
-        label: String?,
         precomputedFeeSats: Long?,
-    ) -> Unit = { _, _, _, _, _ -> },
+    ) -> Unit = { _, _, _, _ -> },
+    onBroadcastSignedSend: (label: String?) -> Unit = {},
+    onClearSignedSend: () -> Unit = {},
+    onExportUnsigned: suspend (
+        address: String,
+        amountSats: ULong,
+        feeRate: Double,
+        selectedUtxos: List<UtxoInfo>?,
+        excludeSilentPaymentUtxos: Boolean,
+    ) -> String? = { _, _, _, _, _ -> null },
+    onExportUnsignedMulti: suspend (
+        recipients: List<Recipient>,
+        feeRate: Double,
+        selectedUtxos: List<UtxoInfo>?,
+    ) -> String? = { _, _, _ -> null },
     onCreatePsbt: (
         address: String,
         amountSats: ULong,
@@ -184,16 +226,33 @@ fun SendScreen(
         precomputedFeeSats: Long?,
     ) -> Unit = { _, _, _, _, _ -> },
     onNavigateToSign: () -> Unit = {},
+    onSendComplete: () -> Unit = {},
     onHandleScannedInput: (String) -> Boolean = { false },
     onHandleRecipientInput: (String) -> Boolean = { false },
     onToggleDenomination: () -> Unit = {},
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
+    payjoinEnabled: Boolean = false,
+    payjoinState: PayjoinUiState = PayjoinUiState(),
+    onStartPayjoinSend: (
+        rawBip21Uri: String,
+        feeRate: Double,
+        label: String?,
+        payjoinRequired: Boolean,
+        onStarted: () -> Unit,
+    ) -> Unit = { _, _, _, _, _ -> },
+    onApprovePayjoinProposal: (String) -> Unit = {},
+    onBroadcastPayjoinFallback: (String) -> Unit = {},
+    onCancelPayjoinSession: (String) -> Unit = {},
+    onDismissPayjoinSession: () -> Unit = {},
 ) {
     // Initialize state from draft
     var recipientAddress by remember { mutableStateOf(draft.recipientAddress) }
     var amountInput by remember { mutableStateOf(draft.amountInput) }
     var feeRate by remember { mutableDoubleStateOf(draft.feeRate) }
+    var payjoinUri by remember { mutableStateOf(draft.payjoinUri) }
+    var payjoinRequired by remember { mutableStateOf(draft.payjoinRequired) }
+    var usePayjoin by remember { mutableStateOf(true) }
 
     // USD input mode state (only available when btcPrice is available)
     var isUsdMode by remember { mutableStateOf(false) }
@@ -214,8 +273,8 @@ fun SendScreen(
         }
     }
 
-    // NFC reader mode: enable reading NFC tags while on the Send screen.
-    // When another device broadcasts a bitcoin: URI via NFC (e.g. from another
+    // NFC reader mode - enable reading NFC tags while on the Send screen.
+    // When another device broadcasts a bitcoin - URI via NFC (e.g. from another
     // wallet's Receive screen), tapping fills the address and amount fields.
     val context = LocalContext.current
     val mainActivity = context as? MainActivity
@@ -235,7 +294,7 @@ fun SendScreen(
     // Multi-recipient mode
     var isMultiMode by remember { mutableStateOf(false) }
     var showMultiDialog by remember { mutableStateOf(false) }
-    // Each entry is (address, amountInput) pair — mutable state list for dynamic rows
+    // Each entry is (address, amountInput) pair - mutable state list for dynamic rows
     val multiRecipients = remember { mutableStateListOf<Pair<String, String>>() }
 
     // Max mode state (disabled in multi-recipient mode)
@@ -249,6 +308,9 @@ fun SendScreen(
         recipientAddress = ""
         amountInput = ""
         feeRate = SendScreenDraft().feeRate
+        payjoinUri = null
+        payjoinRequired = false
+        usePayjoin = true
         isUsdMode = false
         showQrScanner = false
         showCoinControl = false
@@ -262,19 +324,21 @@ fun SendScreen(
         onClearDryRun()
     }
 
-    // Filter out frozen UTXOs for coin control
-    val spendableUtxos = remember(utxos) { utxos.filter { !it.isFrozen } }
+    // Filter out frozen and Payjoin-reserved UTXOs; Silent Payment UTXOs are
+    // additionally excluded from Coin Control and available balance whenever
+    // Payjoin is active on this send.
+    val allSelectableUtxos = remember(utxos) { utxos.filter { !it.isFrozen && !it.isPayjoinReserved } }
 
     // Restore selected UTXOs from draft
-    LaunchedEffect(draft.selectedUtxoOutpoints, spendableUtxos) {
+    LaunchedEffect(draft.selectedUtxoOutpoints, allSelectableUtxos) {
         if (draft.selectedUtxoOutpoints.isNotEmpty() && selectedUtxos.isEmpty()) {
-            val restoredUtxos = selectCoinControlUtxos(draft.selectedUtxoOutpoints, spendableUtxos)
+            val restoredUtxos = selectCoinControlUtxos(draft.selectedUtxoOutpoints, allSelectableUtxos)
             selectedUtxos.addAll(restoredUtxos)
         }
     }
 
-    LaunchedEffect(spendableUtxos) {
-        reconcileCoinControlSelection(selectedUtxos, spendableUtxos)
+    LaunchedEffect(allSelectableUtxos) {
+        reconcileCoinControlSelection(selectedUtxos, allSelectableUtxos)
     }
 
     var showConfirmDialog by remember { mutableStateOf(false) }
@@ -289,16 +353,22 @@ fun SendScreen(
             recipientAddress = ""
             amountInput = ""
             feeRate = 1.0
+            payjoinUri = null
+            payjoinRequired = false
+            usePayjoin = true
             isUsdMode = false
             isMaxMode = false
             showLabelField = false
             labelText = ""
             selectedUtxos.clear()
         } else if (draft.recipientAddress.isNotEmpty() &&
-            draft.recipientAddress != recipientAddress
+            (draft.recipientAddress != recipientAddress || draft.payjoinUri != payjoinUri)
         ) {
             // Draft was populated (e.g. QR scan from balance screen), apply to local state
             recipientAddress = draft.recipientAddress
+            payjoinUri = draft.payjoinUri
+            payjoinRequired = draft.payjoinRequired
+            usePayjoin = true
             if (draft.amountInput.isNotEmpty()) {
                 amountInput = draft.amountInput
             }
@@ -320,6 +390,25 @@ fun SendScreen(
     val isAddressValid = recipientAddress.isNotBlank() && addressValidationError == null
     val isSilentPaymentRecipient = remember(recipientAddress) { SilentPayment.isSilentPaymentAddress(recipientAddress) }
     val isSelfTransfer = isAddressValid && !isSilentPaymentRecipient && isRecipientSelfTransfer
+    val selectedUtxoSnapshot = selectedUtxos.toList()
+    val hasSelectedSilentPaymentUtxo = remember(selectedUtxoSnapshot) { selectedUtxoSnapshot.any { it.isSilentPayment } }
+    val canUsePayjoin =
+        payjoinEnabled &&
+            !isWatchOnly &&
+            !isMultiMode &&
+            !isSelfTransfer &&
+            !isSilentPaymentRecipient &&
+            !hasSelectedSilentPaymentUtxo &&
+            !payjoinUri.isNullOrBlank()
+    val isPayjoinSendActive = canUsePayjoin && (usePayjoin || payjoinRequired)
+    val spendableUtxos =
+        remember(allSelectableUtxos, isPayjoinSendActive) {
+            if (isPayjoinSendActive) {
+                allSelectableUtxos.filter { !it.isSilentPayment }
+            } else {
+                allSelectableUtxos
+            }
+        }
 
     LaunchedEffect(recipientAddress, isAddressValid, walletState.activeWallet?.id) {
         if (isAddressValid && !isSilentPaymentRecipient) {
@@ -332,7 +421,7 @@ fun SendScreen(
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
 
     // Save draft whenever relevant state changes
-    LaunchedEffect(recipientAddress, amountInput, labelText, feeRate, isMaxMode, selectedUtxos.toList()) {
+    LaunchedEffect(recipientAddress, amountInput, labelText, feeRate, isMaxMode, selectedUtxos.toList(), payjoinUri, payjoinRequired) {
         onUpdateDraft(
             SendScreenDraft(
                 recipientAddress = recipientAddress,
@@ -341,12 +430,14 @@ fun SendScreen(
                 feeRate = feeRate,
                 isMaxSend = isMaxMode,
                 selectedUtxoOutpoints = selectedUtxos.map { it.outpoint },
+                payjoinUri = payjoinUri,
+                payjoinRequired = payjoinRequired,
             ),
         )
     }
 
     // Convert input to sats based on denomination or USD mode.
-    // Overflow/finite-guarded: dust like 0.000000001 BTC (0.1 sats) must not pass
+    // Overflow/finite-guarded - dust like 0.000000001 BTC (0.1 sats) must not pass
     // a `> 0` Double check then round to 0 sats; huge inputs must not saturate
     // to Long.MAX. Callers use the rounded Long (null = invalid).
     fun Double.toSafeSatsLong(): Long? {
@@ -358,7 +449,7 @@ fun SendScreen(
             try {
                 when {
                     isUsdMode && btcPrice != null && btcPrice > 0 -> {
-                        // Input is in USD, convert to sats: USD / price * 100_000_000
+                        // Input is in USD, convert to sats - USD / price * 100_000_000
                         val usdAmount = amountInput.toDoubleOrNull() ?: return@remember 0.0
                         if (!usdAmount.isFinite() || usdAmount <= 0.0) return@remember 0.0
                         val sats = (usdAmount / btcPrice) * 100_000_000
@@ -379,7 +470,7 @@ fun SendScreen(
             }
         }
 
-    // Available to spend: selected coin-control UTXOs, else all unfrozen UTXOs
+    // Available to spend - selected coin-control UTXOs, else all unfrozen UTXOs
     // (Balance screen still shows full wallet total including frozen).
     val availableSats =
         remember(selectedUtxos.toList(), spendableUtxos, walletState.balanceSats) {
@@ -430,15 +521,14 @@ fun SendScreen(
     val estimatedFeeSats = if (dryRunOk) dryRunResult.feeSats else null
     val estimatedVBytes = if (dryRunOk) dryRunResult.txVBytes else null
 
-    // --- Single-mode: trigger BDK dry-run when address, amount, or fee rate changes ---
-    val selectedUtxoSnapshot = selectedUtxos.toList()
-    LaunchedEffect(recipientAddress, amountSats, feeRate, selectedUtxoSnapshot, isMaxMode, isMultiMode) {
+    // --- Single-mode - trigger BDK dry-run when address, amount, fee rate, or Payjoin toggle changes ---
+    LaunchedEffect(recipientAddress, amountSats, feeRate, selectedUtxoSnapshot, isMaxMode, isMultiMode, isPayjoinSendActive) {
         if (isMultiMode) return@LaunchedEffect // handled by the multi-mode effect below
         if (!walletState.isInitialized) {
             onClearDryRun()
             return@LaunchedEffect
         }
-        kotlinx.coroutines.delay(150)
+        kotlinx.coroutines.delay(150.milliseconds)
         if (isAddressValid && (amountSats > 0 || isMaxMode)) {
             onEstimateFee(
                 recipientAddress,
@@ -446,20 +536,21 @@ fun SendScreen(
                 feeRate,
                 selectedUtxoSnapshot.ifEmpty { null },
                 isMaxMode,
+                isPayjoinSendActive,
             )
         } else {
             onClearDryRun()
         }
     }
 
-    // --- Multi-mode: trigger BDK dry-run when recipients or fee rate changes ---
+    // --- Multi-mode - trigger BDK dry-run when recipients or fee rate changes ---
     LaunchedEffect(multiRecipientList, feeRate, selectedUtxoSnapshot, isMultiMode) {
         if (!isMultiMode) return@LaunchedEffect // handled by the single-mode effect above
         if (!walletState.isInitialized) {
             onClearDryRun()
             return@LaunchedEffect
         }
-        kotlinx.coroutines.delay(150)
+        kotlinx.coroutines.delay(150.milliseconds)
         if (multiRecipientList.isNotEmpty()) {
             onEstimateFeeMulti(
                 multiRecipientList,
@@ -489,21 +580,25 @@ fun SendScreen(
             availableSats
         }
 
-    val canOpenReview =
-        canOpenBitcoinSendReview(
-            walletInitialized = walletState.isInitialized,
-            isConnected = uiState.isConnected,
-            isWatchOnly = isWatchOnly,
-            isMultiMode = isMultiMode,
-            isAddressValid = isAddressValid,
-            amountSats = amountSats,
-            isMaxMode = isMaxMode,
-            multiRecipientCount = multiRecipientList.size,
-            hasDryRunError = dryRunError != null,
-            isSending = uiState.isSending,
-        )
+    val isPayjoinBlockedByReqPj =
+        payjoinRequired && (!canUsePayjoin || !usePayjoin)
 
-    // --- Max mode: update displayed amount when dry-run returns exact recipient amount ---
+    val canOpenReview =
+        !isPayjoinBlockedByReqPj &&
+            canOpenBitcoinSendReview(
+                walletInitialized = walletState.isInitialized,
+                isConnected = uiState.isConnected,
+                isWatchOnly = isWatchOnly,
+                isMultiMode = isMultiMode,
+                isAddressValid = isAddressValid,
+                amountSats = amountSats,
+                isMaxMode = isMaxMode,
+                multiRecipientCount = multiRecipientList.size,
+                hasDryRunError = dryRunError != null,
+                isSending = uiState.isSending || payjoinState.isSendingPayjoin,
+            )
+
+    // --- Max mode - update displayed amount when dry-run returns exact recipient amount ---
     LaunchedEffect(feeRate, availableSats, isMaxMode, dryRunResult, selectedUtxoSnapshot, useSats) {
         if (isMaxMode && !isMultiMode) {
             val maxSats =
@@ -581,26 +676,30 @@ fun SendScreen(
                     try {
                         parseBip21Uri(normalizedCode)
                     } catch (_: IllegalArgumentException) {
-                        // BIP21 had duplicate parameter keys — fall back to the
+                        // BIP21 had duplicate parameter keys - fall back to the
                         // raw input so the address validator rejects it and
                         // does not auto-populate amount/label from a tampered URI.
                         recipientAddress = normalizedCode
+                        payjoinUri = null
+                        payjoinRequired = false
                         showQrScanner = false
                         return@QrScannerDialog
                     }
                 recipientAddress = bip21.address
+                payjoinUri = bip21.payjoinUri
+                payjoinRequired = bip21.payjoinRequired
+                usePayjoin = true
 
                 // Set amount if present in URI
                 bip21.amountSats?.let { amountSats ->
                     isMaxMode = false
-                    if (isUsdMode && btcPrice != null && btcPrice > 0) {
-                        val usdAmount = (amountSats.toDouble() / 100_000_000.0) * btcPrice
-                        amountInput = String.format(Locale.US, "%.2f", usdAmount)
-                    } else if (useSats) {
-                        amountInput = amountSats.toString()
-                    } else {
-                        amountInput = formatBtcFromSats(amountSats)
-                    }
+                    isUsdMode = false
+                    amountInput =
+                        if (useSats) {
+                            amountSats.toString()
+                        } else {
+                            formatBtcFromSats(amountSats)
+                        }
                 }
 
                 // Set label if present in URI
@@ -616,13 +715,69 @@ fun SendScreen(
     }
 
     // Send Confirmation Dialog
-    // Auto-close confirmation dialog when send completes (isSending goes false)
+    // Keep the dialog open on success so the payment confirmation is actually seen.
     var wasSending by remember { mutableStateOf(false) }
-    LaunchedEffect(uiState.isSending, uiState.error, isWatchOnly) {
+    var sendSuccess by remember { mutableStateOf<SendSuccessInfo?>(null) }
+    val successFeeLabel = stringResource(R.string.loc_f72cc482)
+    val successTotalLabel = stringResource(R.string.loc_03eece5a)
+    val multiRecipientCountLabel =
+        pluralStringResource(
+            R.plurals.liquid_recipients_count_format,
+            multiRecipientList.size.coerceAtLeast(1),
+            multiRecipientList.size.coerceAtLeast(1),
+        )
+    LaunchedEffect(uiState.isSending, uiState.error, isWatchOnly, dryRunResult) {
         if (wasSending && !uiState.isSending) {
-            showConfirmDialog = false
             if (!isWatchOnly && uiState.error == null) {
+                val feeSats = dryRunResult?.feeSats?.coerceAtLeast(0L) ?: 0L
+                val sentSats =
+                    if (isMultiMode) {
+                        multiRecipientList.sumOf { it.amountSats.toLong() }
+                    } else {
+                        amountSats.roundToLong()
+                    }
+                sendSuccess =
+                    SendSuccessInfo(
+                        amountText =
+                            formatAmount(
+                                sentSats.coerceAtLeast(0L).toULong(),
+                                useSats,
+                                includeUnit = true,
+                            ),
+                        recipient =
+                            if (isMultiMode) {
+                                multiRecipientCountLabel
+                            } else {
+                                abbreviateReviewAddress(recipientAddress)
+                            },
+                        lines =
+                            buildList {
+                                if (feeSats > 0) {
+                                    add(
+                                        SendReceiptLine(
+                                            label = successFeeLabel,
+                                            value = formatAmount(feeSats.toULong(), useSats, includeUnit = true),
+                                            valueColor = BitcoinOrange,
+                                        ),
+                                    )
+                                }
+                                add(
+                                    SendReceiptLine(
+                                        label = successTotalLabel,
+                                        value =
+                                            formatAmount(
+                                                (sentSats + feeSats).coerceAtLeast(0L).toULong(),
+                                                useSats,
+                                                includeUnit = true,
+                                            ),
+                                        emphasize = true,
+                                    ),
+                                )
+                            },
+                    )
                 clearLocalSendForm()
+            } else {
+                showConfirmDialog = false
             }
         }
         wasSending = uiState.isSending
@@ -652,19 +807,62 @@ fun SendScreen(
                 label = txLabel,
                 isSending = uiState.isSending,
                 sendStatus = uiState.sendStatus,
+                isSigning = sendSigningState.isSigning,
+                isSigned = sendSigningState.signed != null,
+                signedBase64 = sendSigningState.signed?.signedPsbtBase64,
+                signError = sendSigningState.error,
+                onSign = {
+                    onSignSendMulti(
+                        confirmRecipients,
+                        confirmFeeRate,
+                        utxoSelection,
+                        dryRunResult?.feeSats,
+                    )
+                },
+                onUnsign = onClearSignedSend,
+                onLoadUnsigned = {
+                    sendSigningState.signed?.unsignedPsbtBase64
+                        ?: onExportUnsignedMulti(
+                            confirmRecipients,
+                            confirmFeeRate,
+                            utxoSelection,
+                        )
+                },
                 onConfirm = {
-                    val fee = dryRunResult?.feeSats
                     if (isWatchOnly) {
                         showConfirmDialog = false
-                        onCreatePsbtMulti(confirmRecipients, confirmFeeRate, utxoSelection, txLabel, fee)
+                        onCreatePsbtMulti(
+                            confirmRecipients,
+                            confirmFeeRate,
+                            utxoSelection,
+                            txLabel,
+                            dryRunResult?.feeSats,
+                        )
                     } else {
-                        onSendMulti(confirmRecipients, confirmFeeRate, utxoSelection, txLabel, fee)
+                        onBroadcastSignedSend(txLabel)
                     }
                 },
-                onDismiss = { if (!uiState.isSending) showConfirmDialog = false },
+                onDismiss = {
+                    if (!uiState.isSending && !sendSigningState.isSigning) {
+                        onClearSignedSend()
+                        showConfirmDialog = false
+                        if (sendSuccess != null) {
+                            sendSuccess = null
+                            onSendComplete()
+                        }
+                    }
+                },
+                success = sendSuccess,
+                onSuccessDone = {
+                    showConfirmDialog = false
+                    sendSuccess = null
+                    onSendComplete()
+                },
             )
         } else {
             // Single-recipient confirmation
+            val activePayjoinUri = payjoinUri
+            val sendViaPayjoin = isPayjoinSendActive && !activePayjoinUri.isNullOrBlank()
             SendConfirmationDialog(
                 recipientAddress = confirmAddress,
                 amountSats = confirmAmountSats,
@@ -676,12 +874,46 @@ fun SendScreen(
                 label = txLabel,
                 isSelfTransfer = isSelfTransfer,
                 isWatchOnly = isWatchOnly,
+                isPayjoin = sendViaPayjoin,
                 dryRunResult = dryRunResult,
                 isPreviewLoading = isDryRunInProgress,
-                isSending = uiState.isSending,
+                isSending = uiState.isSending || payjoinState.isSendingPayjoin,
                 sendStatus = uiState.sendStatus,
+                isSigning = sendSigningState.isSigning,
+                isSigned = sendSigningState.signed != null,
+                signedBase64 = sendSigningState.signed?.signedPsbtBase64,
+                signError = sendSigningState.error,
+                onSign = {
+                    onSignSend(
+                        confirmAddress,
+                        // Sign the exact reviewed amount (max-send is resolved by the dry run).
+                        if (confirmIsMaxMode) {
+                            dryRunResult?.recipientAmountSats?.toULong() ?: confirmAmountSats
+                        } else {
+                            confirmAmountSats
+                        },
+                        confirmFeeRate,
+                        utxoSelection,
+                        dryRunResult?.feeSats,
+                        sendViaPayjoin,
+                    )
+                },
+                onUnsign = onClearSignedSend,
+                onLoadUnsigned = {
+                    sendSigningState.signed?.unsignedPsbtBase64
+                        ?: onExportUnsigned(
+                            confirmAddress,
+                            if (confirmIsMaxMode) {
+                                dryRunResult?.recipientAmountSats?.toULong() ?: confirmAmountSats
+                            } else {
+                                confirmAmountSats
+                            },
+                            confirmFeeRate,
+                            utxoSelection,
+                            sendViaPayjoin,
+                        )
+                },
                 onConfirm = {
-                    val fee = dryRunResult?.feeSats
                     if (isWatchOnly) {
                         showConfirmDialog = false
                         onCreatePsbt(
@@ -691,21 +923,38 @@ fun SendScreen(
                             utxoSelection,
                             txLabel,
                             confirmIsMaxMode,
-                            fee,
+                            dryRunResult?.feeSats,
                         )
-                    } else {
-                        onSend(
-                            confirmAddress,
-                            confirmAmountSats,
+                    } else if (sendViaPayjoin) {
+                        onStartPayjoinSend(
+                            activePayjoinUri.orEmpty(),
                             confirmFeeRate,
-                            utxoSelection,
                             txLabel,
-                            confirmIsMaxMode,
-                            fee,
-                        )
+                            payjoinRequired,
+                        ) {
+                            showConfirmDialog = false
+                            clearLocalSendForm()
+                        }
+                    } else {
+                        onBroadcastSignedSend(txLabel)
                     }
                 },
-                onDismiss = { if (!uiState.isSending) showConfirmDialog = false },
+                onDismiss = {
+                    if (!uiState.isSending && !payjoinState.isSendingPayjoin && !sendSigningState.isSigning) {
+                        onClearSignedSend()
+                        showConfirmDialog = false
+                        if (sendSuccess != null) {
+                            sendSuccess = null
+                            onSendComplete()
+                        }
+                    }
+                },
+                success = sendSuccess,
+                onSuccessDone = {
+                    showConfirmDialog = false
+                    sendSuccess = null
+                    onSendComplete()
+                },
             )
         }
     }
@@ -715,9 +964,23 @@ fun SendScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        payjoinState.activeSenderSession?.takeIf { it.walletId == walletState.activeWallet?.id }?.let { activeSession ->
+            PayjoinSenderSessionCard(
+                session = activeSession,
+                onApproveProposal = { onApprovePayjoinProposal(activeSession.sessionId) },
+                onBroadcastFallback = { onBroadcastPayjoinFallback(activeSession.sessionId) },
+                onCancelSession = { onCancelPayjoinSession(activeSession.sessionId) },
+                onDismiss = onDismissPayjoinSession,
+                useSats = denomination == SecureStorage.DENOMINATION_SATS,
+                privacyMode = privacyMode,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
         // Send Form Card
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -794,12 +1057,12 @@ fun SendScreen(
                                 },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isActive) BitcoinOrange else if (hasUtxos) TextSecondary else TextSecondary.copy(alpha = 0.5f),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (externalOriginOrigin != null) {
                     SendExternalOriginBanner(origin = externalOriginOrigin)
@@ -819,7 +1082,7 @@ fun SendScreen(
                     )
                     MultiRecipientToggleChip(
                         isMultiMode = isMultiMode,
-                        enabled = walletState.isInitialized,
+                        enabled = walletState.isInitialized && !payjoinRequired,
                         accentColor = BitcoinOrange,
                         onClick = {
                             if (!isMultiMode) {
@@ -887,8 +1150,9 @@ fun SendScreen(
                                 ) {
                                     Text(
                                         text =
-                                            stringResource(
-                                                R.string.send_total_recipients_format,
+                                            pluralStringResource(
+                                                R.plurals.send_total_recipients_format,
+                                                multiRecipientList.size,
                                                 multiRecipientList.size,
                                             ),
                                         style = MaterialTheme.typography.bodySmall,
@@ -1054,25 +1318,27 @@ fun SendScreen(
                                     try {
                                         parseBip21Uri(normalizedInput)
                                     } catch (_: IllegalArgumentException) {
-                                        // Duplicate keys: leave the raw input so
+                                        // Duplicate keys - leave the raw input so
                                         // address validation flags it as invalid.
                                         recipientAddress = normalizedInput
+                                        payjoinUri = null
+                                        payjoinRequired = false
                                         null
                                     }
                                 if (bip21 != null) {
                                     recipientAddress = bip21.address
+                                    payjoinUri = bip21.payjoinUri
+                                    payjoinRequired = bip21.payjoinRequired
+                                    usePayjoin = true
                                     bip21.amountSats?.let { amountSats ->
                                         isMaxMode = false
-                                        amountInput = when {
-                                            isUsdMode && btcPrice != null && btcPrice > 0 ->
-                                                String.format(
-                                                    Locale.US,
-                                                    "%.2f",
-                                                    (amountSats.toDouble() / 100_000_000.0) * btcPrice,
-                                                )
-                                            useSats -> amountSats.toString()
-                                            else -> formatBtcFromSats(amountSats)
-                                        }
+                                        isUsdMode = false
+                                        amountInput =
+                                            if (useSats) {
+                                                amountSats.toString()
+                                            } else {
+                                                formatBtcFromSats(amountSats)
+                                            }
                                     }
                                     bip21.label?.let { label ->
                                         labelText = label
@@ -1080,10 +1346,14 @@ fun SendScreen(
                                     }
                                 }
                             } else {
+                                if (input.trim() != recipientAddress) {
+                                    payjoinUri = null
+                                    payjoinRequired = false
+                                }
                                 recipientAddress = input
                             }
                         }
-                    OutlinedTextField(
+                    IbisTextField(
                         value = recipientAddress,
                         onValueChange = onRecipientInput,
                         modifier = Modifier.fillMaxWidth(),
@@ -1091,6 +1361,8 @@ fun SendScreen(
                             Text(
                                 stringResource(R.string.loc_a18fd453),
                                 color = TextSecondary.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         trailingIcon = {
@@ -1126,11 +1398,117 @@ fun SendScreen(
                             ),
                         enabled = walletState.isInitialized,
                     )
+                    if (addressValidationError == null && recipientAddress.isNotBlank()) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RecipientRailBadge(
+                                label = stringResource(R.string.loc_197cebf2),
+                                tint = BitcoinOrange,
+                            )
+                            Box(modifier = Modifier.weight(1f)) {
+                                RecipientAddressPreview(address = recipientAddress, topPadding = 0.dp)
+                            }
+                        }
+                    }
+
+                    if (!payjoinUri.isNullOrBlank() || payjoinRequired) {
+                        val spIncompatibleMessage =
+                            when {
+                                isSilentPaymentRecipient -> stringResource(R.string.send_payjoin_sp_address_incompatible)
+                                hasSelectedSilentPaymentUtxo -> stringResource(R.string.send_payjoin_sp_utxo_incompatible)
+                                else -> null
+                            }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        if (canUsePayjoin) {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = !payjoinRequired) {
+                                            usePayjoin = !usePayjoin
+                                        }
+                                        .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    StatusBadge(
+                                        label = stringResource(R.string.payjoin_label),
+                                        color = BitcoinOrange,
+                                    )
+                                    Text(
+                                        text =
+                                            if (payjoinRequired) {
+                                                stringResource(R.string.send_payjoin_required)
+                                            } else {
+                                                stringResource(R.string.send_payjoin_toggle)
+                                            },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onBackground,
+                                    )
+                                }
+                                SquareToggle(
+                                    checked = usePayjoin || payjoinRequired,
+                                    onCheckedChange = { checked ->
+                                        if (!payjoinRequired) usePayjoin = checked
+                                    },
+                                    enabled = !payjoinRequired,
+                                )
+                            }
+                        } else if (spIncompatibleMessage != null && payjoinEnabled && !isWatchOnly) {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    StatusBadge(
+                                        label = stringResource(R.string.payjoin_label),
+                                        color = if (payjoinRequired) AccentRed else TextSecondary,
+                                    )
+                                    Text(
+                                        text = spIncompatibleMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (payjoinRequired) AccentRed else TextSecondary,
+                                    )
+                                }
+                                SquareToggle(
+                                    checked = false,
+                                    onCheckedChange = {},
+                                    enabled = false,
+                                )
+                            }
+                        } else if (payjoinRequired) {
+                            Text(
+                                text = stringResource(R.string.send_payjoin_required),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AccentRed,
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Amount section (hidden in multi-recipient mode — each row has its own amount)
+                // Amount section (hidden in multi-recipient mode - each row has its own amount)
                 if (!isMultiMode) {
                     // Amount label with USD toggle
                     Row(
@@ -1205,7 +1583,7 @@ fun SendScreen(
                                     text = fiatCurrency,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = if (isUsdMode) BitcoinOrange else TextSecondary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(IbisSpacing.RowCompact),
                                 )
                             }
                         }
@@ -1215,40 +1593,46 @@ fun SendScreen(
                     // Calculate conversion text for display inside field
                     val conversionText =
                         if (amountInput.isNotEmpty() && amountSats > 0 && btcPrice != null && btcPrice > 0) {
+                            val approxPrefix = stringResource(R.string.send_conversion_approx_prefix)
                             if (privacyMode) {
-                                "≈ $HIDDEN_AMOUNT"
+                                "$approxPrefix $HIDDEN_AMOUNT"
                             } else if (isUsdMode) {
-                                "≈ ${formatAmount(
-                                    amountSats.roundToLong().toULong(),
-                                    useSats,
-                                )} ${if (useSats) "sats" else "BTC"}"
+                                val converted =
+                                    formatAmount(amountSats.roundToLong().toULong(), useSats)
+                                val unit =
+                                    if (useSats) {
+                                        stringResource(R.string.loc_9384ed0d)
+                                    } else {
+                                        "BTC"
+                                    }
+                                stringResource(R.string.send_conversion_approx_format, converted, unit)
                             } else {
                                 val usdValue = (amountSats / 100_000_000.0) * btcPrice
-                                "≈ ${formatFiat(usdValue, fiatCurrency)}"
+                                "$approxPrefix ${formatFiat(usdValue, fiatCurrency)}"
                             }
                         } else {
                             null
                         }
 
-                    OutlinedTextField(
+                    IbisTextField(
                         value = amountInput,
                         onValueChange = { value ->
                             onClearExternalOriginNotice()
                             isMaxMode = false
                             when {
                                 isUsdMode -> {
-                                    // USD input: allow decimals up to 2 places
-                                    if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d{0,2}$"))) {
+                                    // USD input - allow decimals up to 2 places
+                                    if (value.isEmpty() || value.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) {
                                         amountInput = value
                                     }
                                 }
                                 useSats -> {
-                                    if (value.isEmpty() || value.matches(Regex("^\\d*$"))) {
+                                    if (value.isEmpty() || value.matches(AmountInputPatterns.INTEGER_REGEX)) {
                                         amountInput = value
                                     }
                                 }
                                 else -> {
-                                    if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d{0,8}$"))) {
+                                    if (value.isEmpty() || value.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) {
                                         amountInput = value
                                     }
                                 }
@@ -1263,6 +1647,8 @@ fun SendScreen(
                                     else -> "0.00000000"
                                 },
                                 color = TextSecondary.copy(alpha = 0.5f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         leadingIcon =
@@ -1381,12 +1767,12 @@ fun SendScreen(
                             text = stringResource(R.string.loc_cf667fec),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (showLabelField || labelText.isNotBlank()) BitcoinOrange else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
 
                     if (showLabelField) {
-                        OutlinedTextField(
+                        IbisTextField(
                             value = labelText,
                             onValueChange = { labelText = it },
                             modifier =
@@ -1396,8 +1782,9 @@ fun SendScreen(
                             placeholder = {
                                 Text(
                                     stringResource(R.string.loc_642fdbfc),
-                                    style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary.copy(alpha = 0.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             singleLine = true,
@@ -1416,7 +1803,7 @@ fun SendScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(4.dp))
 
                 val showFeeEstimate = if (isMultiMode) multiRecipientList.isNotEmpty() else (amountSats > 0 || isMaxMode)
                 github.aeonbtc.ibiswallet.ui.components.FeeRateSection(
@@ -1439,7 +1826,7 @@ fun SendScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (!walletState.isInitialized) {
             Card(
@@ -1459,17 +1846,18 @@ fun SendScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         // ── Layer 1 send button (existing Bitcoin flow) ──
         val isButtonEnabled = canOpenReview
 
-        Button(
+        IbisPrimaryButton(
             onClick = {
                 if (requireCoinControl && selectedUtxos.isEmpty()) {
                     showCoinControl = true
                 } else {
+                    onClearSignedSend()
                     showConfirmDialog = true
                 }
             },
@@ -1477,18 +1865,13 @@ fun SendScreen(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(8.dp),
             enabled = isButtonEnabled,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = BitcoinOrange,
-                    disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                ),
+            accentColor = BitcoinOrange,
         ) {
             if (uiState.isSending) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = BitcoinOrange,
                     strokeWidth = 2.dp,
                 )
             } else {
@@ -1505,7 +1888,7 @@ fun SendScreen(
         }
 
         if (!isWatchOnly) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(IbisSpacing.OrDividerGap))
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1527,7 +1910,7 @@ fun SendScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(IbisSpacing.OrDividerGap))
 
             IbisButton(
                 onClick = onNavigateToSign,
@@ -1547,91 +1930,63 @@ fun SendScreen(
     }
 }
 
-@Composable
-private fun BitcoinSendProgressContent(sendStatus: String?) {
-    Text(
-        text = stringResource(R.string.l1_send_status_message),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onBackground,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-    BitcoinSendProgressStep(
-        title = stringResource(R.string.l1_send_status_step_review_title),
-        detail = stringResource(R.string.l1_send_status_step_review_detail),
-        complete = true,
-    )
-    BitcoinSendProgressStep(
-        title = stringResource(R.string.l1_send_status_step_sign_title),
-        detail = stringResource(R.string.l1_send_status_step_sign_detail),
-        complete = !sendStatus.isNullOrBlank(),
-        active = sendStatus.isNullOrBlank(),
-    )
-    BitcoinSendProgressStep(
-        title = stringResource(R.string.l1_send_status_step_broadcast_title),
-        detail = sendStatus?.takeIf { it.isNotBlank() }
-            ?: stringResource(R.string.l1_send_status_step_broadcast_detail),
-        active = !sendStatus.isNullOrBlank(),
-    )
-}
+private enum class L1SendPhase { Building, ComputingFee, Signing, Broadcasting }
+
+private fun l1SendPhase(status: String?): L1SendPhase =
+    when (status) {
+        SendProgressStatus.COMPUTING_FEE -> L1SendPhase.ComputingFee
+        SendProgressStatus.SIGNING -> L1SendPhase.Signing
+        SendProgressStatus.BROADCASTING -> L1SendPhase.Broadcasting
+        else -> L1SendPhase.Building
+    }
 
 @Composable
-private fun BitcoinSendProgressStep(
-    title: String,
-    detail: String,
-    complete: Boolean = false,
-    active: Boolean = false,
+private fun BitcoinSendProgressContent(
+    sendStatus: String?,
+    amountText: String? = null,
+    destination: String? = null,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(top = 3.dp)
-                    .size(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                active -> CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    color = BitcoinOrange,
-                    strokeWidth = 2.dp,
-                )
-                complete -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(BitcoinOrange, RoundedCornerShape(2.dp)),
-                )
-                else -> Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .background(BorderColor, RoundedCornerShape(2.dp)),
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (complete || active) MaterialTheme.colorScheme.onBackground else TextSecondary,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
-        }
+    val phase = l1SendPhase(sendStatus)
+    val broadcasting = phase == L1SendPhase.Broadcasting
+
+    amountText?.let { summaryAmount ->
+        SendSummary(
+            amountText = summaryAmount,
+            accentColor = BitcoinOrange,
+            destination = destination,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
     }
+
+    SendProgressSection(
+        message = stringResource(R.string.l1_send_status_message),
+        accentColor = BitcoinOrange,
+        steps =
+            listOf(
+                SendStep(
+                    title = stringResource(R.string.l1_send_status_step_review_title),
+                    detail = stringResource(R.string.l1_send_status_step_review_detail),
+                    state = SendStepState.Complete,
+                ),
+                SendStep(
+                    title = stringResource(R.string.l1_send_status_step_sign_title),
+                    detail =
+                        when (phase) {
+                            L1SendPhase.Building -> stringResource(R.string.send_progress_building)
+                            L1SendPhase.ComputingFee -> stringResource(R.string.send_progress_computing_fee)
+                            L1SendPhase.Signing -> stringResource(R.string.send_progress_signing)
+                            L1SendPhase.Broadcasting ->
+                                stringResource(R.string.l1_send_status_step_sign_detail)
+                        },
+                    state = if (broadcasting) SendStepState.Complete else SendStepState.Active,
+                ),
+                SendStep(
+                    title = stringResource(R.string.l1_send_status_step_broadcast_title),
+                    detail = stringResource(R.string.l1_send_status_step_broadcast_detail),
+                    state = if (broadcasting) SendStepState.Active else SendStepState.Pending,
+                ),
+            ),
+    )
 }
 
 /**
@@ -1786,17 +2141,13 @@ internal fun CoinControlDialog(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                Button(
+                IbisPrimaryButton(
                     onClick = onDismiss,
                     modifier =
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                        ),
+                    accentColor = BitcoinOrange,
                 ) {
                     Text(
                         text = stringResource(R.string.loc_b01f4f95),
@@ -1811,7 +2162,7 @@ internal fun CoinControlDialog(
 /**
  * Warning shown in send review when manually selected inputs include
  * suspected dust. Spending dust together with other coins links them
- * on-chain (common-input-ownership) — this is the dusting attack payoff.
+ * on-chain (common-input-ownership) - this is the dusting attack payoff.
  */
 @Composable
 private fun DustSpendWarning(selectedUtxos: List<UtxoInfo>?) {
@@ -1823,7 +2174,7 @@ private fun DustSpendWarning(selectedUtxos: List<UtxoInfo>?) {
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(8.dp))
                 .background(WarningYellow.copy(alpha = 0.12f))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(IbisSpacing.RowStandard),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1838,7 +2189,11 @@ private fun DustSpendWarning(selectedUtxos: List<UtxoInfo>?) {
                 if (dustCount == 1) {
                     stringResource(R.string.dust_send_warning_single)
                 } else {
-                    stringResource(R.string.dust_send_warning_format, dustCount)
+                    pluralStringResource(
+                        R.plurals.dust_send_warning_format,
+                        dustCount,
+                        dustCount,
+                    )
                 },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onBackground,
@@ -1862,14 +2217,25 @@ private fun SendConfirmationDialog(
     label: String? = null,
     isSelfTransfer: Boolean = false,
     isWatchOnly: Boolean = false,
+    isPayjoin: Boolean = false,
     dryRunResult: DryRunResult? = null,
     isPreviewLoading: Boolean = false,
     isSending: Boolean = false,
     sendStatus: String? = null,
+    isSigning: Boolean = false,
+    isSigned: Boolean = false,
+    signedBase64: String? = null,
+    signError: String? = null,
+    onSign: () -> Unit = {},
+    onUnsign: () -> Unit = {},
+    onLoadUnsigned: suspend () -> String? = { null },
+    success: SendSuccessInfo? = null,
+    onSuccessDone: () -> Unit = {},
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isPreviewReady = dryRunResult != null && !dryRunResult.isError
+    var showExportDialog by remember { mutableStateOf(false) }
     val estimatedFeeSats = dryRunResult?.feeSats ?: 0L
     val actualChangeSats = dryRunResult?.changeSats ?: 0L
     val changeAddress = dryRunResult?.changeAddress
@@ -1898,86 +2264,128 @@ private fun SendConfirmationDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = DarkSurface,
         actions = {
-            Button(
-                onClick = onConfirm,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp),
-                enabled = !isSending && isPreviewReady,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = BitcoinOrange,
-                        contentColor = DarkBackground,
-                        disabledContainerColor = BitcoinOrange.copy(alpha = 0.5f),
-                        disabledContentColor = DarkBackground.copy(alpha = 0.7f),
-                    ),
-            ) {
-                if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = DarkBackground,
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.loc_57cf7ca4),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                    text =
-                        if (isWatchOnly) {
-                            stringResource(R.string.loc_1959e119)
-                        } else {
-                            stringResource(R.string.loc_a274c658)
+            if (success != null) {
+                SendPrimaryButton(
+                    text = stringResource(R.string.loc_d2c0aec0),
+                    accentColor = BitcoinOrange,
+                    onClick = onSuccessDone,
+                )
+            } else {
+                if (!isWatchOnly) {
+                    SignTransactionRow(
+                        checked = isSigned,
+                        enabled = !isSending && !isSigning && isPreviewReady,
+                        isSigning = isSigning,
+                        accentColor = BitcoinOrange,
+                        onCheckedChange = { checked ->
+                            if (checked) onSign() else onUnsign()
                         },
-                        style = MaterialTheme.typography.titleMedium,
                     )
+                    if (signError != null) {
+                        Text(
+                            text = signError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AccentRed,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
-            }
+                IbisPrimaryButton(
+                    onClick = onConfirm,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    enabled = !isSending && !isSigning && isPreviewReady && (isWatchOnly || isSigned),
+                    accentColor = BitcoinOrange,
+                ) {
+                    if (isSending) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = BitcoinOrange,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.loc_57cf7ca4),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text =
+                                when {
+                                    isWatchOnly -> stringResource(R.string.loc_1959e119)
+                                    isPayjoin -> stringResource(R.string.send_payjoin_action)
+                                    else -> stringResource(R.string.send_transaction)
+                                },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = BorderColor)
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = BorderColor)
+                Spacer(modifier = Modifier.height(8.dp))
 
-            IbisButton(
-                onClick = onDismiss,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                enabled = !isSending,
-            ) {
-                Text(stringResource(R.string.loc_51bac044), style = MaterialTheme.typography.titleMedium)
+                IbisButton(
+                    onClick = onDismiss,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    enabled = !isSending && !isSigning,
+                ) {
+                    Text(stringResource(R.string.loc_51bac044), style = MaterialTheme.typography.titleMedium)
+                }
             }
         },
     ) {
-                Text(
-                    text =
-                        if (isSending) {
+                ReviewTransactionHeader(
+                    title =
+                        if (success != null) {
+                            stringResource(R.string.send_success_title)
+                        } else if (isSending) {
                             stringResource(R.string.l1_send_status_title)
                         } else if (isWatchOnly) {
                             stringResource(R.string.loc_35504dec)
                         } else {
                             stringResource(R.string.loc_81f5c0cf)
                         },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    accentColor = BitcoinOrange,
+                    showExport = !isWatchOnly && success == null && !isSending,
+                    exportEnabled = !isSending && !isSigning && isPreviewReady,
+                    onExport = { showExportDialog = true },
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                if (success != null) {
+                    SendSuccessSection(
+                        amountText = success.amountText,
+                        accentColor = BitcoinOrange,
+                        recipient = success.recipient,
+                        lines = success.lines,
+                    )
+                    return@ScrollableDialogSurface
+                }
+
                 if (isSending) {
-                    BitcoinSendProgressContent(sendStatus)
+                    BitcoinSendProgressContent(
+                        sendStatus = sendStatus,
+                        amountText =
+                            if (privacyMode) {
+                                HIDDEN_AMOUNT
+                            } else {
+                                formatAmount(amountSats, useSats, includeUnit = true)
+                            },
+                        destination = abbreviateReviewAddress(recipientAddress),
+                    )
                     return@ScrollableDialogSurface
                 }
 
@@ -1990,7 +2398,7 @@ private fun SendConfirmationDialog(
                             if (isSelfTransfer) {
                                 stringResource(R.string.loc_b85ab17d)
                             } else {
-                                stringResource(R.string.loc_895ab1d4)
+                                stringResource(R.string.loc_eaf579ea)
                             },
                         style = MaterialTheme.typography.bodyLarge,
                         color = TextSecondary,
@@ -2003,6 +2411,13 @@ private fun SendConfirmationDialog(
                             color = BorderColor,
                         )
                     }
+                    if (isPayjoin) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        StatusBadge(
+                            label = stringResource(R.string.payjoin_label),
+                            color = BitcoinOrange,
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
@@ -2011,6 +2426,14 @@ private fun SendConfirmationDialog(
                     fontFamily = FontFamily.Monospace,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
+                if (isPayjoin) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.send_payjoin_review_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
 
                 // Label (if provided)
                 if (!label.isNullOrBlank()) {
@@ -2044,21 +2467,22 @@ private fun SendConfirmationDialog(
                 DustSpendWarning(selectedUtxos = selectedUtxos)
 
                 // Amount
+                val reviewInputs = reviewInputLines(dryRunResult?.inputs, useSats, privacyMode)
+                var reviewInputsExpanded by remember { mutableStateOf(false) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stringResource(R.string.loc_d19e8dd8),
-                                style = MaterialTheme.typography.bodyLarge,
+                            text = stringResource(R.string.send_review_sending_label),
+                            style = MaterialTheme.typography.bodyLarge,
                             color = TextSecondary,
                         )
-                        Text(
-                            text = recipientAddress.take(8) + "..." + recipientAddress.takeLast(8),
-                                style = MaterialTheme.typography.bodyLarge,
-                            fontFamily = FontFamily.Monospace,
-                            color = TextSecondary.copy(alpha = 0.7f),
+                        SendReviewInputsHeader(
+                            count = reviewInputs.size,
+                            expanded = reviewInputsExpanded,
+                            onToggle = { reviewInputsExpanded = !reviewInputsExpanded },
                         )
                     }
                     SendReviewValueColumn(
@@ -2074,6 +2498,10 @@ private fun SendConfirmationDialog(
                         color = if (isSelfTransfer) SuccessGreen else AccentRed,
                         subtext = reviewUsdSubtext(amountSats.toLong(), btcPrice, fiatCurrency, privacyMode),
                     )
+                }
+
+                if (reviewInputsExpanded) {
+                    SendReviewInputsList(inputs = reviewInputs)
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -2145,7 +2573,7 @@ private fun SendConfirmationDialog(
                         ) {
                             Column {
                                 Text(
-                                    text = stringResource(R.string.loc_a870ad41),
+                                    text = stringResource(R.string.send_review_network_fee_label),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = TextSecondary,
                                 )
@@ -2220,8 +2648,9 @@ private fun SendConfirmationDialog(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.loc_485306ed,
+                                    pluralStringResource(
+                                        R.plurals.loc_485306ed,
+                                        selectedUtxos.size,
                                         selectedUtxos.size,
                                     ),
                                 style = MaterialTheme.typography.bodyMedium,
@@ -2231,57 +2660,38 @@ private fun SendConfirmationDialog(
                     }
                 }
     }
+
+    if (showExportDialog) {
+        TransactionExportDialog(
+            format = TransactionExportFormat.PSBT,
+            loadUnsigned = onLoadUnsigned,
+            signedBase64 = signedBase64,
+            accentColor = BitcoinOrange,
+            onDismiss = { showExportDialog = false },
+        )
+    }
 }
 
 private const val HIDDEN_AMOUNT = "****"
 
-@Composable
-private fun SendReviewValueColumn(
-    primaryText: String,
-    color: Color,
-    subtext: String? = null,
-    emphasize: Boolean = false,
-) {
-    Column(horizontalAlignment = Alignment.End) {
-        Text(
-            text = primaryText,
-            style = if (emphasize) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
-            color = color,
-        )
-        subtext?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyLarge,
-                color = TextSecondary.copy(alpha = 0.7f),
-                textAlign = TextAlign.End,
-            )
-        }
-    }
-}
-
-private fun reviewUsdSubtext(
-    sats: Long,
-    btcPrice: Double?,
-    fiatCurrency: String,
+/**
+ * Map the dry run's spent inputs to review rows, honouring the amount unit and
+ * privacy mode. Rows without a resolved value omit the amount.
+ */
+private fun reviewInputLines(
+    inputs: List<ReviewInput>?,
+    useSats: Boolean,
     privacyMode: Boolean,
-): String? {
-    if (privacyMode || btcPrice == null || btcPrice <= 0.0) {
-        return null
+): List<ReviewInputLine> =
+    inputs.orEmpty().map { input ->
+        ReviewInputLine(
+            outpoint = input.outpoint,
+            amountText =
+                input.amountSats?.let { amount ->
+                    if (privacyMode) HIDDEN_AMOUNT else formatAmount(amount, useSats, includeUnit = true)
+                },
+        )
     }
-    return formatFiat((sats.toDouble() / 100_000_000.0) * btcPrice, fiatCurrency)
-}
-
-private fun abbreviateReviewAddress(
-    address: String,
-    leading: Int = 8,
-    trailing: Int = 8,
-): String {
-    if (address.length <= leading + trailing + 3) {
-        return address
-    }
-    return address.take(leading) + "..." + address.takeLast(trailing)
-}
 
 /**
  * Parsed BIP21 URI data
@@ -2291,16 +2701,18 @@ internal data class Bip21Uri(
     val amountSats: Long? = null,
     val label: String? = null,
     val message: String? = null,
+    val payjoinUri: String? = null,
+    val payjoinRequired: Boolean = false,
 )
 
 /**
  * Parse a BIP21 URI or plain Bitcoin address.
  *
- * Format: `bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]`
+ * Format - `bitcoin:<address>[?amount=<amount>][&label=<label>][&message=<message>]`
  *
  * Throws [IllegalArgumentException] when the URI has a duplicated parameter
  * key (for example `amount=0.001&amount=10`). Silently accepting the
- * last-value-wins shape is a known QR/NFC tampering vector: a malicious QR can
+ * last-value-wins shape is a known QR/NFC tampering vector - a malicious QR can
  * embed a benign-looking visible amount followed by a much larger one and the
  * naive parser would route the bigger amount into the send screen. Callers
  * should catch this and either re-prompt the user or fall back to a plain
@@ -2329,7 +2741,7 @@ internal fun parseBip21Uri(input: String): Bip21Uri {
 
     // Parse query parameters and reject duplicates before they can be silently
     // collapsed to a single value.
-    val queryString = parts[1]
+    val queryString = parts[1].substringBefore('#')
     val params = mutableMapOf<String, String>()
     for (param in queryString.split("&")) {
         if (param.isEmpty()) continue
@@ -2348,16 +2760,19 @@ internal fun parseBip21Uri(input: String): Bip21Uri {
         params[key] = value
     }
 
+    val pjParsed = PayjoinUriParser.parse(trimmed)
     return Bip21Uri(
-        address = address,
-        amountSats = params["amount"]?.let(::parseBip21AmountSats),
-        label = BitcoinUtils.sanitizeExternalLabel(params["label"]),
-        message = BitcoinUtils.sanitizeExternalLabel(params["message"]),
+        address = pjParsed?.address ?: address.substringBefore('#'),
+        amountSats = pjParsed?.amountSats ?: params["amount"]?.let(::parseBip21AmountSats),
+        label = pjParsed?.label ?: BitcoinUtils.sanitizeExternalLabel(params["label"]),
+        message = pjParsed?.message ?: BitcoinUtils.sanitizeExternalLabel(params["message"]),
+        payjoinUri = pjParsed?.takeIf { it.hasPayjoin }?.rawUri,
+        payjoinRequired = pjParsed?.payjoinRequired == true,
     )
 }
 
 /**
- * Strict BIP21 amount parser: decimal BTC, max 8 decimal places, non-negative,
+ * Strict BIP21 amount parser - decimal BTC, max 8 decimal places, non-negative,
  * and within the 21M supply cap. Parsed directly to sats with BigDecimal so a
  * QR/NFC amount cannot be nudged by ±1 sat through binary floating point.
  */
@@ -2433,7 +2848,7 @@ private fun validateBase58CheckAddress(address: String): String? {
     // Check for invalid characters
     for (char in address) {
         if (char !in base58Alphabet) {
-            return "Invalid character: $char"
+            return "Invalid character - $char"
         }
     }
 
@@ -2510,7 +2925,7 @@ private fun validateBech32Address(
     for (char in data) {
         val index = bech32Charset.indexOf(char)
         if (index == -1) {
-            return "Invalid character: $char"
+            return "Invalid character - $char"
         }
         values.add(index)
     }
@@ -2580,7 +2995,7 @@ internal fun MultiRecipientDialog(
     onDone: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // QR scanner state: index of recipient being scanned, -1 = none
+    // QR scanner state - index of recipient being scanned, -1 = none
     var qrScanRecipientIndex by remember { mutableIntStateOf(-1) }
     val resolvedAddressPlaceholder =
         addressPlaceholder ?: stringResource(R.string.loc_a18fd453)
@@ -2617,7 +3032,7 @@ internal fun MultiRecipientDialog(
             try {
                 parseBip21Uri(code)
             } catch (_: IllegalArgumentException) {
-                // Tampered URI with duplicate params — stuff the raw
+                // Tampered URI with duplicate params - stuff the raw
                 // string into the address field and let validation
                 // surface the failure.
                 recipients[index] = Pair(code, currentAmt)
@@ -2741,7 +3156,7 @@ internal fun MultiRecipientDialog(
 
                                 Spacer(modifier = Modifier.height(4.dp))
 
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = addr,
                                     onValueChange = { recipients[index] = Pair(it, amt); onFieldEdited() },
                                     modifier = Modifier.fillMaxWidth(),
@@ -2749,6 +3164,8 @@ internal fun MultiRecipientDialog(
                                         Text(
                                             resolvedAddressPlaceholder,
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     trailingIcon = {
@@ -2774,18 +3191,21 @@ internal fun MultiRecipientDialog(
                                             cursorColor = accentColor,
                                         ),
                                 )
+                                if (addr.isNotBlank() && addressValidator(addr) == null) {
+                                    RecipientAddressPreview(address = addr)
+                                }
 
                                 Spacer(modifier = Modifier.height(6.dp))
 
-                                OutlinedTextField(
+                                IbisTextField(
                                     value = amt,
                                     onValueChange = { value ->
                                         onFieldEdited()
                                         val filtered =
                                             when {
-                                                isUsdMode -> if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d{0,2}$"))) value else amt
-                                                useSats -> if (value.isEmpty() || value.matches(Regex("^\\d*$"))) value else amt
-                                                else -> if (value.isEmpty() || value.matches(Regex("^\\d*\\.?\\d{0,8}$"))) value else amt
+                                                isUsdMode -> if (value.isEmpty() || value.matches(AmountInputPatterns.TWO_DECIMAL_REGEX)) value else amt
+                                                useSats -> if (value.isEmpty() || value.matches(AmountInputPatterns.INTEGER_REGEX)) value else amt
+                                                else -> if (value.isEmpty() || value.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX)) value else amt
                                             }
                                         recipients[index] = Pair(addr, filtered)
                                     },
@@ -2798,6 +3218,8 @@ internal fun MultiRecipientDialog(
                                                 else -> stringResource(R.string.loc_399e8a9a)
                                             },
                                             color = TextSecondary.copy(alpha = 0.5f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     leadingIcon =
@@ -2847,7 +3269,7 @@ internal fun MultiRecipientDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, BorderColor),
-                    contentPadding = PaddingValues(vertical = 10.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
                 ) {
                     Text(
                         text = stringResource(R.string.loc_a4657728),
@@ -2865,7 +3287,7 @@ internal fun MultiRecipientDialog(
                             .height(1.dp)
                             .background(BorderColor),
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Show dry-run error
                 if (dryRunError != null && validRecipientCount > 0) {
@@ -2889,7 +3311,11 @@ internal fun MultiRecipientDialog(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = stringResource(R.string.send_sending_recipients_format, validRecipientCount),
+                            text = pluralStringResource(
+                                R.plurals.send_sending_recipients_format,
+                                validRecipientCount,
+                                validRecipientCount,
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -2996,16 +3422,27 @@ private fun MultiRecipientConfirmationDialog(
     label: String? = null,
     isSending: Boolean = false,
     sendStatus: String? = null,
+    isSigning: Boolean = false,
+    isSigned: Boolean = false,
+    signedBase64: String? = null,
+    signError: String? = null,
+    onSign: () -> Unit = {},
+    onUnsign: () -> Unit = {},
+    onLoadUnsigned: suspend () -> String? = { null },
+    success: SendSuccessInfo? = null,
+    onSuccessDone: () -> Unit = {},
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val isPreviewReady = dryRunResult != null && !dryRunResult.isError
+    var showExportDialog by remember { mutableStateOf(false) }
     val feeSats = dryRunResult?.feeSats ?: 0L
     val changeSats = dryRunResult?.changeSats ?: 0L
     val changeAddress = dryRunResult?.changeAddress
     val hasChange = dryRunResult?.hasChange ?: false
     val totalRecipientSats = recipients.sumOf { it.amountSats.toLong() }
     val totalSats = totalRecipientSats + feeSats
+    val reviewInputs = reviewInputLines(dryRunResult?.inputs, useSats, privacyMode)
     val feeRateSubtitle =
         dryRunResult
             ?.takeIf { !it.isError && it.effectiveFeeRate > 0.0 }
@@ -3029,92 +3466,147 @@ private fun MultiRecipientConfirmationDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false),
         containerColor = DarkSurface,
         actions = {
-            Button(
-                onClick = onConfirm,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp),
-                enabled = !isSending && isPreviewReady,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = BitcoinOrange,
-                        contentColor = DarkBackground,
-                        disabledContainerColor = BitcoinOrange.copy(alpha = 0.5f),
-                        disabledContentColor = DarkBackground.copy(alpha = 0.7f),
-                    ),
-            ) {
-                if (isSending) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = DarkBackground,
-                        strokeWidth = 2.dp,
+            if (success != null) {
+                SendPrimaryButton(
+                    text = stringResource(R.string.loc_d2c0aec0),
+                    accentColor = BitcoinOrange,
+                    onClick = onSuccessDone,
+                )
+            } else {
+                if (!isWatchOnly) {
+                    SignTransactionRow(
+                        checked = isSigned,
+                        enabled = !isSending && !isSigning && isPreviewReady,
+                        isSigning = isSigning,
+                        accentColor = BitcoinOrange,
+                        onCheckedChange = { checked ->
+                            if (checked) onSign() else onUnsign()
+                        },
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.loc_57cf7ca4),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text =
-                            if (isWatchOnly) {
-                                stringResource(R.string.loc_56459d9d)
-                            } else {
-                                stringResource(R.string.loc_a274c658)
-                            },
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+                    if (signError != null) {
+                        Text(
+                            text = signError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = AccentRed,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
-            }
+                IbisPrimaryButton(
+                    onClick = onConfirm,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    enabled = !isSending && !isSigning && isPreviewReady && (isWatchOnly || isSigned),
+                    accentColor = BitcoinOrange,
+                ) {
+                    if (isSending) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = BitcoinOrange,
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.loc_57cf7ca4),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text =
+                                if (isWatchOnly) {
+                                    stringResource(R.string.loc_56459d9d)
+                                } else {
+                                    stringResource(R.string.send_transaction)
+                                },
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                }
 
-            Spacer(modifier = Modifier.height(10.dp))
-            HorizontalDivider(color = BorderColor)
-            Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = BorderColor)
+                Spacer(modifier = Modifier.height(8.dp))
 
-            IbisButton(
-                onClick = onDismiss,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                enabled = !isSending,
-            ) {
-                Text(stringResource(R.string.loc_51bac044), style = MaterialTheme.typography.titleMedium)
+                IbisButton(
+                    onClick = onDismiss,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                    enabled = !isSending && !isSigning,
+                ) {
+                    Text(stringResource(R.string.loc_51bac044), style = MaterialTheme.typography.titleMedium)
+                }
             }
         },
     ) {
-                Text(
-                    text =
-                        if (isSending) {
+                ReviewTransactionHeader(
+                    title =
+                        if (success != null) {
+                            stringResource(R.string.send_success_title)
+                        } else if (isSending) {
                             stringResource(R.string.l1_send_status_title)
                         } else if (isWatchOnly) {
                             stringResource(R.string.loc_d515634f)
                         } else {
                             stringResource(R.string.loc_8c7cfb7b)
                         },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    accentColor = BitcoinOrange,
+                    showExport = !isWatchOnly && success == null && !isSending,
+                    exportEnabled = !isSending && !isSigning && isPreviewReady,
+                    onExport = { showExportDialog = true },
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
+                if (success != null) {
+                    SendSuccessSection(
+                        amountText = success.amountText,
+                        accentColor = BitcoinOrange,
+                        recipient = success.recipient,
+                        lines = success.lines,
+                    )
+                    return@ScrollableDialogSurface
+                }
+
                 if (isSending) {
-                    BitcoinSendProgressContent(sendStatus)
+                    BitcoinSendProgressContent(
+                        sendStatus = sendStatus,
+                        amountText =
+                            if (privacyMode) {
+                                HIDDEN_AMOUNT
+                            } else {
+                                formatAmount(
+                                    recipients.sumOf { it.amountSats },
+                                    useSats,
+                                    includeUnit = true,
+                                )
+                            },
+                        destination =
+                            pluralStringResource(
+                                R.plurals.send_sending_recipients_format,
+                                recipients.size,
+                                recipients.size,
+                            ),
+                    )
                     return@ScrollableDialogSurface
                 }
 
                 // Sending To
                 Text(
-                    text = stringResource(R.string.send_sending_to_recipients_format, recipients.size),
+                    text = pluralStringResource(
+                        R.plurals.send_sending_to_recipients_format,
+                        recipients.size,
+                        recipients.size,
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = TextSecondary,
                 )
@@ -3178,19 +3670,11 @@ private fun MultiRecipientConfirmationDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.loc_d19e8dd8),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = TextSecondary,
-                            )
-                            Text(
-                                text = r.address.take(8) + "..." + r.address.takeLast(8),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontFamily = FontFamily.Monospace,
-                                color = TextSecondary.copy(alpha = 0.7f),
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.send_review_sending_label),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = TextSecondary,
+                        )
                         SendReviewValueColumn(
                             primaryText =
                                 if (privacyMode) {
@@ -3205,6 +3689,11 @@ private fun MultiRecipientConfirmationDialog(
                             subtext = reviewUsdSubtext(r.amountSats.toLong(), btcPrice, fiatCurrency, privacyMode),
                         )
                     }
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                if (reviewInputs.isNotEmpty()) {
+                    SendReviewInputs(inputs = reviewInputs)
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
@@ -3275,7 +3764,7 @@ private fun MultiRecipientConfirmationDialog(
                         ) {
                             Column {
                                 Text(
-                                    text = stringResource(R.string.loc_a870ad41),
+                                    text = stringResource(R.string.send_review_network_fee_label),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary,
                                 )
@@ -3344,8 +3833,9 @@ private fun MultiRecipientConfirmationDialog(
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 text =
-                                    stringResource(
-                                        R.string.loc_485306ed,
+                                    pluralStringResource(
+                                        R.plurals.loc_485306ed,
+                                        selectedUtxos.size,
                                         selectedUtxos.size,
                                     ),
                                 style = MaterialTheme.typography.bodySmall,
@@ -3354,6 +3844,16 @@ private fun MultiRecipientConfirmationDialog(
                         }
                     }
                 }
+    }
+
+    if (showExportDialog) {
+        TransactionExportDialog(
+            format = TransactionExportFormat.PSBT,
+            loadUnsigned = onLoadUnsigned,
+            signedBase64 = signedBase64,
+            accentColor = BitcoinOrange,
+            onDismiss = { showExportDialog = false },
+        )
     }
 }
 
@@ -3398,7 +3898,7 @@ internal fun MultiRecipientToggleChip(
                 tint = accentColor,
                 modifier =
                     Modifier
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(IbisSpacing.RowCompact)
                         .size(16.dp),
             )
         } else {
@@ -3406,7 +3906,7 @@ internal fun MultiRecipientToggleChip(
                 text = stringResource(R.string.loc_fcc11f52),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (available) TextSecondary else TextSecondary.copy(alpha = 0.5f),
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(IbisSpacing.RowCompact),
             )
         }
     }

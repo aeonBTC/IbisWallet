@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,19 +30,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +47,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,27 +68,36 @@ import github.aeonbtc.ibiswallet.data.model.ArkWalletState
 import github.aeonbtc.ibiswallet.data.model.DryRunResult
 import github.aeonbtc.ibiswallet.data.model.FeeEstimationResult
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
-import github.aeonbtc.ibiswallet.data.repository.ArkDepositPolicy
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.ElectrumConnectionBanner
+import github.aeonbtc.ibiswallet.ui.components.ExpandableSectionHeader
 import github.aeonbtc.ibiswallet.ui.components.FeeRateOption
 import github.aeonbtc.ibiswallet.ui.components.FeeRateSection
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisFieldDefaults
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
+import github.aeonbtc.ibiswallet.ui.components.SwapLimitsRow
+import github.aeonbtc.ibiswallet.ui.components.AdvancedToggleRow
 import github.aeonbtc.ibiswallet.ui.theme.ArkRust
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -137,6 +138,9 @@ private sealed interface ArkTransferReview {
     ) : ArkTransferReview
 }
 
+// Fallback when the ASP publishes no minimum for the direction (off-board).
+private const val ARK_DUST_LIMIT_SATS = 546L
+
 @Composable
 fun ArkTransferScreen(
     arkState: ArkWalletState,
@@ -174,7 +178,7 @@ fun ArkTransferScreen(
         { _, _, _, _, _ -> null },
     /**
      * Fund Bark's Bitcoin deposit address from Ibis L1 (Spark-style).
-     * Must not call Bark boardAll alone — that spends Bark's empty on-chain wallet.
+     * Must not call Bark boardAll alone - that spends Bark's empty on-chain wallet.
      * Completion/errors arrive via [transferState].
      */
     onExecuteBoard: (
@@ -184,26 +188,28 @@ fun ArkTransferScreen(
         isMaxSend: Boolean,
         selectedUtxos: List<UtxoInfo>?,
         precomputedFeeSats: Long?,
-    ) -> Unit = { _, _, _, _, _, _ -> },
+        label: String?,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
     onPrepareOffboard: (String, Long?, Boolean) -> Unit,
-    onExecuteOffboard: () -> Unit,
+    onExecuteOffboard: (String?) -> Unit,
     onReset: () -> Unit,
     onGenerateLayer1Address: () -> Unit,
     onToggleDenomination: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
-    val scope = rememberCoroutineScope()
-    var selectedDirection by remember { mutableIntStateOf(0) }
+    var selectedDirection by rememberSaveable { mutableIntStateOf(0) }
     var isPreparingReview by remember { mutableStateOf(false) }
-    var amountInput by remember { mutableStateOf("") }
+    var amountInput by rememberSaveable { mutableStateOf("") }
     var isUsdMode by remember { mutableStateOf(false) }
-    var isMaxMode by remember { mutableStateOf(false) }
+    var isMaxMode by rememberSaveable { mutableStateOf(false) }
     var localError by remember { mutableStateOf<String?>(null) }
     var reviewError by remember { mutableStateOf<String?>(null) }
     var reviewState by remember { mutableStateOf<ArkTransferReview?>(null) }
     var isExecutingReview by remember { mutableStateOf(false) }
     var showAdvancedOptions by rememberSaveable { mutableStateOf(false) }
+    var showLabelField by rememberSaveable { mutableStateOf(false) }
+    var labelText by rememberSaveable { mutableStateOf("") }
     var useCustomDestination by rememberSaveable { mutableStateOf(false) }
     var customDestination by rememberSaveable { mutableStateOf("") }
     var showCustomDestinationQrScanner by rememberSaveable { mutableStateOf(false) }
@@ -214,6 +220,7 @@ fun ArkTransferScreen(
     var showCoinControl by rememberSaveable { mutableStateOf(false) }
     val selectedFundingUtxos = remember { mutableStateListOf<UtxoInfo>() }
     val isLayer1ToArk = selectedDirection == 0
+    val txLabel = labelText.trim().takeIf { showLabelField && it.isNotBlank() }
     val spendableBitcoinUtxos =
         remember(layer1Utxos, spendUnconfirmed) {
             layer1Utxos.filter { !it.isFrozen && (spendUnconfirmed || it.isConfirmed) }
@@ -240,8 +247,8 @@ fun ArkTransferScreen(
     val layer2Label = stringResource(R.string.loc_2f73501f)
     val fromLayerLabel = if (isLayer1ToArk) layer1Label else layer2Label
     val toLayerLabel = if (isLayer1ToArk) layer2Label else layer1Label
-    val fromLabel = if (isLayer1ToArk) "BTC" else stringResource(R.string.ark_title)
-    val toLabel = if (isLayer1ToArk) stringResource(R.string.ark_title) else "BTC"
+    val fromLabel = if (isLayer1ToArk) "Bitcoin" else stringResource(R.string.ark_title)
+    val toLabel = if (isLayer1ToArk) stringResource(R.string.ark_title) else "Bitcoin"
     val fromColor = if (isLayer1ToArk) Layer1Accent else ArkRust
     val toColor = if (isLayer1ToArk) ArkRust else Layer1Accent
     val availableBalance = if (isLayer1ToArk) layer1AvailableBalance else arkState.spendableSats
@@ -251,12 +258,7 @@ fun ArkTransferScreen(
     val enterFeeRateLabel = stringResource(R.string.spark_transfer_enter_fee_rate)
     val enterValidFeeRateLabel = stringResource(R.string.loc_857c8623)
     val enterFeeRateAboveZeroLabel = stringResource(R.string.loc_f2b5f4d4)
-    val destinationOverrideHint =
-        if (isLayer1ToArk) {
-            stringResource(R.string.ark_transfer_l1_to_ark_destination_hint)
-        } else {
-            stringResource(R.string.ark_transfer_ark_to_l1_destination_hint)
-        }
+    val destinationOverrideHint = stringResource(R.string.loc_955fce50)
     val destinationPlaceholder =
         if (isLayer1ToArk) {
             stringResource(R.string.ark_transfer_l1_to_ark_destination_placeholder)
@@ -303,7 +305,7 @@ fun ArkTransferScreen(
                 ?: minFeeRate
             )
             .coerceAtLeast(minFeeRate)
-    // Cooperative offboard fee is set by Bark/ASP — custom fee UI only applies L1→Ark boarding.
+    // Cooperative offboard fee is set by Bark/ASP - custom fee UI only applies L1→Ark boarding.
     val customFeeRateSupported = isLayer1ToArk
     val feeRateValidationError =
         when {
@@ -314,7 +316,6 @@ fun ArkTransferScreen(
             customFeeRateInput.toDoubleOrNull()!! <= 0.0 -> enterFeeRateAboveZeroLabel
             else -> null
         }
-    val customFeeUnavailableNote = stringResource(R.string.ark_transfer_custom_fee_unavailable)
 
     val amountSats =
         remember(amountInput, useSats, isUsdMode, btcPrice, isMaxMode, availableBalance) {
@@ -334,21 +335,13 @@ fun ArkTransferScreen(
         }
 
     // Gate the amount field to the ASP boarding minimum (prepareBoard enforces
-    // it too). Max mode boards the whole available balance, so it is exempt.
+    // it too), including Max mode - the available balance can be below the floor.
     val minBoard = arkState.minBoardAmountSats?.takeIf { it > 0L }
+    val maxVtxo = arkState.maxVtxoAmountSats?.takeIf { it > 0L }
     val belowMinBoard =
-        isLayer1ToArk && !isMaxMode && amountSats != null && minBoard != null && amountSats < minBoard
-    val minBoardText =
-        minBoard?.let {
-            if (privacyMode) {
-                stringResource(R.string.ark_boarding_min_format, "****")
-            } else {
-                stringResource(
-                    R.string.ark_boarding_min_format,
-                    formatAmount(it.toULong(), useSats, includeUnit = true),
-                )
-            }
-        }
+        isLayer1ToArk && amountSats != null && minBoard != null && amountSats < minBoard
+    val aboveMaxBoard =
+        isLayer1ToArk && amountSats != null && maxVtxo != null && amountSats > maxVtxo
 
     // Stay busy from click through dry-run + dialog open so controls don't re-enable mid-flow.
     val isBusy =
@@ -369,6 +362,8 @@ fun ArkTransferScreen(
             amountSats != null &&
             amountSats > 0 &&
             !belowMinBoard &&
+            !aboveMaxBoard &&
+            (!isLayer1ToArk || minBoard != null) &&
             (!isLayer1ToArk || isElectrumConnected) &&
             !(isLayer1ToArk && !arkOnchainBoardingAvailable && !arkSingleTxBoardingAvailable) &&
             !isCustomDestinationMissing &&
@@ -394,7 +389,7 @@ fun ArkTransferScreen(
             is ArkTransferState.BoardPreview -> {
                 if (reviewState is ArkTransferReview.Board) return@LaunchedEffect
                 val depositAddress = state.bitcoinDepositAddress?.takeIf { it.isNotBlank() }
-                // L1 dry-run against Bark's Bitcoin boarding address — same pattern as Spark.
+                // L1 dry-run against Bark's Bitcoin boarding address - same pattern as Spark.
                 isPreparingReview = true
                 reviewError = null
                 try {
@@ -437,8 +432,8 @@ fun ArkTransferScreen(
                             isPreparingReview = false
                         }
                     } else {
-                        // No on-chain wallet address — still open review with Bark estimate/fallback.
-                        // Single fee row (legacy display): boardFeeSats stays null so the
+                        // No on-chain wallet address - still open review with Bark estimate/fallback.
+                        // Single fee row (legacy display) - boardFeeSats stays null so the
                         // Bark estimate in feeSats is not counted twice.
                         reviewState =
                             ArkTransferReview.Board(
@@ -519,6 +514,8 @@ fun ArkTransferScreen(
                     amountInput = ""
                     isMaxMode = false
                     isUsdMode = false
+                    labelText = ""
+                    showLabelField = false
                     onReset()
                 }
             }
@@ -606,49 +603,47 @@ fun ArkTransferScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (isLayer1ToArk) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        val coinControlActive = selectedFundingSnapshot.isNotEmpty()
-                        val hasFundingUtxos = spendableBitcoinUtxos.isNotEmpty()
-                        Card(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = hasFundingUtxos && !isBusy) {
-                                        showCoinControl = true
-                                    },
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor =
-                                        if (coinControlActive) {
-                                            fromColor.copy(alpha = 0.15f)
-                                        } else {
-                                            DarkSurface
-                                        },
-                                ),
-                            border = BorderStroke(1.dp, if (coinControlActive) fromColor else BorderColor),
-                        ) {
-                            Text(
-                                text =
+                    Spacer(modifier = Modifier.width(12.dp))
+                    val coinControlActive = isLayer1ToArk && selectedFundingSnapshot.isNotEmpty()
+                    val hasFundingUtxos = isLayer1ToArk && spendableBitcoinUtxos.isNotEmpty()
+                    Card(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = hasFundingUtxos && !isBusy) {
+                                    showCoinControl = true
+                                },
+                        shape = RoundedCornerShape(8.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor =
                                     if (coinControlActive) {
-                                        stringResource(
-                                            R.string.swap_coin_control_utxo_badge_format,
-                                            selectedFundingSnapshot.size,
-                                        )
+                                        fromColor.copy(alpha = 0.15f)
                                     } else {
-                                        stringResource(R.string.loc_abb2f6d2)
+                                        DarkSurface
                                     },
-                                style = MaterialTheme.typography.labelMedium,
-                                color =
-                                    when {
-                                        coinControlActive -> fromColor
-                                        hasFundingUtxos -> TextSecondary
-                                        else -> TextSecondary.copy(alpha = 0.5f)
-                                    },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            )
-                        }
+                            ),
+                        border = BorderStroke(1.dp, if (coinControlActive) fromColor else BorderColor),
+                    ) {
+                        Text(
+                            text =
+                                if (coinControlActive) {
+                                    stringResource(
+                                        R.string.swap_coin_control_utxo_badge_format,
+                                        selectedFundingSnapshot.size,
+                                    )
+                                } else {
+                                    stringResource(R.string.loc_abb2f6d2)
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                            color =
+                                when {
+                                    coinControlActive -> fromColor
+                                    hasFundingUtxos -> TextSecondary
+                                    else -> TextSecondary.copy(alpha = 0.5f)
+                                },
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -705,6 +700,27 @@ fun ArkTransferScreen(
                     )
                 }
 
+                Spacer(modifier = Modifier.height(8.dp))
+                SwapLimitsRow(
+                    minText =
+                        when {
+                            privacyMode -> "****"
+                            isLayer1ToArk && minBoard != null ->
+                                formatAmount(minBoard.toULong(), useSats, includeUnit = true)
+                            else -> formatAmount(ARK_DUST_LIMIT_SATS.toULong(), useSats, includeUnit = true)
+                        },
+                    maxText =
+                        when {
+                            privacyMode -> "****"
+                            isLayer1ToArk && maxVtxo != null ->
+                                formatAmount(maxVtxo.toULong(), useSats, includeUnit = true)
+                            else -> stringResource(R.string.common_none)
+                        },
+                    minHighlighted = belowMinBoard,
+                    maxHighlighted = aboveMaxBoard,
+                    loading = isLayer1ToArk && minBoard == null,
+                )
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
@@ -754,7 +770,7 @@ fun ArkTransferScreen(
                                 text = fiatCurrency,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isUsdMode) ArkRust else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
                     }
@@ -777,7 +793,7 @@ fun ArkTransferScreen(
                         null
                     }
 
-                OutlinedTextField(
+                IbisTextField(
                     value = amountInput,
                     enabled = !isBusy,
                     onValueChange = { new ->
@@ -787,11 +803,11 @@ fun ArkTransferScreen(
                         amountInput =
                             when {
                                 isUsdMode ->
-                                    new.takeIf { it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,2}$")) }
+                                    new.takeIf { it.isEmpty() || it.matches(AmountInputPatterns.TWO_DECIMAL_REGEX) }
                                         ?: amountInput
                                 useSats -> new.filter { it.isDigit() }
                                 else ->
-                                    new.takeIf { it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,8}$")) }
+                                    new.takeIf { it.isEmpty() || it.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX) }
                                         ?: amountInput
                             }
                     },
@@ -804,6 +820,8 @@ fun ArkTransferScreen(
                                 else -> "0.00000000"
                             },
                             color = TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     suffix =
@@ -896,20 +914,7 @@ fun ArkTransferScreen(
                             text = stringResource(R.string.loc_a53b6469),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isMaxMode) ArkRust else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-
-                // ASP boarding minimum, same source as the Boarding tab. Always visible
-                // so users know the floor; turns red (and blocks Review) below it.
-                if (isLayer1ToArk) {
-                    minBoardText?.let {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (belowMinBoard) ErrorRed else TextSecondary,
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
@@ -926,8 +931,9 @@ fun ArkTransferScreen(
                         } else {
                             null
                         }
+
                 if (displayError != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = displayError,
                         style = MaterialTheme.typography.bodySmall,
@@ -935,170 +941,14 @@ fun ArkTransferScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isBusy) {
-                                showAdvancedOptions = !showAdvancedOptions
-                            }
-                            .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_20a1d916),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Icon(
-                        imageVector =
-                            if (showAdvancedOptions) {
-                                Icons.Default.KeyboardArrowUp
-                            } else {
-                                Icons.Default.KeyboardArrowDown
-                            },
-                        contentDescription = null,
-                        tint = TextSecondary,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = showAdvancedOptions,
-                    enter = expandVertically(),
-                    exit = shrinkVertically(),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                    ) {
-                        HorizontalDivider(color = BorderColor)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ArkSwapAdvancedToggleRow(
-                            label = stringResource(R.string.loc_ee7df965),
-                            checked = customDestinationSupported && useCustomDestination,
-                            enabled = !isBusy && customDestinationSupported,
-                            accentColor = toColor,
-                            onCheckedChange = { enabled ->
-                                if (!customDestinationSupported) return@ArkSwapAdvancedToggleRow
-                                useCustomDestination = enabled
-                                if (!enabled) customDestination = ""
-                                localError = null
-                                if (transferState !is ArkTransferState.Idle) onReset()
-                            },
-                        )
+                ExpandableSectionHeader(
+                    text = stringResource(R.string.loc_20a1d916),
+                    expanded = showAdvancedOptions,
+                    enabled = !isBusy,
+                    onClick = { showAdvancedOptions = !showAdvancedOptions },
+                    content = {
                         AnimatedVisibility(
-                            visible = customDestinationSupported && useCustomDestination,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
-                        ) {
-                            Column {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = customDestination,
-                                    onValueChange = {
-                                        customDestination = it.trim()
-                                        localError = null
-                                        if (transferState !is ArkTransferState.Idle) onReset()
-                                    },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp),
-                                    enabled = !isBusy,
-                                    placeholder = {
-                                        Text(
-                                            text = destinationPlaceholder,
-                                            color = TextTertiary,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        ScanPasteIcons(
-                                            onScan = { showCustomDestinationQrScanner = true },
-                                            onPaste = { text ->
-                                                customDestination =
-                                                    when (val parsed = parseSendRecipient(text)) {
-                                                        is ParsedSendRecipient.Bitcoin -> parsed.address
-                                                        else -> text
-                                                    }
-                                                localError = null
-                                                if (transferState !is ArkTransferState.Idle) onReset()
-                                            },
-                                            tint = toColor,
-                                            scanContentDescription = stringResource(R.string.loc_59b2cdc5),
-                                            enabled = !isBusy,
-                                        )
-                                    },
-                                    isError = destinationValidationError != null,
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors =
-                                        OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor =
-                                                if (destinationValidationError != null) {
-                                                    ErrorRed
-                                                } else {
-                                                    toColor
-                                                },
-                                            unfocusedBorderColor =
-                                                if (destinationValidationError != null) {
-                                                    ErrorRed
-                                                } else {
-                                                    BorderColor
-                                                },
-                                            cursorColor = toColor,
-                                            focusedTextColor = TextPrimary,
-                                            unfocusedTextColor = TextPrimary,
-                                        ),
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = destinationValidationError ?: destinationOverrideHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color =
-                                        if (destinationValidationError != null) {
-                                            ErrorRed
-                                        } else {
-                                            TextSecondary
-                                        },
-                                    modifier = Modifier.padding(start = 12.dp),
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        ArkSwapAdvancedToggleRow(
-                            label = customFeeRateLabel,
-                            checked = customFeeRateSupported && useCustomFeeRate,
-                            enabled = !isBusy && customFeeRateSupported,
-                            accentColor = fromColor,
-                            onCheckedChange = { enabled ->
-                                if (!customFeeRateSupported) return@ArkSwapAdvancedToggleRow
-                                useCustomFeeRate = enabled
-                                if (!enabled) {
-                                    customFeeRateInput = ""
-                                    customFeeRate = defaultFeeRate
-                                    customFeeOptionName = FeeRateOption.HALF_HOUR.name
-                                }
-                                localError = null
-                                if (transferState !is ArkTransferState.Idle) onReset()
-                            },
-                        )
-                        if (!customFeeRateSupported) {
-                            Text(
-                                text = customFeeUnavailableNote,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(start = 12.dp, top = 4.dp),
-                            )
-                        }
-                        AnimatedVisibility(
-                            visible = customFeeRateSupported && useCustomFeeRate,
+                            visible = showAdvancedOptions,
                             enter = expandVertically(),
                             exit = shrinkVertically(),
                         ) {
@@ -1106,70 +956,241 @@ fun ArkTransferScreen(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, top = 8.dp),
+                                        .padding(bottom = 8.dp),
                             ) {
-                                FeeRateSection(
-                                    feeEstimationState = feeEstimationState,
-                                    currentFeeRate = customFeeRate,
-                                    minFeeRate = minFeeRate,
-                                    onFeeRateChange = {
-                                        customFeeRate = it
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.loc_ee7df965),
+                                    checked = customDestinationSupported && useCustomDestination,
+                                    enabled = !isBusy && customDestinationSupported,
+                                    accentColor = toColor,
+                                    onCheckedChange = { enabled ->
+                                        if (!customDestinationSupported) return@AdvancedToggleRow
+                                        useCustomDestination = enabled
+                                        if (!enabled) customDestination = ""
                                         localError = null
+                                        if (transferState !is ArkTransferState.Idle) onReset()
                                     },
-                                    selectedOption = customFeeOption,
-                                    onSelectedOptionChange = {
-                                        customFeeOptionName = it.name
-                                    },
-                                    customFeeInput = customFeeRateInput.takeIf { it.isNotBlank() },
-                                    onCustomFeeInputChange = {
-                                        customFeeRateInput = it.orEmpty()
-                                    },
-                                    onRefreshFees = onRefreshBitcoinFees,
-                                    enabled = !isBusy,
                                 )
-                                feeRateValidationError?.let { error ->
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = error,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = ErrorRed,
-                                    )
+                                AnimatedVisibility(
+                                    visible = customDestinationSupported && useCustomDestination,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        IbisTextField(
+                                            value = customDestination,
+                                            onValueChange = {
+                                                customDestination = it.trim()
+                                                localError = null
+                                                if (transferState !is ArkTransferState.Idle) onReset()
+                                            },
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
+                                            enabled = !isBusy,
+                                            placeholder = {
+                                                Text(
+                                                    text = destinationPlaceholder,
+                                                    color = TextTertiary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                ScanPasteIcons(
+                                                    onScan = { showCustomDestinationQrScanner = true },
+                                                    onPaste = { text ->
+                                                        customDestination =
+                                                            when (val parsed = parseSendRecipient(text)) {
+                                                                is ParsedSendRecipient.Bitcoin -> parsed.address
+                                                                else -> text
+                                                            }
+                                                        localError = null
+                                                        if (transferState !is ArkTransferState.Idle) onReset()
+                                                    },
+                                                    tint = toColor,
+                                                    scanContentDescription = stringResource(R.string.loc_59b2cdc5),
+                                                    enabled = !isBusy,
+                                                )
+                                            },
+                                            isError = destinationValidationError != null,
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors =
+                                                OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor =
+                                                        if (destinationValidationError != null) {
+                                                            ErrorRed
+                                                        } else {
+                                                            toColor
+                                                        },
+                                                    unfocusedBorderColor =
+                                                        if (destinationValidationError != null) {
+                                                            ErrorRed
+                                                        } else {
+                                                            BorderColor
+                                                        },
+                                                    cursorColor = toColor,
+                                                    focusedTextColor = TextPrimary,
+                                                    unfocusedTextColor = TextPrimary,
+                                                ),
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = destinationValidationError ?: destinationOverrideHint,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color =
+                                                if (destinationValidationError != null) {
+                                                    ErrorRed
+                                                } else {
+                                                    TextSecondary
+                                                },
+                                            modifier = Modifier.padding(start = 12.dp),
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AdvancedToggleRow(
+                                    label = customFeeRateLabel,
+                                    checked = customFeeRateSupported && useCustomFeeRate,
+                                    enabled = !isBusy && customFeeRateSupported,
+                                    accentColor = fromColor,
+                                    onCheckedChange = { enabled ->
+                                        if (!customFeeRateSupported) return@AdvancedToggleRow
+                                        useCustomFeeRate = enabled
+                                        if (!enabled) {
+                                            customFeeRateInput = ""
+                                            customFeeRate = defaultFeeRate
+                                            customFeeOptionName = FeeRateOption.HALF_HOUR.name
+                                        }
+                                        localError = null
+                                        if (transferState !is ArkTransferState.Idle) onReset()
+                                    },
+                                )
+                                AnimatedVisibility(
+                                    visible = customFeeRateSupported && useCustomFeeRate,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, top = 4.dp),
+                                    ) {
+                                        FeeRateSection(
+                                            feeEstimationState = feeEstimationState,
+                                            currentFeeRate = customFeeRate,
+                                            minFeeRate = minFeeRate,
+                                            onFeeRateChange = {
+                                                customFeeRate = it
+                                                localError = null
+                                            },
+                                            selectedOption = customFeeOption,
+                                            onSelectedOptionChange = {
+                                                customFeeOptionName = it.name
+                                            },
+                                            customFeeInput = customFeeRateInput.takeIf { it.isNotBlank() },
+                                            onCustomFeeInputChange = {
+                                                customFeeRateInput = it.orEmpty()
+                                            },
+                                            onRefreshFees = onRefreshBitcoinFees,
+                                            enabled = !isBusy,
+                                        )
+                                        feeRateValidationError?.let { error ->
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                text = error,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = ErrorRed,
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.loc_cf667fec),
+                                    checked = showLabelField,
+                                    enabled = !isBusy,
+                                    accentColor = ArkRust,
+                                    onCheckedChange = { enabled ->
+                                        showLabelField = enabled
+                                        if (!enabled) labelText = ""
+                                    },
+                                )
+                                AnimatedVisibility(
+                                    visible = showLabelField,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        IbisTextField(
+                                            value = labelText,
+                                            onValueChange = { labelText = it },
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
+                                            placeholder = {
+                                                Text(
+                                                    stringResource(R.string.loc_dde5d7d1),
+                                                    color = TextSecondary.copy(alpha = 0.5f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = IbisFieldDefaults.colors(ArkRust),
+                                            enabled = !isBusy,
+                                            textStyle = MaterialTheme.typography.bodyMedium,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                }
+                    },
+                )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                // 8dp on both sides of the line: above it after the Advanced row (or its
+                // expanded content), below it before the action area.
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = BorderColor)
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         val sats = amountSats
                         if (sats == null || sats <= 0L) {
                             localError = enterAmountLabel
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         localError = null
                         reviewError = null
                         if (isCustomDestinationMissing) {
                             localError = enterDestinationAddressLabel
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (destinationValidationError != null) {
                             localError = destinationValidationError
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (feeRateValidationError != null) {
                             localError = feeRateValidationError
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (isLayer1ToArk && !arkOnchainBoardingAvailable && !arkSingleTxBoardingAvailable) {
                             localError = passphraseBoardUnavailableLabel
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (isLayer1ToArk && requireCoinControl && selectedFundingSnapshot.isEmpty()) {
                             showCoinControl = true
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         // Lock UI immediately so layer cards / advanced toggles don't flash.
                         isPreparingReview = true
@@ -1182,7 +1203,7 @@ fun ArkTransferScreen(
                                 isPreparingReview = false
                                 localError = layer1AddressMissingLabel
                                 onGenerateLayer1Address()
-                                return@Button
+                                return@IbisPrimaryButton
                             }
                             onPrepareOffboard(dest, if (isMaxMode) null else sats, isMaxMode)
                         }
@@ -1192,17 +1213,12 @@ fun ArkTransferScreen(
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = ArkRust,
-                            disabledContainerColor = ArkRust.copy(alpha = 0.3f),
-                        ),
+                    accentColor = ArkRust,
                 ) {
                     if (isBusy && reviewState == null) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = TextPrimary,
+                            color = ArkRust,
                             strokeWidth = 2.dp,
                         )
                     } else {
@@ -1243,10 +1259,10 @@ fun ArkTransferScreen(
         )
     }
 
-    // Quote TTL: force re-prepare after 2 minutes so fee/UTXO snapshot can't go stale.
+    // Quote TTL - force re-prepare after 2 minutes so fee/UTXO snapshot can't go stale.
     LaunchedEffect(reviewState) {
         if (reviewState == null) return@LaunchedEffect
-        delay(120_000L)
+        delay(120_000L.milliseconds)
         if (reviewState != null &&
             !(isExecutingReview || transferState is ArkTransferState.InProgress)
         ) {
@@ -1285,11 +1301,12 @@ fun ArkTransferScreen(
                             false,
                             review.selectedUtxos.takeIf { it.isNotEmpty() },
                             review.feeSats?.takeIf { it > 0L },
+                            txLabel,
                         )
                     }
                     is ArkTransferReview.Offboard -> {
                         isExecutingReview = true
-                        onExecuteOffboard()
+                        onExecuteOffboard(txLabel)
                     }
                 }
             },
@@ -1322,41 +1339,6 @@ fun ArkTransferScreen(
 }
 
 @Composable
-private fun ArkSwapAdvancedToggleRow(
-    label: String,
-    checked: Boolean,
-    enabled: Boolean,
-    accentColor: Color,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled) { onCheckedChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors =
-                CheckboxDefaults.colors(
-                    checkedColor = accentColor,
-                    uncheckedColor = TextSecondary,
-                ),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.5f),
-        )
-    }
-}
-
-@Composable
 private fun ArkTransferReviewDialog(
     review: ArkTransferReview,
     useSats: Boolean,
@@ -1384,7 +1366,6 @@ private fun ArkTransferReviewDialog(
     val confirmSwapLabel = stringResource(R.string.loc_7a4eb12d)
     val collapseFeesLabel = stringResource(R.string.loc_e607c9c3)
     val expandFeesLabel = stringResource(R.string.loc_cd1ee95d)
-    val depositFeeLabel = stringResource(R.string.ark_transfer_deposit_fee)
     val withdrawalFeeLabel = stringResource(R.string.ark_transfer_withdrawal_fee)
     val totalFeesEstimateLabel = stringResource(R.string.loc_7d9effcf)
     // Prefer Bark/gross dry-run amounts so fee is visible (not stuck at zero).
@@ -1416,7 +1397,7 @@ private fun ArkTransferReviewDialog(
             is ArkTransferReview.Offboard ->
                 "offboard:${review.destinationAddress}:${review.amountSats}:${review.offboardAll}:${review.feeSats}"
         }
-    // Offboard destination is irreversible — expand by default so the user re-sees it.
+    // Offboard destination is irreversible - expand by default so the user re-sees it.
     var addressesExpanded by rememberSaveable(orderId) {
         mutableStateOf(review is ArkTransferReview.Offboard)
     }
@@ -1427,39 +1408,37 @@ private fun ArkTransferReviewDialog(
 
     LaunchedEffect(addressesExpanded, orderId) {
         if (!addressesExpanded) return@LaunchedEffect
-        delay(180)
+        delay(180.milliseconds)
         addressesBringIntoViewRequester.bringIntoView()
     }
     LaunchedEffect(feesExpanded, orderId) {
         if (!feesExpanded) return@LaunchedEffect
-        delay(180)
+        delay(180.milliseconds)
         feesBringIntoViewRequester.bringIntoView()
     }
 
     ScrollableDialogSurface(
         onDismissRequest = onDismiss,
         containerColor = DarkCard,
-        contentPadding = PaddingValues(20.dp),
         actions = {
-            Button(
+            IbisPrimaryButton(
                 onClick = onConfirm,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 enabled = !isExecuting,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = ArkRust),
+                accentColor = ArkRust,
             ) {
                 if (isExecuting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = TextPrimary,
+                        color = ArkRust,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(if (isExecuting) sendingSwapLabel else confirmSwapLabel, color = TextPrimary)
+                Text(if (isExecuting) sendingSwapLabel else confirmSwapLabel)
             }
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1471,7 +1450,7 @@ private fun ArkTransferReviewDialog(
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = BorderColor)
             Spacer(modifier = Modifier.height(8.dp))
             IbisButton(
@@ -1568,7 +1547,7 @@ private fun ArkTransferReviewDialog(
                         modifier =
                             Modifier
                                 .background(DarkSurface)
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = 12.dp),
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1659,7 +1638,7 @@ private fun ArkTransferReviewDialog(
                     ) {
                         when (review) {
                             is ArkTransferReview.Board -> {
-                                // BTC→Ark boards via Bark on-chain wallet — Bitcoin address only.
+                                // BTC→Ark boards via Bark on-chain wallet - Bitcoin address only.
                                 val deposit =
                                     review.bitcoinDepositAddress?.takeIf { it.isNotBlank() }
                                 if (deposit != null) {
@@ -1686,6 +1665,25 @@ private fun ArkTransferReviewDialog(
                                     value = review.destinationAddress,
                                     context = context,
                                 )
+                        }
+                        if (isBoard && boardHasChange && boardChangeSats > 0L) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ReviewRowArk(
+                                label = changeLabel,
+                                value =
+                                    if (privacyMode) {
+                                        ARK_HIDDEN_AMOUNT
+                                    } else {
+                                        formatAmount(boardChangeSats.toULong(), useSats, includeUnit = true)
+                                    },
+                                valueSubtext =
+                                    arkReviewUsdText(
+                                        boardChangeSats,
+                                        btcPrice,
+                                        fiatCurrency,
+                                        privacyMode,
+                                    ),
+                            )
                         }
                     }
                 }
@@ -1808,24 +1806,6 @@ private fun ArkTransferReviewDialog(
                                 valueSubtext =
                                     arkReviewUsdText(
                                         boardFeeRowSats,
-                                        btcPrice,
-                                        fiatCurrency,
-                                        privacyMode,
-                                    ),
-                            )
-                        }
-                        if (isBoard && boardHasChange && boardChangeSats > 0L) {
-                            FeeRowArk(
-                                label = changeLabel,
-                                value =
-                                    if (privacyMode) {
-                                        ARK_HIDDEN_AMOUNT
-                                    } else {
-                                        formatAmount(boardChangeSats.toULong(), useSats, includeUnit = true)
-                                    },
-                                valueSubtext =
-                                    arkReviewUsdText(
-                                        boardChangeSats,
                                         btcPrice,
                                         fiatCurrency,
                                         privacyMode,
@@ -2039,6 +2019,7 @@ private fun ArkLayerDirectionCard(
                 .clickable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = BorderStroke(1.dp, BorderColor),
     ) {
         Column(
             modifier =
@@ -2049,15 +2030,19 @@ private fun ArkLayerDirectionCard(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.bodyMedium,
+                style = IbisText.rowMeta,
                 color = if (enabled) TextTertiary else TextTertiary.copy(alpha = 0.5f),
             )
             Spacer(modifier = Modifier.height(6.dp))
-            Text(text = layer, style = MaterialTheme.typography.bodyLarge, color = displayAccent)
+            Text(
+                text = layer,
+                style = IbisText.rowValue,
+                color = displayAccent,
+            )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = asset,
-                style = MaterialTheme.typography.bodySmall,
+                style = IbisText.rowSubtitle,
                 color = displayAccent.copy(alpha = 0.7f),
             )
         }

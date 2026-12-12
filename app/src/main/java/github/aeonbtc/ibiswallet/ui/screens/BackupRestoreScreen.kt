@@ -26,18 +26,15 @@ import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,7 +61,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.components.FieldIconButton
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.ScrollableAlertDialog
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
@@ -72,6 +72,7 @@ import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.DocumentPickerContracts
@@ -97,7 +98,6 @@ data class FullBackupPreview(
     val exportedAt: String,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackupRestoreScreen(
     wallets: List<BackupWalletEntry>,
@@ -160,7 +160,7 @@ fun BackupRestoreScreen(
                 message = resultMessage,
                 onDismiss = onClearResult,
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
 
         BackupRestoreActionCard(
@@ -329,7 +329,7 @@ private fun BackupDialog(
     val passwordsMatch = password == confirmPassword
     val passwordLongEnough = password.length >= 8
     val encryptionValid = !encryptBackup || (passwordLongEnough && passwordsMatch)
-    // Servers/app settings alone are enough — no wallet required (empty app or none checked).
+    // Servers/app settings alone are enough - no wallet required (empty app or none checked).
     val hasExportableContent = selectedIds.isNotEmpty() || includeServers || includeAppSettings
     val canExport = exportUri != null && hasExportableContent && encryptionValid && !isLoading
     val canChooseLocation = hasExportableContent && encryptionValid && !isLoading
@@ -416,7 +416,7 @@ private fun BackupDialog(
                         checked = includeServers,
                         onCheckedChange = { includeServers = it },
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     ToggleRow(
                         title = stringResource(R.string.loc_19da05f8),
                         subtitle = stringResource(R.string.loc_97b9282b),
@@ -445,11 +445,11 @@ private fun BackupDialog(
                     }
 
                     if (encryptBackup) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(8.dp))
+                        IbisTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text(stringResource(R.string.loc_ccb42483)) },
+                            title = stringResource(R.string.loc_ccb42483),
                             singleLine = true,
                             visualTransformation =
                                 if (showPassword) {
@@ -459,7 +459,7 @@ private fun BackupDialog(
                                 },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
+                                FieldIconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
                                         imageVector =
                                             if (showPassword) {
@@ -485,10 +485,10 @@ private fun BackupDialog(
                             ),
                         )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                        IbisTextField(
                             value = confirmPassword,
                             onValueChange = { confirmPassword = it },
-                            label = { Text(stringResource(R.string.loc_08201b2b)) },
+                            title = stringResource(R.string.loc_08201b2b),
                             singleLine = true,
                             visualTransformation =
                                 if (showPassword) {
@@ -563,7 +563,6 @@ private fun BackupDialog(
                 Text(stringResource(R.string.loc_51bac044))
             }
         },
-        bottomSpacing = 16.dp,
     )
 }
 
@@ -596,7 +595,7 @@ private fun FullBackupExportConfirmationDialog(
                     .fillMaxWidth()
                     .heightIn(max = 560.dp)
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
+                    .padding(16.dp),
             ) {
                 Text(
                     text = stringResource(R.string.loc_3ff4bdf5),
@@ -619,7 +618,7 @@ private fun FullBackupExportConfirmationDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
+                            .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
@@ -628,7 +627,7 @@ private fun FullBackupExportConfirmationDialog(
                             tint = BitcoinOrange,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.loc_90d7bedf),
@@ -646,7 +645,7 @@ private fun FullBackupExportConfirmationDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Card(
                     shape = RoundedCornerShape(12.dp),
@@ -655,8 +654,8 @@ private fun FullBackupExportConfirmationDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         SummaryRow(
                             label = stringResource(R.string.loc_59c793f0),
@@ -694,7 +693,7 @@ private fun FullBackupExportConfirmationDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Ark DBs are intentionally excluded from full backups (seed+ASP
                 // rebuild; durable copies live on the external SAF folder).
@@ -704,11 +703,11 @@ private fun FullBackupExportConfirmationDialog(
                     color = TextSecondary,
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     IbisButton(
                         onClick = onBack,
@@ -724,22 +723,18 @@ private fun FullBackupExportConfirmationDialog(
                             softWrap = true,
                         )
                     }
-                    Button(
+                    IbisPrimaryButton(
                         onClick = onExport,
                         enabled = canExport,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                            disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                        ),
+                        accentColor = BitcoinOrange,
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = BitcoinOrange,
                                 strokeWidth = 2.dp,
                             )
                         } else {
@@ -936,14 +931,14 @@ private fun RestoreDialog(
                             value = restoreFileName ?: "",
                         )
                         if (preview != null) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             SummaryRow(
                                 label = stringResource(R.string.loc_0b03f2c9),
                                 value = preview?.exportedAt ?: stringResource(R.string.loc_629b9e5b),
                             )
                         }
                         if (isParsing) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -971,11 +966,11 @@ private fun RestoreDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(8.dp))
+                        IbisTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text(stringResource(R.string.loc_1cdedba2)) },
+                            title = stringResource(R.string.loc_1cdedba2),
                             singleLine = true,
                             visualTransformation =
                                 if (showPassword) {
@@ -985,7 +980,7 @@ private fun RestoreDialog(
                                 },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                             trailingIcon = {
-                                IconButton(onClick = { showPassword = !showPassword }) {
+                                FieldIconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
                                         imageVector =
                                             if (showPassword) {
@@ -1010,8 +1005,8 @@ private fun RestoreDialog(
                                 cursorColor = BitcoinOrange,
                             ),
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
+                        Spacer(modifier = Modifier.height(8.dp))
+                        IbisPrimaryButton(
                             onClick = {
                                 restoreUri?.let { uri ->
                                     refreshPreview(uri, password.ifEmpty { null })
@@ -1021,11 +1016,7 @@ private fun RestoreDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = BitcoinOrange,
-                                disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                            ),
+                            accentColor = BitcoinOrange,
                         ) {
                             Text(stringResource(R.string.loc_0edc6bdd))
                         }
@@ -1090,7 +1081,7 @@ private fun RestoreDialog(
                             enabled = preview?.hasServers == true || preview?.hasLiquidServers == true,
                         )
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         ToggleRow(
                             title = stringResource(R.string.loc_19da05f8),
@@ -1117,7 +1108,7 @@ private fun RestoreDialog(
             }
         },
         confirmButton = {
-            Button(
+            IbisPrimaryButton(
                 onClick = {
                     restoreUri?.let { uri ->
                         onImportFullBackup(
@@ -1133,12 +1124,7 @@ private fun RestoreDialog(
                 },
                 enabled = preview != null && hasRestorableContent && !isLoading && !isParsing,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = BitcoinOrange,
-                        disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                    ),
+                accentColor = BitcoinOrange,
             ) {
                 Text(stringResource(R.string.loc_486a1663))
             }
@@ -1225,7 +1211,7 @@ private fun BackupWalletOptionCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(IbisSpacing.RowStandard),
         ) {
             Row(
                 modifier = Modifier
@@ -1380,7 +1366,7 @@ private fun ResultBanner(
                 tint = if (isSuccess) SuccessGreen else ErrorRed,
                 modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,

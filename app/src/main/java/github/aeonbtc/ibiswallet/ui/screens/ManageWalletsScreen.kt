@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -50,14 +49,12 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -66,7 +63,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -77,7 +73,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
@@ -109,13 +104,14 @@ import github.aeonbtc.ibiswallet.data.model.AddressType
 import github.aeonbtc.ibiswallet.data.model.MultisigWalletConfig
 import github.aeonbtc.ibiswallet.data.model.SeedFormat
 import github.aeonbtc.ibiswallet.data.model.StoredWallet
-import github.aeonbtc.ibiswallet.data.model.WalletResult
 import github.aeonbtc.ibiswallet.ui.components.CompactDropdownField
 import github.aeonbtc.ibiswallet.ui.components.DropdownOptionText
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
-import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
-import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
+import github.aeonbtc.ibiswallet.ui.components.IbisDropdownMenuItem
+import github.aeonbtc.ibiswallet.ui.components.IbisFieldDefaults
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.ScrollableAlertDialog
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
 import github.aeonbtc.ibiswallet.ui.components.SquareToggle
@@ -125,17 +121,20 @@ import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
-import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.Bip329LabelCounts
 import github.aeonbtc.ibiswallet.util.Bip329LabelScope
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
+import github.aeonbtc.ibiswallet.util.MultisigWalletParser
 import github.aeonbtc.ibiswallet.util.SpScanStartPolicy
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,16 +165,30 @@ data class WalletInfo(
     val lightningTypeLabel: String? = null,
     /** Non-secret connection detail (host or NWC relay). */
     val lightningDetail: String? = null,
-    /** LND only: Port: N */
+    /** LND only - Port - N */
     val lightningPort: String? = null,
-    /** Extra meta (NWC pubkey, Mode) — non-secret. */
+    /** Extra meta (NWC pubkey, Mode) - non-secret. */
     val lightningMeta: String? = null,
 )
 
 /**
+ * Whether this wallet can produce a BIP322 proof locally. Message signing is
+ * single-sig only (`WalletRepository.resolveMessageSigningKey`), so watch-only,
+ * watch-address, multisig and Liquid watch-only wallets have no key to sign
+ * with, and locked / Lightning Node entries cannot be used here either.
+ */
+internal fun WalletInfo.canSignMessage(): Boolean =
+    !isLightningNode &&
+        !isLocked &&
+        !isWatchOnly &&
+        !isWatchAddress &&
+        !isMultisig &&
+        !isLiquidWatchOnly
+
+/**
  * Data class for key material display
- * For full wallets: mnemonic is set, xpub is derived
- * For watch-only wallets: only xpub is set
+ * For full wallets - mnemonic is set, xpub is derived
+ * For watch-only wallets - only xpub is set
  */
 data class KeyMaterialInfo(
     val walletName: String,
@@ -198,13 +211,14 @@ fun ManageWalletsScreen(
     onBack: () -> Unit,
     onImportWallet: () -> Unit,
     onGenerateWallet: () -> Unit,
-    onViewWallet: (WalletInfo, onResult: (KeyMaterialInfo?) -> Unit) -> Unit,
+    onViewWallet: (WalletInfo) -> Unit,
     onDeleteWallet: (WalletInfo) -> Unit,
     onSelectWallet: (WalletInfo) -> Unit,
-    onSignMessage: (walletId: String, address: String, message: String) -> WalletResult<String> =
-        { _, _, _ -> WalletResult.Error("Message signing unavailable") },
-    onVerifyMessage: (address: String, message: String, signature: String) -> WalletResult<Boolean> =
-        { _, _, _ -> WalletResult.Error("Message verification unavailable") },
+    /** Key material to display, hoisted so it survives the auth gate. */
+    keyMaterialInfo: KeyMaterialInfo? = null,
+    onDismissKeyMaterial: () -> Unit = {},
+    /** Opens the Sign Message tool with the given wallet preselected. */
+    onOpenSignMessage: (walletId: String) -> Unit = {},
     onEditWallet: (
         walletId: String,
         newName: String,
@@ -242,21 +256,20 @@ fun ManageWalletsScreen(
     isWalletLockAvailable: Boolean = false,
     onSetWalletLocked: (walletId: String, Boolean) -> Unit = { _, _ -> },
     dateFormat: String = SecureStorage.DATE_FORMAT_MM_DD_YY,
-    canReceiveSilentPayments: (walletId: String) -> Boolean = { false },
+    isSilentPaymentEnabled: (walletId: String) -> Boolean = { false },
     getSilentPaymentScanStartHeight: (walletId: String) -> Int = { 0 },
     spScanTipHeight: Int? = null,
     spScanMinHeight: Int = 709632,
     onSetSilentPaymentScanStartHeight: (walletId: String, height: Int?) -> Unit = { _, _ -> },
+    getWalletBirthdayHeight: (walletId: String) -> Int? = { null },
+    onSetWalletBirthdayHeight: (walletId: String, height: Int?) -> Unit = { _, _ -> },
 ) {
     var walletToDelete by remember { mutableStateOf<WalletInfo?>(null) }
     var walletToView by remember { mutableStateOf<WalletInfo?>(null) }
     var walletToSync by remember { mutableStateOf<WalletInfo?>(null) }
     var walletToEdit by remember { mutableStateOf<WalletInfo?>(null) }
     var walletForLabels by remember { mutableStateOf<WalletInfo?>(null) }
-    var walletForMessages by remember { mutableStateOf<WalletInfo?>(null) }
     var showWarningDialog by remember { mutableStateOf(false) }
-    var keyMaterialInfo by remember { mutableStateOf<KeyMaterialInfo?>(null) }
-    var showKeyMaterial by remember { mutableStateOf(false) }
 
     // Delete confirmation dialog
     if (walletToDelete != null) {
@@ -291,7 +304,7 @@ fun ManageWalletsScreen(
                     if (isWatchOnly) R.string.loc_6f2c1806 else R.string.loc_3dbe79b1,
                 ),
             confirmColor = if (isWatchOnly) BitcoinOrange else ErrorRed,
-            // Pending/claimable exits: block delete until user finishes claim path.
+            // Pending/claimable exits - block delete until user finishes claim path.
             confirmEnabled = confirmChecked && !arkBlocksDelete,
             onConfirm = {
                 if (!arkBlocksDelete) {
@@ -325,7 +338,7 @@ fun ManageWalletsScreen(
                             color = ErrorRed,
                             style = MaterialTheme.typography.bodySmall,
                         )
-                        // Off-chain-only removes the exit escape hatch: deleting now
+                        // Off-chain-only removes the exit escape hatch - deleting now
                         // strands funds until the chain source recovers.
                         if (arkRisk.isOffchainOnly && arkRisk.hasActivity && !arkRisk.blocksDelete) {
                             Spacer(modifier = Modifier.height(8.dp))
@@ -365,7 +378,7 @@ fun ManageWalletsScreen(
                                     } else {
                                         TextSecondary
                                     },
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium,
                             )
                         }
                     }
@@ -394,10 +407,10 @@ fun ManageWalletsScreen(
         var editLiquidGapLimit by remember(walletToEdit) {
             mutableStateOf(walletToEdit!!.liquidGapLimit.toString())
         }
-        // Silent Payments scan start (seed wallets only): blank keeps the
-        // stored start, a valid change rescans from the new height on Save.
+        // Silent Payments scan start - only meaningful while scanning is on.
+        // Blank keeps the stored start, a valid change rescans on Save.
         val spStoredHeight =
-            if (!walletToEdit!!.isLightningNode && canReceiveSilentPayments(walletToEdit!!.id)) {
+            if (!walletToEdit!!.isLightningNode && isSilentPaymentEnabled(walletToEdit!!.id)) {
                 getSilentPaymentScanStartHeight(walletToEdit!!.id)
             } else {
                 0
@@ -417,6 +430,20 @@ fun ManageWalletsScreen(
             }
         val spScanHeightValid = spScanHeightText.isBlank() || spParsed != null
         val spScanHeightChanged = spParsed != null && spParsed != spStoredHeight
+        // Birthday height - persisted bookkeeping and the default SP scan
+        // start for wallets that have not scanned yet. Blank clears it.
+        val storedBirthday = if (walletToEdit!!.isLightningNode) null else getWalletBirthdayHeight(walletToEdit!!.id)
+        var birthdayText by remember(walletToEdit) {
+            mutableStateOf(storedBirthday?.toString().orEmpty())
+        }
+        val birthdayParsed =
+            if (birthdayText.isBlank()) {
+                null
+            } else {
+                birthdayText.toIntOrNull()?.takeIf { it > 0 && (spScanTipHeight == null || it <= spScanTipHeight) }
+            }
+        val birthdayValid = birthdayText.isBlank() || birthdayParsed != null
+        val birthdayChanged = birthdayParsed != storedBirthday
         val liquidGapLimitInt = editLiquidGapLimit.toIntOrNull()
         val liquidGapLimitValid = !showLiquidGapLimit ||
             editLiquidGapLimit.isEmpty() ||
@@ -427,6 +454,7 @@ fun ManageWalletsScreen(
         val currentAddressType =
             when (walletToEdit!!.type) {
                 "legacy" -> AddressType.LEGACY
+                "nested_segwit" -> AddressType.NESTED_SEGWIT
                 "taproot" -> AddressType.TAPROOT
                 else -> AddressType.SEGWIT
             }
@@ -495,6 +523,7 @@ fun ManageWalletsScreen(
                     liquidGapLimitValid &&
                     derivationPathValid &&
                     spScanHeightValid &&
+                    birthdayValid &&
                     (
                         nameChanged ||
                             gapLimitChanged ||
@@ -502,7 +531,8 @@ fun ManageWalletsScreen(
                             fingerprintChanged ||
                             derivationPathChanged ||
                             addressTypeChanged ||
-                            spScanHeightChanged
+                            spScanHeightChanged ||
+                            birthdayChanged
                     )
             }
 
@@ -518,11 +548,13 @@ fun ManageWalletsScreen(
             },
             text = {
                 Column {
-                    // Name
-                    OutlinedTextField(
+                    // Every field uses the same rhythm: label above, control,
+                    // then any hint/error directly below it.
+                    WalletSettingsFieldLabel(stringResource(R.string.loc_fe11d138))
+                    Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
+                    IbisTextField(
                         value = editName,
                         onValueChange = { editName = it },
-                        label = { Text(stringResource(R.string.loc_fe11d138)) },
                         singleLine = true,
                         shape = RoundedCornerShape(8.dp),
                         colors =
@@ -558,7 +590,7 @@ fun ManageWalletsScreen(
                             Text(stringResource(R.string.ln_node_setup_connection))
                         }
                     } else {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     if (showDerivationPath) {
                         val customLabel = stringResource(R.string.loc_f22813ad)
                         val presetLabel =
@@ -570,16 +602,16 @@ fun ManageWalletsScreen(
                                         stringResource(R.string.wallet_address_type_legacy_title)
                                     AddressType.SEGWIT ->
                                         stringResource(R.string.wallet_address_type_segwit_title)
+                                    AddressType.NESTED_SEGWIT ->
+                                        stringResource(R.string.wallet_address_type_nested_segwit_title)
                                     AddressType.TAPROOT ->
                                         stringResource(R.string.wallet_address_type_taproot_title)
                                 }
                             }
-                        Text(
-                            text = stringResource(R.string.wallet_settings_derivation_path),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                        WalletSettingsFieldLabel(
+                            stringResource(R.string.wallet_settings_derivation_path),
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
                         ExposedDropdownMenuBox(
                             expanded = derivationMenuExpanded,
                             onExpandedChange = { derivationMenuExpanded = it },
@@ -597,6 +629,9 @@ fun ManageWalletsScreen(
                                         .exposedDropdownSize(true)
                                         .background(DarkSurface),
                             ) {
+                                // All script types are offered, including Nested
+                                // SegWit for recovering or migrating BIP49 vaults.
+                                // Wallet creation still stays native-SegWit/Taproot.
                                 AddressType.entries.forEach { type ->
                                     val title =
                                         when (type) {
@@ -604,11 +639,13 @@ fun ManageWalletsScreen(
                                                 stringResource(R.string.wallet_address_type_legacy_title)
                                             AddressType.SEGWIT ->
                                                 stringResource(R.string.wallet_address_type_segwit_title)
+                                            AddressType.NESTED_SEGWIT ->
+                                                stringResource(R.string.wallet_address_type_nested_segwit_title)
                                             AddressType.TAPROOT ->
                                                 stringResource(R.string.wallet_address_type_taproot_title)
                                         }
                                     val selected = !isCustomDerivationPath && selectedAddressType == type
-                                    DropdownMenuItem(
+                                    IbisDropdownMenuItem(
                                         text = {
                                             DropdownOptionText(
                                                 title = title,
@@ -631,10 +668,11 @@ fun ManageWalletsScreen(
                                                 )
                                             }
                                         },
+                                        twoLine = true,
                                     )
                                 }
                                 val customSelected = isCustomDerivationPath
-                                DropdownMenuItem(
+                                IbisDropdownMenuItem(
                                     text = {
                                         DropdownOptionText(
                                             title = customLabel,
@@ -660,13 +698,15 @@ fun ManageWalletsScreen(
                         }
                         if (isCustomDerivationPath) {
                             Spacer(modifier = Modifier.height(8.dp))
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = editDerivationPath,
                                 onValueChange = { editDerivationPath = it },
                                 placeholder = {
                                     Text(
                                         defaultDerivationPath,
                                         color = TextSecondary.copy(alpha = 0.4f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 singleLine = true,
@@ -702,19 +742,30 @@ fun ManageWalletsScreen(
                                 text = selectedAddressType.defaultPath,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary.copy(alpha = 0.7f),
+                                // Aligns with the field's value text (IbisFieldDefaults.ContentPadding).
+                                modifier = Modifier.padding(start = 12.dp),
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
                     }
                     // Gap Limit
-                    OutlinedTextField(
+                    WalletSettingsFieldLabel(
+                        stringResource(
+                            if (showLiquidGapLimit) {
+                                R.string.wallet_settings_bitcoin_gap_limit
+                            } else {
+                                R.string.wallet_settings_gap_limit
+                            },
+                        ),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    IbisTextField(
                         value = editGapLimit,
                         onValueChange = { value ->
                             if (value.isEmpty() || value.all { it.isDigit() }) {
                                 editGapLimit = value
                             }
                         },
-                        label = { Text(if (showLiquidGapLimit) "Bitcoin Gap Limit" else "Gap Limit") },
                         singleLine = true,
                         isError = editGapLimit.isNotEmpty() && !gapLimitValid,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -729,16 +780,17 @@ fun ManageWalletsScreen(
                     )
                     // Fingerprint (extended key watch-only wallets only)
                     if (showFingerprint) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        WalletSettingsFieldLabel(stringResource(R.string.loc_7b07ecad))
+                        Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
+                        IbisTextField(
                             value = editFingerprint,
                             onValueChange = { value ->
                                 if (value.matches(fingerprintRegex)) {
                                     editFingerprint = value
                                 }
                             },
-                            label = { Text(stringResource(R.string.loc_7b07ecad)) },
-                            placeholder = { Text(stringResource(R.string.loc_aea21c85), color = TextSecondary.copy(alpha = 0.4f)) },
+                            placeholder = { Text(stringResource(R.string.loc_aea21c85), color = TextSecondary.copy(alpha = 0.4f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             singleLine = true,
                             isError = editFingerprint.isNotBlank() && !fingerprintValid,
                             supportingText =
@@ -764,15 +816,16 @@ fun ManageWalletsScreen(
                     }
 
                     if (showLiquidGapLimit) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
+                        Spacer(modifier = Modifier.height(16.dp))
+                        WalletSettingsFieldLabel(stringResource(R.string.loc_aeb83a33))
+                        Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
+                        IbisTextField(
                             value = editLiquidGapLimit,
                             onValueChange = { value ->
                                 if (value.isEmpty() || value.all { it.isDigit() }) {
                                     editLiquidGapLimit = value
                                 }
                             },
-                            label = { Text(stringResource(R.string.loc_aeb83a33)) },
                             singleLine = true,
                             isError = editLiquidGapLimit.isNotEmpty() && !liquidGapLimitValid,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -786,25 +839,60 @@ fun ManageWalletsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    // Silent Payments scan start (seed wallets only). State lives
-                    // at dialog level so Save can gate on it; a change here
-                    // rescans from the new height on Save.
-                    if (!isLightningNodeEdit && canReceiveSilentPayments(walletToEdit!!.id)) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.sp_scan_start_title),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                    run {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        WalletSettingsFieldLabel(stringResource(R.string.birthday_title))
+                        Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
+                        IbisTextField(
+                            value = birthdayText,
+                            onValueChange = { value ->
+                                if (value.isEmpty() || value.all { it.isDigit() }) {
+                                    birthdayText = value
+                                }
+                            },
+                            singleLine = true,
+                            isError = birthdayText.isNotBlank() && !birthdayValid,
+                            supportingText = {
+                                when {
+                                    birthdayText.isNotBlank() && !birthdayValid -> {
+                                        Text(
+                                            text = stringResource(R.string.birthday_invalid),
+                                            color = ErrorRed,
+                                        )
+                                    }
+                                    else -> {
+                                        Text(
+                                            text = stringResource(R.string.birthday_hint),
+                                            color = TextSecondary.copy(alpha = 0.7f),
+                                        )
+                                    }
+                                }
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(8.dp),
+                            colors =
+                                OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = BitcoinOrange,
+                                    unfocusedBorderColor = BorderColor,
+                                    cursorColor = BitcoinOrange,
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
+                    }
+                    // Silent Payments scan start - only while scanning is on.
+                    // State lives at dialog level so Save can gate on it; a
+                    // change here rescans from the new height on Save.
+                    if (isSilentPaymentEnabled(walletToEdit!!.id)) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        WalletSettingsFieldLabel(stringResource(R.string.sp_scan_start_title))
+                        Spacer(modifier = Modifier.height(IbisFieldDefaults.LabelGap))
+                        IbisTextField(
                             value = spScanHeightText,
                             onValueChange = { value ->
                                 if (value.isEmpty() || value.all { it.isDigit() }) {
                                     spScanHeightText = value
                                 }
                             },
-                            label = { Text(stringResource(R.string.sp_scan_start_custom_hint)) },
                             singleLine = true,
                             isError = spScanHeightText.isNotBlank() && spParsed == null,
                             supportingText = {
@@ -816,20 +904,16 @@ fun ManageWalletsScreen(
                                             if (beyondTip) {
                                                 stringResource(
                                                     R.string.sp_scan_start_beyond_tip_format,
-                                                    spScanTipHeight!!,
+                                                    spScanTipHeight,
                                                 )
                                             } else {
                                                 stringResource(R.string.sp_scan_start_invalid)
                                             },
                                         color = ErrorRed,
                                     )
-                                } else if (spStoredHeight > 0) {
+                                } else {
                                     Text(
-                                        text =
-                                            stringResource(
-                                                R.string.sp_scan_start_current_format,
-                                                spStoredHeight,
-                                            ),
+                                        text = stringResource(R.string.sp_scan_start_hint),
                                         color = TextSecondary.copy(alpha = 0.7f),
                                     )
                                 }
@@ -849,7 +933,7 @@ fun ManageWalletsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         val trimmedName = editName.trim()
                         if (isLightningNodeEdit) {
@@ -866,7 +950,7 @@ fun ManageWalletsScreen(
                                 }
                             }
                             walletToEdit = null
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         val newGap = gapLimitInt ?: walletToEdit!!.gapLimit
                         val trimmedFp = if (showFingerprint) editFingerprint.trim().lowercase() else null
@@ -889,6 +973,9 @@ fun ManageWalletsScreen(
                         if (spRescanHeight != null) {
                             walletToEdit?.let { onSetSilentPaymentScanStartHeight(it.id, spRescanHeight) }
                         }
+                        if (birthdayChanged) {
+                            walletToEdit?.let { onSetWalletBirthdayHeight(it.id, birthdayParsed) }
+                        }
                         if (gapLimitChanged || liquidGapLimitChanged || derivationPathChanged || addressTypeChanged) {
                             walletToEdit?.let { onFullSync(it) }
                         }
@@ -896,12 +983,7 @@ fun ManageWalletsScreen(
                     },
                     enabled = canSave,
                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                            disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                        ),
+                    accentColor = BitcoinOrange,
                 ) {
                     Text(stringResource(R.string.loc_f55495e0))
                 }
@@ -962,26 +1044,14 @@ fun ManageWalletsScreen(
                 }
             },
             confirmButton = {
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         showWarningDialog = false
-                        walletToView?.let { wallet ->
-                            onViewWallet(wallet) { info ->
-                                if (info != null) {
-                                    keyMaterialInfo = info
-                                    showKeyMaterial = true
-                                }
-                            }
-                        }
+                        walletToView?.let(onViewWallet)
                         walletToView = null
                     },
                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = BitcoinOrange,
-                            disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                        ),
+                    accentColor = BitcoinOrange,
                 ) {
                     Text(warningConfirm)
                 }
@@ -1016,13 +1086,10 @@ fun ManageWalletsScreen(
     }
 
     // Key material display dialog
-    if (showKeyMaterial && keyMaterialInfo != null) {
+    keyMaterialInfo?.let { info ->
         KeyMaterialDialog(
-            keyMaterialInfo = keyMaterialInfo!!,
-            onDismiss = {
-                showKeyMaterial = false
-                keyMaterialInfo = null
-            },
+            keyMaterialInfo = info,
+            onDismiss = onDismissKeyMaterial,
         )
     }
 
@@ -1054,15 +1121,6 @@ fun ManageWalletsScreen(
             },
             getLabelsContent = onGetBip329LabelsContent,
             getLabelCounts = onGetLabelCounts,
-        )
-    }
-
-    if (walletForMessages != null) {
-        SignVerifyMessageDialog(
-            wallet = walletForMessages!!,
-            onDismiss = { walletForMessages = null },
-            onSignMessage = onSignMessage,
-            onVerifyMessage = onVerifyMessage,
         )
     }
 
@@ -1376,7 +1434,7 @@ fun ManageWalletsScreen(
                                     showWarningDialog = true
                                 },
                                 onDelete = { walletToDelete = wallet },
-                                onMessages = { walletForMessages = wallet },
+                                onOpenSignMessage = { onOpenSignMessage(wallet.id) },
                                 onEdit = {
                                     walletToEdit = wallet
                                 },
@@ -1445,6 +1503,20 @@ private enum class KeyViewType {
 
 // ==================== BIP 329 Labels Dialog ====================
 
+/**
+ * Shared label for the Wallet Settings form. It sits above the control because
+ * the derivation-path dropdown cannot host a floating label - the whole form
+ * uses this style so every field reads the same way.
+ */
+@Composable
+private fun WalletSettingsFieldLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = TextSecondary,
+    )
+}
+
 @Composable
 private fun Bip329ScopeChoiceButton(
     label: String,
@@ -1511,442 +1583,6 @@ private fun Bip329LabelCountTally(
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
         )
-    }
-}
-
-@Composable
-private fun SignVerifyMessageDialog(
-    wallet: WalletInfo,
-    onDismiss: () -> Unit,
-    onSignMessage: (walletId: String, address: String, message: String) -> WalletResult<String>,
-    onVerifyMessage: (address: String, message: String, signature: String) -> WalletResult<Boolean>,
-) {
-    val context = LocalContext.current
-    val verifySuccessText = stringResource(R.string.loc_b137008)
-    val verifyFailureText = stringResource(R.string.loc_b137009)
-    val scope = rememberCoroutineScope()
-    val signSupported =
-        !wallet.isWatchOnly &&
-            !wallet.isWatchAddress &&
-            !wallet.isMultisig &&
-            !wallet.isLiquidWatchOnly &&
-            !wallet.typeDescription.contains("Taproot", ignoreCase = true) &&
-            !wallet.derivationPath.contains("86'")
-    var isSignMode by remember(wallet.id) { mutableStateOf(signSupported) }
-    var signAddress by remember(wallet.id) { mutableStateOf("") }
-    var signMessage by remember(wallet.id) { mutableStateOf("") }
-    var signature by remember(wallet.id) { mutableStateOf("") }
-    var signError by remember(wallet.id) { mutableStateOf<String?>(null) }
-    var verifyAddress by remember(wallet.id) { mutableStateOf("") }
-    var verifyMessage by remember(wallet.id) { mutableStateOf("") }
-    var verifySignature by remember(wallet.id) { mutableStateOf("") }
-    var verifyResult by remember(wallet.id) { mutableStateOf<String?>(null) }
-    var isWorking by remember(wallet.id) { mutableStateOf(false) }
-    var showSignAddressQrScanner by remember(wallet.id) { mutableStateOf(false) }
-    var showVerifyAddressQrScanner by remember(wallet.id) { mutableStateOf(false) }
-    var signSignatureCopied by remember(wallet.id) { mutableStateOf(false) }
-
-    LaunchedEffect(signSignatureCopied) {
-        if (!signSignatureCopied) return@LaunchedEffect
-        delay(1_500)
-        signSignatureCopied = false
-    }
-
-    fun runMessageAction(action: () -> Unit) {
-        if (isWorking) return
-        isWorking = true
-        scope.launch {
-            try {
-                action()
-            } finally {
-                isWorking = false
-            }
-        }
-    }
-
-    if (showSignAddressQrScanner) {
-        QrScannerDialog(
-            onCodeScanned = { code ->
-                signAddress =
-                    try {
-                        parseBip21Uri(code).address
-                    } catch (_: IllegalArgumentException) {
-                        // Duplicate keys in BIP21 URI — fall back to the raw
-                        // input so the address validator rejects it.
-                        code
-                    }
-                signError = null
-                showSignAddressQrScanner = false
-            },
-            onDismiss = { showSignAddressQrScanner = false },
-        )
-    }
-
-    if (showVerifyAddressQrScanner) {
-        QrScannerDialog(
-            onCodeScanned = { code ->
-                verifyAddress =
-                    try {
-                        parseBip21Uri(code).address
-                    } catch (_: IllegalArgumentException) {
-                        code
-                    }
-                verifyResult = null
-                showVerifyAddressQrScanner = false
-            },
-            onDismiss = { showVerifyAddressQrScanner = false },
-        )
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-            shape = RoundedCornerShape(16.dp),
-            color = DarkSurface,
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp)
-                        .verticalScroll(rememberScrollState()),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_b137001),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.loc_d2c0aec0),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "\"${wallet.name}\"",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SignVerifyModeButton(
-                        label = stringResource(R.string.loc_b137002),
-                        selected = isSignMode,
-                        enabled = signSupported && !isWorking,
-                        onClick = { isSignMode = true },
-                        modifier = Modifier.weight(1f),
-                    )
-                    SignVerifyModeButton(
-                        label = stringResource(R.string.loc_b137003),
-                        selected = !isSignMode,
-                        enabled = !isWorking,
-                        onClick = { isSignMode = false },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (isSignMode) {
-                    MessageTextField(
-                        value = signAddress,
-                        onValueChange = {
-                            signAddress = it
-                            signError = null
-                        },
-                        label = stringResource(R.string.loc_c2f3561d),
-                        singleLine = true,
-                        trailingIcon = {
-                            ScanPasteIcons(
-                                onScan = { showSignAddressQrScanner = true },
-                                onPaste = { text ->
-                                    signAddress =
-                                        try {
-                                            parseBip21Uri(text).address
-                                        } catch (_: IllegalArgumentException) {
-                                            // Duplicate keys in BIP21 URI - fall back to the raw
-                                            // input so the address validator rejects it.
-                                            text
-                                        }
-                                    signError = null
-                                },
-                                tint = TextSecondary,
-                                scanContentDescription = stringResource(R.string.loc_59b2cdc5),
-                                scanIcon = Icons.Default.QrCode,
-                            )
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    MessageTextField(
-                        value = signMessage,
-                        onValueChange = {
-                            signMessage = it
-                            signError = null
-                        },
-                        label = stringResource(R.string.loc_b137005),
-                        minLines = 4,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    IbisButton(
-                        onClick = {
-                            runMessageAction {
-                                when (val result = onSignMessage(wallet.id, signAddress, signMessage)) {
-                                    is WalletResult.Success -> {
-                                        signature = result.data
-                                        signError = null
-                                        verifyAddress = signAddress
-                                        verifyMessage = signMessage
-                                        verifySignature = result.data
-                                    }
-                                    is WalletResult.Error -> {
-                                        signature = ""
-                                        signError = result.message
-                                    }
-                                }
-                            }
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        enabled = signSupported && !isWorking,
-                    ) {
-                        Text(stringResource(R.string.loc_b137002))
-                    }
-
-                    if (signError != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(signError!!, style = MaterialTheme.typography.bodySmall, color = ErrorRed)
-                    }
-
-                    if (signature.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        MessageTextField(
-                            value = signature,
-                            onValueChange = { signature = it },
-                            label = stringResource(R.string.loc_b137007),
-                            minLines = 3,
-                            bottomEndIcon = {
-                                IconButton(
-                                    onClick = {
-                                        SecureClipboard.copyAndScheduleClear(context, signature)
-                                        signSignatureCopied = true
-                                    },
-                                    enabled = signature.isNotBlank(),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.ContentCopy,
-                                        contentDescription = stringResource(R.string.loc_ed8814bc),
-                                        tint = if (signSignatureCopied) SuccessGreen else TextSecondary,
-                                    )
-                                }
-                            },
-                        )
-                        if (signSignatureCopied) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = stringResource(R.string.loc_ad35e265),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SuccessGreen,
-                            )
-                        }
-                    }
-                } else {
-                    MessageTextField(
-                        value = verifyAddress,
-                        onValueChange = {
-                            verifyAddress = it
-                            verifyResult = null
-                        },
-                        label = stringResource(R.string.loc_c2f3561d),
-                        singleLine = true,
-                        trailingIcon = {
-                            ScanPasteIcons(
-                                onScan = { showVerifyAddressQrScanner = true },
-                                onPaste = { text ->
-                                    verifyAddress =
-                                        try {
-                                            parseBip21Uri(text).address
-                                        } catch (_: IllegalArgumentException) {
-                                            text
-                                        }
-                                    verifyResult = null
-                                },
-                                tint = TextSecondary,
-                                scanContentDescription = stringResource(R.string.loc_59b2cdc5),
-                                scanIcon = Icons.Default.QrCode,
-                            )
-                        },
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    MessageTextField(
-                        value = verifyMessage,
-                        onValueChange = {
-                            verifyMessage = it
-                            verifyResult = null
-                        },
-                        label = stringResource(R.string.loc_b137005),
-                        minLines = 4,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    MessageTextField(
-                        value = verifySignature,
-                        onValueChange = {
-                            verifySignature = it
-                            verifyResult = null
-                        },
-                        label = stringResource(R.string.loc_b137007),
-                        minLines = 3,
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    IbisButton(
-                        onClick = {
-                            runMessageAction {
-                                verifyResult = when (val result = onVerifyMessage(verifyAddress, verifyMessage, verifySignature)) {
-                                    is WalletResult.Success ->
-                                        if (result.data) {
-                                            verifySuccessText
-                                        } else {
-                                            verifyFailureText
-                                        }
-                                    is WalletResult.Error -> result.message
-                                }
-                            }
-                        },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        enabled = !isWorking,
-                    ) {
-                        Text(stringResource(R.string.loc_b137003))
-                    }
-                    if (verifyResult != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = verifyResult!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color =
-                                if (verifyResult == verifySuccessText) {
-                                    SuccessGreen
-                                } else {
-                                    ErrorRed
-                                },
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = BorderColor)
-                Spacer(modifier = Modifier.height(8.dp))
-
-                IbisButton(
-                    onClick = onDismiss,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SignVerifyModeButton(
-    label: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 44.dp),
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        border =
-            BorderStroke(
-                1.dp,
-                when {
-                    selected -> BitcoinOrange
-                    else -> BorderColor
-                },
-            ),
-        colors =
-            ButtonDefaults.outlinedButtonColors(
-                contentColor = if (selected) BitcoinOrange else TextSecondary,
-                disabledContentColor = TextSecondary.copy(alpha = 0.35f),
-            ),
-    ) {
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun MessageTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    singleLine: Boolean = false,
-    minLines: Int = 1,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    bottomEndIcon: (@Composable () -> Unit)? = null,
-) {
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            label = { Text(label, color = TextSecondary) },
-            singleLine = singleLine,
-            minLines = minLines,
-            trailingIcon = trailingIcon,
-            shape = RoundedCornerShape(8.dp),
-            colors =
-                OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = BitcoinOrange,
-                    unfocusedBorderColor = BorderColor,
-                    cursorColor = BitcoinOrange,
-                ),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        bottomEndIcon?.let { icon ->
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 4.dp, bottom = 4.dp),
-            ) {
-                icon()
-            }
-        }
     }
 }
 
@@ -2039,7 +1675,7 @@ private fun Bip329LabelsDialog(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .padding(16.dp)
                         .verticalScroll(rememberScrollState()),
             ) {
                 // Header
@@ -2415,7 +2051,7 @@ private fun Bip329LabelsDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -2453,6 +2089,17 @@ private fun KeyMaterialDialog(
     val hasLiquidDescriptor = keyMaterialInfo.liquidDescriptor != null
     val hasMultisigDescriptor = keyMaterialInfo.multisigConfig != null
     val hasLocalCosigner = keyMaterialInfo.localCosignerKeyMaterial != null
+    // "Local Cosigner" grows into a count when the device holds several keys.
+    val localSignerCount =
+        keyMaterialInfo.localCosignerKeyMaterial?.let {
+            MultisigWalletParser.privateKeyFingerprints(it).size
+        } ?: 0
+    val localCosignerLabel =
+        if (localSignerCount > 1) {
+            stringResource(R.string.key_material_local_signing_keys_format, localSignerCount)
+        } else {
+            stringResource(R.string.loc_9589b41e)
+        }
 
     // Current key material based on selection
     val currentKeyMaterial =
@@ -2494,7 +2141,7 @@ private fun KeyMaterialDialog(
     // Reset copied state after 3 seconds
     LaunchedEffect(copied) {
         if (copied) {
-            delay(3000)
+            delay(3000.milliseconds)
             copied = false
         }
     }
@@ -2516,7 +2163,7 @@ private fun KeyMaterialDialog(
                     KeyViewType.EXTENDED_PUBLIC_KEY -> stringResource(R.string.loc_66008e32)
                     KeyViewType.LIQUID_DESCRIPTOR -> stringResource(R.string.loc_bf0bb69f)
                     KeyViewType.MULTISIG_DESCRIPTOR -> stringResource(R.string.loc_3e248346)
-                    KeyViewType.LOCAL_COSIGNER -> stringResource(R.string.loc_9589b41e)
+                    KeyViewType.LOCAL_COSIGNER -> localCosignerLabel
                     KeyViewType.PRIVATE_KEY -> stringResource(R.string.loc_e109877e)
                     KeyViewType.EXTENDED_PRIVATE_KEY ->
                         stringResource(R.string.key_material_extended_private_key)
@@ -2540,7 +2187,7 @@ private fun KeyMaterialDialog(
                             tint = TextSecondary,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(R.string.loc_ad04894c),
                             color = TextSecondary,
@@ -2566,7 +2213,7 @@ private fun KeyMaterialDialog(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(20.dp),
+                                    .padding(16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Icon(
@@ -2585,7 +2232,7 @@ private fun KeyMaterialDialog(
                                 textAlign = TextAlign.Center,
                             )
 
-                            Spacer(modifier = Modifier.height(20.dp))
+                            Spacer(modifier = Modifier.height(16.dp))
 
                             // Seed Phrase button
                             IbisButton(
@@ -2658,7 +2305,7 @@ private fun KeyMaterialDialog(
                                         modifier = Modifier.size(18.dp),
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text(stringResource(R.string.loc_9589b41e))
+                                    Text(localCosignerLabel)
                                 }
                             }
 
@@ -2728,7 +2375,7 @@ private fun KeyMaterialDialog(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(IbisSpacing.RowRoomy),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -2798,7 +2445,7 @@ private fun KeyMaterialDialog(
                                 KeyViewType.EXTENDED_PUBLIC_KEY -> stringResource(R.string.loc_66008e32)
                                 KeyViewType.LIQUID_DESCRIPTOR -> stringResource(R.string.loc_bf0bb69f)
                                 KeyViewType.MULTISIG_DESCRIPTOR -> stringResource(R.string.loc_3e248346)
-                                KeyViewType.LOCAL_COSIGNER -> stringResource(R.string.loc_9589b41e)
+                                KeyViewType.LOCAL_COSIGNER -> localCosignerLabel
                                 KeyViewType.PRIVATE_KEY -> stringResource(R.string.loc_c4a5346c)
                                 KeyViewType.EXTENDED_PRIVATE_KEY ->
                                     stringResource(R.string.key_material_extended_private_key_label)
@@ -2845,7 +2492,7 @@ private fun KeyMaterialDialog(
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        .padding(IbisSpacing.RowStandard),
                             ) {
                                 for (i in 0 until half) {
                                     Row(
@@ -2896,7 +2543,7 @@ private fun KeyMaterialDialog(
                                 tint = if (copied) BitcoinOrange else TextSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = if (copied) "Copied!" else "Copy",
                                 color = if (copied) BitcoinOrange else TextSecondary,
@@ -2920,7 +2567,7 @@ private fun KeyMaterialDialog(
                                 tint = if (showQrCode) BitcoinOrange else TextSecondary,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.loc_6e2afb3f),
                                 color = if (showQrCode) BitcoinOrange else TextSecondary,
@@ -2941,14 +2588,10 @@ private fun KeyMaterialDialog(
             }
         },
         confirmButton = {
-            Button(
+            IbisPrimaryButton(
                 onClick = onDismiss,
                 modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                shape = RoundedCornerShape(8.dp),
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = BitcoinOrange,
-                    ),
+                accentColor = BitcoinOrange,
             ) {
                 Text(stringResource(R.string.loc_d2c0aec0))
             }
@@ -3029,13 +2672,12 @@ private fun WordChip(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WalletCard(
     wallet: WalletInfo,
     onView: () -> Unit,
     onDelete: () -> Unit,
-    onMessages: () -> Unit,
+    onOpenSignMessage: () -> Unit,
     onEdit: () -> Unit,
     onClick: () -> Unit,
     onSync: () -> Unit = {},
@@ -3096,6 +2738,9 @@ private fun WalletCard(
     val lockedSecondaryTextColor = ErrorRed.copy(alpha = 0.6f)
     // LN wallets have no local seed/labels/message signing.
     val seedActionsEnabled = managementActionsEnabled && !wallet.isLightningNode
+    // The per-wallet shortcut opens Tools > Sign Message; wallets without local
+    // signing material cannot produce a proof there, so leave the tile disabled.
+    val signMessageActionsEnabled = wallet.canSignMessage()
     val actionTint =
         if (managementActionsEnabled) {
             TextSecondary
@@ -3120,10 +2765,10 @@ private fun WalletCard(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(IbisSpacing.RowRoomy),
             ) {
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    // Left side: wallet info text
+                    // Left side - wallet info text
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (showWalletLockButton) {
@@ -3169,8 +2814,20 @@ private fun WalletCard(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 wallet.isMultisig -> Icon(
-                                    imageVector = Icons.Default.QrCode,
-                                    contentDescription = stringResource(R.string.loc_6dfe3462),
+                                    // Signing-capable vaults hold cosigner key material;
+                                    // descriptor-only vaults are watch-only.
+                                    imageVector =
+                                        if (wallet.isWatchOnly) {
+                                            Icons.Default.Visibility
+                                        } else {
+                                            Icons.Default.Key
+                                        },
+                                    contentDescription =
+                                        if (wallet.isWatchOnly) {
+                                            stringResource(R.string.loc_9dec0f67)
+                                        } else {
+                                            stringResource(R.string.loc_6dfe3462)
+                                        },
                                     tint = if (wallet.isLocked) lockedPrimaryTextColor else BitcoinOrange,
                                     modifier = Modifier.size(16.dp),
                                 )
@@ -3194,11 +2851,11 @@ private fun WalletCard(
                         val walletKind =
                             when {
                                 wallet.isLightningNode -> stringResource(R.string.ln_node_title)
-                                wallet.isMultisig -> "Multisig"
-                                wallet.isWatchAddress -> "Watch Address"
-                                wallet.isPrivateKey -> "Private Key"
-                                wallet.isWatchOnly -> "Watch Only"
-                                else -> "Seed Phrase"
+                                wallet.isMultisig -> stringResource(R.string.loc_6dfe3462)
+                                wallet.isWatchAddress -> stringResource(R.string.loc_fd030147)
+                                wallet.isPrivateKey -> stringResource(R.string.wallet_kind_private_key)
+                                wallet.isWatchOnly -> stringResource(R.string.wallet_kind_watch_only)
+                                else -> stringResource(R.string.loc_24d8d452)
                             }
                         Text(
                             text =
@@ -3210,7 +2867,7 @@ private fun WalletCard(
                                 } else {
                                     "${wallet.typeDescription} - $walletKind"
                                 },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+                            style = IbisText.rowMeta,
                             color = if (wallet.isLocked) lockedSecondaryTextColor else TextSecondary,
                         )
 
@@ -3268,7 +2925,7 @@ private fun WalletCard(
                         } else if (wallet.derivationPath != "single") {
                             Text(
                                 text = stringResource(R.string.common_derivation_path_format, wallet.derivationPath),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                style = IbisText.rowSubtitle,
                                 color = if (wallet.isLocked) lockedSecondaryTextColor else TextSecondary.copy(alpha = 0.92f),
                             )
                         }
@@ -3281,7 +2938,7 @@ private fun WalletCard(
                                         R.string.common_fingerprint_format,
                                         wallet.masterFingerprint,
                                     ),
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                style = IbisText.rowSubtitle,
                                 color = if (wallet.isLocked) lockedSecondaryTextColor else TextSecondary.copy(alpha = 0.92f),
                             )
                         }
@@ -3300,7 +2957,7 @@ private fun WalletCard(
                                 }
                             Text(
                                 text = lastSyncText,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                style = IbisText.rowSubtitle,
                                 color = if (wallet.isLocked) lockedSecondaryTextColor else TextSecondary.copy(alpha = 0.92f),
                             )
                         }
@@ -3308,12 +2965,12 @@ private fun WalletCard(
 
                     Spacer(modifier = Modifier.width(8.dp))
 
-                    // Right side: icon buttons in two rows
+                    // Right side - icon buttons in two rows
                     Column(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        // Top row: Sync, Settings, View
+                        // Top row - Sync, Settings, View
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -3378,7 +3035,7 @@ private fun WalletCard(
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Bottom row: Labels, Sign/Verify, Delete
+                        // Bottom row - Labels, Sign Message, Delete
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -3403,12 +3060,12 @@ private fun WalletCard(
                                         .size(30.dp)
                                         .clip(RoundedCornerShape(6.dp))
                                         .background(DarkSurface)
-                                        .clickable(enabled = seedActionsEnabled) { onMessages() },
+                                        .clickable(enabled = signMessageActionsEnabled) { onOpenSignMessage() },
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Edit,
-                                    contentDescription = stringResource(R.string.loc_b137001),
-                                    tint = if (seedActionsEnabled) actionTint else disabledActionTint,
+                                    contentDescription = stringResource(R.string.tools_sign_message_title),
+                                    tint = if (signMessageActionsEnabled) actionTint else disabledActionTint,
                                     modifier = Modifier.size(16.dp),
                                 )
                             }
@@ -3440,7 +3097,7 @@ private fun WalletCard(
                 ) {
                     Spacer(modifier = Modifier.height(8.dp))
                     // Full-width row so all L2 toggles stay on one line.
-                    // Order matches Layer 2 settings: Lightning → Ark → Spark → Liquid
+                    // Order matches Layer 2 settings - Lightning → Ark → Spark → Liquid
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3454,7 +3111,7 @@ private fun WalletCard(
                                         Modifier.clickable(enabled = lightningNodeToggleEnabled) {
                                             onSetLightningNodeEnabled(!isLightningNodeEnabled)
                                         },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                    style = IbisText.rowSubtitle,
                                     color =
                                         if (wallet.isLocked) {
                                             lockedSecondaryTextColor
@@ -3485,7 +3142,7 @@ private fun WalletCard(
                                         Modifier.clickable(enabled = arkToggleEnabled) {
                                             onSetArkEnabled(!isArkEnabled)
                                         },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                    style = IbisText.rowSubtitle,
                                     color =
                                         if (wallet.isLocked) {
                                             lockedSecondaryTextColor
@@ -3516,7 +3173,7 @@ private fun WalletCard(
                                         Modifier.clickable(enabled = sparkToggleEnabled) {
                                             onSetSparkEnabled(!isSparkEnabled)
                                         },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                    style = IbisText.rowSubtitle,
                                     color =
                                         if (wallet.isLocked) {
                                             lockedSecondaryTextColor
@@ -3549,7 +3206,7 @@ private fun WalletCard(
                                                 onSetLiquidEnabled(!liquidChecked)
                                             }
                                         },
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                                    style = IbisText.rowSubtitle,
                                     color =
                                         if (liquidChecked) {
                                             LiquidTeal

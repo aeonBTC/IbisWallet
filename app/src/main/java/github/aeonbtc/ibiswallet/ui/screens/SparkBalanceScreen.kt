@@ -2,15 +2,11 @@ package github.aeonbtc.ibiswallet.ui.screens
 
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,12 +16,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,28 +32,21 @@ import androidx.compose.material.icons.automirrored.filled.CallReceived
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -75,11 +66,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -88,7 +76,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import github.aeonbtc.ibiswallet.MainActivity
@@ -108,14 +95,26 @@ import github.aeonbtc.ibiswallet.data.model.TransactionDetails
 import github.aeonbtc.ibiswallet.localization.ProvideLocalizedResources
 import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.nfc.NfcReaderUiState
-import github.aeonbtc.ibiswallet.ui.components.BalanceAmountText
+import github.aeonbtc.ibiswallet.ui.components.cardGlow
+import github.aeonbtc.ibiswallet.ui.components.TransactionFilterButton
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
+import github.aeonbtc.ibiswallet.ui.components.HistoricalFiatText
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
 import github.aeonbtc.ibiswallet.ui.components.IbisConfirmDialog
-import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.QuickReceiveDialog
+import github.aeonbtc.ibiswallet.ui.components.HIDDEN_AMOUNT
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCard
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardActions
+import github.aeonbtc.ibiswallet.ui.components.LayerBalanceCardState
+import github.aeonbtc.ibiswallet.ui.components.ScaledDialog
+import github.aeonbtc.ibiswallet.ui.components.SparkAsteriskIcon
 import github.aeonbtc.ibiswallet.ui.components.TransactionHistoryHideAllDialog
+import github.aeonbtc.ibiswallet.ui.components.TorBrowserErrorDialog
+import github.aeonbtc.ibiswallet.ui.components.TxFailedIcon
+import github.aeonbtc.ibiswallet.ui.components.TxPendingIcon
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
@@ -124,19 +123,20 @@ import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
+import github.aeonbtc.ibiswallet.ui.theme.SparkPurpleLight
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.getNfcAvailability
 import github.aeonbtc.ibiswallet.util.normalizeSparkAddressLabelRef
 import github.aeonbtc.ibiswallet.util.startActivityWithTaskFallback
+import kotlin.time.Duration.Companion.milliseconds
 import java.util.Locale
 
-private const val SPARK_HIDDEN_AMOUNT = "****"
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SparkBalanceScreen(
     sparkState: SparkWalletState,
@@ -168,6 +168,8 @@ fun SparkBalanceScreen(
     onDeleteSparkHistoryItem: (String) -> Unit = {},
     onDeleteAllSparkHistory: () -> Unit = {},
     onOpenExit: () -> Unit = {},
+    onOpenRecovery: () -> Unit = {},
+    isExitInProgress: Boolean = false,
     onFetchInstantClaimQuote: suspend (String, UInt) -> SparkDepositClaimQuote? = { _, _ -> null },
     onClaimDepositNow: (SparkDepositClaimQuote, Long) -> Unit = { _, _ -> },
 ) {
@@ -193,7 +195,7 @@ fun SparkBalanceScreen(
     val isPullRefreshing = remember { mutableStateOf(false) }
     val pullToRefreshState = rememberPullToRefreshState()
 
-    // NFC reader mode: tapping a tag routes through pendingSendInput.
+    // NFC reader mode - tapping a tag routes through pendingSendInput.
     val balanceNfcContext = LocalContext.current
     val mainActivity = balanceNfcContext as? MainActivity
     val nfcReaderOwner = remember { Any() }
@@ -530,7 +532,7 @@ fun SparkBalanceScreen(
             instantClaimQuote = instantClaimQuote,
             isQuotingClaim = isQuotingClaim,
             onClaimDeposit = { quote, feeSats ->
-                // Close first: the claim runs fire-and-forget behind spend
+                // Close first - the claim runs fire-and-forget behind spend
                 // auth with snackbar reporting; the pending list refresh drops
                 // the deposit on success.
                 selectedSparkDeposit.value = null
@@ -582,6 +584,21 @@ fun SparkBalanceScreen(
                 )
             }
 
+            // Funds that left the balance (a leaf moved on-chain) and can be
+            // recovered. Hidden while an exit is already tracked so a second,
+            // competing recovery of the same leaves is not suggested.
+            if (sparkState.recoverableFundsSats > 0L && !isExitInProgress) {
+                item {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SparkRecoverableFundsBanner(
+                        recoverableSats = sparkState.recoverableFundsSats,
+                        useSats = useSats,
+                        privacyMode = privacyMode,
+                        onClick = onOpenRecovery,
+                    )
+                }
+            }
+
             if (sparkState.tokenBalances.isNotEmpty()) {
                 item {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -593,7 +610,7 @@ fun SparkBalanceScreen(
             }
 
             item {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(IbisSpacing.Sm))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -605,11 +622,11 @@ fun SparkBalanceScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.loc_f61cc0f6),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = IbisText.rowTitleLarge,
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         if (sparkState.payments.isNotEmpty() || sparkState.unclaimedDeposits.isNotEmpty()) {
-                            SparkTransactionFilterButton(
+                            TransactionFilterButton(
                                 icon = Icons.Default.Delete,
                                 contentDescription = stringResource(R.string.transaction_history_hide_all_content_description),
                                 tint = TextSecondary,
@@ -619,7 +636,7 @@ fun SparkBalanceScreen(
                             )
                         }
                         if (historicalBtcPrices.isNotEmpty()) {
-                            SparkTransactionFilterButton(
+                            TransactionFilterButton(
                                 icon = Icons.Default.Schedule,
                                 contentDescription =
                                     if (showHistoricalTxPrices) {
@@ -657,7 +674,7 @@ fun SparkBalanceScreen(
                                 imageVector = Icons.Default.Settings,
                                 contentDescription = stringResource(R.string.spark_exit_open),
                                 tint = SparkPurple,
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                         SparkTransactionAsteriskFilterButton(
@@ -665,19 +682,21 @@ fun SparkBalanceScreen(
                             isSelected = showSparkTransactions,
                             onClick = { showSparkTransactions = !showSparkTransactions },
                         )
-                        SparkTransactionFilterButton(
+                        TransactionFilterButton(
                             icon = Icons.Default.Bolt,
                             contentDescription = stringResource(R.string.loc_ce31119b),
                             tint = LightningYellow,
                             isSelected = showLightningTransactions,
                             onClick = { showLightningTransactions = !showLightningTransactions },
+                            matchLayer1Style = false,
                         )
-                        SparkTransactionFilterButton(
+                        TransactionFilterButton(
                             icon = Icons.Default.CurrencyBitcoin,
                             contentDescription = stringResource(R.string.loc_ea6a9a53),
                             tint = BitcoinOrange,
                             isSelected = showSwapTransactions,
                             onClick = { showSwapTransactions = !showSwapTransactions },
+                            matchLayer1Style = false,
                         )
                         if (sparkState.hasUsdtTransactions) {
                             SparkUsdtFilterButton(
@@ -712,26 +731,12 @@ fun SparkBalanceScreen(
                 }
                 if (isSearchActive) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                    IbisSearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        placeholder = stringResource(R.string.spark_search_history_placeholder),
+                        accent = SparkPurple,
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.spark_search_history_placeholder),
-                                color = TextSecondary.copy(alpha = 0.5f),
-                            )
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = SparkPurple,
-                                unfocusedBorderColor = BorderColor,
-                                focusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
-                                cursorColor = SparkPurple,
-                            ),
                     )
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -835,6 +840,7 @@ fun SparkBalanceScreen(
                                 label = paymentLabel,
                                 isCenterSwap = isCenterSwap,
                                 onClick = { selectedSparkPayment.value = item.payment },
+                                modifier = Modifier.animateItem(),
                             )
                         }
                         is SparkHistoryItem.Deposit -> {
@@ -863,6 +869,7 @@ fun SparkBalanceScreen(
                                 privacyMode = privacyMode,
                                 label = depositLabel,
                                 onClick = { selectedSparkDeposit.value = item.deposit },
+                                modifier = Modifier.animateItem(),
                             )
                         }
                     }
@@ -917,174 +924,62 @@ private fun SparkBalanceCard(
     isNfcReaderActive: Boolean = false,
     nfcReaderState: NfcReaderUiState = NfcReaderUiState.Inactive,
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(140.dp),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = DarkCard),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(32.dp)
-                    .padding(bottom = 4.dp)
-                    .align(Alignment.TopCenter),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .align(Alignment.CenterStart)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(DarkSurfaceVariant)
-                        .pointerInput(privacyMode) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                if (privacyMode) {
-                                    val releasedBeforeReveal =
-                                        withTimeoutOrNull(350L) {
-                                            waitForUpOrCancellation()
-                                        } != null
-                                    if (!releasedBeforeReveal) {
-                                        onTogglePrivacy()
-                                        waitForUpOrCancellation()
-                                    }
-                                } else {
-                                    waitForUpOrCancellation()?.let {
-                                        onTogglePrivacy()
-                                    }
-                                }
-                            }
-                        },
-                ) {
-                    Icon(
-                        imageVector = if (privacyMode) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = stringResource(R.string.loc_990bb023),
-                        tint = if (privacyMode) SparkPurple else TextSecondary,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-
-                val syncEnabled = sparkState.isInitialized && !sparkState.isSyncing
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .align(Alignment.CenterEnd)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(DarkSurfaceVariant)
-                        .clickable(enabled = syncEnabled) { onRefresh() },
-                ) {
-                    if (sparkState.isSyncing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = SparkPurple,
-                            strokeWidth = 2.dp,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Sync,
-                            contentDescription = stringResource(R.string.loc_8c195a44),
-                            tint = TextSecondary,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                }
-
-                if (isNfcReaderActive) {
-                    val nfcStatusLabel =
-                        when (nfcReaderState) {
-                            NfcReaderUiState.Inactive,
-                            NfcReaderUiState.Ready,
-                            -> stringResource(R.string.nfc_status_ready)
-                            NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
-                            NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
-                        }
-                    val nfcStatusColor =
-                        if (nfcReaderState == NfcReaderUiState.Detecting) {
-                            SparkPurple
-                        } else {
-                            SuccessGreen
-                        }
-                    NfcStatusIndicator(
-                        label = nfcStatusLabel,
-                        contentDescription = nfcStatusLabel,
-                        modifier = Modifier.align(Alignment.Center),
-                        color = nfcStatusColor,
-                    )
-                }
+    val nfcStatusLabel =
+        if (isNfcReaderActive) {
+            when (nfcReaderState) {
+                NfcReaderUiState.Inactive,
+                NfcReaderUiState.Ready,
+                -> stringResource(R.string.nfc_status_ready)
+                NfcReaderUiState.Detecting -> stringResource(R.string.nfc_status_detecting)
+                NfcReaderUiState.Received -> stringResource(R.string.nfc_status_received)
             }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.Center),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                BalanceAmountText(
-                    amountText =
-                        if (privacyMode) {
-                            SPARK_HIDDEN_AMOUNT
-                        } else if (useSats) {
-                            formatAmount(sparkState.balanceSats.toULong(), true)
-                        } else {
-                            formatAmount(sparkState.balanceSats.toULong(), false)
-                        },
-                    showBtcSymbol = !privacyMode && !useSats,
-                    showSatsUnit = !privacyMode && useSats,
-                    onClick = onToggleDenomination,
-                )
-                if (btcPrice != null && btcPrice > 0) {
-                    val fiatValue = (sparkState.balanceSats.toDouble() / 100_000_000.0) * btcPrice
-                    Text(
-                        text = if (privacyMode) SPARK_HIDDEN_AMOUNT else formatFiat(fiatValue, fiatCurrency),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
-                        color = TextSecondary,
-                    )
-                }
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(32.dp)
-                    .align(Alignment.BottomStart)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(DarkSurfaceVariant)
-                    .clickable(enabled = sparkState.isInitialized) { onQuickReceive() },
-            ) {
-                Icon(
-                    imageVector = Icons.Default.QrCode,
-                    contentDescription = stringResource(R.string.loc_a397da3c),
-                    tint = SparkPurple,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(32.dp)
-                    .align(Alignment.BottomEnd)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(DarkSurfaceVariant)
-                    .clickable(enabled = sparkState.isInitialized) { onScan() },
-            ) {
-                Icon(
-                    imageVector = Icons.Default.QrCodeScanner,
-                    contentDescription = stringResource(R.string.loc_60129540),
-                    tint = SparkPurple,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+        } else {
+            null
         }
-    }
+    LayerBalanceCard(
+        state =
+            LayerBalanceCardState(
+                amountSats = sparkState.balanceSats,
+                useSats = useSats,
+                privacyMode = privacyMode,
+                accentColor = SparkPurple,
+                glowColor = SparkPurpleLight,
+                fiatText =
+                    if (btcPrice != null && btcPrice > 0) {
+                        if (privacyMode) {
+                            HIDDEN_AMOUNT
+                        } else {
+                            formatFiat(
+                                (sparkState.balanceSats.toDouble() / 100_000_000.0) * btcPrice,
+                                fiatCurrency,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                isSyncEnabled = sparkState.isInitialized,
+                isSyncing = sparkState.isSyncing,
+                nfcLabel = nfcStatusLabel,
+                nfcColor =
+                    if (nfcReaderState == NfcReaderUiState.Detecting) {
+                        SparkPurple
+                    } else {
+                        SuccessGreen
+                    },
+                animationKey = sparkState.walletId,
+            ),
+        actions =
+            LayerBalanceCardActions(
+                onToggleDenomination = onToggleDenomination,
+                onTogglePrivacy = onTogglePrivacy,
+                onSync = onRefresh,
+                onQuickReceive = onQuickReceive,
+                onScan = onScan,
+                privacyToggleEnabled = sparkState.isInitialized,
+                quickReceiveEnabled = sparkState.isInitialized,
+                scanEnabled = sparkState.isInitialized,
+            ),
+    )
 }
 
 private sealed interface SparkHistoryItem {
@@ -1118,13 +1013,14 @@ private fun SparkPendingDepositRow(
     label: String?,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val isConfirmed = sparkDepositHasRequiredConfirmations(deposit, layer1Transaction, layer1BlockHeight)
     val formattedTimestamp = (deposit.timestamp ?: layer1Transaction?.timestamp)?.let { formatSparkTimestamp(it, dateFormat) }.orEmpty()
     val displayLabel = label?.takeIf { it.isNotBlank() }
     Card(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .combinedClickable(
                     onClick = onClick,
@@ -1137,6 +1033,7 @@ private fun SparkPendingDepositRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .cardGlow(if (!isConfirmed) BitcoinOrange else null)
                     .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1167,7 +1064,7 @@ private fun SparkPendingDepositRow(
                             } else {
                                 stringResource(R.string.loc_301a5b91)
                             },
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
+                        style = IbisText.rowTitle,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1178,7 +1075,7 @@ private fun SparkPendingDepositRow(
                 if (!displayLabel.isNullOrBlank()) {
                     Text(
                         text = displayLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        style = IbisText.rowSubtitle,
                         color = SparkPurple,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1193,40 +1090,50 @@ private fun SparkPendingDepositRow(
                                 ""
                             }
                         },
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    style = IbisText.rowMeta,
                     color = TextSecondary,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
             Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text =
-                        if (privacyMode) {
-                            SPARK_HIDDEN_AMOUNT
-                        } else {
-                            "+${formatAmount(deposit.amountSats.toULong(), useSats, includeUnit = true)}"
-                        },
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = AccentGreen,
-                    textAlign = TextAlign.End,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!isConfirmed) {
+                        TxPendingIcon()
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text =
+                            if (privacyMode) {
+                                HIDDEN_AMOUNT
+                            } else {
+                                "+${formatAmount(deposit.amountSats.toULong(), useSats, includeUnit = true)}"
+                            },
+                        style = IbisText.rowTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = AccentGreen,
+                        textAlign = TextAlign.End,
+                    )
+                }
                 val effectiveBtcPrice = historicalBtcPrice ?: btcPrice
                 if (!privacyMode && effectiveBtcPrice != null && effectiveBtcPrice > 0) {
-                    SparkHistoricalFiatText(
+                    Spacer(modifier = Modifier.height(2.dp))
+                    HistoricalFiatText(
                         text = formatFiat((deposit.amountSats / 100_000_000.0) * effectiveBtcPrice, fiatCurrency),
                         isHistorical = historicalBtcPrice != null,
                     )
                 }
-                if (!isConfirmed) {
-                    SparkPendingBadge(text = stringResource(R.string.loc_1b684325))
+                if (isConfirmed && deposit.claimError != null) {
+                    // A confirmed deposit the SDK could not claim on its own
+                    // must not look like a credited receive.
+                    SparkPendingBadge(text = stringResource(R.string.spark_deposit_claim_manual_needed))
                 }
             }
         }
     }
 }
 
-/** One way of claiming: the early spread offer or the standard maturity claim. */
+/** One way of claiming - the early spread offer or the standard maturity claim. */
 private data class ClaimOption(
     val label: String,
     val feeSats: Long,
@@ -1246,7 +1153,7 @@ private fun InstantClaimSection(
     onClaim: (SparkDepositClaimQuote, Long) -> Unit,
     claimStatus: SparkClaimStatus = SparkClaimStatus.NONE,
 ) {
-    // Credited or settling deposits offer no action — status, not a button.
+    // Credited or settling deposits offer no action - status, not a button.
     // (Claimed entries linger until the provider spends the output.)
     if (claimStatus == SparkClaimStatus.CLAIMED || claimStatus == SparkClaimStatus.SUBMITTED) {
         HorizontalDivider(
@@ -1294,7 +1201,7 @@ private fun InstantClaimSection(
     }
     val current = quote ?: return
     val amountText: (Long) -> String = { sats ->
-        if (privacyMode) SPARK_HIDDEN_AMOUNT else formatAmount(sats.toULong(), useSats, includeUnit = true)
+        if (privacyMode) HIDDEN_AMOUNT else formatAmount(sats.toULong(), useSats, includeUnit = true)
     }
     val earlyLabel = stringResource(R.string.spark_deposit_claim_early)
     val standardLabel = stringResource(R.string.spark_deposit_claim_standard)
@@ -1370,7 +1277,7 @@ private fun InstantClaimSection(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
-                    // Numeric x/y progress, matching the deposit-row pattern —
+                    // Numeric x/y progress, matching the deposit-row pattern -
                     // no plural forms needed across locales.
                     Text(
                         text =
@@ -1435,7 +1342,7 @@ private fun InstantClaimSection(
                 )
             }
             // The claim is its own on-chain transaction spending the deposit
-            // output, so its fee necessarily comes out of the deposit itself —
+            // output, so its fee necessarily comes out of the deposit itself -
             // "You receive" above is already net. Without this line the
             // deduction looks like a cut.
             Text(
@@ -1503,7 +1410,7 @@ private fun SparkPendingDepositDetailDialog(
     val depositAddressCopyLabel = stringResource(R.string.spark_deposit_address_copy_label)
     val depositAmountText =
         if (privacyMode) {
-            SPARK_HIDDEN_AMOUNT
+            HIDDEN_AMOUNT
         } else {
             "+${formatAmount(deposit.amountSats.toULong(), useSats, includeUnit = true)}"
         }
@@ -1520,29 +1427,29 @@ private fun SparkPendingDepositDetailDialog(
     val explorerTxid = deposit.txid.takeIf { mempoolServer != SecureStorage.MEMPOOL_DISABLED && mempoolUrl.isNotBlank() }
 
     if (showTorBrowserError.value) {
-        SparkTorBrowserErrorDialog(onDismiss = { showTorBrowserError.value = false })
+        TorBrowserErrorDialog(onDismiss = { showTorBrowserError.value = false })
     }
 
     LaunchedEffect(showCopiedAmount) {
         if (showCopiedAmount) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAmount = false
         }
     }
     LaunchedEffect(showCopiedTxid) {
         if (showCopiedTxid) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedTxid = false
         }
     }
     LaunchedEffect(showCopiedAddress) {
         if (showCopiedAddress) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAddress = false
         }
     }
 
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -1615,7 +1522,7 @@ private fun SparkPendingDepositDetailDialog(
                             imageVector = Icons.Default.Delete,
                             contentDescription = stringResource(R.string.transaction_history_hide_confirm),
                             tint = TextSecondary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1673,7 +1580,7 @@ private fun SparkPendingDepositDetailDialog(
                             )
                         }
                         if (historicalBtcPrice != null && historicalBtcPrice > 0 && !privacyMode) {
-                            SparkHistoricalFiatText(
+                            HistoricalFiatText(
                                 text =
                                     formatFiat(
                                         (deposit.amountSats / 100_000_000.0) * historicalBtcPrice,
@@ -1758,7 +1665,7 @@ private fun SparkPendingDepositDetailDialog(
                             }
                         }
 
-                        // Failed mature claims surface here too: the section
+                        // Failed mature claims surface here too - the section
                         // falls back to standard-claim terms so a confirmed
                         // deposit with a claim error can still be claimed.
                         if (!isConfirmed || deposit.claimError != null) {
@@ -1823,7 +1730,7 @@ private fun SparkPendingDepositDetailDialog(
                                 accentColor = SparkPurple,
                                 amountText =
                                     if (privacyMode) {
-                                        SPARK_HIDDEN_AMOUNT
+                                        HIDDEN_AMOUNT
                                     } else {
                                         "+${formatAmount(deposit.amountSats.toULong(), useSats, includeUnit = true)}"
                                     },
@@ -1868,13 +1775,15 @@ private fun SparkPendingDepositDetailDialog(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         if (isEditingLabel) {
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = labelText,
                                 onValueChange = { labelText = it },
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.loc_822c6f45),
                                         color = TextSecondary.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 singleLine = true,
@@ -1934,7 +1843,9 @@ private fun SparkPendingDepositDetailDialog(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
 
-                        if (!isConfirmed) deposit.claimError?.let {
+                        // Failed claims surface for confirmed deposits too - a
+                        // mature deposit can still need a manual claim.
+                        deposit.claimError?.let {
                             HorizontalDivider(
                                 modifier = Modifier.padding(vertical = 6.dp),
                                 color = TextSecondary.copy(alpha = 0.1f),
@@ -1953,7 +1864,7 @@ private fun SparkPendingDepositDetailDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
                 IbisButton(
@@ -1961,40 +1872,13 @@ private fun SparkPendingDepositDetailDialog(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                 ) {
                     Text(text = stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
         }
-    }
-}
-
-@Composable
-private fun SparkTransactionFilterButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDescription: String,
-    tint: Color,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    matchLayer1Style: Boolean = false,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier =
-            Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (isSelected) tint.copy(alpha = if (matchLayer1Style) 0.16f else 0.18f) else DarkSurfaceVariant)
-                .clickable(onClick = onClick),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (isSelected) tint else if (matchLayer1Style) TextSecondary else TextSecondary.copy(alpha = 0.6f),
-            modifier = Modifier.size(if (matchLayer1Style) 20.dp else 18.dp),
-        )
     }
 }
 
@@ -2034,10 +1918,18 @@ private fun SparkTransactionRow(
     isCenterSwap: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val isReceive = payment.type.equals("RECEIVE", ignoreCase = true)
     val isFailed = sparkPaymentIsFailed(payment.status)
     val isPending = !sparkPaymentIsConfirmed(payment.status) && !isFailed
+    // Pending rows carry the pending wash, failed rows the error wash.
+    val statusTint =
+        when {
+            isFailed -> ErrorRed
+            isPending -> BitcoinOrange
+            else -> null
+        }
     val railBadge = sparkRailBadge(payment)
     val isFailedLightningPayment = isFailed && railBadge.rail == SparkRail.LIGHTNING
     // Sent total debited = invoice amount + fee (matches send review Total). Receives show amount only.
@@ -2051,7 +1943,7 @@ private fun SparkTransactionRow(
 
     Card(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .combinedClickable(
                     onClick = onClick,
@@ -2064,6 +1956,7 @@ private fun SparkTransactionRow(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .cardGlow(statusTint)
                     .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2098,7 +1991,7 @@ private fun SparkTransactionRow(
                                 isReceive = isReceive,
                                 isCenterSwap = isCenterSwap,
                             ),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
+                        style = IbisText.rowTitle,
                         color = MaterialTheme.colorScheme.onBackground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2115,7 +2008,7 @@ private fun SparkTransactionRow(
                 if (!displayLabel.isNullOrBlank()) {
                     Text(
                         text = displayLabel,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                        style = IbisText.rowSubtitle,
                         color = SparkPurple,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2123,8 +2016,9 @@ private fun SparkTransactionRow(
                 }
                 Text(
                     text = formattedTimestamp.ifBlank { payment.status },
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    style = IbisText.rowMeta,
                     color = TextSecondary,
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
 
@@ -2135,79 +2029,100 @@ private fun SparkTransactionRow(
                             "${if (isReceive) "+" else "-"}${formatSparkTokenAmount(baseUnits.abs(), token)}"
                         }
                     }
-                Text(
-                    text =
-                        if (privacyMode) {
-                            SPARK_HIDDEN_AMOUNT
-                        } else if (tokenDisplay != null) {
-                            tokenDisplay
-                        } else if (isFailedLightningPayment) {
-                            formatAmount(totalSats, useSats, includeUnit = true)
-                        } else {
-                            "${if (isReceive) "+" else "-"}${formatAmount(totalSats, useSats, includeUnit = true)}"
-                        },
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = amountColor,
-                    textAlign = TextAlign.End,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when {
+                        isFailed -> TxFailedIcon()
+                        isPending -> TxPendingIcon()
+                    }
+                    if (isFailed || isPending) {
+                        Spacer(modifier = Modifier.size(4.dp))
+                    }
+                    Text(
+                        text =
+                            if (privacyMode) {
+                                HIDDEN_AMOUNT
+                            } else if (tokenDisplay != null) {
+                                tokenDisplay
+                            } else if (isFailedLightningPayment) {
+                                formatAmount(totalSats, useSats, includeUnit = true)
+                            } else {
+                                "${if (isReceive) "+" else "-"}${formatAmount(totalSats, useSats, includeUnit = true)}"
+                            },
+                        style = IbisText.rowTitle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = amountColor,
+                        textAlign = TextAlign.End,
+                    )
+                }
                 val effectiveBtcPrice = historicalBtcPrice ?: btcPrice
                 if (!privacyMode && !payment.isToken && effectiveBtcPrice != null && effectiveBtcPrice > 0) {
-                    SparkHistoricalFiatText(
+                    Spacer(modifier = Modifier.height(2.dp))
+                    HistoricalFiatText(
                         text = formatFiat((totalSats.toDouble() / 100_000_000.0) * effectiveBtcPrice, fiatCurrency),
                         isHistorical = historicalBtcPrice != null,
                     )
-                }
-                if (isFailed) {
-                    SparkPendingBadge(
-                        text = sparkPaymentDisplayStatus(payment.status),
-                        color = ErrorRed,
-                    )
-                } else if (isPending) {
-                    SparkPendingBadge(text = stringResource(R.string.loc_1b684325))
                 }
             }
         }
     }
 }
 
+/**
+ * Compact strip shown when funds left the Spark balance (a leaf moved
+ * on-chain) and can be recovered. Same layout as the Ark boarding strip:
+ * tapping opens the recovery screen.
+ */
 @Composable
-private fun SparkHistoricalFiatText(
-    text: String,
-    isHistorical: Boolean,
-    modifier: Modifier = Modifier,
-    large: Boolean = false,
+private fun SparkRecoverableFundsBanner(
+    recoverableSats: Long,
+    useSats: Boolean,
+    privacyMode: Boolean,
+    onClick: () -> Unit,
 ) {
-    val style =
-        if (large) {
-            MaterialTheme.typography.titleMedium.copy(
-                fontSize = 18.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.Normal,
-            )
+    val amount =
+        if (privacyMode) {
+            HIDDEN_AMOUNT
         } else {
-            MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp, lineHeight = 22.sp)
+            formatAmount(recoverableSats.toULong(), useSats, includeUnit = true)
         }
-    val iconSize = if (large) 18.dp else 14.dp
-    Row(
-        modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    Card(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = DarkCard),
     ) {
-        if (isHistorical) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(IbisSpacing.RowStandard),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(SparkPurple),
+            )
+            Text(
+                text = stringResource(R.string.spark_recoverable_funds_banner_format, amount),
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+                modifier = Modifier.weight(1f),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             Icon(
-                imageVector = Icons.Default.Schedule,
+                imageVector = Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = BitcoinOrange,
-                modifier = Modifier.size(iconSize),
+                tint = SparkPurple,
+                modifier = Modifier.size(20.dp),
             )
         }
-        Text(
-            text = text,
-            color = TextSecondary,
-            style = style,
-            textAlign = TextAlign.End,
-        )
     }
 }
 
@@ -2222,11 +2137,11 @@ private fun SparkPendingBadge(
                 .padding(top = 2.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(color.copy(alpha = 0.16f))
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+            style = IbisText.chipLabel,
             color = color,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -2286,15 +2201,15 @@ private fun SparkPaymentDetailDialog(
     // Breakdown below shows invoice amount (recipient row) + fee row separately.
     val totalSats = sparkPaymentTotalSats(payment).toULong()
     val invoiceSats = payment.amountSats.coerceAtLeast(0L).toULong()
-    // Deposit receives: the header stays the exact net credit, while the
+    // Deposit receives - the header stays the exact net credit, while the
     // "Received at" row below shows the gross face value that arrived
-    // on-chain — the fee row then nets the two out (10,000 − 198, not
+    // on-chain - the fee row then nets the two out (10,000 − 198, not
     // 9,802 − 198).
     val isDepositReceive =
         isReceive && railBadge.rail == SparkRail.SWAP && payment.feeSats > 0L
     val paymentAmountText =
         if (privacyMode) {
-            SPARK_HIDDEN_AMOUNT
+            HIDDEN_AMOUNT
         } else if (payment.isToken) {
             val token = payment.resolvedToken()
             val baseUnits = payment.tokenAmountBigInteger()
@@ -2321,35 +2236,35 @@ private fun SparkPaymentDetailDialog(
         }
 
     if (showTorBrowserError.value) {
-        SparkTorBrowserErrorDialog(onDismiss = { showTorBrowserError.value = false })
+        TorBrowserErrorDialog(onDismiss = { showTorBrowserError.value = false })
     }
 
     LaunchedEffect(showCopiedAmount) {
         if (showCopiedAmount) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedAmount = false
         }
     }
     LaunchedEffect(showCopiedId) {
         if (showCopiedId) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedId = false
         }
     }
     LaunchedEffect(showCopiedRecipient) {
         if (showCopiedRecipient) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedRecipient = false
         }
     }
     LaunchedEffect(showCopiedBitcoinTxid) {
         if (showCopiedBitcoinTxid) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopiedBitcoinTxid = false
         }
     }
 
-    Dialog(
+    ScaledDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
@@ -2422,7 +2337,7 @@ private fun SparkPaymentDetailDialog(
                             imageVector = Icons.Default.Delete,
                             contentDescription = stringResource(R.string.transaction_history_hide_confirm),
                             tint = TextSecondary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -2476,14 +2391,14 @@ private fun SparkPaymentDetailDialog(
                         }
                         if (btcPrice != null && btcPrice > 0 && !privacyMode) {
                             Spacer(modifier = Modifier.height(2.dp))
-                            SparkHistoricalFiatText(
+                            HistoricalFiatText(
                                 text = formatFiat((totalSats.toDouble() / 100_000_000.0) * btcPrice, fiatCurrency),
                                 isHistorical = false,
                                 large = true,
                             )
                         }
                         if (historicalBtcPrice != null && historicalBtcPrice > 0 && !privacyMode) {
-                            SparkHistoricalFiatText(
+                            HistoricalFiatText(
                                 text =
                                     formatFiat(
                                         (totalSats.toDouble() / 100_000_000.0) * historicalBtcPrice,
@@ -2678,12 +2593,12 @@ private fun SparkPaymentDetailDialog(
                                 accentColor = SparkPurple,
                                 amountText =
                                     if (privacyMode) {
-                                        SPARK_HIDDEN_AMOUNT
+                                        HIDDEN_AMOUNT
                                     } else {
                                         // Deposit receives show the gross face value that
                                         // arrived on-chain here; the header above stays
                                         // the exact net credit and the fee row nets out.
-                                        // Token payments have no deposit path: always
+                                        // Token payments have no deposit path - always
                                         // the plain invoice amount.
                                         val recipientSats =
                                             if (isDepositReceive && !payment.isToken) {
@@ -2733,7 +2648,7 @@ private fun SparkPaymentDetailDialog(
                             Text(
                                 text =
                                     if (privacyMode) {
-                                        SPARK_HIDDEN_AMOUNT
+                                        HIDDEN_AMOUNT
                                     } else {
                                         sparkPaymentInvoiceText(payment, isReceive = false, useSats)
                                     },
@@ -2756,7 +2671,7 @@ private fun SparkPaymentDetailDialog(
                             Text(
                                 text =
                                     if (privacyMode) {
-                                        SPARK_HIDDEN_AMOUNT
+                                        HIDDEN_AMOUNT
                                     } else {
                                         sparkPaymentFeeText(payment, useSats)
                                     },
@@ -2783,7 +2698,7 @@ private fun SparkPaymentDetailDialog(
                             Text(
                                 text =
                                     if (privacyMode) {
-                                        SPARK_HIDDEN_AMOUNT
+                                        HIDDEN_AMOUNT
                                     } else {
                                         sparkPaymentFeeText(payment, useSats)
                                     },
@@ -2815,13 +2730,15 @@ private fun SparkPaymentDetailDialog(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         if (isEditingLabel) {
-                            OutlinedTextField(
+                            IbisTextField(
                                 value = labelText,
                                 onValueChange = { labelText = it },
                                 placeholder = {
                                     Text(
                                         text = stringResource(R.string.loc_822c6f45),
                                         color = TextSecondary.copy(alpha = 0.5f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 singleLine = true,
@@ -2860,7 +2777,7 @@ private fun SparkPaymentDetailDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(8.dp))
                 IbisButton(
@@ -2868,7 +2785,7 @@ private fun SparkPaymentDetailDialog(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(48.dp),
+                            .heightIn(min = 48.dp),
                 ) {
                     Text(text = stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
                 }
@@ -2889,7 +2806,7 @@ private fun SparkCopyRow(
     amountColor: Color = TextSecondary,
     showFullValue: Boolean = false,
 ) {
-    // Always top-aligned: centering single-line text against the 32.dp copy
+    // Always top-aligned - centering single-line text against the 32.dp copy
     // button pushed it ~6.dp below its label, reading as a stray blank line.
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2905,7 +2822,7 @@ private fun SparkCopyRow(
                 overflow = TextOverflow.Ellipsis,
             )
             amountText?.let {
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = it,
                     style = MaterialTheme.typography.bodyMedium,
@@ -2964,7 +2881,7 @@ private fun SparkTokenBalancesCard(
                     Text(
                         text =
                             if (privacyMode) {
-                                SPARK_HIDDEN_AMOUNT
+                                HIDDEN_AMOUNT
                             } else {
                                 formatSparkTokenAmount(tokenBalance.amount, tokenBalance.token)
                             },
@@ -3064,37 +2981,6 @@ private fun SparkHistoryRailBadge(railBadge: SparkRailBadge) {
     }
 }
 
-@Composable
-private fun SparkAsteriskIcon(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val outerRadius = size.minDimension * 0.46f
-        val innerRadius = size.minDimension * 0.18f
-        val starPath =
-            Path().apply {
-                for (index in 0 until 12) {
-                    val angle = Math.toRadians((index * 30 - 90).toDouble())
-                    val radius = if (index % 2 == 0) outerRadius else innerRadius
-                    val x = center.x + kotlin.math.cos(angle).toFloat() * radius
-                    val y = center.y + kotlin.math.sin(angle).toFloat() * radius
-                    if (index == 0) {
-                        moveTo(x, y)
-                    } else {
-                        lineTo(x, y)
-                    }
-                }
-                close()
-            }
-        drawPath(
-            path = starPath,
-            color = tint,
-        )
-    }
-}
-
 private fun sparkTruncateDetailValue(value: String): String {
     if (value.length <= 32) return value
     return "${value.take(18)}...${value.takeLast(12)}"
@@ -3143,12 +3029,26 @@ private fun sparkPaymentIsFailed(status: String): Boolean {
         normalized.contains("fail")
 }
 
-private fun sparkPaymentDisplayStatus(status: String): String =
-    status.trim().lowercase(Locale.US).replaceFirstChar {
-        if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
+@Composable
+private fun sparkPaymentDisplayStatus(status: String): String {
+    val normalized = status.trim().lowercase(Locale.US)
+    return when {
+        normalized.isBlank() -> stringResource(R.string.loc_1b684325)
+        normalized in setOf("failed", "failure", "error", "cancelled", "canceled") ->
+            stringResource(R.string.ln_node_status_failed)
+        normalized in setOf("pending", "inprogress", "in_progress", "confirming") ->
+            stringResource(R.string.loc_1b684325)
+        normalized in setOf("complete", "completed", "confirmed", "settled", "success") ->
+            stringResource(R.string.loc_4ab75d7f)
+        else ->
+            status.trim().replaceFirstChar {
+                if (it.isLowerCase()) it.titlecase(Locale.US) else it.toString()
+            }
     }
+}
 
 /** Fallback when SDK only reports FAILED with no detail text. */
+@Composable
 private fun sparkPaymentFailureReasonFallback(status: String): String? {
     val normalized = status.trim()
     if (normalized.isBlank()) return null
@@ -3306,14 +3206,14 @@ private fun sparkRailBadge(payment: SparkPayment): SparkRailBadge {
     }
 }
 
-/** Full debited total for sends: invoice amount + fee. Receives show amount only. */
+/** Full debited total for sends - invoice amount + fee. Receives show amount only. */
 private fun sparkPaymentTotalSats(payment: SparkPayment): Long {
     val amount = payment.amountSats.coerceAtLeast(0L)
     if (payment.type.equals("RECEIVE", ignoreCase = true)) return amount
     return amount + payment.feeSats.coerceAtLeast(0L)
 }
 
-/** Fee line for the detail dialog: token fees render in token units, BTC in sats. */
+/** Fee line for the detail dialog - token fees render in token units, BTC in sats. */
 private fun sparkPaymentFeeText(payment: SparkPayment, useSats: Boolean): String {
     val token = payment.resolvedToken()
     val tokenFee = payment.tokenFeeBigInteger()
@@ -3323,7 +3223,7 @@ private fun sparkPaymentFeeText(payment: SparkPayment, useSats: Boolean): String
     return "-${formatAmount(payment.feeSats.toULong(), useSats, includeUnit = true)}"
 }
 
-/** Invoice-amount line for the detail dialog: token amounts render in token units. */
+/** Invoice-amount line for the detail dialog - token amounts render in token units. */
 private fun sparkPaymentInvoiceText(payment: SparkPayment, isReceive: Boolean, useSats: Boolean): String {
     val token = payment.resolvedToken()
     val tokenAmount = payment.tokenAmountBigInteger()
@@ -3554,72 +3454,6 @@ private fun formatSparkFullTimestamp(
 }
 
 @Composable
-private fun SparkTorBrowserErrorDialog(onDismiss: () -> Unit) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        ProvideLocalizedResources {
-            Surface(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                shape = RoundedCornerShape(12.dp),
-                color = DarkSurface,
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.loc_9c1c9375),
-                        tint = AccentRed,
-                        modifier = Modifier.size(48.dp),
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = stringResource(R.string.loc_3a15e5cd),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = stringResource(R.string.loc_71c1fcab),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
-                        textAlign = TextAlign.Center,
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-                    HorizontalDivider(color = BorderColor)
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    IbisButton(
-                        onClick = onDismiss,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(48.dp),
-                    ) {
-                        Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun SparkQuickReceiveDialog(
     receiveState: SparkReceiveState,
     privacyMode: Boolean,
@@ -3637,6 +3471,6 @@ private fun SparkQuickReceiveDialog(
                 receiveState is SparkReceiveState.Idle,
         errorMessage = err?.message,
         hidePayload = privacyMode,
-        hiddenPlaceholder = SPARK_HIDDEN_AMOUNT,
+        hiddenPlaceholder = HIDDEN_AMOUNT,
     )
 }

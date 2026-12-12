@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,8 +26,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,7 +33,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,11 +56,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.net.Uri
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,24 +76,26 @@ import github.aeonbtc.ibiswallet.data.model.SparkExitTx
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.repository.SparkUnilateralExitPolicy
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.formatFeeRate
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 
 /**
- * Guided Spark unilateral-exit flow: setup → quote → funding → build →
+ * Guided Spark unilateral-exit flow - setup → quote → funding → build →
  * broadcast with SDK-checked progress. Broadcast stays manual (tree-tx + CPFP
- * pairs need package relay); statuses come from `check_unilateral_exit`
+ * pairs need package relay); statuses come from `check_recover_funds`
  * against the chain tip, never from manual flags.
  */
 @Composable
@@ -111,8 +113,8 @@ fun SparkExitScreen(
     onCheckStatus: () -> Unit,
     onDiscard: () -> Unit,
     onExportBackup: () -> Unit,
-    onExportExitCopy: (android.net.Uri) -> Unit,
-    onImportExitBackup: (android.net.Uri) -> Unit,
+    onExportExitCopy: (Uri) -> Unit,
+    onImportExitBackup: (Uri) -> Unit,
     onBack: () -> Unit,
     utxoScriptHex: (String) -> String?,
     modifier: Modifier = Modifier,
@@ -127,7 +129,7 @@ fun SparkExitScreen(
     val context = LocalContext.current
     val defaultFeeRate =
         remember(feeEstimationState) {
-            // Whole sats up front: exits price integer sat/vB, so the screen
+            // Whole sats up front - exits price integer sat/vB, so the screen
             // never carries a fractional default into the widget.
             kotlin.math.ceil(
                 (feeEstimationState as? FeeEstimationResult.Success)
@@ -137,14 +139,14 @@ fun SparkExitScreen(
         }
     var feeRate by remember(defaultFeeRate) { mutableDoubleStateOf(defaultFeeRate) }
     var destination by remember(layer1Address) { mutableStateOf(layer1Address.orEmpty()) }
-    // Saveable: a fee-bump rebuild after process death or navigation reuses
+    // Saveable - a fee-bump rebuild after process death or navigation reuses
     // the selection when non-empty; otherwise the repository falls back to
     // the funding inputs persisted at build time.
     var selectedOutpoints by rememberSaveable { mutableStateOf(setOf<String>()) }
     var showFundingDialog by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var showBumpDialog by remember { mutableStateOf(false) }
-    // Build confirmation: the reviewed quote + funding snapshot captured when
+    // Build confirmation - the reviewed quote + funding snapshot captured when
     // the user taps Build, so the confirm dialog cannot drift from what was
     // reviewed if the funding selection changes underneath it.
     var showBuildConfirm by remember { mutableStateOf(false) }
@@ -173,7 +175,7 @@ fun SparkExitScreen(
         remember(layer1Utxos) {
             layer1Utxos.filter { utxo ->
                 // Silent-payment outputs live outside the BDK wallet graph,
-                // so the exit signer cannot sign for them — offering them
+                // so the exit signer cannot sign for them - offering them
                 // would fail confusingly at build time.
                 !utxo.isSilentPayment && !utxo.isFrozen && utxo.isConfirmed &&
                     utxoScriptHex(utxo.address)?.let {
@@ -207,7 +209,7 @@ fun SparkExitScreen(
     val amountText: (Long) -> String = { sats ->
         if (privacyMode) "****" else formatAmount(sats.toULong(), useSats, includeUnit = true)
     }
-    // Synchronous action guard, reset on every flow transition: quote/build/
+    // Synchronous action guard, reset on every flow transition - quote/build/
     // rebuild flip the flow only after the ViewModel processes them, so a
     // rapid double-tap would otherwise fire the same action twice.
     var exitActionGuard by remember(exitFlow) { mutableStateOf(false) }
@@ -247,7 +249,7 @@ fun SparkExitScreen(
             }
         }
 
-        // Coverage gap for the quote state: gross quoted leaf values should sum
+        // Coverage gap for the quote state - gross quoted leaf values should sum
         // to the settled balance. Shown in the top card slot (replacing the
         // intro) instead of inside the quote card.
         val quoteCoverageGap: Long? =
@@ -380,6 +382,7 @@ fun SparkExitScreen(
                         state = flow,
                         amountText = amountText,
                         selectedFundingCount = liveSelection.size,
+                        fundingRequired = flow.cpfpFeeSats > 0L || flow.fanoutFeeSats > 0L,
                         isExitBackupStale = isExitBackupStale,
                         chainTipHeight = chainTipHeight,
                         onCopy = { SecureClipboard.copyAndScheduleClear(context, it) },
@@ -411,7 +414,7 @@ fun SparkExitScreen(
                                 )
                             }
                         },
-                        // Discards the stored reference set: route through the
+                        // Discards the stored reference set - route through the
                         // confirm dialog like the progress card does.
                         onBackToSetup = { showDiscardConfirm = true },
                     )
@@ -491,7 +494,7 @@ fun SparkExitScreen(
         )
     }
 
-    // Confirm the irreversible build: destination + fee + exact funding set.
+    // Confirm the irreversible build - destination + fee + exact funding set.
     // Dismissed automatically if the flow leaves QuoteReady underneath.
     val confirmQuote = (exitFlow as? SparkExitFlowState.QuoteReady)?.quote
     LaunchedEffect(exitFlow) {
@@ -529,7 +532,7 @@ private fun ExitErrorCard(message: String) {
 }
 
 /**
- * Unclaimed-deposit banner: on-chain deposits are not exit leaves until
+ * Unclaimed-deposit banner - on-chain deposits are not exit leaves until
  * claimed or matured, so a quote that looks low next to the Balance header
  * is usually this bucket. Routes back to Balance where deposits are claimed.
  */
@@ -568,7 +571,7 @@ private fun ExitUnclaimedBanner(
 @Composable
 private fun ExitStatusCard(
     text: String,
-    accent: androidx.compose.ui.graphics.Color = TextSecondary,
+    accent: Color = TextSecondary,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -596,17 +599,11 @@ private fun SparkExitPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Button(
+    IbisPrimaryButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(48.dp),
-        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         enabled = enabled,
-        colors =
-            ButtonDefaults.buttonColors(
-                containerColor = SparkPurple,
-                contentColor = DarkBackground,
-                disabledContainerColor = SparkPurple.copy(alpha = 0.3f),
-            ),
+        accentColor = SparkPurple,
     ) {
         Text(text = label, style = MaterialTheme.typography.titleMedium)
     }
@@ -629,7 +626,7 @@ private fun SparkExitSecondaryButton(
         onClick = onClick,
         enabled = enabled,
         activeColor = activeColor,
-        modifier = modifier.fillMaxWidth().height(48.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
         Text(text = label, style = MaterialTheme.typography.titleMedium)
     }
@@ -656,10 +653,10 @@ private fun ExitSetupCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            OutlinedTextField(
+            IbisTextField(
                 value = destination,
                 onValueChange = onDestinationChange,
-                label = { Text(stringResource(R.string.spark_exit_destination)) },
+                title = stringResource(R.string.spark_exit_destination),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(8.dp),
@@ -677,7 +674,7 @@ private fun ExitSetupCard(
                 onRefreshFees = onRefreshFees,
                 enabled = !quoting,
             )
-            // The floor is network-enforced, not our choice: relay policy
+            // The floor is network-enforced, not our choice - relay policy
             // drops anything below it, so lower input always prices at 1.
             Text(
                 text =
@@ -699,7 +696,7 @@ private fun ExitSetupCard(
                 enabled = !quoting && destination.isNotBlank(),
                 label = quoteLabel,
             )
-            // Operator-outage recovery: merge a previously saved exit-state
+            // Operator-outage recovery - merge a previously saved exit-state
             // blob (e.g. from another device) into this wallet.
             SparkExitSecondaryButton(
                 onClick = onImportBackup,
@@ -752,10 +749,23 @@ private fun ExitQuoteCard(
                 cpfpFeeSats = quote.cpfpFeeSats,
                 fanoutFeeSats = quote.fanoutFeeSats,
                 sweepFeeSats = quote.sweepFeeSats,
+                cooperativeFeeSats = quote.cooperativeFeeSats,
+                refundFeeSats = quote.refundFeeSats,
                 feeRateSatPerVb = quote.feeRateSatPerVb,
                 amountText = amountText,
             )
-            // Chain progress read while preparing: steps already on-chain are
+            if (quote.skippedLeaves.isNotEmpty()) {
+                Text(
+                    text = stringResource(
+                        R.string.spark_exit_skipped_format,
+                        quote.skippedLeaves.size,
+                        amountText(quote.skippedValueSats),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = WarningYellow,
+                )
+            }
+            // Chain progress read while preparing - steps already on-chain are
             // not rebuilt, which is also why a partially-exited tree quotes a
             // lower fee than a fresh one.
             quote.chainProgress?.let { progress ->
@@ -792,7 +802,13 @@ private fun ExitQuoteCard(
                 }
                 is SparkUnilateralExitPolicy.QuoteEconomics.WorthIt -> Unit
             }
-            if (eligibleCount == 0) {
+            if (!quote.fundingRequired) {
+                Text(
+                    text = stringResource(R.string.spark_exit_funding_not_needed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            } else if (eligibleCount == 0) {
                 Text(
                     text = stringResource(R.string.spark_exit_funding_none),
                     style = MaterialTheme.typography.bodyMedium,
@@ -809,11 +825,13 @@ private fun ExitQuoteCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SparkExitSecondaryButton(
-                    onClick = onPickFunding,
-                    label = stringResource(R.string.spark_exit_funding_button),
-                    modifier = Modifier.weight(1f),
-                )
+                if (quote.fundingRequired) {
+                    SparkExitSecondaryButton(
+                        onClick = onPickFunding,
+                        label = stringResource(R.string.spark_exit_funding_button),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 SparkExitPrimaryButton(
                     onClick = onBuild,
                     enabled = fundingReady &&
@@ -865,14 +883,14 @@ private fun ExitAmountRow(
 }
 
 /**
- * Fee breakdown shared by the quote, progress, and redo cards: headline
+ * Fee breakdown shared by the quote, progress, and redo cards - headline
  * recoverable and total (with the priced rate), indented per-component rows
  * for nonzero legs, and the net arrival floor.
  *
- * The arrival is `recoverable − sweepFee`: CPFP and fan-out come out of the
- * funding UTXOs, while the sweep takes its fee from the recovered value
- * (unspent funding change lands on top, so this is a floor, hence ≈).
- * Hidden when there is nothing (or nothing net) to receive.
+ * The arrival is `recoverable − cooperative − refund − sweep` - CPFP and
+ * fan-out come out of the funding UTXOs, while the other three take their fee
+ * from the recovered value (unspent funding change lands on top, so this is a
+ * floor, hence ≈). Hidden when there is nothing (or nothing net) to receive.
  */
 @Composable
 private fun ExitFeeBreakdown(
@@ -881,9 +899,18 @@ private fun ExitFeeBreakdown(
     cpfpFeeSats: Long,
     fanoutFeeSats: Long,
     sweepFeeSats: Long,
+    cooperativeFeeSats: Long,
+    refundFeeSats: Long,
     feeRateSatPerVb: Long,
     amountText: (Long) -> String,
 ) {
+    val arrivalSats =
+        SparkUnilateralExitPolicy.arrivalFloorSats(
+            recoverableValueSats = recoverableValueSats,
+            cooperativeFeeSats = cooperativeFeeSats,
+            refundFeeSats = refundFeeSats,
+            sweepFeeSats = sweepFeeSats,
+        )
     ExitAmountRow(stringResource(R.string.spark_exit_recoverable), amountText(recoverableValueSats))
     ExitAmountRow(
         "${stringResource(R.string.spark_exit_fee)} @ " +
@@ -896,13 +923,23 @@ private fun ExitFeeBreakdown(
     if (fanoutFeeSats > 0L) {
         ExitAmountRow(stringResource(R.string.spark_exit_fee_fanout), amountText(fanoutFeeSats), indented = true)
     }
+    if (cooperativeFeeSats > 0L) {
+        ExitAmountRow(
+            stringResource(R.string.spark_exit_fee_cooperative),
+            amountText(cooperativeFeeSats),
+            indented = true,
+        )
+    }
+    if (refundFeeSats > 0L) {
+        ExitAmountRow(stringResource(R.string.spark_exit_fee_refund), amountText(refundFeeSats), indented = true)
+    }
     if (sweepFeeSats > 0L) {
         ExitAmountRow(stringResource(R.string.spark_exit_sweep_fee), amountText(sweepFeeSats), indented = true)
     }
-    if (recoverableValueSats > sweepFeeSats) {
+    if (arrivalSats > 0L) {
         ExitAmountRow(
             stringResource(R.string.spark_exit_you_receive),
-            "≈ ${amountText(recoverableValueSats - sweepFeeSats)}",
+            "≈ ${amountText(arrivalSats)}",
             highlighted = true,
         )
     }
@@ -913,6 +950,7 @@ private fun ExitProgressCard(
     state: SparkExitFlowState.InProgress,
     amountText: (Long) -> String,
     selectedFundingCount: Int,
+    fundingRequired: Boolean,
     isExitBackupStale: Boolean,
     chainTipHeight: Long?,
     onCopy: (String) -> Unit,
@@ -938,10 +976,19 @@ private fun ExitProgressCard(
                 cpfpFeeSats = state.cpfpFeeSats,
                 fanoutFeeSats = state.fanoutFeeSats,
                 sweepFeeSats = state.sweepFeeSats,
+                cooperativeFeeSats = state.cooperativeFeeSats,
+                refundFeeSats = state.refundFeeSats,
                 feeRateSatPerVb = state.feeRateSatPerVb,
                 amountText = amountText,
             )
             HorizontalDivider(color = BorderColor)
+            if (state.failedCooperativeLeaves > 0) {
+                Text(
+                    text = stringResource(R.string.spark_exit_cooperative_failed_format, state.failedCooperativeLeaves),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = BitcoinOrange,
+                )
+            }
             if (isExitBackupStale) {
                 Text(
                     text = stringResource(R.string.spark_exit_backup_stale),
@@ -961,7 +1008,7 @@ private fun ExitProgressCard(
                     onCopy = onCopy,
                 )
             }
-            // Chain truth lives in the SDK: refresh statuses after broadcasts
+            // Chain truth lives in the SDK - refresh statuses after broadcasts
             // and whenever progress is reopened. Resending a step is harmless.
             SparkExitPrimaryButton(
                 onClick = onCheckStatus,
@@ -969,17 +1016,20 @@ private fun ExitProgressCard(
             )
             // Fee bumps rebuild from the funding selection when present and
             // otherwise reuse the inputs persisted at build time. Re-picking
-            // matters after the selection is gone (restart) or spent.
-            val fundingLabel =
-                if (selectedFundingCount == 0) {
-                    stringResource(R.string.spark_exit_pick_funding)
-                } else {
-                    "${stringResource(R.string.spark_exit_pick_funding)} ($selectedFundingCount)"
-                }
-            SparkExitSecondaryButton(
-                onClick = onPickFunding,
-                label = fundingLabel,
-            )
+            // matters after the selection is gone (restart) or spent. Exits
+            // with no CPFP leg (cooperative-only) never had funding to pick.
+            if (fundingRequired) {
+                val fundingLabel =
+                    if (selectedFundingCount == 0) {
+                        stringResource(R.string.spark_exit_pick_funding)
+                    } else {
+                        "${stringResource(R.string.spark_exit_pick_funding)} ($selectedFundingCount)"
+                    }
+                SparkExitSecondaryButton(
+                    onClick = onPickFunding,
+                    label = fundingLabel,
+                )
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1012,7 +1062,7 @@ private fun ExitRedoCard(
     onBackToSetup: () -> Unit,
 ) {
     // Same build gate as the quote card (tested in
-    // SparkUnilateralExitPolicyTest): the stored quote determines the funding
+    // SparkUnilateralExitPolicyTest) - the stored quote determines the funding
     // mode, so an underfunded selection can never reach the SDK.
     val fundingTotal = selectedFunding.sumOf { it.valueSats }
     val fundingReady =
@@ -1048,11 +1098,19 @@ private fun ExitRedoCard(
                 cpfpFeeSats = state.quote.cpfpFeeSats,
                 fanoutFeeSats = state.quote.fanoutFeeSats,
                 sweepFeeSats = state.quote.sweepFeeSats,
+                cooperativeFeeSats = state.quote.cooperativeFeeSats,
+                refundFeeSats = state.quote.refundFeeSats,
                 feeRateSatPerVb = state.quote.feeRateSatPerVb,
                 amountText = amountText,
             )
             HorizontalDivider(color = BorderColor)
-            if (eligibleCount == 0) {
+            if (!state.quote.fundingRequired) {
+                Text(
+                    text = stringResource(R.string.spark_exit_funding_not_needed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+            } else if (eligibleCount == 0) {
                 Text(
                     text = stringResource(R.string.spark_exit_funding_none),
                     style = MaterialTheme.typography.bodyMedium,
@@ -1069,11 +1127,13 @@ private fun ExitRedoCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SparkExitSecondaryButton(
-                    onClick = onPickFunding,
-                    label = stringResource(R.string.spark_exit_funding_button),
-                    modifier = Modifier.weight(1f),
-                )
+                if (state.quote.fundingRequired) {
+                    SparkExitSecondaryButton(
+                        onClick = onPickFunding,
+                        label = stringResource(R.string.spark_exit_funding_button),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 SparkExitPrimaryButton(
                     onClick = onRebuild,
                     enabled = fundingReady,
@@ -1184,7 +1244,11 @@ private fun ExitTxRow(
             )
             tx.csvTimelockBlocks?.let { blocks ->
                 Text(
-                    text = stringResource(R.string.spark_exit_tx_csv_format, blocks.toLong()),
+                    text = pluralStringResource(
+                        R.plurals.spark_exit_tx_csv_format,
+                        blocks.toInt(),
+                        blocks.toLong(),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = BitcoinOrange,
                 )
@@ -1300,10 +1364,10 @@ private fun ExitDiscardDialog(
 }
 
 /**
- * Pre-build confirmation: the build signs L1 funding inputs and the exit set,
+ * Pre-build confirmation - the build signs L1 funding inputs and the exit set,
  * so the user re-confirms the exact destination, fee, and funding snapshot
  * (captured at Build-tap time) before anything is signed. Reuses existing
- * strings only — no new localization keys.
+ * strings only - no new localization keys.
  */
 @Composable
 private fun ExitBuildConfirmDialog(
@@ -1343,10 +1407,13 @@ private fun ExitBuildConfirmDialog(
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 HorizontalDivider(color = BorderColor)
-                ExitAmountRow(
-                    stringResource(R.string.spark_exit_funding_needed),
-                    amountText(funding.sumOf { it.valueSats }),
-                )
+                // Cooperative-only recoveries sign no L1 funding - no row.
+                if (quote.fundingRequired) {
+                    ExitAmountRow(
+                        stringResource(R.string.spark_exit_funding_needed),
+                        amountText(funding.sumOf { it.valueSats }),
+                    )
+                }
                 ExitAmountRow(
                     stringResource(R.string.spark_exit_fee),
                     amountText(quote.totalFeeSats),
@@ -1377,12 +1444,12 @@ private enum class ExitFeeOption {
 }
 
 /**
- * Fee-rate picker for unilateral exits: 1 sat/vB floor, no
+ * Fee-rate picker for unilateral exits - 1 sat/vB floor, no
  * ceiling, whole sats only.
  *
  * Unlike the shared [FeeRateSection] (capped at 2000 sat/vB for general
  * sends), this widget only floors at the SDK's minimum expressible rate and
- * otherwise passes rates through untouched — an emergency exit must be
+ * otherwise passes rates through untouched - an emergency exit must be
  * quotable at spike market rates, and the quote review (recoverable vs.
  * total fee) is the guardrail against overpayment, not a rate cap.
  * Displayed preset rates are floored too, so a sub-sat network estimate
@@ -1391,11 +1458,11 @@ private enum class ExitFeeOption {
  *
  * Exits cannot price fractions at all (the SDK takes integer sat/vB and the
  * quote path ceils), so every value here is normalized to whole sats up
- * front: presets display and push `ceil`, and the custom field accepts digits
- * only. The shared fee fetch is untouched — sub-sat precision still serves
+ * front - presets display and push `ceil`, and the custom field accepts digits
+ * only. The shared fee fetch is untouched - sub-sat precision still serves
  * flows that can use it (e.g. L1).
  *
- * The widget is rate-controlled but selection-internal: the 1-block
+ * The widget is rate-controlled but selection-internal - the 1-block
  * (fastest) preset is auto-selected once estimates load (matching the
  * screen's initial rate), and the selection then follows repricing until
  * the user picks a preset or edits the custom field.
@@ -1415,9 +1482,9 @@ private fun ExitFeeRateSection(
     var customInput by remember { mutableStateOf<String?>(null) }
     val customFocusRequester = remember { FocusRequester() }
 
-    // Whole sats only, floored at the SDK minimum: the exit path prices
-    // integer sat/vB, so fractions are rounded up here — where the user sees
-    // them — instead of silently at quote time.
+    // Whole sats only, floored at the SDK minimum - the exit path prices
+    // integer sat/vB, so fractions are rounded up here - where the user sees
+    // them - instead of silently at quote time.
     fun wholeSats(rate: Double): Double = kotlin.math.ceil(rate).coerceAtLeast(minRate)
 
     val estimates = (feeEstimationState as? FeeEstimationResult.Success)?.estimates
@@ -1429,7 +1496,7 @@ private fun ExitFeeRateSection(
     }
 
     // Default to the 1-block (fastest) preset and follow the selected preset
-    // across estimate refreshes: a rate picked from an older snapshot must
+    // across estimate refreshes - a rate picked from an older snapshot must
     // not linger after the network reprices. Auto-select is skippable (fee
     // bumps carry their own deliberate initial rate); otherwise, until the
     // user interacts, the fastest preset is selected to match the screen's
@@ -1475,7 +1542,7 @@ private fun ExitFeeRateSection(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh fees",
+                        contentDescription = stringResource(R.string.fee_rate_refresh),
                         tint =
                             if (feeEstimationState is FeeEstimationResult.Loading) {
                                 TextSecondary.copy(alpha = 0.5f)
@@ -1525,7 +1592,7 @@ private fun ExitFeeRateSection(
                         ),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(16.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.loc_82c7cb6e),
@@ -1544,7 +1611,7 @@ private fun ExitFeeRateSection(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                horizontalArrangement = Arrangement.spacedBy(IbisSpacing.Md),
             ) {
                 ExitFeeTargetButton(
                     label = fastLabel,
@@ -1692,7 +1759,7 @@ private fun ExitFeeTargetButton(
                 )
             } else {
                 Text(
-                    text = feeRate?.let { formatFeeRate(it) } ?: "—",
+                    text = feeRate?.let { formatFeeRate(it) } ?: "-",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor,
@@ -1720,17 +1787,17 @@ private fun ExitManualFeeInput(
     val parsedRate = value.toDoubleOrNull()
     val isBelowMin = parsedRate != null && parsedRate > 0.0 && parsedRate < minRate
 
-    OutlinedTextField(
+    IbisTextField(
         value = value,
         onValueChange = { input ->
             if (input.isEmpty()) {
                 onValueChange(input)
-                return@OutlinedTextField
+                return@IbisTextField
             }
 
-            // Whole sats only: exits cannot price fractions, so the field
+            // Whole sats only - exits cannot price fractions, so the field
             // accepts digits alone (no decimal point).
-            val isValidFormat = input.matches(Regex("^\\d*$"))
+            val isValidFormat = input.matches(AmountInputPatterns.INTEGER_REGEX)
             val hasInvalidLeadingZeros = input.length > 1 && input.startsWith("0")
 
             if (isValidFormat && !hasInvalidLeadingZeros) {
@@ -1744,7 +1811,7 @@ private fun ExitManualFeeInput(
                 color = TextSecondary.copy(alpha = 0.7f),
             )
         },
-        placeholder = { Text(formatFeeRate(minRate), color = TextSecondary.copy(alpha = 0.5f)) },
+        placeholder = { Text(formatFeeRate(minRate), color = TextSecondary.copy(alpha = 0.5f), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         isError = isBelowMin,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

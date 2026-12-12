@@ -2,6 +2,7 @@ package github.aeonbtc.ibiswallet.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
+import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.LiquidTeal
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
@@ -104,7 +106,7 @@ fun CombinedServerConfigScreen(
                         .clip(RoundedCornerShape(18.dp))
                         .background(DarkSurfaceVariant)
                         .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 ServerTypeButton(
                     label = "Bitcoin",
@@ -143,8 +145,12 @@ private fun ServerTypeButton(
     modifier: Modifier = Modifier,
 ) {
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) accentColor else DarkSurfaceVariant,
+        targetValue = if (selected) accentColor.copy(alpha = 0.18f) else DarkSurfaceVariant,
         label = "serverSelectorBackground",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) accentColor else BorderColor,
+        label = "serverSelectorBorder",
     )
     val contentColor by animateColorAsState(
         targetValue = if (selected) TextPrimary else TextSecondary,
@@ -156,8 +162,9 @@ private fun ServerTypeButton(
                 .heightIn(min = 36.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(backgroundColor)
+                .border(1.dp, borderColor, RoundedCornerShape(16.dp))
                 .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 7.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -1,4 +1,3 @@
-@file:Suppress("AssignedValueIsNeverRead")
 
 package github.aeonbtc.ibiswallet.ui.screens
 
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,18 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.ui.components.AnimatedQrScannerDialog
-import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
+import github.aeonbtc.ibiswallet.ui.components.fieldCornerInset
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
@@ -72,9 +70,8 @@ import github.aeonbtc.ibiswallet.viewmodel.ManualBroadcastState
 /**
  * Screen for manually broadcasting a signed transaction.
  * Accepts raw transaction hex or signed PSBT base64 via text input, QR scan, or file import.
- * Standalone — the transaction does not need to belong to any wallet loaded in the app.
+ * Standalone - the transaction does not need to belong to any wallet loaded in the app.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BroadcastTransactionScreen(
     broadcastState: ManualBroadcastState,
@@ -105,7 +102,7 @@ fun BroadcastTransactionScreen(
                         }
                     }
                 } catch (_: Exception) {
-                    // File read failed — ignore silently
+                    // File read failed - ignore silently
                 }
             }
         }
@@ -198,11 +195,11 @@ fun BroadcastTransactionScreen(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Input text field with QR button at bottom right
+                // Input text field with load file / paste / QR actions at bottom right
                 Box(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    OutlinedTextField(
+                    IbisTextField(
                         value = inputData,
                         onValueChange = {
                             inputData = it
@@ -222,7 +219,7 @@ fun BroadcastTransactionScreen(
                             )
                         },
                         textStyle =
-                            MaterialTheme.typography.bodySmall.copy(
+                            MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
                         shape = RoundedCornerShape(8.dp),
@@ -234,7 +231,7 @@ fun BroadcastTransactionScreen(
                             ),
                     )
 
-                    // Paste + QR scan at bottom right
+                    // Paste + QR scan + load file at bottom right
                     ScanPasteIcons(
                         onScan = { showQrScanner = true },
                         onPaste = { text ->
@@ -245,10 +242,15 @@ fun BroadcastTransactionScreen(
                         },
                         tint = BitcoinOrange,
                         scanContentDescription = stringResource(R.string.sign_scan_qr),
+                        onImportFile = {
+                            mainActivity?.skipNextBackgroundLockForActivityResult()
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        importFileContentDescription = stringResource(R.string.loc_a5e83581),
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(bottom = 4.dp),
+                                .fieldCornerInset(),
                     )
                 }
 
@@ -278,25 +280,6 @@ fun BroadcastTransactionScreen(
                                 InputFormat.RAW_HEX, InputFormat.PSBT_BASE64 -> TextSecondary
                                 InputFormat.INVALID -> WarningYellow
                             },
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Import from file
-                IbisButton(
-                    onClick = {
-                        mainActivity?.skipNextBackgroundLockForActivityResult()
-                        filePickerLauncher.launch(arrayOf("*/*"))
-                    },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_a5e83581),
-                        style = MaterialTheme.typography.titleMedium,
                     )
                 }
             }
@@ -458,8 +441,8 @@ fun BroadcastTransactionScreen(
                     textAlign = TextAlign.Center,
                 )
             }
+            Spacer(modifier = Modifier.height(8.dp))
         }
-        Spacer(modifier = Modifier.height(8.dp))
         // --- Broadcast button ---
         val canBroadcast =
             trimmedInput.isNotEmpty() &&
@@ -469,24 +452,19 @@ fun BroadcastTransactionScreen(
                 preview != null &&
                 reviewed
 
-        Button(
+        IbisPrimaryButton(
             onClick = { onBroadcast(trimmedInput) },
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
-            shape = RoundedCornerShape(8.dp),
+                    .heightIn(min = 48.dp),
             enabled = canBroadcast,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = BitcoinOrange,
-                    disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                ),
+            accentColor = BitcoinOrange,
         ) {
             if (broadcastState.isBroadcasting) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.onPrimary,
+                    color = BitcoinOrange,
                     strokeWidth = 2.dp,
                 )
             } else {
@@ -511,7 +489,7 @@ fun BroadcastTransactionScreen(
 
         // --- Success card ---
         if (broadcastState.txid != null) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -562,7 +540,7 @@ fun BroadcastTransactionScreen(
 
         // --- Error card ---
         if (broadcastState.error != null) {
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -580,7 +558,7 @@ fun BroadcastTransactionScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 

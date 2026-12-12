@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,18 +28,14 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -60,7 +57,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.MainActivity
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.SecureDialogSideEffect
+import github.aeonbtc.ibiswallet.ui.components.fieldCornerInset
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.LiquidAsset
 import github.aeonbtc.ibiswallet.data.model.LiquidPsetState
@@ -70,7 +70,6 @@ import github.aeonbtc.ibiswallet.ui.components.AnimatedQrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.PasteTileButton
 import github.aeonbtc.ibiswallet.ui.components.rememberAnimatedQrEncodingPlan
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
@@ -89,7 +88,6 @@ import java.util.Locale
  * PSET export / scan / broadcast flow for Liquid watch-only wallets (Jade QR).
  * Mirrors [PsbtScreen] with Liquid accent and `ur:crypto-psbt` export only.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiquidPsetScreen(
     psetState: LiquidPsetState,
@@ -418,18 +416,13 @@ fun LiquidPsetScreen(
                         )
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        Button(
+                        IbisPrimaryButton(
                             onClick = { showScanner = true },
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(48.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = LiquidTeal,
-                                    contentColor = DarkBackground,
-                                ),
+                                    .heightIn(min = 48.dp),
+                            accentColor = LiquidTeal,
                         ) {
                             Icon(
                                 imageVector = Icons.Default.QrCodeScanner,
@@ -457,7 +450,7 @@ fun LiquidPsetScreen(
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .height(48.dp),
+                                        .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
                             ) {
@@ -479,7 +472,7 @@ fun LiquidPsetScreen(
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .height(48.dp),
+                                        .heightIn(min = 48.dp),
                                 shape = RoundedCornerShape(8.dp),
                                 border = BorderStroke(1.dp, BorderColor),
                             ) {
@@ -559,7 +552,7 @@ fun LiquidPsetScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(48.dp))
+        Spacer(modifier = Modifier.height(24.dp))
     }
 }
 
@@ -591,25 +584,25 @@ private fun LiquidPsetDetailsCard(
             Spacer(modifier = Modifier.height(8.dp))
             if (!psetState.recipientAddress.isNullOrBlank()) {
                 PsetDetailRow(
-                    label = "To",
+                    label = stringResource(R.string.loc_4203f666),
                     value =
                         psetState.recipientAddress.take(12) + "..." +
                             psetState.recipientAddress.takeLast(8),
                 )
             }
             PsetDetailRow(
-                label = "Amount",
+                label = stringResource(R.string.loc_890d7574),
                 value = maskedLiquidAmount(psetState.recipientAmountSats, assetTicker),
             )
             psetState.changeAmountSats?.let { change ->
                 PsetDetailRow(
-                    label = "Change",
+                    label = stringResource(R.string.loc_47fbfb16),
                     value = maskedLiquidAmount(change, "L-BTC"),
                 )
             }
             if (psetState.feeSats > 0L) {
                 PsetDetailRow(
-                    label = "Fee",
+                    label = stringResource(R.string.sign_fee_label),
                     value = maskedLiquidAmount(psetState.feeSats, "L-BTC"),
                     valueColor = LiquidTeal,
                 )
@@ -658,25 +651,25 @@ private fun LiquidBroadcastConfirmation(
 
             if (!psetState.recipientAddress.isNullOrBlank()) {
                 PsetDetailRow(
-                    label = "To",
+                    label = stringResource(R.string.loc_4203f666),
                     value =
                         psetState.recipientAddress.take(12) + "..." +
                             psetState.recipientAddress.takeLast(8),
                 )
             }
             PsetDetailRow(
-                label = "Amount",
+                label = stringResource(R.string.loc_890d7574),
                 value = maskedLiquidAmount(psetState.recipientAmountSats, assetTicker),
             )
             psetState.changeAmountSats?.let { change ->
                 PsetDetailRow(
-                    label = "Change",
+                    label = stringResource(R.string.loc_47fbfb16),
                     value = maskedLiquidAmount(change, "L-BTC"),
                 )
             }
             if (psetState.feeSats > 0L) {
                 PsetDetailRow(
-                    label = "Fee",
+                    label = stringResource(R.string.sign_fee_label),
                     value = maskedLiquidAmount(psetState.feeSats, "L-BTC"),
                     valueColor = LiquidTeal,
                 )
@@ -686,7 +679,7 @@ private fun LiquidBroadcastConfirmation(
                 HorizontalDivider(color = BorderColor)
                 Spacer(modifier = Modifier.height(4.dp))
                 PsetDetailRow(
-                    label = "Total",
+                    label = stringResource(R.string.loc_03eece5a),
                     value =
                         maskedLiquidAmount(
                             psetState.recipientAmountSats + psetState.feeSats,
@@ -699,21 +692,16 @@ private fun LiquidBroadcastConfirmation(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            Button(
+            IbisPrimaryButton(
                 onClick = onConfirm,
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                        .heightIn(min = 48.dp),
                 enabled = isConnected,
-                colors =
-                    ButtonDefaults.buttonColors(
-                        containerColor = LiquidTeal,
-                        contentColor = DarkBackground,
-                    ),
+                accentColor = LiquidTeal,
             ) {
                 Text(
                     text = stringResource(R.string.loc_f45861d1),
@@ -734,7 +722,7 @@ private fun LiquidBroadcastConfirmation(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(48.dp),
+                        .heightIn(min = 48.dp),
                 shape = RoundedCornerShape(8.dp),
                 border = BorderStroke(1.dp, BorderColor),
             ) {
@@ -748,7 +736,7 @@ private fun LiquidBroadcastConfirmation(
     }
 
     if (psetState.error != null) {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -806,7 +794,7 @@ private fun LiquidPasteSignedPsetDialog(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(16.dp),
             ) {
                 Text(
                     text = stringResource(R.string.loc_pset_paste_title),
@@ -822,7 +810,7 @@ private fun LiquidPasteSignedPsetDialog(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Box(modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
+                    IbisTextField(
                         value = inputText,
                         onValueChange = { inputText = it },
                         modifier =
@@ -836,7 +824,7 @@ private fun LiquidPasteSignedPsetDialog(
                             )
                         },
                         textStyle =
-                            MaterialTheme.typography.bodySmall.copy(
+                            MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
                         shape = RoundedCornerShape(8.dp),
@@ -853,7 +841,7 @@ private fun LiquidPasteSignedPsetDialog(
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(4.dp),
+                                .fieldCornerInset(),
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
@@ -865,15 +853,10 @@ private fun LiquidPasteSignedPsetDialog(
                         Text(stringResource(R.string.loc_51bac044), color = TextSecondary)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { onSubmit(inputText.trim()) },
                         enabled = inputText.isNotBlank(),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = LiquidTeal,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = LiquidTeal,
                     ) {
                         Text(stringResource(R.string.loc_389db675))
                     }

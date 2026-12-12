@@ -2,7 +2,6 @@ package github.aeonbtc.ibiswallet.ui.screens
 
 import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,28 +22,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +54,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -76,6 +69,8 @@ import github.aeonbtc.ibiswallet.data.model.LiquidAsset
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.model.WalletAddress
 import github.aeonbtc.ibiswallet.ui.components.EditableLabelChip
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisSearchField
 import github.aeonbtc.ibiswallet.ui.components.ScrollableAlertDialog
 import github.aeonbtc.ibiswallet.ui.theme.AccentTeal
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
@@ -83,23 +78,71 @@ import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
-import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TorPurple
+import github.aeonbtc.ibiswallet.ui.theme.scaledBy
 import github.aeonbtc.ibiswallet.util.SecureClipboard
+import github.aeonbtc.ibiswallet.ui.components.EnlargeableQrImage
 import github.aeonbtc.ibiswallet.util.generateQrBitmap
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.math.pow
 
 private const val ADDRESS_DISPLAY_LIMIT = 20
 
-@Suppress("AssignedValueIsNeverRead")
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AllAddressesScreen(
+    receiveAddresses: List<WalletAddress>,
+    changeAddresses: List<WalletAddress>,
+    usedAddresses: List<WalletAddress>,
+    denomination: String = SecureStorage.DENOMINATION_BTC,
+    privacyMode: Boolean = false,
+    accentColor: Color = BitcoinOrange,
+    labelAccentColor: Color = AccentTeal,
+    addressEdgeCharacters: Int? = null,
+    addressMaxLines: Int = 3,
+    useMultilineTruncatedAddress: Boolean = false,
+    changeTabHelperText: String? = null,
+    emptyChangeMessage: String? = null,
+    assetUtxos: List<UtxoInfo> = emptyList(),
+    onSaveLabel: (address: String, label: String) -> Unit = { _, _ -> },
+    onDeleteLabel: (address: String) -> Unit = { },
+) {
+    val baseTypography = MaterialTheme.typography
+    val scaledTypography = remember(baseTypography) {
+        baseTypography.scaledBy(1.1f)
+    }
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        typography = scaledTypography,
+        shapes = MaterialTheme.shapes,
+    ) {
+        AllAddressesContent(
+            receiveAddresses = receiveAddresses,
+            changeAddresses = changeAddresses,
+            usedAddresses = usedAddresses,
+            denomination = denomination,
+            privacyMode = privacyMode,
+            accentColor = accentColor,
+            labelAccentColor = labelAccentColor,
+            addressEdgeCharacters = addressEdgeCharacters,
+            addressMaxLines = addressMaxLines,
+            useMultilineTruncatedAddress = useMultilineTruncatedAddress,
+            changeTabHelperText = changeTabHelperText,
+            emptyChangeMessage = emptyChangeMessage,
+            assetUtxos = assetUtxos,
+            onSaveLabel = onSaveLabel,
+            onDeleteLabel = onDeleteLabel,
+        )
+    }
+}
+
+@Composable
+private fun AllAddressesContent(
     receiveAddresses: List<WalletAddress>,
     changeAddresses: List<WalletAddress>,
     usedAddresses: List<WalletAddress>,
@@ -125,6 +168,20 @@ fun AllAddressesScreen(
     val tabChange = stringResource(R.string.loc_47fbfb16)
     val tabUsed = stringResource(R.string.loc_d975cc26)
     val tabs = listOf(tabReceive, tabChange, tabUsed)
+    val pagerState = rememberPagerState(initialPage = selectedTab, pageCount = { tabs.size })
+    val pagerScope = rememberCoroutineScope()
+
+    // Swiping the list moves between Receive / Change / Used; the settled page is
+    // the source of truth so a half-finished drag never leaves the chips out of sync.
+    LaunchedEffect(pagerState.settledPage) {
+        if (selectedTab != pagerState.settledPage) {
+            selectedTab = pagerState.settledPage
+            showAllUsed = false
+            searchQuery = ""
+            receiveDisplayCount = ADDRESS_DISPLAY_LIMIT
+            changeDisplayCount = ADDRESS_DISPLAY_LIMIT
+        }
+    }
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
 
     val assetBalancesByAddress = remember(assetUtxos) {
@@ -139,6 +196,8 @@ fun AllAddressesScreen(
     }
 
     val receiveListState = rememberLazyListState()
+    val changeListState = rememberLazyListState()
+    val usedListState = rememberLazyListState()
     var scrollToAddress by remember { mutableStateOf<String?>(null) }
     var showQrForAddress by remember { mutableStateOf<String?>(null) }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -162,17 +221,13 @@ fun AllAddressesScreen(
                 qrBitmap = null
             },
             confirmButton = {
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         showQrForAddress = null
                         qrBitmap = null
                     },
                     modifier = Modifier.widthIn(min = 96.dp).heightIn(min = 40.dp),
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = accentColor,
-                        ),
+                    accentColor = accentColor,
                 ) {
                     Text(stringResource(R.string.loc_d2c0aec0))
                 }
@@ -197,8 +252,8 @@ fun AllAddressesScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         qrBitmap?.let { bitmap ->
-                            Image(
-                                bitmap = bitmap.asImageBitmap(),
+                            EnlargeableQrImage(
+                                bitmap = bitmap,
                                 contentDescription = stringResource(R.string.loc_6e2afb3f),
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -229,7 +284,7 @@ fun AllAddressesScreen(
         }
     }
 
-    // Receive/Change: oldest-first, capped at displayCount; search bypasses the cap
+    // Receive/Change - oldest-first, capped at displayCount; search bypasses the cap
     val displayedReceiveAddresses =
         remember(receiveAddresses, searchQuery, receiveDisplayCount) {
             if (searchQuery.isBlank()) {
@@ -259,18 +314,18 @@ fun AllAddressesScreen(
             }
         }
 
-    // Used tab shows only currently funded addresses (privacy). Empty historical used
+    // Used tab lists every address with on-chain activity, funded or spent. Funded
+    // addresses stay on top (by balance), then the newest derivation first. Empty used
     // are never moved to Receive/Change by the repository, so gap/nextUnused stay intact.
     val sortedUsedAddresses =
         remember(usedAddresses, assetBalancesByAddress) {
-            usedAddresses
-                .filter {
+            usedAddresses.sortedWith(
+                compareByDescending<WalletAddress> {
                     it.balanceSats > 0UL || assetBalancesByAddress.containsKey(it.address)
-                }.sortedWith(
-                    compareByDescending<WalletAddress> {
-                        it.balanceSats > 0UL || assetBalancesByAddress.containsKey(it.address)
-                    }.thenByDescending { it.balanceSats },
-                )
+                }
+                    .thenByDescending { it.balanceSats }
+                    .thenByDescending { it.index },
+            )
         }
     val filteredUsedAddresses =
         remember(sortedUsedAddresses, searchQuery) {
@@ -302,14 +357,6 @@ fun AllAddressesScreen(
             !showAllUsed &&
             filteredUsedAddresses.size > ADDRESS_DISPLAY_LIMIT
 
-    val currentAddresses =
-        when (selectedTab) {
-            0 -> displayedReceiveAddresses
-            1 -> displayedChangeAddresses
-            2 -> displayedUsedAddresses
-            else -> displayedReceiveAddresses
-        }
-
     Column(
         modifier =
             Modifier
@@ -326,11 +373,14 @@ fun AllAddressesScreen(
                 FilterChip(
                     selected = selectedTab == index,
                     onClick = {
-                        selectedTab = index
-                        showAllUsed = false
-                        searchQuery = ""
-                        receiveDisplayCount = ADDRESS_DISPLAY_LIMIT
-                        changeDisplayCount = ADDRESS_DISPLAY_LIMIT
+                        if (selectedTab != index) {
+                            selectedTab = index
+                            showAllUsed = false
+                            searchQuery = ""
+                            receiveDisplayCount = ADDRESS_DISPLAY_LIMIT
+                            changeDisplayCount = ADDRESS_DISPLAY_LIMIT
+                        }
+                        pagerScope.launch { pagerState.animateScrollToPage(index) }
                     },
                     label = {
                         Text(
@@ -345,8 +395,16 @@ fun AllAddressesScreen(
                     modifier = Modifier.weight(1f),
                     colors =
                         FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = accentColor,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                            selectedContainerColor = accentColor.copy(alpha = 0.18f),
+                            selectedLabelColor = MaterialTheme.colorScheme.onBackground,
+                        ),
+                    border =
+                        FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = selectedTab == index,
+                            borderColor = BorderColor,
+                            selectedBorderColor = accentColor,
+                            selectedBorderWidth = 1.dp,
                         ),
                 )
             }
@@ -355,37 +413,11 @@ fun AllAddressesScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Search field
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text(stringResource(R.string.loc_03a0fd9e)) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(
-                            imageVector = Icons.Default.Clear,
-                            contentDescription = stringResource(R.string.loc_2470de02),
-                            tint = TextSecondary,
-                        )
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors =
-                OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = DarkCard,
-                    focusedContainerColor = DarkCard,
-                    unfocusedBorderColor = DarkCard,
-                    focusedBorderColor = accentColor,
-                ),
+        IbisSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = stringResource(R.string.loc_03a0fd9e),
+            accent = accentColor,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -408,96 +440,113 @@ fun AllAddressesScreen(
             Spacer(modifier = Modifier.height(12.dp))
         }
 
-        if (currentAddresses.isEmpty()) {
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text =
-                        when {
-                            searchQuery.isNotBlank() -> stringResource(R.string.loc_e3f2267c)
-                            selectedTab == 1 && !emptyChangeMessage.isNullOrBlank() -> emptyChangeMessage
-                            else -> stringResource(R.string.loc_a735a217)
-                        },
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                state = if (selectedTab == 0) receiveListState else rememberLazyListState(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(currentAddresses, key = { it.address }) { address ->
-                    AddressCard(
-                        address = address,
-                        useSats = useSats,
-                        privacyMode = privacyMode,
-                        accentColor = accentColor,
-                        labelAccentColor = labelAccentColor,
-                        addressEdgeCharacters = addressEdgeCharacters,
-                        addressMaxLines = addressMaxLines,
-                        useMultilineTruncatedAddress = useMultilineTruncatedAddress,
-                        isUsedTab = selectedTab == 2,
-                        addressAssetBalances = assetBalancesByAddress[address.address],
-                        onShowQr = { showQrForAddress = address.address },
-                        onCopy = { /* Handled inside AddressCard */ },
-                        onSaveLabel = { label -> onSaveLabel(address.address, label) },
-                        onDeleteLabel = { onDeleteLabel(address.address) },
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            key = { page -> tabs[page] },
+        ) { page ->
+            val pageAddresses =
+                when (page) {
+                    0 -> displayedReceiveAddresses
+                    1 -> displayedChangeAddresses
+                    else -> displayedUsedAddresses
+                }
+            if (pageAddresses.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text =
+                            when {
+                                searchQuery.isNotBlank() -> stringResource(R.string.loc_e3f2267c)
+                                page == 1 && !emptyChangeMessage.isNullOrBlank() -> emptyChangeMessage
+                                else -> stringResource(R.string.loc_a735a217)
+                            },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Center,
                     )
                 }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state =
+                        when (page) {
+                            0 -> receiveListState
+                            1 -> changeListState
+                            else -> usedListState
+                        },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(pageAddresses, key = { it.address }) { address ->
+                        AddressCard(
+                            address = address,
+                            useSats = useSats,
+                            privacyMode = privacyMode,
+                            accentColor = accentColor,
+                            labelAccentColor = labelAccentColor,
+                            addressEdgeCharacters = addressEdgeCharacters,
+                            addressMaxLines = addressMaxLines,
+                            useMultilineTruncatedAddress = useMultilineTruncatedAddress,
+                            isUsedTab = page == 2,
+                            addressAssetBalances = assetBalancesByAddress[address.address],
+                            onShowQr = { showQrForAddress = address.address },
+                            onCopy = { /* Handled inside AddressCard */ },
+                            onSaveLabel = { label -> onSaveLabel(address.address, label) },
+                            onDeleteLabel = { onDeleteLabel(address.address) },
+                        )
+                    }
 
-                // Show 20 more button for Receive tab
-                if (selectedTab == 0 && searchQuery.isBlank() && receiveAddresses.size > receiveDisplayCount) {
-                    item {
-                        TextButton(
-                            onClick = { receiveDisplayCount += ADDRESS_DISPLAY_LIMIT },
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp),
-                            contentPadding = PaddingValues(top = 0.dp, bottom = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.loc_c72e1beb),
-                                color = accentColor,
-                            )
+                    // Show 20 more button for Receive tab
+                    if (page == 0 && searchQuery.isBlank() && receiveAddresses.size > receiveDisplayCount) {
+                        item {
+                            TextButton(
+                                onClick = { receiveDisplayCount += ADDRESS_DISPLAY_LIMIT },
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp),
+                                contentPadding = PaddingValues(top = 0.dp, bottom = 8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.loc_c72e1beb),
+                                    color = accentColor,
+                                )
+                            }
                         }
                     }
-                }
 
-                // Show 20 more button for Change tab
-                if (selectedTab == 1 && searchQuery.isBlank() && changeAddresses.size > changeDisplayCount) {
-                    item {
-                        TextButton(
-                            onClick = { changeDisplayCount += ADDRESS_DISPLAY_LIMIT },
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp),
-                            contentPadding = PaddingValues(top = 0.dp, bottom = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.loc_c72e1beb),
-                                color = accentColor,
-                            )
+                    // Show 20 more button for Change tab
+                    if (page == 1 && searchQuery.isBlank() && changeAddresses.size > changeDisplayCount) {
+                        item {
+                            TextButton(
+                                onClick = { changeDisplayCount += ADDRESS_DISPLAY_LIMIT },
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp),
+                                contentPadding = PaddingValues(top = 0.dp, bottom = 8.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.loc_c72e1beb),
+                                    color = accentColor,
+                                )
+                            }
                         }
                     }
-                }
 
-                // Show All button for Used tab
-                if (selectedTab == 2 && hasMoreUsedAddresses) {
-                    item {
-                        TextButton(
-                            onClick = { showAllUsed = true },
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp),
-                            contentPadding = PaddingValues(top = 0.dp, bottom = 8.dp),
-                        ) {
-                            Text(
-                                text =
-                                    stringResource(
-                                        R.string.common_show_all_remaining_format,
-                                        filteredUsedAddresses.size - ADDRESS_DISPLAY_LIMIT,
-                                    ),
-                                color = accentColor,
-                            )
+                    // Show All button for Used tab
+                    if (page == 2 && hasMoreUsedAddresses) {
+                        item {
+                            TextButton(
+                                onClick = { showAllUsed = true },
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 1.dp),
+                                contentPadding = PaddingValues(top = 0.dp, bottom = 8.dp),
+                            ) {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            R.string.common_show_all_remaining_format,
+                                            filteredUsedAddresses.size - ADDRESS_DISPLAY_LIMIT,
+                                        ),
+                                    color = accentColor,
+                                )
+                            }
                         }
                     }
                 }
@@ -533,7 +582,7 @@ private fun AddressCard(
     // Auto-dismiss copy notification after 3 seconds
     LaunchedEffect(showCopied, address.address) {
         if (showCopied) {
-            kotlinx.coroutines.delay(3000)
+            kotlinx.coroutines.delay(3000.milliseconds)
             showCopied = false
         }
     }
@@ -555,21 +604,14 @@ private fun AddressCard(
         )
     }
 
-    // Determine card background color
+    // Determine card background color - used addresses that still hold funds stay
+    // green; spent ones fall back to the standard list card.
     val cardColor =
-        if (isUsedTab) {
-            if (hasAnyBalance) SuccessGreen.copy(alpha = 0.15f) else ErrorRed.copy(alpha = 0.15f)
-        } else {
-            DarkCard
-        }
+        if (isUsedTab && hasAnyBalance) SuccessGreen.copy(alpha = 0.15f) else DarkCard
 
     // Determine border color for used tab
     val borderColor =
-        if (isUsedTab) {
-            if (hasAnyBalance) SuccessGreen.copy(alpha = 0.5f) else ErrorRed.copy(alpha = 0.5f)
-        } else {
-            null
-        }
+        if (isUsedTab && hasAnyBalance) SuccessGreen.copy(alpha = 0.5f) else null
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -583,7 +625,7 @@ private fun AddressCard(
                     .fillMaxWidth()
                     .padding(16.dp),
         ) {
-            // Header row: index + asset badges left, label right
+            // Header row - index + asset badges left, label right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -592,7 +634,7 @@ private fun AddressCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = if (isEditingLabel) Modifier else Modifier.weight(1f, fill = false),
                 ) {
                     Text(
                         text =
@@ -618,7 +660,7 @@ private fun AddressCard(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(AccentTeal.copy(alpha = 0.16f))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = asset.ticker,
@@ -635,6 +677,10 @@ private fun AddressCard(
                     // Inline editor in the header
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 12.dp),
                     ) {
                         BasicTextField(
                             value = labelDraft,
@@ -643,7 +689,7 @@ private fun AddressCard(
                             textStyle =
                                 TextStyle(
                                     color = MaterialTheme.colorScheme.onBackground,
-                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                    fontSize = MaterialTheme.typography.labelMedium.fontSize,
                                 ),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                             keyboardActions =
@@ -667,8 +713,8 @@ private fun AddressCard(
                                     if (labelDraft.isEmpty()) {
                                         Text(
                                             text = stringResource(R.string.loc_822c6f45),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary.copy(alpha = 0.5f),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = TextSecondary,
                                         )
                                     }
                                     innerTextField()
@@ -676,7 +722,7 @@ private fun AddressCard(
                             },
                             modifier =
                                 Modifier
-                                    .widthIn(max = 140.dp)
+                                    .weight(1f)
                                     .focusRequester(focusRequester),
                         )
 
@@ -739,7 +785,7 @@ private fun AddressCard(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(28.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(DarkSurfaceVariant)
                             .clickable { onShowQr() },
@@ -747,8 +793,8 @@ private fun AddressCard(
                     Icon(
                         imageVector = Icons.Default.QrCode,
                         contentDescription = stringResource(R.string.loc_98f4c3f7),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
@@ -758,7 +804,7 @@ private fun AddressCard(
                     contentAlignment = Alignment.Center,
                     modifier =
                         Modifier
-                            .size(28.dp)
+                            .size(32.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .background(DarkSurfaceVariant)
                             .clickable {
@@ -773,8 +819,8 @@ private fun AddressCard(
                     Icon(
                         imageVector = Icons.Default.ContentCopy,
                         contentDescription = stringResource(R.string.loc_ed8814bc),
-                        tint = if (showCopied) accentColor else TextSecondary,
-                        modifier = Modifier.size(16.dp),
+                        tint = if (showCopied) accentColor else MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -856,7 +902,7 @@ private fun SpBadge() {
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(TorPurple.copy(alpha = 0.16f))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
+            .padding(horizontal = 4.dp, vertical = 4.dp),
     ) {
         Text(
             text = "SP",

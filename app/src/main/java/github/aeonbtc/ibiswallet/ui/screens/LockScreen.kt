@@ -1,5 +1,7 @@
 package github.aeonbtc.ibiswallet.ui.screens
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Backspace
@@ -40,17 +41,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
+import github.aeonbtc.ibiswallet.ui.theme.animationsDisabled
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import java.security.SecureRandom
 
@@ -72,9 +79,31 @@ fun LockScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var attempts by remember { mutableIntStateOf(0) }
     var pendingValidation by remember { mutableStateOf(false) }
+    var failureTick by remember { mutableIntStateOf(0) }
     val pinMaxLength = MAX_PIN_LENGTH
     val incorrectPinMsg = stringResource(R.string.loc_0a18f141)
     val tooManyAttemptsMsg = stringResource(R.string.loc_364b0d65)
+
+    // Shake the dots on a rejected PIN so the failure reads as a response, not just text.
+    val shakeOffset = remember { Animatable(0f) }
+    val context = LocalContext.current
+    val shakeAmplitude = with(LocalDensity.current) { 9.dp.toPx() }
+    LaunchedEffect(failureTick) {
+        if (failureTick == 0 || animationsDisabled(context)) return@LaunchedEffect
+        val amplitude = shakeAmplitude
+        shakeOffset.animateTo(
+            targetValue = 0f,
+            animationSpec =
+                keyframes {
+                    durationMillis = 320
+                    -amplitude at 45
+                    amplitude at 105
+                    -amplitude * 0.6f at 170
+                    amplitude * 0.35f at 230
+                    0f at 320
+                },
+        )
+    }
 
     // Auto-trigger biometric on first composition if biometric is the security method
     // Skip auto-trigger in duress+biometric mode (the C button is the hidden trigger)
@@ -87,10 +116,11 @@ fun LockScreen(
     // Handle delayed PIN validation so user can see the last dot
     LaunchedEffect(pendingValidation) {
         if (pendingValidation) {
-            delay(5)
+            delay(5.milliseconds)
             val success = onPinEntered(pin)
             if (!success) {
                 attempts++
+                failureTick++
                 error =
                     if (attempts >= SecureStorage.MAX_PIN_ATTEMPTS) {
                         tooManyAttemptsMsg
@@ -156,7 +186,8 @@ fun LockScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 52.dp),
+                        .heightIn(min = 52.dp)
+                        .graphicsLayer { translationX = shakeOffset.value },
                 contentAlignment = Alignment.Center,
             ) {
                 if (pin.isNotEmpty()) {
@@ -195,7 +226,7 @@ fun LockScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Biometric button (for biometric mode or as fallback option)
-            // Hidden in duress+biometric mode — the C button is the secret trigger
+            // Hidden in duress+biometric mode - the C button is the secret trigger
             if (securityMethod == SecureStorage.SecurityMethod.BIOMETRIC && isBiometricAvailable && !isDuressWithBiometric) {
                 IconButton(
                     onClick = { onBiometricRequest() },
@@ -289,19 +320,19 @@ private fun NumberPad(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         numbers.forEachIndexed { rowIndex, row ->
             Row(
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 row.forEachIndexed { colIndex, number ->
                     when {
-                        // Bottom-left: "C" (clear+biometric) button, biometric button, or empty
+                        // Bottom-left - "C" (clear+biometric) button, biometric button, or empty
                         rowIndex == 3 && colIndex == 0 -> {
                             if (onClearWithBiometricClick != null) {
-                                // Disguised "C" button — looks like a clear button,
+                                // Disguised "C" button - looks like a clear button,
                                 // actually clears input and triggers biometric prompt
                                 Button(
                                     onClick = onClearWithBiometricClick,
@@ -340,7 +371,7 @@ private fun NumberPad(
                                 Spacer(modifier = Modifier.size(keypadButtonSize))
                             }
                         }
-                        // Bottom-right: confirm button (when available) stacked with backspace
+                        // Bottom-right - confirm button (when available) stacked with backspace
                         rowIndex == 3 && colIndex == 2 -> {
                             IconButton(
                                 onClick = onBackspaceClick,
@@ -389,7 +420,7 @@ private fun NumberPad(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        Button(
+        IbisPrimaryButton(
             onClick = { onConfirmClick?.invoke() },
             enabled = onConfirmClick != null,
             modifier =
@@ -397,14 +428,7 @@ private fun NumberPad(
                     .fillMaxWidth()
                     .widthIn(max = 240.dp)
                     .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(8.dp),
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = BitcoinOrange,
-                    contentColor = DarkBackground,
-                    disabledContainerColor = BitcoinOrange.copy(alpha = 0.3f),
-                    disabledContentColor = DarkBackground.copy(alpha = 0.5f),
-                ),
+            accentColor = BitcoinOrange,
         ) {
             Text(
                 text = stringResource(R.string.loc_6d48b5d9),

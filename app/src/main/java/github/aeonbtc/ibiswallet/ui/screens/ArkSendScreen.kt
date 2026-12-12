@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,24 +16,18 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -67,25 +63,38 @@ import github.aeonbtc.ibiswallet.nfc.NfcRuntimeStatus
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.AvailableBalanceMaxRow
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.NfcStatusIndicator
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
+import github.aeonbtc.ibiswallet.ui.components.RecipientAddressPreview
+import github.aeonbtc.ibiswallet.ui.components.ReviewAmountRow
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.SendExternalOriginBanner
+import github.aeonbtc.ibiswallet.ui.components.send.SendReceiptLine
+import github.aeonbtc.ibiswallet.ui.components.send.SendProgressSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStep
+import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
+import github.aeonbtc.ibiswallet.ui.components.send.SendStepState
+import github.aeonbtc.ibiswallet.ui.components.send.SendSummary
+import github.aeonbtc.ibiswallet.ui.components.send.abbreviateProgressTarget
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
+import github.aeonbtc.ibiswallet.ui.components.ReviewDivider
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
 import github.aeonbtc.ibiswallet.ui.theme.ArkRust
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
-import github.aeonbtc.ibiswallet.ui.theme.DarkBackground
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.LightningYellow
 import github.aeonbtc.ibiswallet.ui.theme.SuccessGreen
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
 import github.aeonbtc.ibiswallet.ui.theme.WarningYellow
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.LightningKind
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.SilentPayment
@@ -113,9 +122,11 @@ fun ArkSendScreen(
     onSendPrepared: () -> Unit,
     onSendPreparedMany: () -> Unit = {},
     onResetSend: () -> Unit,
+    onCancelPrepare: () -> Unit = {},
     onToggleDenomination: () -> Unit,
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
+    onPaymentComplete: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val mainActivity = context as? MainActivity
@@ -128,11 +139,13 @@ fun ArkSendScreen(
     var showLabelField by remember { mutableStateOf(draft.label.isNotBlank()) }
     var labelText by remember { mutableStateOf(draft.label) }
     var showConfirmDialog by remember { mutableStateOf(false) }
+    // Fee captured at confirm time: the success state carries no fee, so the receipt needs it.
+    var capturedFeeSats by remember { mutableStateOf<Long?>(null) }
     var prepareError by remember { mutableStateOf<String?>(null) }
     var isMaxMode by remember { mutableStateOf(draft.isMaxSend) }
     var isMultiMode by remember { mutableStateOf(false) }
     var showMultiDialog by remember { mutableStateOf(false) }
-    // Sync Review-click lock (same pattern as Transfer isPreparingReview): repo
+    // Sync Review-click lock (same pattern as Transfer isPreparingReview) - repo
     // preview has no sendInFlight guard, so a double-tap would fire duplicate
     // prepareSend quotes with last-wins. Cleared when Preview/Error lands.
     var isPreparingReview by remember { mutableStateOf(false) }
@@ -179,7 +192,10 @@ fun ArkSendScreen(
         remember(amountInput, denomination, isUsdMode, btcPrice) {
             parseArkSendAmount(amountInput, useSats, isUsdMode, btcPrice)
         }
-    val parsedRecipient = parseSendRecipient(paymentRequest.trim(), context)
+    val parsedRecipient =
+        remember(paymentRequest, context) {
+            parseSendRecipient(paymentRequest.trim(), context)
+        }
     val recipientValidationError =
         remember(parsedRecipient, paymentRequest, context) {
             if (paymentRequest.isBlank()) {
@@ -351,7 +367,7 @@ fun ArkSendScreen(
         when (parsed) {
             is ParsedSendRecipient.Bitcoin -> {
                 paymentRequest = parsed.address
-                // Only fill amount when URI supplies one and the field is blank — never wipe user input.
+                // Only fill amount when URI supplies one and the field is blank - never wipe user input.
                 if (parsed.amountSats != null && amountInput.isBlank()) {
                     amountInput = formatArkSendAmountInput(parsed.amountSats, useSats)
                     isUsdMode = false
@@ -442,10 +458,30 @@ fun ArkSendScreen(
             useSats = useSats,
             btcPrice = btcPrice,
             fiatCurrency = fiatCurrency,
+            summaryAmountText =
+                amountSats
+                    ?.takeIf { it > 0 }
+                    ?.let { formatAmount(it.toULong(), useSats, includeUnit = true) },
+            summaryDestination = paymentRequest.takeIf { it.isNotBlank() }?.let { abbreviateProgressTarget(it) },
+            summaryFeeText =
+                capturedFeeSats
+                    ?.takeIf { it > 0 }
+                    ?.let { formatAmount(it.toULong(), useSats, includeUnit = true) },
+            summaryTotalText =
+                amountSats?.let { amount ->
+                    val fee = capturedFeeSats ?: 0L
+                    formatAmount((amount + fee).coerceAtLeast(0L).toULong(), useSats, includeUnit = true)
+                },
             // Confirm dialog always shows real amounts (privacy mode is ambient-only).
-            // The user must verify exact values before authorizing — same as Transfer.
+            // The user must verify exact values before authorizing - same as Transfer.
             privacyMode = false,
             onConfirm = {
+                capturedFeeSats =
+                    when (val current = sendState) {
+                        is ArkSendState.Preview -> current.feeSats
+                        is ArkSendState.MultiPreview -> current.totalFeeSats
+                        else -> capturedFeeSats
+                    }
                 when (sendState) {
                     is ArkSendState.MultiPreview -> onSendPreparedMany()
                     is ArkSendState.MultiSent ->
@@ -454,11 +490,21 @@ fun ArkSendScreen(
                 }
             },
             onDismiss = {
-                showConfirmDialog = false
+                val sendInFlight =
+                    sendState is ArkSendState.Sending || sendState is ArkSendState.MultiSending
+                if (!sendInFlight) {
+                    showConfirmDialog = false
+                }
                 when (sendState) {
-                    is ArkSendState.Sent -> clearSuccessfulSendDraft()
+                    is ArkSendState.Sent -> {
+                        clearSuccessfulSendDraft()
+                        onPaymentComplete()
+                    }
                     is ArkSendState.MultiSent ->
-                        if (sendState.failed == 0) clearSuccessfulSendDraft()
+                        if (sendState.failed == 0) {
+                            clearSuccessfulSendDraft()
+                            onPaymentComplete()
+                        }
                     is ArkSendState.Error -> {
                         prepareError = sendState.message
                         isPreparingReview = false
@@ -467,10 +513,15 @@ fun ArkSendScreen(
                     is ArkSendState.Sending,
                     is ArkSendState.MultiSending,
                     -> {
-                        // Allow closing while pay is in flight; result lands in history.
+                        // Close is blocked while the payment is in flight, matching
+                        // every other rail; the result stays on screen.
                     }
                     is ArkSendState.Preparing -> {
-                        // Keep the sync lock until Preview/Error lands.
+                        // A preview coroutine holds the session lock; do not just
+                        // hide the dialog and leave that job running forever.
+                        isPreparingReview = false
+                        onCancelPrepare()
+                        onResetSend()
                     }
                     else -> {
                         isPreparingReview = false
@@ -482,6 +533,7 @@ fun ArkSendScreen(
                 showConfirmDialog = false
                 isPreparingReview = false
                 clearSuccessfulSendDraft()
+                onPaymentComplete()
             },
         )
     }
@@ -510,6 +562,7 @@ fun ArkSendScreen(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .imePadding()
                 .padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -566,7 +619,7 @@ fun ArkSendScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
                 if (externalOriginOrigin != null) {
                     SendExternalOriginBanner(origin = externalOriginOrigin)
@@ -663,7 +716,7 @@ fun ArkSendScreen(
                                 }
                             }
                         }
-                    OutlinedTextField(
+                    IbisTextField(
                         value = paymentRequest,
                         onValueChange = onPaymentInput,
                         modifier = Modifier.fillMaxWidth(),
@@ -698,7 +751,37 @@ fun ArkSendScreen(
                         shape = RoundedCornerShape(8.dp),
                         colors = arkSendTextFieldColors(),
                     )
-                    if (recipientBadges.isNotEmpty()) {
+                    val previewAddress =
+                        when (parsedRecipient) {
+                            is ParsedSendRecipient.Bitcoin -> parsedRecipient.address
+                            is ParsedSendRecipient.Ark -> parsedRecipient.address
+                            is ParsedSendRecipient.Lightning ->
+                                if (parsedRecipient.kind == LightningKind.BOLT11 ||
+                                    parsedRecipient.kind == LightningKind.BOLT12
+                                ) {
+                                    parsedRecipient.paymentInput
+                                } else {
+                                    null
+                                }
+                            else -> null
+                        }
+                    if (previewAddress != null) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            recipientBadges.forEach { badge ->
+                                ArkRecipientModeBadgeChip(label = badge.first, color = badge.second)
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                RecipientAddressPreview(address = previewAddress, topPadding = 0.dp)
+                            }
+                        }
+                    } else if (recipientBadges.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -756,7 +839,7 @@ fun ArkSendScreen(
                                 text = fiatCurrency,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isUsdMode) ArkRust else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
                     }
@@ -776,7 +859,7 @@ fun ArkSendScreen(
                         null
                     }
 
-                OutlinedTextField(
+                IbisTextField(
                     value =
                         if (isMaxMode && !privacyMode && amountSats == null) {
                             formatArkSendAmountInput(availableSats, useSats)
@@ -786,7 +869,7 @@ fun ArkSendScreen(
                             amountInput
                         },
                     onValueChange = { value ->
-                        if (amountLockedByInvoice) return@OutlinedTextField
+                        if (amountLockedByInvoice) return@IbisTextField
                         onClearExternalOriginNotice()
                         amountInput = filterArkAmountInput(value, useSats, isUsdMode)
                         isMaxMode = false
@@ -797,6 +880,8 @@ fun ArkSendScreen(
                         Text(
                             text = if (isUsdMode) "0.00" else "0",
                             color = TextSecondary.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     leadingIcon =
@@ -873,7 +958,7 @@ fun ArkSendScreen(
                         onClick = { showLabelField = !showLabelField },
                     )
                     if (showLabelField) {
-                        OutlinedTextField(
+                        IbisTextField(
                             value = labelText,
                             onValueChange = { labelText = it },
                             modifier =
@@ -883,14 +968,14 @@ fun ArkSendScreen(
                             placeholder = {
                                 Text(
                                     stringResource(R.string.loc_642fdbfc),
-                                    style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary.copy(alpha = 0.5f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             },
                             singleLine = true,
                             shape = RoundedCornerShape(8.dp),
                             colors = arkSendTextFieldColors(),
-                            textStyle = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
@@ -909,8 +994,8 @@ fun ArkSendScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        Button(
+        Spacer(modifier = Modifier.height(8.dp))
+        IbisPrimaryButton(
             onClick = {
                 val label = labelText.trim().takeIf { it.isNotBlank() }
                 isPreparingReview = true
@@ -936,13 +1021,8 @@ fun ArkSendScreen(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
-            shape = RoundedCornerShape(8.dp),
             enabled = canArkReview,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = ArkRust,
-                    disabledContainerColor = ArkRust.copy(alpha = 0.3f),
-                ),
+            accentColor = ArkRust,
         ) {
             Text(
                 text = stringResource(R.string.loc_81f5c0cf),
@@ -998,7 +1078,7 @@ private fun ArkChipButton(
                     enabled -> TextSecondary
                     else -> TextSecondary.copy(alpha = 0.5f)
                 },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.padding(IbisSpacing.RowCompact),
         )
     }
 }
@@ -1013,7 +1093,7 @@ private fun ArkRecipientModeBadgeChip(
             Modifier
                 .clip(RoundedCornerShape(4.dp))
                 .background(color.copy(alpha = 0.14f))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = label,
@@ -1045,6 +1125,10 @@ private fun ArkSendConfirmationDialog(
     btcPrice: Double?,
     fiatCurrency: String,
     privacyMode: Boolean,
+    summaryAmountText: String? = null,
+    summaryDestination: String? = null,
+    summaryFeeText: String? = null,
+    summaryTotalText: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -1058,29 +1142,24 @@ private fun ArkSendConfirmationDialog(
                 ArkSendState.Idle,
                 ArkSendState.Preparing,
                     -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
                         enabled = false,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = ArkRust,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = ArkRust,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = ArkRust,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.loc_68504b99), style = MaterialTheme.typography.titleMedium)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1096,18 +1175,13 @@ private fun ArkSendConfirmationDialog(
                 is ArkSendState.Preview,
                 is ArkSendState.MultiPreview,
                     -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = onConfirm,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = ArkRust,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = ArkRust,
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.Send,
@@ -1115,9 +1189,9 @@ private fun ArkSendConfirmationDialog(
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.loc_a274c658), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.send_transaction), style = MaterialTheme.typography.titleMedium)
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1133,23 +1207,18 @@ private fun ArkSendConfirmationDialog(
                 ArkSendState.Sending,
                 is ArkSendState.MultiSending,
                     -> {
-                    Button(
+                    IbisPrimaryButton(
                         onClick = { },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(8.dp),
                         enabled = false,
-                        colors =
-                            ButtonDefaults.buttonColors(
-                                containerColor = ArkRust,
-                                contentColor = DarkBackground,
-                            ),
+                        accentColor = ArkRust,
                     ) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
-                            color = DarkBackground,
+                            color = ArkRust,
                             strokeWidth = 2.dp,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1167,7 +1236,7 @@ private fun ArkSendConfirmationDialog(
                             style = MaterialTheme.typography.titleMedium,
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
@@ -1176,6 +1245,7 @@ private fun ArkSendConfirmationDialog(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp),
+                        enabled = false,
                     ) {
                         Text(stringResource(R.string.loc_d2c0aec0), style = MaterialTheme.typography.titleMedium)
                     }
@@ -1184,37 +1254,29 @@ private fun ArkSendConfirmationDialog(
                 is ArkSendState.Sent,
                 is ArkSendState.MultiSent,
                     -> {
-                    val canRetryRemainder =
-                        sendState is ArkSendState.MultiSent && sendState.failed > 0
+                    val canRetryRemainder = SendDialogPolicy.arkShowsRetryRemainder(sendState)
                     if (canRetryRemainder) {
-                        Button(
+                        IbisPrimaryButton(
                             onClick = onConfirm,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 48.dp),
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = ArkRust,
-                                    contentColor = DarkBackground,
-                                ),
+                            accentColor = ArkRust,
                         ) {
                             Text(
                                 stringResource(R.string.ark_send_multi_retry),
                                 style = MaterialTheme.typography.titleMedium,
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = BorderColor)
                     Spacer(modifier = Modifier.height(8.dp))
                     IbisButton(
                         onClick =
-                            if (sendState is ArkSendState.Sent ||
-                                (sendState is ArkSendState.MultiSent && sendState.failed == 0)
-                            ) {
+                            if (SendDialogPolicy.arkCompletion(sendState) == SendDialogCompletion.Done) {
                                 onDone
                             } else {
                                 onDismiss
@@ -1231,7 +1293,7 @@ private fun ArkSendConfirmationDialog(
         },
     ) {
         Text(
-            text = stringResource(arkSendDialogTitle(sendState)),
+            text = stringResource(SendDialogPolicy.arkTitleRes(sendState)),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = TextPrimary,
@@ -1296,8 +1358,9 @@ private fun ArkSendConfirmationDialog(
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text =
-                        stringResource(
-                            R.string.send_sending_recipients_format,
+                        pluralStringResource(
+                            R.plurals.send_sending_recipients_format,
+                            sendState.items.size,
                             sendState.items.size,
                         ) +
                             " · " +
@@ -1317,7 +1380,11 @@ private fun ArkSendConfirmationDialog(
                     color = TextSecondary,
                 )
             }
-            ArkSendState.Sending -> ArkSendProgressContent()
+            ArkSendState.Sending ->
+                ArkSendProgressContent(
+                    amountText = summaryAmountText,
+                    destination = summaryDestination,
+                )
             is ArkSendState.MultiSending -> {
                 Text(
                     text =
@@ -1336,24 +1403,33 @@ private fun ArkSendConfirmationDialog(
                     strokeWidth = 2.dp,
                 )
             }
-            is ArkSendState.Sent -> {
-                Text(
-                    text = stringResource(R.string.ark_send_success),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+            is ArkSendState.Sent ->
+                SendSuccessSection(
+                    amountText = summaryAmountText,
+                    accentColor = ArkRust,
+                    recipient = summaryDestination,
+                    lines =
+                        buildList {
+                            summaryFeeText?.let {
+                                add(
+                                    SendReceiptLine(
+                                        label = stringResource(R.string.loc_f72cc482),
+                                        value = it,
+                                        valueColor = ArkRust,
+                                    ),
+                                )
+                            }
+                            summaryTotalText?.let {
+                                add(
+                                    SendReceiptLine(
+                                        label = stringResource(R.string.loc_03eece5a),
+                                        value = it,
+                                        emphasize = true,
+                                    ),
+                                )
+                            }
+                        },
                 )
-                sendState.detail?.takeIf { it.isNotBlank() }?.let {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = it,
-                        color = TextSecondary,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
             is ArkSendState.MultiSent -> {
                 Text(
                     text =
@@ -1410,103 +1486,37 @@ private fun ArkSendConfirmationDialog(
     }
 }
 
-private fun arkSendDialogTitle(sendState: ArkSendState): Int =
-    when (sendState) {
-        ArkSendState.Sending,
-        is ArkSendState.MultiSending,
-        -> R.string.ark_send_status_title
-        is ArkSendState.Sent,
-        is ArkSendState.MultiSent,
-        -> R.string.ark_send_status_sent_title
-        is ArkSendState.Error -> R.string.ark_send_status_failed_title
-        else -> R.string.loc_81f5c0cf
-    }
-
 @Composable
-private fun ArkSendProgressContent() {
-    Text(
-        text = stringResource(R.string.ark_send_status_message),
-        style = MaterialTheme.typography.bodyMedium,
-        color = TextPrimary,
-        modifier = Modifier.fillMaxWidth(),
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-    ArkSendProgressStep(
-        title = stringResource(R.string.ark_send_status_step_review_title),
-        detail = stringResource(R.string.ark_send_status_step_review_detail),
-        complete = true,
-    )
-    ArkSendProgressStep(
-        title = stringResource(R.string.ark_send_status_step_submit_title),
-        detail = stringResource(R.string.ark_send_status_step_submit_detail),
-        active = true,
-    )
-    ArkSendProgressStep(
-        title = stringResource(R.string.ark_send_status_step_settle_title),
-        detail = stringResource(R.string.ark_send_status_step_settle_detail),
-    )
-}
-
-@Composable
-private fun ArkSendProgressStep(
-    title: String,
-    detail: String,
-    complete: Boolean = false,
-    active: Boolean = false,
+private fun ArkSendProgressContent(
+    amountText: String?,
+    destination: String?,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .padding(top = 3.dp)
-                    .size(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            when {
-                active ->
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = ArkRust,
-                        strokeWidth = 2.dp,
-                    )
-                complete ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(10.dp)
-                                .background(ArkRust, RoundedCornerShape(2.dp)),
-                    )
-                else ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(10.dp)
-                                .background(BorderColor, RoundedCornerShape(2.dp)),
-                    )
-            }
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (complete || active) TextPrimary else TextSecondary,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = TextSecondary,
-            )
-        }
+    amountText?.let {
+        // Keep the amount and destination visible while the payment is in flight.
+        SendSummary(
+            amountText = it,
+            accentColor = ArkRust,
+            destination = destination,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
     }
+    SendProgressSection(
+        message = stringResource(R.string.ark_send_status_message),
+        accentColor = ArkRust,
+        steps =
+            listOf(
+                SendStep(
+                    title = stringResource(R.string.ark_send_status_step_review_title),
+                    detail = stringResource(R.string.ark_send_status_step_review_detail),
+                    state = SendStepState.Complete,
+                ),
+                SendStep(
+                    title = stringResource(R.string.ark_send_status_step_submit_title),
+                    detail = stringResource(R.string.ark_send_status_step_submit_detail),
+                    state = SendStepState.Active,
+                ),
+            ),
+    )
 }
 
 @Composable
@@ -1518,7 +1528,7 @@ private fun ArkSendReviewContent(
 ) {
     // Confirmation dialogs always show real amounts/destination (privacy mode is ambient-only).
     Text(
-        text = stringResource(R.string.loc_895ab1d4),
+        text = stringResource(R.string.loc_eaf579ea),
         style = MaterialTheme.typography.bodyLarge,
         color = TextSecondary,
     )
@@ -1547,14 +1557,14 @@ private fun ArkSendReviewContent(
     )
 
     Spacer(modifier = Modifier.height(16.dp))
-    ArkReviewDivider()
+    ReviewDivider()
     Spacer(modifier = Modifier.height(16.dp))
 
     val amountSats = preview.amountSats ?: 0L
     val feeSats = preview.feeSats ?: 0L
     if (preview.amountSats != null) {
-        ArkReviewAmountRow(
-            label = stringResource(R.string.loc_d19e8dd8),
+        ReviewAmountRow(
+            label = stringResource(R.string.send_review_sending_label),
             valueText = arkReviewAmountText(amountSats, useSats),
             valueSubtext = arkReviewUsdSubtext(amountSats, btcPrice, fiatCurrency),
             color = AccentRed,
@@ -1563,7 +1573,7 @@ private fun ArkSendReviewContent(
     }
 
     if (preview.feeSats != null) {
-        ArkReviewAmountRow(
+        ReviewAmountRow(
             label = arkReviewFeeLabel(preview.method),
             valueText = arkReviewAmountText(feeSats, useSats),
             valueSubtext = arkReviewUsdSubtext(feeSats, btcPrice, fiatCurrency),
@@ -1573,12 +1583,12 @@ private fun ArkSendReviewContent(
     }
 
     if (preview.amountSats != null || preview.feeSats != null) {
-        ArkReviewDivider()
+        ReviewDivider()
         Spacer(modifier = Modifier.height(16.dp))
         // For rails where fee is separate from recipient amount, total = amount + fee.
         // Bark estimates already expose net/gross; when fee exists treat like Spark annex.
         val total = amountSats + feeSats
-        ArkReviewAmountRow(
+        ReviewAmountRow(
             label = stringResource(R.string.loc_03eece5a),
             valueText = arkReviewAmountText(total, useSats),
             valueSubtext = arkReviewUsdSubtext(total, btcPrice, fiatCurrency),
@@ -1588,80 +1598,11 @@ private fun ArkSendReviewContent(
     }
 }
 
-@Composable
-private fun ArkReviewAmountRow(
-    label: String,
-    valueText: String,
-    color: Color,
-    subtitle: String? = null,
-    valueSubtext: String? = null,
-    bold: Boolean = false,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Top,
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(end = 16.dp),
-        ) {
-            Text(
-                text = label,
-                style = if (bold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.bodyLarge,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-                color = TextSecondary,
-            )
-            subtitle?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextSecondary.copy(alpha = 0.7f),
-                )
-            }
-        }
-        Column(
-            modifier = Modifier.widthIn(min = 96.dp),
-            horizontalAlignment = Alignment.End,
-        ) {
-            Text(
-                text = valueText,
-                style = if (bold) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-                color = color,
-                textAlign = TextAlign.End,
-                softWrap = false,
-            )
-            valueSubtext?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = TextTertiary,
-                    textAlign = TextAlign.End,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ArkReviewDivider() {
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(BorderColor),
-    )
-}
-
 private fun arkReviewAmountText(
     value: Long,
     useSats: Boolean,
 ): String {
-    // Zero is not a debit — never render "-0 sats".
+    // Zero is not a debit - never render "-0 sats".
     val formatted = formatAmount(value.coerceAtLeast(0L).toULong(), useSats, includeUnit = true)
     return if (value > 0L) "-$formatted" else formatted
 }
@@ -1727,9 +1668,9 @@ private fun filterArkAmountInput(
     var v = value
     val pattern =
         when {
-            isUsdMode -> Regex("^\\d*\\.?\\d{0,2}$")
-            useSats -> Regex("^\\d*$")
-            else -> Regex("^\\d*\\.?\\d{0,8}$")
+            isUsdMode -> AmountInputPatterns.TWO_DECIMAL_REGEX
+            useSats -> AmountInputPatterns.INTEGER_REGEX
+            else -> AmountInputPatterns.EIGHT_DECIMAL_REGEX
         }
     while (v.isNotEmpty() && !v.matches(pattern)) {
         v = v.dropLast(1)

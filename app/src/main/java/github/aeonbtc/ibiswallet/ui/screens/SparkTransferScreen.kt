@@ -1,5 +1,6 @@
 package github.aeonbtc.ibiswallet.ui.screens
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -9,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,19 +29,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,30 +76,44 @@ import github.aeonbtc.ibiswallet.data.model.SparkWalletState
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.ui.components.AmountLabel
 import github.aeonbtc.ibiswallet.ui.components.ElectrumConnectionBanner
+import github.aeonbtc.ibiswallet.ui.components.ExpandableSectionHeader
 import github.aeonbtc.ibiswallet.ui.components.FeeRateOption
 import github.aeonbtc.ibiswallet.ui.components.FeeRateSection
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
+import github.aeonbtc.ibiswallet.ui.components.IbisPrimaryButton
+import github.aeonbtc.ibiswallet.ui.components.IbisFieldDefaults
+import github.aeonbtc.ibiswallet.ui.components.IbisTextField
 import github.aeonbtc.ibiswallet.ui.components.QrScannerDialog
 import github.aeonbtc.ibiswallet.ui.components.ScanPasteIcons
 import github.aeonbtc.ibiswallet.ui.components.ScrollableDialogSurface
+import github.aeonbtc.ibiswallet.ui.components.SwapLimitsRow
+import github.aeonbtc.ibiswallet.ui.components.AdvancedToggleRow
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurfaceVariant
 import github.aeonbtc.ibiswallet.ui.theme.ErrorRed
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
+import github.aeonbtc.ibiswallet.ui.theme.IbisText
 import github.aeonbtc.ibiswallet.ui.theme.SparkPurple
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 import github.aeonbtc.ibiswallet.ui.theme.TextTertiary
+import github.aeonbtc.ibiswallet.util.AmountInputPatterns
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.SecureClipboard
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val Layer1Accent = Color(0xFFCD7F32)
 private const val HIDDEN = "****"
+
+// Breez Spark 0.27 has no on-chain transfer min/max call. Deposits/withdrawals
+// are rejected below the destination dust floor, so surface that as the bound.
+private const val SPARK_DUST_LIMIT_SATS = 546L
 
 private sealed interface SparkTransferReview {
     val amountSats: Long
@@ -148,10 +158,10 @@ fun SparkTransferScreen(
     onGenerateSparkDeposit: () -> Unit,
     onGenerateLayer1Address: () -> Unit,
     onPreviewLayer1ToSpark: suspend (String, Long, Double, Boolean, List<UtxoInfo>?) -> DryRunResult?,
-    onExecuteLayer1ToSpark: suspend (String, Long, Double, Boolean, List<UtxoInfo>?, Long?) -> Unit,
+    onExecuteLayer1ToSpark: suspend (String, Long, Double, Boolean, List<UtxoInfo>?, Long?, String?) -> Unit,
     onPreviewSparkToLayer1: suspend (String, Long, SparkOnchainFeeSpeed, Boolean) -> SparkSendState.Preview,
     onLoadSparkWithdrawalFeeQuotes: suspend (String, Long, Boolean) -> List<SparkOnchainFeeQuote>,
-    onExecuteSparkToLayer1: suspend (String, Long?, SparkOnchainFeeSpeed, Boolean) -> Unit,
+    onExecuteSparkToLayer1: suspend (String, Long?, SparkOnchainFeeSpeed, Boolean, String?) -> Unit,
     onResetSparkSend: () -> Unit,
     onToggleDenomination: () -> Unit,
     isElectrumConnected: Boolean = false,
@@ -164,17 +174,20 @@ fun SparkTransferScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val useSats = denomination == SecureStorage.DENOMINATION_SATS
-    var selectedDirection by remember { mutableIntStateOf(0) }
-    var amountInput by remember { mutableStateOf("") }
-    var isUsdMode by remember { mutableStateOf(false) }
-    var isMaxMode by remember { mutableStateOf(false) }
+    var selectedDirection by rememberSaveable { mutableIntStateOf(0) }
+    var amountInput by rememberSaveable { mutableStateOf("") }
+    var isUsdMode by rememberSaveable { mutableStateOf(false) }
+    var isMaxMode by rememberSaveable { mutableStateOf(false) }
     var isPreparingReview by remember { mutableStateOf(false) }
     var isExecutingReview by remember { mutableStateOf(false) }
     var reviewError by remember { mutableStateOf<String?>(null) }
     var reviewState by remember { mutableStateOf<SparkTransferReview?>(null) }
     var showCustomDestinationQrScanner by rememberSaveable { mutableStateOf(false) }
     var showAdvancedOptions by rememberSaveable { mutableStateOf(false) }
+    var showLabelField by rememberSaveable { mutableStateOf(false) }
+    var labelText by rememberSaveable { mutableStateOf("") }
     var useCustomDestination by rememberSaveable { mutableStateOf(false) }
     var customDestination by rememberSaveable { mutableStateOf("") }
     var useCustomFundingFeeRate by rememberSaveable { mutableStateOf(false) }
@@ -191,8 +204,10 @@ fun SparkTransferScreen(
     val advancedOptionsBringIntoViewRequester = remember { BringIntoViewRequester() }
     val customDestinationBringIntoViewRequester = remember { BringIntoViewRequester() }
     val customFeeBringIntoViewRequester = remember { BringIntoViewRequester() }
+    val labelBringIntoViewRequester = remember { BringIntoViewRequester() }
 
     val isLayer1ToSpark = selectedDirection == 0
+    val txLabel = labelText.trim().takeIf { showLabelField && it.isNotBlank() }
     val spendableBitcoinUtxos =
         remember(layer1Utxos, spendUnconfirmed) {
             layer1Utxos.filter { !it.isFrozen && (spendUnconfirmed || it.isConfirmed) }
@@ -221,12 +236,7 @@ fun SparkTransferScreen(
     val toLayerLabel = if (isLayer1ToSpark) layer2Label else layer1Label
     val sparkDepositAddressLabel = stringResource(R.string.spark_transfer_spark_deposit_address)
     val invalidBitcoinAddressLabel = stringResource(R.string.loc_04536bb4)
-    val destinationOverrideHint =
-        if (isLayer1ToSpark) {
-            stringResource(R.string.spark_transfer_spark_destination_hint)
-        } else {
-            stringResource(R.string.loc_955fce50)
-        }
+    val destinationOverrideHint = stringResource(R.string.loc_955fce50)
     val enterDestinationAddressLabel = stringResource(R.string.spark_transfer_enter_destination_address)
     val customFeeRateLabel = stringResource(R.string.spark_transfer_custom_fee_rate)
     val enterFeeRateLabel = stringResource(R.string.spark_transfer_enter_fee_rate)
@@ -235,8 +245,8 @@ fun SparkTransferScreen(
     val unableToPrepareSwapLabel = stringResource(R.string.swap_unable_to_prepare)
     val sparkDepositAddressNotReadyLabel = stringResource(R.string.spark_deposit_address_not_ready)
     val layer1AddressNotReadyLabel = stringResource(R.string.layer1_address_not_ready)
-    val fromLabel = if (isLayer1ToSpark) "BTC" else "Spark"
-    val toLabel = if (isLayer1ToSpark) "Spark" else "BTC"
+    val fromLabel = if (isLayer1ToSpark) "Bitcoin" else "Spark"
+    val toLabel = if (isLayer1ToSpark) "Spark" else "Bitcoin"
     val fromColor = if (isLayer1ToSpark) Layer1Accent else SparkPurple
     val toColor = if (isLayer1ToSpark) SparkPurple else Layer1Accent
     val availableBalance = if (isLayer1ToSpark) layer1AvailableBalance else sparkState.balanceSats
@@ -310,10 +320,13 @@ fun SparkTransferScreen(
             defaultFundingFeeRate
         }
     // Swaps in both directions settle on Layer 1, so Electrum must be connected
+    val belowMinSpark = amountSats != null && amountSats < SPARK_DUST_LIMIT_SATS
     val canPrepareReview =
         isElectrumConnected &&
             !isPreparingReview &&
             !isExecutingReview &&
+            amountSats != null &&
+            !belowMinSpark &&
             !isCustomDestinationMissing &&
             destinationValidationError == null &&
             fundingFeeRateValidationError == null
@@ -337,21 +350,21 @@ fun SparkTransferScreen(
 
     LaunchedEffect(showAdvancedOptions) {
         if (showAdvancedOptions) {
-            delay(100)
+            delay(100.milliseconds)
             advancedOptionsBringIntoViewRequester.bringIntoView()
         }
     }
 
     LaunchedEffect(useCustomDestination) {
         if (useCustomDestination) {
-            delay(100)
+            delay(100.milliseconds)
             customDestinationBringIntoViewRequester.bringIntoView()
         }
     }
 
     LaunchedEffect(useCustomFundingFeeRate) {
         if (useCustomFundingFeeRate) {
-            delay(100)
+            delay(100.milliseconds)
             customFeeBringIntoViewRequester.bringIntoView()
         }
     }
@@ -365,7 +378,7 @@ fun SparkTransferScreen(
             amountSats > 0L
         ) {
             // Debounce amount edits; keep last quotes until the fresh SDK response arrives.
-            delay(350)
+            delay(350.milliseconds)
             withdrawalFeeQuotesLoading = true
             val quotes =
                 runCatching {
@@ -456,7 +469,7 @@ fun SparkTransferScreen(
             privacyMode = privacyMode,
             isExecuting = isExecutingReview,
             onConfirm = {
-                // Synchronous guard like the quote button: the dialog's
+                // Synchronous guard like the quote button - the dialog's
                 // confirm enables on !isExecuting, which only flips inside
                 // the launched coroutine.
                 if (isExecutingReview) return@SparkTransferReviewDialog
@@ -474,6 +487,7 @@ fun SparkTransferScreen(
                                     false,
                                     review.selectedUtxos.takeIf { it.isNotEmpty() },
                                     review.dryRun.feeSats.takeIf { it > 0L },
+                                    txLabel,
                                 )
                             is SparkTransferReview.Withdrawal ->
                                 onExecuteSparkToLayer1(
@@ -481,15 +495,18 @@ fun SparkTransferScreen(
                                     review.requestedAmountSats,
                                     review.feeSpeed,
                                     review.isMaxSend,
+                                    txLabel,
                                 )
                         }
                         reviewState = null
                         amountInput = ""
                         isMaxMode = false
                         isUsdMode = false
+                        labelText = ""
+                        showLabelField = false
                         onResetSparkSend()
                     } catch (e: Exception) {
-                        reviewError = e.message ?: "Transfer failed"
+                        reviewError = e.message ?: resources.getString(R.string.spark_transfer_failed)
                     } finally {
                         isExecutingReview = false
                     }
@@ -547,54 +564,52 @@ fun SparkTransferScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (isLayer1ToSpark) {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        val coinControlActive = selectedFundingSnapshot.isNotEmpty()
-                        val hasFundingUtxos = spendableBitcoinUtxos.isNotEmpty()
-                        Card(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(
-                                        enabled =
-                                            hasFundingUtxos &&
-                                                !isPreparingReview &&
-                                                !isExecutingReview,
-                                    ) {
-                                        showCoinControl = true
-                                    },
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor =
-                                        if (coinControlActive) {
-                                            fromColor.copy(alpha = 0.15f)
-                                        } else {
-                                            DarkSurface
-                                        },
-                                ),
-                            border = BorderStroke(1.dp, if (coinControlActive) fromColor else BorderColor),
-                        ) {
-                            Text(
-                                text =
+                    Spacer(modifier = Modifier.width(12.dp))
+                    val coinControlActive = isLayer1ToSpark && selectedFundingSnapshot.isNotEmpty()
+                    val hasFundingUtxos = isLayer1ToSpark && spendableBitcoinUtxos.isNotEmpty()
+                    Card(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(
+                                    enabled =
+                                        hasFundingUtxos &&
+                                            !isPreparingReview &&
+                                            !isExecutingReview,
+                                ) {
+                                    showCoinControl = true
+                                },
+                        shape = RoundedCornerShape(8.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor =
                                     if (coinControlActive) {
-                                        stringResource(
-                                            R.string.swap_coin_control_utxo_badge_format,
-                                            selectedFundingSnapshot.size,
-                                        )
+                                        fromColor.copy(alpha = 0.15f)
                                     } else {
-                                        stringResource(R.string.loc_abb2f6d2)
+                                        DarkSurface
                                     },
-                                style = MaterialTheme.typography.labelMedium,
-                                color =
-                                    when {
-                                        coinControlActive -> fromColor
-                                        hasFundingUtxos -> TextSecondary
-                                        else -> TextSecondary.copy(alpha = 0.5f)
-                                    },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                            )
-                        }
+                            ),
+                        border = BorderStroke(1.dp, if (coinControlActive) fromColor else BorderColor),
+                    ) {
+                        Text(
+                            text =
+                                if (coinControlActive) {
+                                    stringResource(
+                                        R.string.swap_coin_control_utxo_badge_format,
+                                        selectedFundingSnapshot.size,
+                                    )
+                                } else {
+                                    stringResource(R.string.loc_abb2f6d2)
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                            color =
+                                when {
+                                    coinControlActive -> fromColor
+                                    hasFundingUtxos -> TextSecondary
+                                    else -> TextSecondary.copy(alpha = 0.5f)
+                                },
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -650,6 +665,18 @@ fun SparkTransferScreen(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(8.dp))
+                SwapLimitsRow(
+                    minText =
+                        if (privacyMode) {
+                            HIDDEN
+                        } else {
+                            formatAmount(SPARK_DUST_LIMIT_SATS.toULong(), useSats, includeUnit = true)
+                        },
+                    maxText = stringResource(R.string.common_none),
+                    minHighlighted = belowMinSpark,
+                )
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(
@@ -691,7 +718,7 @@ fun SparkTransferScreen(
                                 text = fiatCurrency,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isUsdMode) SparkPurple else TextSecondary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
                     }
@@ -712,7 +739,7 @@ fun SparkTransferScreen(
                         null
                     }
 
-                OutlinedTextField(
+                IbisTextField(
                     value = amountInput,
                     enabled = !isPreparingReview && !isExecutingReview,
                     onValueChange = { new ->
@@ -720,9 +747,9 @@ fun SparkTransferScreen(
                         reviewError = null
                         amountInput =
                             when {
-                                isUsdMode -> new.takeIf { it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,2}$")) } ?: amountInput
+                                isUsdMode -> new.takeIf { it.isEmpty() || it.matches(AmountInputPatterns.TWO_DECIMAL_REGEX) } ?: amountInput
                                 useSats -> new.filter { it.isDigit() }
-                                else -> new.takeIf { it.isEmpty() || it.matches(Regex("^\\d*\\.?\\d{0,8}$")) } ?: amountInput
+                                else -> new.takeIf { it.isEmpty() || it.matches(AmountInputPatterns.EIGHT_DECIMAL_REGEX) } ?: amountInput
                             }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -734,6 +761,8 @@ fun SparkTransferScreen(
                                 else -> "0.00000000"
                             },
                             color = TextTertiary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     },
                     suffix = if (conversionText != null) {
@@ -823,13 +852,13 @@ fun SparkTransferScreen(
                             text = stringResource(R.string.loc_a53b6469),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isMaxMode) SparkPurple else TextSecondary,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
                         )
                     }
                 }
 
                 if (reviewError != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = reviewError ?: "",
                         style = MaterialTheme.typography.bodySmall,
@@ -837,251 +866,274 @@ fun SparkTransferScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isPreparingReview && !isExecutingReview) {
-                                showAdvancedOptions = !showAdvancedOptions
-                            }
-                            .padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.loc_20a1d916),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Icon(
-                        imageVector = if (showAdvancedOptions) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription =
-                            if (showAdvancedOptions) {
-                                stringResource(R.string.loc_2d4a03c5)
-                            } else {
-                                stringResource(R.string.loc_f5276b4c)
-                            },
-                        tint = TextSecondary,
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = showAdvancedOptions,
-                    enter = expandVertically(),
-                    exit = shrinkVertically(),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .bringIntoViewRequester(advancedOptionsBringIntoViewRequester)
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                    ) {
-                        HorizontalDivider(color = BorderColor)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SparkSwapAdvancedToggleRow(
-                            label = stringResource(R.string.loc_ee7df965),
-                            checked = useCustomDestination,
-                            enabled = !isPreparingReview && !isExecutingReview,
-                            accentColor = toColor,
-                            onCheckedChange = { enabled ->
-                                useCustomDestination = enabled
-                                if (!enabled) {
-                                    customDestination = ""
-                                }
-                                reviewError = null
-                            },
-                        )
+                ExpandableSectionHeader(
+                    text = stringResource(R.string.loc_20a1d916),
+                    expanded = showAdvancedOptions,
+                    enabled = !isPreparingReview && !isExecutingReview,
+                    onClick = { showAdvancedOptions = !showAdvancedOptions },
+                    content = {
                         AnimatedVisibility(
-                            visible = useCustomDestination,
+                            visible = showAdvancedOptions,
                             enter = expandVertically(),
                             exit = shrinkVertically(),
                         ) {
-                            Column(modifier = Modifier.bringIntoViewRequester(customDestinationBringIntoViewRequester)) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                OutlinedTextField(
-                                    value = customDestination,
-                                    onValueChange = {
-                                        customDestination = it.trim()
+                            Column(
+                                modifier =
+                                    Modifier
+                                        .bringIntoViewRequester(advancedOptionsBringIntoViewRequester)
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                            ) {
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.loc_ee7df965),
+                                    checked = useCustomDestination,
+                                    enabled = !isPreparingReview && !isExecutingReview,
+                                    accentColor = toColor,
+                                    onCheckedChange = { enabled ->
+                                        useCustomDestination = enabled
+                                        if (!enabled) {
+                                            customDestination = ""
+                                        }
                                         reviewError = null
                                     },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp),
-                                    enabled = !isPreparingReview && !isExecutingReview,
-                                    placeholder = {
-                                        Text(
-                                            text = if (isLayer1ToSpark) sparkDepositAddressLabel else stringResource(R.string.loc_a18fd453),
-                                            color = TextTertiary,
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        ScanPasteIcons(
-                                            onScan = { showCustomDestinationQrScanner = true },
-                                            onPaste = { text ->
-                                                customDestination =
-                                                    when (val parsed = parseSendRecipient(text, context)) {
-                                                        is ParsedSendRecipient.Bitcoin -> parsed.address
-                                                        else -> text
-                                                    }
+                                )
+                                AnimatedVisibility(
+                                    visible = useCustomDestination,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(customDestinationBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        IbisTextField(
+                                            value = customDestination,
+                                            onValueChange = {
+                                                customDestination = it.trim()
                                                 reviewError = null
                                             },
-                                            tint = toColor,
-                                            scanContentDescription = stringResource(R.string.loc_59b2cdc5),
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
                                             enabled = !isPreparingReview && !isExecutingReview,
+                                            placeholder = {
+                                                Text(
+                                                    text = if (isLayer1ToSpark) sparkDepositAddressLabel else stringResource(R.string.loc_a18fd453),
+                                                    color = TextTertiary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                ScanPasteIcons(
+                                                    onScan = { showCustomDestinationQrScanner = true },
+                                                    onPaste = { text ->
+                                                        customDestination =
+                                                            when (val parsed = parseSendRecipient(text, context)) {
+                                                                is ParsedSendRecipient.Bitcoin -> parsed.address
+                                                                else -> text
+                                                            }
+                                                        reviewError = null
+                                                    },
+                                                    tint = toColor,
+                                                    scanContentDescription = stringResource(R.string.loc_59b2cdc5),
+                                                    enabled = !isPreparingReview && !isExecutingReview,
+                                                )
+                                            },
+                                            isError = destinationValidationError != null,
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors =
+                                                OutlinedTextFieldDefaults.colors(
+                                                    focusedBorderColor = if (destinationValidationError != null) ErrorRed else toColor,
+                                                    unfocusedBorderColor = if (destinationValidationError != null) ErrorRed else BorderColor,
+                                                    cursorColor = toColor,
+                                                    focusedTextColor = TextPrimary,
+                                                    unfocusedTextColor = TextPrimary,
+                                                ),
                                         )
-                                    },
-                                    isError = destinationValidationError != null,
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors =
-                                        OutlinedTextFieldDefaults.colors(
-                                            focusedBorderColor = if (destinationValidationError != null) ErrorRed else toColor,
-                                            unfocusedBorderColor = if (destinationValidationError != null) ErrorRed else BorderColor,
-                                            cursorColor = toColor,
-                                            focusedTextColor = TextPrimary,
-                                            unfocusedTextColor = TextPrimary,
-                                        ),
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = destinationValidationError ?: destinationOverrideHint,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (destinationValidationError != null) ErrorRed else TextSecondary,
-                                    modifier = Modifier.padding(start = 12.dp),
-                                )
-                            }
-                        }
-
-                        if (isLayer1ToSpark) {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SparkSwapAdvancedToggleRow(
-                                label = customFeeRateLabel,
-                                checked = useCustomFundingFeeRate,
-                                enabled = !isPreparingReview && !isExecutingReview,
-                                accentColor = Layer1Accent,
-                                onCheckedChange = { enabled ->
-                                    useCustomFundingFeeRate = enabled
-                                    if (!enabled) {
-                                        customFundingFeeRateInput = ""
-                                        customFundingFeeRate = defaultFundingFeeRate
-                                        customFundingFeeOptionName = FeeRateOption.HALF_HOUR.name
-                                    }
-                                    reviewError = null
-                                },
-                            )
-                            AnimatedVisibility(
-                                visible = useCustomFundingFeeRate,
-                                enter = expandVertically(),
-                                exit = shrinkVertically(),
-                            ) {
-                                Column(
-                                    modifier =
-                                        Modifier
-                                            .bringIntoViewRequester(customFeeBringIntoViewRequester)
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, top = 8.dp),
-                                ) {
-                                    FeeRateSection(
-                                        feeEstimationState = effectiveFeeEstimationState,
-                                        currentFeeRate = customFundingFeeRate,
-                                        minFeeRate = minFeeRate,
-                                        onFeeRateChange = {
-                                            customFundingFeeRate = it
-                                            reviewError = null
-                                        },
-                                        selectedOption = customFundingFeeOption,
-                                        onSelectedOptionChange = {
-                                            customFundingFeeOptionName = it.name
-                                        },
-                                        customFeeInput = customFundingFeeRateInput.takeIf { it.isNotBlank() },
-                                        onCustomFeeInputChange = {
-                                            customFundingFeeRateInput = it.orEmpty()
-                                        },
-                                        onRefreshFees = onRefreshBitcoinFees,
-                                        enabled = !isPreparingReview && !isExecutingReview,
-                                    )
-                                    fundingFeeRateValidationError?.let { error ->
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
-                                            text = error,
+                                            text = destinationValidationError ?: destinationOverrideHint,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = ErrorRed,
+                                            color = if (destinationValidationError != null) ErrorRed else TextSecondary,
+                                            modifier = Modifier.padding(start = 12.dp),
+                                        )
+                                    }
+                                }
+
+                                if (isLayer1ToSpark) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    AdvancedToggleRow(
+                                        label = customFeeRateLabel,
+                                        checked = useCustomFundingFeeRate,
+                                        enabled = !isPreparingReview && !isExecutingReview,
+                                        accentColor = Layer1Accent,
+                                        onCheckedChange = { enabled ->
+                                            useCustomFundingFeeRate = enabled
+                                            if (!enabled) {
+                                                customFundingFeeRateInput = ""
+                                                customFundingFeeRate = defaultFundingFeeRate
+                                                customFundingFeeOptionName = FeeRateOption.HALF_HOUR.name
+                                            }
+                                            reviewError = null
+                                        },
+                                    )
+                                    AnimatedVisibility(
+                                        visible = useCustomFundingFeeRate,
+                                        enter = expandVertically(),
+                                        exit = shrinkVertically(),
+                                    ) {
+                                        Column(
+                                            modifier =
+                                                Modifier
+                                                    .bringIntoViewRequester(customFeeBringIntoViewRequester)
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp, top = 4.dp),
+                                        ) {
+                                            FeeRateSection(
+                                                feeEstimationState = effectiveFeeEstimationState,
+                                                currentFeeRate = customFundingFeeRate,
+                                                minFeeRate = minFeeRate,
+                                                onFeeRateChange = {
+                                                    customFundingFeeRate = it
+                                                    reviewError = null
+                                                },
+                                                selectedOption = customFundingFeeOption,
+                                                onSelectedOptionChange = {
+                                                    customFundingFeeOptionName = it.name
+                                                },
+                                                customFeeInput = customFundingFeeRateInput.takeIf { it.isNotBlank() },
+                                                onCustomFeeInputChange = {
+                                                    customFundingFeeRateInput = it.orEmpty()
+                                                },
+                                                onRefreshFees = onRefreshBitcoinFees,
+                                                enabled = !isPreparingReview && !isExecutingReview,
+                                            )
+                                            fundingFeeRateValidationError?.let { error ->
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = error,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = ErrorRed,
+                                                )
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    AdvancedToggleRow(
+                                        label = customFeeRateLabel,
+                                        checked = useCustomWithdrawalFeeSpeed,
+                                        enabled = !isPreparingReview && !isExecutingReview,
+                                        accentColor = SparkPurple,
+                                        onCheckedChange = { enabled ->
+                                            useCustomWithdrawalFeeSpeed = enabled
+                                            if (!enabled) {
+                                                withdrawalFeeSpeed = SparkOnchainFeeSpeed.FAST
+                                                withdrawalFeeQuotes = emptyList()
+                                            }
+                                            reviewError = null
+                                        },
+                                    )
+                                    AnimatedVisibility(
+                                        visible = useCustomWithdrawalFeeSpeed,
+                                        enter = expandVertically(),
+                                        exit = shrinkVertically(),
+                                    ) {
+                                        SparkTransferOnchainFeeSpeedSection(
+                                            selectedSpeed = withdrawalFeeSpeed,
+                                            feeQuotes = withdrawalFeeQuotes,
+                                            isLoading = withdrawalFeeQuotesLoading,
+                                            privacyMode = privacyMode,
+                                            onSpeedSelected = { withdrawalFeeSpeed = it },
+                                            enabled = !isPreparingReview && !isExecutingReview,
+                                            modifier =
+                                                Modifier
+                                                    .bringIntoViewRequester(customFeeBringIntoViewRequester)
+                                                    .padding(start = 12.dp, top = 4.dp),
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AdvancedToggleRow(
+                                    label = stringResource(R.string.loc_cf667fec),
+                                    checked = showLabelField,
+                                    enabled = !isPreparingReview && !isExecutingReview,
+                                    accentColor = SparkPurple,
+                                    onCheckedChange = { enabled ->
+                                        showLabelField = enabled
+                                        if (!enabled) labelText = ""
+                                    },
+                                )
+                                AnimatedVisibility(
+                                    visible = showLabelField,
+                                    enter = expandVertically(),
+                                    exit = shrinkVertically(),
+                                ) {
+                                    Column(modifier = Modifier.bringIntoViewRequester(labelBringIntoViewRequester)) {
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        IbisTextField(
+                                            value = labelText,
+                                            onValueChange = { labelText = it },
+                                            modifier =
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 12.dp),
+                                            placeholder = {
+                                                Text(
+                                                    stringResource(R.string.loc_dde5d7d1),
+                                                    color = TextSecondary.copy(alpha = 0.5f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            singleLine = true,
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = IbisFieldDefaults.colors(SparkPurple),
+                                            enabled = !isPreparingReview && !isExecutingReview,
+                                            textStyle = MaterialTheme.typography.bodyMedium,
                                         )
                                     }
                                 }
                             }
-                        } else {
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SparkSwapAdvancedToggleRow(
-                                label = customFeeRateLabel,
-                                checked = useCustomWithdrawalFeeSpeed,
-                                enabled = !isPreparingReview && !isExecutingReview,
-                                accentColor = SparkPurple,
-                                onCheckedChange = { enabled ->
-                                    useCustomWithdrawalFeeSpeed = enabled
-                                    if (!enabled) {
-                                        withdrawalFeeSpeed = SparkOnchainFeeSpeed.FAST
-                                        withdrawalFeeQuotes = emptyList()
-                                    }
-                                    reviewError = null
-                                },
-                            )
-                            AnimatedVisibility(
-                                visible = useCustomWithdrawalFeeSpeed,
-                                enter = expandVertically(),
-                                exit = shrinkVertically(),
-                            ) {
-                                SparkTransferOnchainFeeSpeedSection(
-                                    selectedSpeed = withdrawalFeeSpeed,
-                                    feeQuotes = withdrawalFeeQuotes,
-                                    isLoading = withdrawalFeeQuotesLoading,
-                                    privacyMode = privacyMode,
-                                    onSpeedSelected = { withdrawalFeeSpeed = it },
-                                    enabled = !isPreparingReview && !isExecutingReview,
-                                    modifier =
-                                        Modifier
-                                            .bringIntoViewRequester(customFeeBringIntoViewRequester)
-                                            .padding(start = 12.dp, top = 8.dp),
-                                )
-                            }
                         }
-                    }
-                }
+                    },
+                )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                // 8dp on both sides of the line: above it after the Advanced row (or its
+                // expanded content), below it before the action area.
+                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(color = BorderColor)
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Button(
+                IbisPrimaryButton(
                     onClick = {
                         if (amountSats == null || amountSats <= 0L) {
-                            reviewError = "Enter an amount"
-                            return@Button
+                            reviewError = resources.getString(R.string.ark_enter_amount)
+                            return@IbisPrimaryButton
                         }
                         if (isCustomDestinationMissing) {
                             reviewError = enterDestinationAddressLabel
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (destinationValidationError != null) {
                             reviewError = destinationValidationError
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (fundingFeeRateValidationError != null) {
                             reviewError = fundingFeeRateValidationError
-                            return@Button
+                            return@IbisPrimaryButton
                         }
                         if (isLayer1ToSpark && requireCoinControl && selectedFundingSnapshot.isEmpty()) {
                             showCoinControl = true
-                            return@Button
+                            return@IbisPrimaryButton
                         }
-                        // Set synchronously (not inside launch): the button's
+                        // Set synchronously (not inside launch) - the button's
                         // enabled state derives from isPreparingReview, and a
                         // double-tap before the first coroutine runs would
                         // otherwise launch two preview coroutines.
-                        if (isPreparingReview) return@Button
+                        if (isPreparingReview) return@IbisPrimaryButton
                         isPreparingReview = true
                         scope.launch {
                             reviewError = null
@@ -1098,9 +1150,14 @@ fun SparkTransferScreen(
                                             fundingFeeRate,
                                             isMaxMode,
                                             fundingUtxos,
-                                        ) ?: throw IllegalStateException("Unable to prepare Layer 1 funding")
+                                        ) ?: throw IllegalStateException(
+                                            resources.getString(R.string.spark_transfer_funding_prepare_failed),
+                                        )
                                     if (dryRun.isError) {
-                                        throw IllegalStateException(dryRun.error ?: "Unable to prepare Layer 1 funding")
+                                        throw IllegalStateException(
+                                            dryRun.error
+                                                ?: resources.getString(R.string.spark_transfer_funding_prepare_failed),
+                                        )
                                     }
                                     if (isMaxMode && dryRun.recipientAmountSats > 0L) {
                                         amountInput =
@@ -1143,17 +1200,12 @@ fun SparkTransferScreen(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp),
                     enabled = canPrepareReview,
-                    shape = RoundedCornerShape(8.dp),
-                    colors =
-                        ButtonDefaults.buttonColors(
-                            containerColor = SparkPurple,
-                            disabledContainerColor = SparkPurple.copy(alpha = 0.3f),
-                        ),
+                    accentColor = SparkPurple,
                 ) {
                     if (isPreparingReview) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
-                            color = TextPrimary,
+                            color = SparkPurple,
                             strokeWidth = 2.dp,
                         )
                     } else {
@@ -1162,41 +1214,6 @@ fun SparkTransferScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SparkSwapAdvancedToggleRow(
-    label: String,
-    checked: Boolean,
-    enabled: Boolean,
-    accentColor: Color,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(36.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled) { onCheckedChange(!checked) },
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors =
-                CheckboxDefaults.colors(
-                    checkedColor = accentColor,
-                    uncheckedColor = TextSecondary,
-                ),
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (enabled) TextPrimary else TextSecondary.copy(alpha = 0.5f),
-        )
     }
 }
 
@@ -1219,10 +1236,10 @@ private fun SparkTransferOnchainFeeSpeedSection(
         Spacer(modifier = Modifier.height(6.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(1.dp),
+            horizontalArrangement = Arrangement.spacedBy(IbisSpacing.Md),
         ) {
             SparkTransferFeeTargetButton(
-                label = "~1 block",
+                label = pluralStringResource(R.plurals.fee_estimate_approx_blocks, 1, 1),
                 feeSats = feeQuotes.firstOrNull { it.speed == SparkOnchainFeeSpeed.FAST }?.feeSats,
                 isSelected = selectedSpeed == SparkOnchainFeeSpeed.FAST,
                 onClick = { onSpeedSelected(SparkOnchainFeeSpeed.FAST) },
@@ -1232,7 +1249,7 @@ private fun SparkTransferOnchainFeeSpeedSection(
                 modifier = Modifier.weight(1f),
             )
             SparkTransferFeeTargetButton(
-                label = "~3 blocks",
+                label = pluralStringResource(R.plurals.fee_estimate_approx_blocks, 3, 3),
                 feeSats = feeQuotes.firstOrNull { it.speed == SparkOnchainFeeSpeed.MEDIUM }?.feeSats,
                 isSelected = selectedSpeed == SparkOnchainFeeSpeed.MEDIUM,
                 onClick = { onSpeedSelected(SparkOnchainFeeSpeed.MEDIUM) },
@@ -1242,7 +1259,7 @@ private fun SparkTransferOnchainFeeSpeedSection(
                 modifier = Modifier.weight(1f),
             )
             SparkTransferFeeTargetButton(
-                label = "~6 blocks",
+                label = pluralStringResource(R.plurals.fee_estimate_approx_blocks, 6, 6),
                 feeSats = feeQuotes.firstOrNull { it.speed == SparkOnchainFeeSpeed.SLOW }?.feeSats,
                 isSelected = selectedSpeed == SparkOnchainFeeSpeed.SLOW,
                 onClick = { onSpeedSelected(SparkOnchainFeeSpeed.SLOW) },
@@ -1303,7 +1320,7 @@ private fun SparkTransferFeeTargetButton(
                 Text(
                     text = feeSats?.let {
                         if (privacyMode) HIDDEN else String.format(Locale.US, "%,d", it)
-                    } ?: "—",
+                    } ?: "-",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = textColor,
@@ -1342,6 +1359,7 @@ private fun LayerDirectionCard(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = DarkSurface),
+        border = BorderStroke(1.dp, BorderColor),
     ) {
         Column(
             modifier = Modifier
@@ -1349,11 +1367,23 @@ private fun LayerDirectionCard(
                 .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(text = label, style = MaterialTheme.typography.bodyMedium, color = TextTertiary)
+            Text(
+                text = label,
+                style = IbisText.rowMeta,
+                color = TextTertiary,
+            )
             Spacer(modifier = Modifier.height(6.dp))
-            Text(text = layer, style = MaterialTheme.typography.bodyLarge, color = accent)
+            Text(
+                text = layer,
+                style = IbisText.rowValue,
+                color = accent,
+            )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(text = asset, style = MaterialTheme.typography.bodySmall, color = accent.copy(alpha = 0.7f))
+            Text(
+                text = asset,
+                style = IbisText.rowSubtitle,
+                color = accent.copy(alpha = 0.7f),
+            )
         }
     }
 }
@@ -1400,39 +1430,37 @@ private fun SparkTransferReviewDialog(
 
     LaunchedEffect(addressesExpanded, orderId) {
         if (!addressesExpanded) return@LaunchedEffect
-        delay(180)
+        delay(180.milliseconds)
         addressesBringIntoViewRequester.bringIntoView()
     }
 
     LaunchedEffect(feesExpanded, orderId) {
         if (!feesExpanded) return@LaunchedEffect
-        delay(180)
+        delay(180.milliseconds)
         feesBringIntoViewRequester.bringIntoView()
     }
 
     ScrollableDialogSurface(
         onDismissRequest = onDismiss,
         containerColor = DarkCard,
-        contentPadding = PaddingValues(20.dp),
         actions = {
-            Button(
+            IbisPrimaryButton(
                 onClick = onConfirm,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp),
+                    .heightIn(min = 48.dp),
                 enabled = !isExecuting,
-                shape = RoundedCornerShape(8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = SparkPurple),
+                accentColor = SparkPurple,
             ) {
                 if (isExecuting) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color = TextPrimary,
+                        color = SparkPurple,
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(if (isExecuting) sendingSwapLabel else confirmSwapLabel, color = TextPrimary)
+                Text(if (isExecuting) sendingSwapLabel else confirmSwapLabel)
             }
             if (errorMessage != null) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -1444,7 +1472,7 @@ private fun SparkTransferReviewDialog(
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             HorizontalDivider(color = BorderColor)
             Spacer(modifier = Modifier.height(8.dp))
             IbisButton(
@@ -1533,7 +1561,7 @@ private fun SparkTransferReviewDialog(
                         color = TextTertiary,
                         modifier = Modifier
                             .background(DarkSurface)
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 12.dp),
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
@@ -1614,6 +1642,28 @@ private fun SparkTransferReviewDialog(
                             value = review.destinationAddress,
                             context = context,
                         )
+                        if (review is SparkTransferReview.Deposit &&
+                            review.dryRun.hasChange &&
+                            review.dryRun.changeSats > 0L
+                        ) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            ReviewRowSpark(
+                                label = changeLabel,
+                                value =
+                                    if (privacyMode) {
+                                        hidden
+                                    } else {
+                                        formatAmount(review.dryRun.changeSats.toULong(), useSats, includeUnit = true)
+                                    },
+                                valueSubtext =
+                                    reviewUsdText(
+                                        review.dryRun.changeSats,
+                                        btcPrice,
+                                        fiatCurrency,
+                                        privacyMode,
+                                    ),
+                            )
+                        }
                     }
                 }
             }
@@ -1688,19 +1738,12 @@ private fun SparkTransferReviewDialog(
                                     subtext = "≈ ${String.format(Locale.US, "%.1f", review.dryRun.effectiveFeeRate)} sat/vB",
                                     valueSubtext = reviewUsdText(review.dryRun.feeSats, btcPrice, fiatCurrency, privacyMode),
                                 )
-                                if (review.dryRun.hasChange) {
-                                    FeeRowSpark(
-                                        label = changeLabel,
-                                        value = if (privacyMode) hidden else formatAmount(review.dryRun.changeSats.toULong(), useSats, includeUnit = true),
-                                        valueSubtext = reviewUsdText(review.dryRun.changeSats, btcPrice, fiatCurrency, privacyMode),
-                                    )
-                                }
                             }
                             is SparkTransferReview.Withdrawal -> {
                                 FeeRowSpark(
                                     label = bitcoinWithdrawalFeeLabel,
                                     value = if (privacyMode) hidden else formatAmount((review.preview.feeSats ?: 0L).toULong(), useSats, includeUnit = true),
-                                    subtext = sparkWithdrawalMethodText(review.preview.method),
+                                    subtext = sparkWithdrawalMethodText(review.preview.method, context),
                                     valueSubtext = reviewUsdText(review.preview.feeSats ?: 0L, btcPrice, fiatCurrency, privacyMode),
                                 )
                             }
@@ -1781,7 +1824,7 @@ private fun RouteBadgeSpark(
 private fun AddressRowSpark(
     label: String,
     value: String,
-    context: android.content.Context,
+    context: Context,
 ) {
     val copyLabelContentDescription = stringResource(R.string.common_copy_with_label, label)
     Row(
@@ -1882,10 +1925,13 @@ private fun reviewUsdText(
     return formatFiat((amountSats / 100_000_000.0) * btcPrice, fiatCurrency)
 }
 
-private fun sparkWithdrawalMethodText(method: String): String =
+private fun sparkWithdrawalMethodText(method: String, context: Context): String =
     when {
-        method.contains("Bitcoin", ignoreCase = true) -> "On-chain Bitcoin payout"
-        method.contains("Bolt", ignoreCase = true) || method.contains("Lightning", ignoreCase = true) -> "Lightning payout"
-        method.contains("Spark", ignoreCase = true) -> "Spark transfer"
-        else -> "Spark withdrawal"
+        method.contains("Bitcoin", ignoreCase = true) ->
+            context.getString(R.string.spark_withdrawal_method_onchain)
+        method.contains("Bolt", ignoreCase = true) || method.contains("Lightning", ignoreCase = true) ->
+            context.getString(R.string.spark_withdrawal_method_lightning)
+        method.contains("Spark", ignoreCase = true) ->
+            context.getString(R.string.spark_withdrawal_method_spark)
+        else -> context.getString(R.string.spark_withdrawal_method_fallback)
     }

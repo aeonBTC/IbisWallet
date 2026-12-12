@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -41,11 +42,13 @@ import github.aeonbtc.ibiswallet.localization.ProvideLocalizedResources
 import github.aeonbtc.ibiswallet.ui.components.BalanceDateFormatDropdown
 import github.aeonbtc.ibiswallet.ui.components.IbisButton
 import github.aeonbtc.ibiswallet.ui.components.LanguageDropdown
+import github.aeonbtc.ibiswallet.ui.components.ThemeModeDropdown
 import github.aeonbtc.ibiswallet.ui.components.TypefaceDropdown
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
 import github.aeonbtc.ibiswallet.ui.theme.DarkCard
 import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
+import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextPrimary
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
@@ -53,6 +56,8 @@ import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 fun WelcomeDialog(
     currentAppLocale: AppLocale,
     onAppLocaleChange: (AppLocale) -> Unit,
+    currentThemeMode: String,
+    onThemeModeChange: (String) -> Unit,
     currentBalanceDateFormat: String,
     onBalanceDateFormatChange: (String) -> Unit,
     currentTypeface: String,
@@ -87,13 +92,13 @@ fun WelcomeDialog(
                         Modifier
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Image(
-                        painter = painterResource(id = R.drawable.ibis),
+                        painter = painterResource(id = R.drawable.ibis_flying),
                         contentDescription = stringResource(R.string.welcome_logo_content_description),
-                        modifier = Modifier.size(96.dp),
+                        modifier = Modifier.size(128.dp),
                     )
 
                     Spacer(Modifier.height(8.dp))
@@ -119,17 +124,6 @@ fun WelcomeDialog(
 
                     Spacer(Modifier.height(12.dp))
 
-                    Text(
-                        text = stringResource(R.string.welcome_menu_prompt),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        textAlign = TextAlign.Center,
-                        lineHeight = 16.sp,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    Spacer(Modifier.height(12.dp))
-
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
@@ -140,13 +134,20 @@ fun WelcomeDialog(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(IbisSpacing.RowStandard),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             WelcomePreferenceRow(label = stringResource(R.string.settings_language_title)) {
                                 LanguageDropdown(
                                     currentLocale = currentAppLocale,
                                     onLocaleSelected = onAppLocaleChange,
+                                    dense = true,
+                                )
+                            }
+                            WelcomePreferenceRow(label = stringResource(R.string.settings_theme_title)) {
+                                ThemeModeDropdown(
+                                    currentThemeMode = currentThemeMode,
+                                    onThemeModeSelected = onThemeModeChange,
                                     dense = true,
                                 )
                             }
@@ -192,14 +193,14 @@ fun WelcomeDialog(
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(8.dp))
 
                     IbisButton(
                         onClick = { onDismiss(appUpdateCheckEnabled) },
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .height(48.dp),
+                                .heightIn(min = 48.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.welcome_continue),
