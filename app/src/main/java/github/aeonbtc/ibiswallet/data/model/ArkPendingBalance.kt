@@ -12,7 +12,7 @@ enum class ArkPendingKind {
     /** Sats held by an in-flight offboard before its tx is on the network. */
     OFFBOARD,
 
-    /** More than one bucket is non-zero: show a neutral label. */
+    /** More than one bucket is non-zero - show a neutral label. */
     MIXED,
 }
 

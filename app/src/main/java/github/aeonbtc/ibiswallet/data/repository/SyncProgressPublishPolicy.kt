@@ -12,7 +12,7 @@ internal object SyncProgressPublishPolicy {
         throttleMs: Long = THROTTLE_MS,
         throttleScripts: Long = THROTTLE_SCRIPTS,
     ): Boolean {
-        val isBoundary = current <= 1UL || (total > 0UL && current >= total)
+        val isBoundary = current <= 1UL || total in 1UL..current
         val isCountTick = current > 0UL && current % throttleScripts.toULong() == 0UL
         val isTimeTick = nowElapsedMs - lastPublishElapsedMs >= throttleMs
         return isBoundary || isCountTick || isTimeTick

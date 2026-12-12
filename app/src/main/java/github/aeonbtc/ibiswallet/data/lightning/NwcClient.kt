@@ -11,6 +11,8 @@ import github.aeonbtc.ibiswallet.data.model.LightningNodePayment
 import github.aeonbtc.ibiswallet.data.model.LightningNodePaymentDirection
 import github.aeonbtc.ibiswallet.data.model.LightningNodePaymentResult
 import github.aeonbtc.ibiswallet.data.model.LightningNodePaymentStatus
+import github.aeonbtc.ibiswallet.util.sha256
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,7 +31,6 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -221,7 +222,7 @@ class NwcClient : LightningNodeBackend {
                     if (amountSats != null && amountSats > 0) {
                         put("amount", amountSats * 1000L)
                     }
-                    // Memo only when user explicitly set one — never default.
+                    // Memo only when user explicitly set one - never default.
                     description?.trim()?.takeIf { it.isNotBlank() }?.let { put("description", it) }
                     put("expiry", 3600)
                 }
@@ -322,10 +323,11 @@ class NwcClient : LightningNodeBackend {
                 val err = result.opt("error")
                 val msg =
                     when (err) {
+                        null -> ""
                         is JSONObject ->
                             err.optString("message").ifBlank { err.optString("code") }
                         is String -> err
-                        else -> err?.toString().orEmpty()
+                        else -> err.toString()
                     }
                 throw IllegalStateException(msg.ifBlank { "Payment failed" })
             }
@@ -404,10 +406,10 @@ class NwcClient : LightningNodeBackend {
         var lastError: Exception? = null
         for (relay in uri.relays) {
             try {
-                // Prefer withTimeoutOrNull over withTimeout: TimeoutCancellationException
+                // Prefer withTimeoutOrNull over withTimeout - TimeoutCancellationException
                 // is a CancellationException and was escaping the test path without a UI error.
                 val result =
-                    withTimeoutOrNull(REQUEST_TIMEOUT_MS) {
+                    withTimeoutOrNull(REQUEST_TIMEOUT_MS.milliseconds) {
                         sendAndAwaitResponse(
                             relayUrl = relay,
                             event = event,
@@ -432,13 +434,13 @@ class NwcClient : LightningNodeBackend {
                 }
                 lastError =
                     IllegalStateException(
-                        "${shortRelay(relay)}: ${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}",
+                        "${shortRelay(relay)} - ${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}",
                         e,
                     )
             }
         }
         throw lastError
-            ?: IllegalStateException("All NWC relays failed — check URI, relay reachability, and Tor if enabled")
+            ?: IllegalStateException("All NWC relays failed - check URI, relay reachability, and Tor if enabled")
     }
 
     private suspend fun sendAndAwaitResponse(
@@ -489,7 +491,7 @@ class NwcClient : LightningNodeBackend {
                                 if (arr.length() < 3) return
                                 val eventObj = arr.optJSONObject(2) ?: return
                                 if (!isAuthenticNwcResponse(eventObj, walletPubkey, eventId)) return
-                                // Replay guard: a captured authentic response must not
+                                // Replay guard - a captured authentic response must not
                                 // complete two requests.
                                 val responseId = eventObj.optString("id")
                                 if (responseId.isBlank() || !markResponseIdSeen(responseId)) return
@@ -514,7 +516,7 @@ class NwcClient : LightningNodeBackend {
                                             ?: "NWC error"
                                     deferred.completeExceptionally(
                                         IllegalStateException(
-                                            if (code.isNotBlank()) "$code: $message" else message,
+                                            if (code.isNotBlank()) "$code - $message" else message,
                                         ),
                                     )
                                     webSocket.close(1000, null)
@@ -552,7 +554,7 @@ class NwcClient : LightningNodeBackend {
                                 append(t.message?.ifBlank { null } ?: t.javaClass.simpleName)
                                 if (code != null) append(" (HTTP $code)")
                             }
-                        deferred.completeExceptionally(IOException("WebSocket failed: $detail", t))
+                        deferred.completeExceptionally(IOException("WebSocket failed - $detail", t))
                     }
                 }
             }
@@ -589,7 +591,7 @@ class NwcClient : LightningNodeBackend {
                 ),
             )
             builder.dns { hostname ->
-                // Tor path: never resolve locally. The placeholder address forces
+                // Tor path - never resolve locally. The placeholder address forces
                 // OkHttp through the SOCKS proxy above, which resolves the relay
                 // hostname inside Tor (equivalent to SocksProxyHostnameDns).
                 listOf(InetAddress.getByAddress(hostname, byteArrayOf(0, 0, 0, 0)))
@@ -636,7 +638,7 @@ class NwcClient : LightningNodeBackend {
             if (!pubkey.equals(walletPubkey, ignoreCase = true)) return false
             val createdAt = eventObj.optLong("created_at", 0L)
             val now = System.currentTimeMillis() / 1000L
-            // Tight replay window with explicit future-skew reject: future-dated
+            // Tight replay window with explicit future-skew reject - future-dated
             // responses must not be accepted (abs() would allow them).
             if (createdAt <= 0L) return false
             if (createdAt > now + RESPONSE_MAX_FUTURE_SKEW_SECONDS) return false
@@ -747,7 +749,7 @@ class NwcClient : LightningNodeBackend {
         /**
          * Prefer NIP-44 (modern wallets). Legacy NIP-04 payloads of the form
          * `base64?iv=base64` are only attempted when [allowLegacyNip04Fallback]
-         * is explicitly enabled — otherwise a decrypt failure is surfaced as
+         * is explicitly enabled - otherwise a decrypt failure is surfaced as
          * NIP-44-only so relays cannot silently downgrade encryption.
          */
         private fun decryptNwcContent(
@@ -761,7 +763,7 @@ class NwcClient : LightningNodeBackend {
                 }.exceptionOrNull()
             if (!allowLegacyNip04Fallback) {
                 throw IllegalStateException(
-                    "NIP-44 decrypt failed and legacy NIP-04 fallback is disabled: ${nip44Error?.message ?: "failed"}",
+                    "NIP-44 decrypt failed and legacy NIP-04 fallback is disabled - ${nip44Error?.message ?: "failed"}",
                     nip44Error,
                 )
             }
@@ -769,7 +771,7 @@ class NwcClient : LightningNodeBackend {
                 nip04Decrypt(payload, privateKey, senderPubkeyHex)
             }.getOrElse { nip04Error ->
                 throw IllegalStateException(
-                    "NIP-44: ${nip44Error?.message ?: "failed"}; NIP-04: ${nip04Error.message}",
+                    "NIP-44 - ${nip44Error?.message ?: "failed"}; NIP-04 - ${nip04Error.message}",
                     nip04Error,
                 )
             }
@@ -813,9 +815,9 @@ class NwcClient : LightningNodeBackend {
             tags: JSONArray,
             content: String,
         ): String {
-            // NIP-01: id = sha256 of UTF-8 of the JSON array
+            // NIP-01 - id = sha256 of UTF-8 of the JSON array
             // [0, pubkey, created_at, kind, tags, content]
-            // Must match standard JSON (NO org.json slash-escaping: "/" -> "\/"), or relays
+            // Must match standard JSON (NO org.json slash-escaping - "/" -> "\/"), or relays
             // recompute a different id and reject with "bad event id".
             val serialized =
                 buildString {
@@ -883,7 +885,7 @@ class NwcClient : LightningNodeBackend {
             privateKey: ECKey,
         ): String {
             // NIP-01 uses BIP-340 Schnorr. If bitcoinj cannot schnorr-sign, fall back is not accepted by relays.
-            // Use deterministic ECDSA as last resort is incorrect for Nostr — implement schnorr via tagged hash.
+            // Use deterministic ECDSA as last resort is incorrect for Nostr - implement schnorr via tagged hash.
             return schnorrSign(hexToBytes(eventIdHex), privateKey)
         }
 
@@ -961,18 +963,7 @@ class NwcClient : LightningNodeBackend {
             }
         }
 
-        private fun sha256(data: ByteArray): ByteArray =
-            MessageDigest.getInstance("SHA-256").digest(data)
-
         private fun sha256Hex(data: ByteArray): String = bytesToHex(sha256(data))
-
-        private fun hexToBytes(hex: String): ByteArray {
-            val clean = hex.removePrefix("0x")
-            require(clean.length % 2 == 0)
-            return ByteArray(clean.length / 2) { i ->
-                clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
-            }
-        }
 
         private fun bytesToHex(bytes: ByteArray): String =
             bytes.joinToString("") { "%02x".format(it) }

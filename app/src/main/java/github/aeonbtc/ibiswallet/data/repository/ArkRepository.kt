@@ -2,27 +2,37 @@ package github.aeonbtc.ibiswallet.data.repository
 
 import android.content.Context
 import android.net.Uri
-import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.core.net.toUri
 import github.aeonbtc.ibiswallet.BuildConfig
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.data.local.ArkExitPlanStorage
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.ArkAutoDbBackupInfo
+import github.aeonbtc.ibiswallet.data.model.ArkBoardFunding
 import github.aeonbtc.ibiswallet.data.model.ArkDefaults
 import github.aeonbtc.ibiswallet.data.model.ArkEvent
 import github.aeonbtc.ibiswallet.data.model.ArkEmergencyExitFeeQuote
 import github.aeonbtc.ibiswallet.data.model.ArkExitClaimHistory
 import github.aeonbtc.ibiswallet.data.model.ArkExitProgress
+import github.aeonbtc.ibiswallet.data.model.ArkExitTransaction
 import github.aeonbtc.ibiswallet.data.model.ArkExitVtxo
 import github.aeonbtc.ibiswallet.data.model.ArkLifecycleState
+import github.aeonbtc.ibiswallet.data.model.ArkMailboxRescanSnapshot
 import github.aeonbtc.ibiswallet.data.model.ArkMovement
 import github.aeonbtc.ibiswallet.data.model.ArkOnchainUtxo
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedExit
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedExitPackage
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedExitPlan
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedExitStatus
+import github.aeonbtc.ibiswallet.data.model.ArkPresignedWave
 import github.aeonbtc.ibiswallet.data.model.ArkPendingClaim
 import github.aeonbtc.ibiswallet.data.model.ArkReceiveKind
 import github.aeonbtc.ibiswallet.data.model.ArkReceiveState
 import github.aeonbtc.ibiswallet.data.model.ArkRefreshParticipation
 import github.aeonbtc.ibiswallet.data.model.ArkRecoveredOnchainDeposit
+import github.aeonbtc.ibiswallet.data.model.ArkRemainingExit
+import github.aeonbtc.ibiswallet.data.model.ArkRemainingExitTransactions
 import github.aeonbtc.ibiswallet.data.model.ArkSendState
 import github.aeonbtc.ibiswallet.data.model.ArkServerConfig
 import github.aeonbtc.ibiswallet.data.model.ArkTransferState
@@ -44,15 +54,17 @@ import github.aeonbtc.ibiswallet.util.ElectrumSeedUtil
 import github.aeonbtc.ibiswallet.util.InputLimits
 import github.aeonbtc.ibiswallet.util.stringWithLimit
 import github.aeonbtc.ibiswallet.util.LightningKind
+import github.aeonbtc.ibiswallet.util.MoneyBadgerMerchantQr
 import github.aeonbtc.ibiswallet.util.ParsedSendRecipient
 import github.aeonbtc.ibiswallet.util.PreferIpv4Dns
 import github.aeonbtc.ibiswallet.util.SecureLog
 import github.aeonbtc.ibiswallet.util.SilentPayment
 import github.aeonbtc.ibiswallet.util.isLightningAddressPayment
 import github.aeonbtc.ibiswallet.util.parseSendRecipient
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -61,7 +73,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -72,7 +84,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -80,8 +94,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.bitcoindevkit.Psbt
 import org.bitcoindevkit.Transaction
+import org.json.JSONArray
+import org.json.JSONObject
 import tech.second.bark.notificationsFlow
 import uniffi.bark.AddressWithIndex
+import uniffi.bark.AutoRefreshStrategy
 import uniffi.bark.Config
 import uniffi.bark.ExitCancelFailure
 import uniffi.bark.ExitState
@@ -91,8 +108,12 @@ import uniffi.bark.LightningSendStatus
 import uniffi.bark.Movement
 import uniffi.bark.Network
 import uniffi.bark.OnchainWallet
+import uniffi.bark.PresignedExitStatus
+import uniffi.bark.PresignedExits
+import uniffi.bark.RecoveryBucket
 import uniffi.bark.RecoveryReport
 import uniffi.bark.RecoveryStatus
+import uniffi.bark.RemainingExitTransactions
 import uniffi.bark.RoundFlowKind
 import uniffi.bark.Vtxo
 import uniffi.bark.VtxoLockHolder
@@ -100,7 +121,9 @@ import uniffi.bark.VtxoState
 import uniffi.bark.Wallet
 import uniffi.bark.WalletNotification
 import uniffi.bark.WalletOpenArgs
+import uniffi.bark.decodeBolt11Invoice
 import uniffi.bark.validateArkAddress
+import uniffi.bark.walletExists
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Instant
@@ -112,18 +135,18 @@ import uniffi.bark.Exception as BarkException
 
 /** Seed-binding verdict for a cached Ark receive address (see ArkRepository resolve path). */
 internal enum class ArkAddressSeedBinding {
-    /** Bound fingerprint matches the loaded wallet: safe to display. */
+    /** Bound fingerprint matches the loaded wallet - safe to display. */
     MATCH,
-    /** No binding recorded (pre-recording install): adopt live binding. */
+    /** No binding recorded (pre-recording install) - adopt live binding. */
     ADOPT,
-    /** Live fingerprint unavailable (offline): cannot verify, fail open. */
+    /** Live fingerprint unavailable (offline) - cannot verify, fail open. */
     UNVERIFIED,
-    /** Bound to a different seed: must never display, mint fresh. */
+    /** Bound to a different seed - must never display, mint fresh. */
     MISMATCH,
 }
 
 /**
- * Ark (Bark) L2 repository — mainnet only.
+ * Ark (Bark) L2 repository - mainnet only.
  *
  * Owns one Bark [Wallet] for the active Ibis wallet. Seed material stays in
  * memory only while the wallet is loaded; smoke credentials are never logged.
@@ -137,18 +160,25 @@ class ArkRepository(
     private val exitOperationMutex = Mutex()
     private val checkpointedExitIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val checkpointPendingExitIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** Board txids already probed for a manual (two-tx) board pairing - one fetch each. */
+    private val probedManualBoardTxids = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val nativeOperations = ArkNativeOperations()
     private val sessionOperationMutex = Mutex()
     private class SessionOperation(val owner: Wallet) :
         kotlin.coroutines.AbstractCoroutineContextElement(Key) {
         companion object Key : kotlin.coroutines.CoroutineContext.Key<SessionOperation>
     }
+
+    /** A user action could not obtain the Ark session lock within its budget. */
+    private class ArkSessionBusyException(message: String) : Exception(message)
     private val verifiedReceiveWallets = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** Normalized addresses proven to derive from the loaded wallet's seed. */
+    private val verifiedReceiveAddresses = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val retiringJobs = java.util.concurrent.ConcurrentHashMap<Wallet, List<Job>>()
     @Volatile private var sessionRetiring = false
     @Volatile private var exitStateUnknown = false
 
-    private val eventRefreshScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val eventRefreshScheduled = AtomicBoolean(false)
 
     private val movementMetadataCache =
         object : LinkedHashMap<String, ParsedMovementMetadata>(128, 0.75f, true) {
@@ -168,22 +198,36 @@ class ArkRepository(
      * A wallet switch, reload, or DB import retires the current session for a
      * bounded window. A user action that lands in that window must wait for it
      * to settle (or run in the "not loaded" context) instead of failing the
-     * session invariant — that race used to abort the process (tapping Send
+     * session invariant - that race used to abort the process (tapping Send
      * during a wallet switch). Transient retiral is waited out; a genuinely
      * empty session runs [block] with no wallet so callers surface their own
      * error.
      */
-    private suspend fun <T> withArkContext(block: suspend CoroutineScope.() -> T): T {
+    private suspend fun <T> withArkContext(
+        /** Bound only the session-lock wait; native work can run once acquired. */
+        maxWaitMs: Long? = null,
+        block: suspend CoroutineScope.() -> T,
+    ): T {
         var retries = 0
+        val startedAtNs = System.nanoTime()
         while (true) {
+            if (
+                maxWaitMs != null &&
+                (System.nanoTime() - startedAtNs) / 1_000_000 >= maxWaitMs
+            ) {
+                throw ArkSessionBusyException(localizedString(R.string.ark_error_session_busy))
+            }
             val state = mutex.withLock { wallet to sessionRetiring }
             val owner = state.first
             if (state.second) {
-                awaitSessionNotRetiring()
+                // A caller-supplied bound must cover the retiring wait too. Without
+                // this, a wedged open (mailbox/on-chain scan) made Send/refresh wait
+                // past their timeout indefinitely.
+                awaitSessionNotRetiring(maxWaitMs = maxWaitMs, startedAtNs = startedAtNs)
                 continue
             }
             if (owner == null) {
-                // No live session: run degraded so the caller can publish
+                // No live session - run degraded so the caller can publish
                 // "wallet not loaded" instead of crashing.
                 return withContext(Dispatchers.IO) { block() }
             }
@@ -191,11 +235,35 @@ class ArkRepository(
                 return nativeOperations.run(owner) { withContext(Dispatchers.IO, block) }
             }
             try {
-                sessionOperationMutex.withLock {
-                    if (mutex.withLock { wallet === owner && !sessionRetiring }) {
-                        return nativeOperations.run(owner) {
-                            withContext(Dispatchers.IO + SessionOperation(owner), block)
+                if (maxWaitMs == null) {
+                    sessionOperationMutex.withLock {
+                        if (mutex.withLock { wallet === owner && !sessionRetiring }) {
+                            return nativeOperations.run(owner) {
+                                withContext(Dispatchers.IO + SessionOperation(owner), block)
+                            }
                         }
+                    }
+                } else {
+                    // Acquire the lock separately so a timeout cancels the wait,
+                    // not a running native call. Native work proceeds after it.
+                    val remaining =
+                        maxWaitMs - (System.nanoTime() - startedAtNs) / 1_000_000
+                    if (remaining <= 0L) {
+                        throw ArkSessionBusyException(localizedString(R.string.ark_error_session_busy))
+                    }
+                    val acquired =
+                        withTimeoutOrNull(remaining) { sessionOperationMutex.lock() }
+                    if (acquired == null) {
+                        throw ArkSessionBusyException(localizedString(R.string.ark_error_session_busy))
+                    }
+                    try {
+                        if (mutex.withLock { wallet === owner && !sessionRetiring }) {
+                            return nativeOperations.run(owner) {
+                                withContext(Dispatchers.IO + SessionOperation(owner), block)
+                            }
+                        }
+                    } finally {
+                        sessionOperationMutex.unlock()
                     }
                 }
             } catch (e: IllegalStateException) {
@@ -204,7 +272,7 @@ class ArkRepository(
                 if (!isSessionRetiringError(e) || ++retries > ARK_SESSION_MAX_RETRIES) throw e
                 continue
             }
-            // Session changed while waiting for the serialization lock: retry
+            // Session changed while waiting for the serialization lock - retry
             // against the new state rather than failing the caller.
             if (++retries > ARK_SESSION_MAX_RETRIES) {
                 throw IllegalStateException(localizedString(R.string.ark_error_wallet_not_loaded))
@@ -220,15 +288,22 @@ class ArkRepository(
     }
 
     /** Wait until a retiring session has been torn down or replaced. */
-    private suspend fun awaitSessionNotRetiring() {
-        val startedAt = System.nanoTime()
+    private suspend fun awaitSessionNotRetiring(
+        maxWaitMs: Long? = null,
+        startedAtNs: Long = System.nanoTime(),
+    ) {
         var warned = false
         while (mutex.withLock { sessionRetiring }) {
-            if (!warned && (System.nanoTime() - startedAt) / 1_000_000 >= 5_000L) {
+            if (maxWaitMs != null &&
+                (System.nanoTime() - startedAtNs) / 1_000_000 >= maxWaitMs
+            ) {
+                throw ArkSessionBusyException(localizedString(R.string.ark_error_session_busy))
+            }
+            if (!warned && (System.nanoTime() - startedAtNs) / 1_000_000 >= 5_000L) {
                 warned = true
                 SecureLog.w(TAG, "Ark session still retiring; deferring the requested operation")
             }
-            delay(ARK_SESSION_SETTLE_POLL_MS)
+            delay(ARK_SESSION_SETTLE_POLL_MS.milliseconds)
         }
     }
 
@@ -255,10 +330,17 @@ class ArkRepository(
     ): String =
         AppLocale.createLocalizedContext(context.applicationContext, secureStorage.getAppLocale())
             .getString(id, *formatArgs)
+
+    private fun localizedQuantityString(
+        id: Int,
+        quantity: Int,
+        vararg formatArgs: Any,
+    ): String =
+        AppLocale.createLocalizedContext(context.applicationContext, secureStorage.getAppLocale())
+            .resources.getQuantityString(id, quantity, *formatArgs)
     private val eventScope = CoroutineScope(SupervisorJob() + Dispatchers.IO +
         CoroutineExceptionHandler { _, error ->
-            SecureLog.w(TAG, "Ark background operation failed: ${publicError(error)}")
-            _events.tryEmit(ArkEvent.MailboxRecoveryFailed(publicError(error), supported = true))
+            SecureLog.w(TAG, "Ark background operation failed - ${publicError(error)}")
         })
     /** Active loopback→Tor relay when Esplora is .onion (env proxies don't reach Bark FFI). */
     private var esploraTorRelay: EsploraTorRelay? = null
@@ -273,9 +355,11 @@ class ArkRepository(
     private val _sendState = MutableStateFlow<ArkSendState>(ArkSendState.Idle)
     val sendState: StateFlow<ArkSendState> = _sendState.asStateFlow()
     private val sendInFlight = AtomicBoolean(false)
-    /** Single-tx board build/register/broadcast window — must not be wiped. */
+    /** A send preview is building - background maintenance yields instead of holding the session lock. */
+    private val previewInFlight = AtomicBoolean(false)
+    /** Single-tx board build/register/broadcast window - must not be wiped. */
     @Volatile private var boardInFlight = false
-    /** Bark on-chain recovery sweep — must not be wiped mid-flight. */
+    /** Bark on-chain recovery sweep - must not be wiped mid-flight. */
     @Volatile private var onchainRecoverInFlight = false
 
     private val _receiveState = MutableStateFlow<ArkReceiveState>(ArkReceiveState.Idle)
@@ -295,10 +379,35 @@ class ArkRepository(
     private val _mailboxRescanBlocked = MutableStateFlow(false)
     val mailboxRescanBlocked: StateFlow<Boolean> = _mailboxRescanBlocked.asStateFlow()
 
+    /** Last mailbox rescan result, persisted per wallet (Manage VTXOs card). */
+    private val _lastMailboxRescan = MutableStateFlow<ArkMailboxRescanSnapshot?>(null)
+    val lastMailboxRescan: StateFlow<ArkMailboxRescanSnapshot?> =
+        _lastMailboxRescan.asStateFlow()
+
     private val _emergencyExitFeeQuote = MutableStateFlow<ArkEmergencyExitFeeQuote?>(null)
     val emergencyExitFeeQuote: StateFlow<ArkEmergencyExitFeeQuote?> = _emergencyExitFeeQuote.asStateFlow()
     private var emergencyExitFeeQuoteJob: Job? = null
     private val exitQuoteGeneration = AtomicLong(0L)
+
+    /**
+     * Read-only view of the exit transactions Bark still needs confirmed. Never
+     * persisted and never touches [_lifecycleState] - the exit card renders it
+     * as an inspectable list beside the live exit status.
+     */
+    private val _remainingExitTransactions = MutableStateFlow<ArkRemainingExitTransactions?>(null)
+    val remainingExitTransactions: StateFlow<ArkRemainingExitTransactions?> =
+        _remainingExitTransactions.asStateFlow()
+    private var remainingExitTransactionsJob: Job? = null
+
+    /**
+     * Presigned emergency-exit plan (`Wallet.presignEmergencyExit`, bark
+     * 0.8.1+). Persisted per wallet so it survives a restart - it is the
+     * cold-storage escape hatch for when the ASP or the app cannot drive the
+     * exit flow. Regenerate after any wallet activity.
+     */
+    private val _presignedExitPlan = MutableStateFlow<ArkPresignedExitPlan?>(null)
+    val presignedExitPlan: StateFlow<ArkPresignedExitPlan?> = _presignedExitPlan.asStateFlow()
+    private var presignExitJob: Job? = null
 
     private val _events = MutableSharedFlow<ArkEvent>(extraBufferCapacity = 8)
     val events: SharedFlow<ArkEvent> = _events.asSharedFlow()
@@ -328,7 +437,7 @@ class ArkRepository(
     @Volatile
     private var onchainWallet: OnchainWallet? = null
     private var notificationJob: Job? = null
-    /** Bark wallet [notificationJob] collects on — used to join that job before disposing its handle. */
+    /** Bark wallet [notificationJob] collects on - used to join that job before disposing its handle. */
     @Volatile
     private var notificationWallet: Wallet? = null
     /** Retroactive / deferred board attempts after L1→Ark funding. */
@@ -336,7 +445,6 @@ class ArkRepository(
     @Volatile private var autoRefreshJob: Job? = null
     private var trackedRefreshRoundId: UInt? = null
     private var trackedRefreshScheduledHeight: Int? = null
-    private var trackedRefreshAutomatic: Boolean = false
     private var trackedRefreshVtxoIds: List<String> = emptyList()
     private val refreshParticipations = linkedMapOf<String, ArkRefreshParticipation>()
 
@@ -381,7 +489,7 @@ class ArkRepository(
 
     /**
      * VTXO ids currently locked by a submitted refresh round (tracker + published
-     * state). Unilateral exit must refuse these — same rule as re-refresh.
+     * state). Unilateral exit must refuse these - same rule as re-refresh.
      */
     private fun pendingRefreshVtxoIdsSnapshot(): Set<String> =
         (trackedRefreshVtxoIds + _arkState.value.pendingRefreshVtxoIds)
@@ -390,13 +498,11 @@ class ArkRepository(
             .toSet()
 
     private var autoDbBackupJob: Job? = null
-    /** Post-open ASP/chain sync — cancelled+joined on unload so DB import is not blocked. */
+    /** Post-open ASP/chain sync - cancelled+joined on unload so DB import is not blocked. */
     private var postOpenSyncJob: Job? = null
     @Volatile private var manualRefreshJob: Job? = null
     /** Exited ids from the last seed-mailbox report; reconciled against live exits every refresh. */
     private var lastMailboxExitedIds: List<String> = emptyList()
-    /** One non-destructive sidecar attempt per session for a DB with no scan marker. */
-    private var unmarkedDbRescanAttemptedWalletId: String? = null
     private val autoDbBackupRunning = AtomicBoolean(false)
     /** Nested user-visible hydrates (load / pull-to-refresh). Background paints must not touch this. */
     private val syncSpinner = ArkSyncSpinner()
@@ -421,12 +527,12 @@ class ArkRepository(
     /** bark 0.8.0 movement id returned by arkoor sends/offboards; preferred over heuristic matching. */
     private var pendingSendMovementId: Int? = null
     /**
-     * Failed-send tombstones: Bark can leave a pending movement row behind even
+     * Failed-send tombstones - Bark can leave a pending movement row behind even
      * when a send throws (e.g. bad/stale VTXO input rejected as "not spendable").
      * Without this, the post-failure `refreshStateLocked(sync = true)` paints the
      * phantom as Pending and the movement journal preserves it forever. Timeout /
      * unknown-settlement Lightning paths never record here (the pay may still
-     * settle) — only the generic catch for definitive failures does. Entries
+     * settle) - only the generic catch for definitive failures does. Entries
      * live in memory + encrypted prefs (purged from journal/cache on record) and
      * expire after [FAILED_SEND_TOMBSTONE_TTL_MS].
      */
@@ -449,28 +555,18 @@ class ArkRepository(
     /**
      * Consecutive Bark transport failures (sync/hydrate). Bark has no liveness
      * callback and every call site swallows errors, so this streak is the only
-     * disconnect detector — see [noteTransportResult].
+     * disconnect detector - see [noteTransportResult].
      */
     private var arkTransportFailureStreak: Int = 0
-    /** Wallet id that already ran a cross-device drift rescan this session (one-shot). */
-    private var crossDeviceDriftRescanWalletId: String? = null
-    /**
-     * Wallet id owed a mailbox rescan: a wipe was due but blocked by in-flight
-     * activity, so the skeleton DB stayed live with an ineffective scan.
-     * Retried via forceMailbox reopen once activity settles (see hydrate tail).
-     */
-    private var mailboxRescanOwedWalletId: String? = null
-    private var mailboxRescanOwedAtMs: Long = 0L
-    /** Consecutive stale-input send failures (server rejects our inputs as spent). */
-    private var staleInputFailureStreak: Int = 0
-    /** Monotonic ms of the last automatic mailbox rescan (cooldown-gated). */
-    private var lastForcedRescanElapsedMs: Long = 0L
     private var lastAutoRefreshAttemptMs: Long = 0L
     /** When true, next auto-refresh wait uses [AUTO_REFRESH_FAILURE_RETRY_MS] instead of full cooldown. */
     private var lastAutoRefreshFailed: Boolean = false
     private var lastExitFeeRateSatPerVb: Long = 0L
     private var lastKnownChainTipHeight: Int? = null
     private var lastTipFetchMs: Long = 0L
+    /** Esplora's own tip - the chain view that serves tx status/confirmation depth. */
+    private var lastEsploraTipHeight: Int? = null
+    private var lastEsploraTipFetchMs: Long = 0L
     /** Monotonic generation so a timed-out prior load cannot overwrite a newer wallet. */
     private val loadGeneration = AtomicLong(0L)
     /** True when the last [Wallet.open] was expected to run a seed-mailbox scan. */
@@ -482,15 +578,15 @@ class ArkRepository(
      */
     private var aspHydratedWalletId: String? = null
     /**
-     * Per-wallet Bark working dir under `cacheDir/ark-session/<walletId>`.
-     * Reused across process death when the OS keeps cache; wiped on wallet delete / auto-wipe.
-     * Never under filesDir — external SAF arkdb backups remain the only user-owned durable copy.
+     * Per-wallet Bark working dir under `filesDir/ark-session/<walletId>`.
+     * Durable across cache eviction and process death; wiped only on wallet delete /
+     * auto-wipe. `allowBackup=false` keeps it out of Android backup.
      */
     private var sessionDataDir: File? = null
     private var sessionWalletId: String? = null
     /**
      * Native handles from a [Wallet.open] that has not been attached (or was superseded).
-     * The next open/dispose must close these first — otherwise the datadir stays locked
+     * The next open/dispose must close these first - otherwise the datadir stays locked
      * until process death.
      */
     @Volatile
@@ -501,7 +597,7 @@ class ArkRepository(
     /**
      * Reaper for [unattachedBarkHandles] parked by [unloadLocked] when native code is
      * still in flight. The next open consumes the leftover, but when the user leaves
-     * Ark (other wallet / provider / delete) there is no next open — without this the
+     * Ark (other wallet / provider / delete) there is no next open - without this the
      * previous wallet's Bark daemon would stay alive indefinitely.
      */
     private var parkedHandlesReapJob: Job? = null
@@ -514,7 +610,7 @@ class ArkRepository(
     /** Skip the already-live hydrate path so loadWallet disposes the dead native handle. */
     @Volatile private var pendingForcedSessionReopen: Boolean = false
     /**
-     * Disaster import: pre-installed session dir consumed by the next [loadWallet].
+     * Disaster import - pre-installed session dir consumed by the next [loadWallet].
      * Not durable across process death beyond the cache dir itself.
      */
     private var pendingImportSessionDir: File? = null
@@ -533,12 +629,13 @@ class ArkRepository(
     /**
      * Wallet ids deleted while their Bark handle was still parked (native call
      * in flight). The session dir is removed by the parked-handle reaper once
-     * the handle closes — deleting it under a live native call risks corruption.
+     * the handle closes - deleting it under a live native call risks corruption.
      */
     private val pendingDeleteSessionWallets =
         java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var purgedOrphanSessionDirs: Boolean = false
     private var purgedLegacyDurableArkDirs: Boolean = false
+    private var migratedDurableSessionDirs: Boolean = false
     /** Debounce for forced re-open when a seed wallet is running off-chain-only. */
     private var lastOnchainReopenAttemptMs: Long = 0L
     /** Cooldown for the on-chain-unavailable snackbar. */
@@ -563,7 +660,7 @@ class ArkRepository(
     /** Rolling window of auto-refresh fees spent this UTC day (sats). */
     private var autoRefreshFeeSpentTodaySats: Long = 0L
     private var autoRefreshFeeDayEpoch: Long = -1L
-    /** Shared preflight client — IPv4-first, tight timeouts for ASP + Esplora probes. */
+    /** Shared preflight client - IPv4-first, tight timeouts for ASP + Esplora probes. */
     private val preflightHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(PreferIpv4Dns)
@@ -575,7 +672,7 @@ class ArkRepository(
             .build()
     }
 
-    /** Shared Esplora HTTP client — connection reuse across tip/utxo/tx lookups. */
+    /** Shared Esplora HTTP client - connection reuse across tip/utxo/tx lookups. */
     private val esploraHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .dns(PreferIpv4Dns)
@@ -587,42 +684,98 @@ class ArkRepository(
             .build()
     }
     /** Short-lived /utxo cache so one refresh does not re-hit the same address. */
-    private val esploraUtxoCache = mutableMapOf<String, CachedEsploraUtxos>()
+    private val esploraUtxoCache =
+        java.util.concurrent.ConcurrentHashMap<String, CachedEsploraUtxos>()
 
     private data class CachedEsploraUtxos(
         val fetchedAtMs: Long,
         val utxos: List<org.json.JSONObject>,
     )
 
-    /** Root for Bark session dirs (OS may clear cache; never backed up by Android backup). */
-    private fun arkSessionRootDir(): File =
-        File(context.cacheDir, ARK_SESSION_ROOT).also { it.mkdirs() }
+    /**
+     * Last completed Esplora deposit-UTXO enumeration. The crawl is O(deposit
+     * addresses) and must never run under the Ark session lock: a 64-address
+     * crawl with an 8s/10s call timeout used to hold [mutex] for minutes and
+     * queue every Send preview / history paint behind it.
+     */
+    @Volatile private var onchainUtxoSnapshot: List<ArkOnchainUtxo> = emptyList()
+    @Volatile private var onchainUtxoSnapshotWalletId: String? = null
+    @Volatile private var onchainUtxoSnapshotAtMs: Long = 0L
+    @Volatile private var onchainUtxoRefreshInFlight: Boolean = false
+    private var onchainUtxoRefreshJob: Job? = null
 
-    /** Legacy durable path — only deleted on migrate/wipe, never opened. */
+    /** Root for durable Bark session dirs (filesDir; excluded from Android backup). */
+    private fun arkSessionRootDir(): File =
+        File(context.filesDir, ARK_SESSION_ROOT).also { it.mkdirs() }
+
+    /**
+     * On-chain BDK wallet datadir. Deliberately outside the off-chain session dir:
+     * a mailbox rescan / corrupt-DB rebuild must not discard on-chain scan state and
+     * trigger a multi-minute `initialScan` again.
+     */
+    private fun onchainRootDir(): File =
+        File(context.filesDir, ARK_ONCHAIN_ROOT).also { it.mkdirs() }
+
+    private fun onchainDataDirForWallet(walletId: String): File =
+        File(onchainRootDir(), walletId)
+
+    /** Legacy durable path - only deleted on migrate/wipe, never opened. */
     private fun legacyDurableArkRoot(): File = File(context.filesDir, "ark")
 
-    /** Stable per-wallet Bark datadir: `cacheDir/ark-session/<walletId>`. */
+    /** Stable per-wallet Bark datadir - `filesDir/ark-session/<walletId>`. */
     private fun sessionDataDirForWallet(walletId: String): File =
         File(arkSessionRootDir(), walletId)
 
-    /**
-     * True when [dir] already has a Bark SQLite DB we can reopen without mailbox recovery.
-     * Fresh/empty dirs return false so the first open still runs seed-mailbox recovery.
-     */
-    private fun hasReusableBarkDb(dir: File): Boolean {
-        val db = File(dir, ArkWalletDataPack.DB_FILE_NAME)
-        if (!db.isFile || db.length() < MIN_REUSABLE_BARK_DB_BYTES) return false
-        return runCatching {
-            db.inputStream().use { input ->
-                val header = ByteArray(16)
-                val read = input.read(header)
-                read >= 15 && header.decodeToString(0, 15) == "SQLite format 3"
-            }
-        }.getOrDefault(false)
+    private enum class SessionDbStatus {
+        ABSENT,
+        UNINITIALIZED,
+        INITIALIZED,
+        CORRUPT,
     }
 
-    private fun hasMailboxScannedMarker(dir: File): Boolean =
-        File(dir, ArkMailboxRecoveryPolicy.SCANNED_MARKER_NAME).isFile
+    private data class SessionOpenPlan(
+        val sessionDir: File,
+        val createIfNotExists: Boolean,
+        val skipRecovery: Boolean,
+        val runImportSidecarAfterOpen: Boolean = false,
+    )
+
+    private fun inspectBarkSessionDb(dir: File): SessionDbStatus {
+        val db = File(dir, ArkWalletDataPack.DB_FILE_NAME)
+        if (!db.exists() || db.length() == 0L) return SessionDbStatus.ABSENT
+        if (!db.isFile || db.length() < MIN_REUSABLE_BARK_DB_BYTES) return SessionDbStatus.CORRUPT
+        val headerValid =
+            runCatching {
+                db.inputStream().use { input ->
+                    val header = ByteArray(16)
+                    val read = input.read(header)
+                    read >= 15 && header.decodeToString(0, 15) == "SQLite format 3"
+                }
+            }.getOrDefault(false)
+        if (!headerValid) return SessionDbStatus.CORRUPT
+        return try {
+            if (walletExists(dir.absolutePath)) {
+                SessionDbStatus.INITIALIZED
+            } else {
+                SessionDbStatus.UNINITIALIZED
+            }
+        } catch (_: UnsatisfiedLinkError) {
+            SessionDbStatus.INITIALIZED
+        } catch (_: NoClassDefFoundError) {
+            SessionDbStatus.INITIALIZED
+        } catch (e: Exception) {
+            SecureLog.w(TAG, "Ark walletExists check failed - ${publicError(e)}")
+            SessionDbStatus.CORRUPT
+        }
+    }
+
+    /**
+     * True when [dir] holds an initialized Bark SQLite DB we can reopen without
+     * seed-mailbox recovery. Missing/uninitialized dirs return false so a fresh
+     * seed open creates the DB and runs initial recovery.
+     */
+    private fun hasReusableBarkDb(dir: File): Boolean =
+        inspectBarkSessionDb(dir) == SessionDbStatus.INITIALIZED
 
     private fun markMailboxScanned(dir: File?) {
         if (dir == null || !dir.isDirectory) return
@@ -631,28 +784,11 @@ class ArkRepository(
         }
     }
 
-    private fun cachedArkHasFunds(walletId: String): Boolean {
-        val cache = secureStorage.getArkWalletStateCache(walletId) ?: return false
-        // Mailbox authority: a cache holding only Spent/Exited VTXOs (stale paint
-        // or a poisoned save) proves nothing — it must never justify skipping the
-        // mailbox scan. Live buckets pass through unchanged.
-        val liveVtxoCount =
-            cache.vtxos.count { ArkBarkMappers.isLiveVtxoLabel(it.state) }
-        return ArkMailboxRecoveryPolicy.cachedHasRecoverableFunds(
-            // Needs-refresh sats are still owned funds (expired / depth-limited):
-            // never let a wallet holding only those look empty to the wipe logic.
-            spendableSats =
-                if (liveVtxoCount > 0) {
-                    cache.spendableSats + cache.needsRefreshSats
-                } else {
-                    0L
-                },
-            pendingInRoundSats = cache.pendingInRoundSats,
-            pendingBoardSats = cache.pendingBoardSats,
-            pendingExitSats = cache.pendingExitSats,
-            claimableLightningReceiveSats = cache.claimableLightningReceiveSats,
-            vtxoCount = liveVtxoCount,
-        )
+    private fun clearLegacyPendingScanMarker(dir: File) {
+        if (!dir.isDirectory) return
+        runCatching {
+            File(dir, ArkMailboxRecoveryPolicy.PENDING_MARKER_NAME).delete()
+        }
     }
 
     private fun prepareSessionDirForOpen(
@@ -660,69 +796,79 @@ class ArkRepository(
         generation: Long,
         forceMailbox: Boolean = false,
         rescanBlockedAtEntry: Boolean = false,
-    ): Pair<File, Boolean> {
+    ): SessionOpenPlan {
         val (preparedDir, importForceScan) = takeSessionDataDirForOpen(walletId, generation)
         var sessionDir = preparedDir
-        val reusable = hasReusableBarkDb(sessionDir)
-        val marker = hasMailboxScannedMarker(sessionDir)
-        val funds = cachedArkHasFunds(walletId)
+        clearLegacyPendingScanMarker(sessionDir)
+        var dbStatus = inspectBarkSessionDb(sessionDir)
+        val reusable = dbStatus == SessionDbStatus.INITIALIZED
         var wipe =
-            if (forceMailbox) {
+            forceMailbox &&
+                !importForceScan &&
                 ArkMailboxRecoveryPolicy.shouldWipeForForcedMailboxRescan(reusable)
-            } else {
-                ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
-                    hasReusableDb = reusable,
-                    hasScannedMarker = marker,
-                    cachedHasFunds = funds,
-                )
-            }
-        if (importForceScan && reusable) wipe = false
         if (wipe && rescanBlockedAtEntry) {
-            // A refresh round, exit, board, or Lightning flow is in flight: wiping
-            // the session DB would strand it and blind the UI until it settles.
-            // Open the skeleton as-is (skipRecovery=false is ineffective on an
-            // existing DB — Bark only scans on creation) and owe a real rescan
-            // once activity settles. Funds stay safe; visibility is deferred.
-            SecureLog.w(TAG, "Ark mailbox rescan blocked by in-flight activity — opening without wipe")
+            // A refresh round, exit, board, or Lightning flow is in flight - wiping
+            // the session DB would strand it. Refuse the wipe and reopen the existing DB.
+            SecureLog.w(TAG, "Ark mailbox rescan blocked by in-flight activity - opening without wipe")
             _events.tryEmit(
                 ArkEvent.MailboxRescanBlocked(
                     message = localizedString(R.string.ark_mailbox_rescan_blocked),
                 ),
             )
             wipe = false
-            mailboxRescanOwedWalletId = walletId
-            mailboxRescanOwedAtMs = System.currentTimeMillis()
         }
         if (wipe) {
-            SecureLog.w(TAG, "Ark wiping session for mailbox recovery")
+            SecureLog.w(TAG, "Ark wiping session for forced mailbox recovery")
             sessionDir = recreateEmptySessionDataDir(walletId)
             sessionDataDir = sessionDir
             sessionWalletId = walletId
-            if (mailboxRescanOwedWalletId == walletId) mailboxRescanOwedWalletId = null
+            dbStatus = SessionDbStatus.ABSENT
         }
-        var skipRecovery =
-            ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
-                hasReusableDb = hasReusableBarkDb(sessionDir),
-                hasScannedMarker = hasMailboxScannedMarker(sessionDir),
-                cachedHasFunds = funds,
-                forceMailbox = forceMailbox,
-            )
-        // Unbound (legacy) imports always rescan: the DB may belong to another
-        // wallet, so its contents must never suppress mailbox recovery.
-        if (importForceScan && reusable) {
-            // Existing DB opens do not rescan. Preserve exit data and merge a
-            // fresh sidecar recovery after attaching the validated imported DB.
-            skipRecovery = true
-            mailboxRescanOwedWalletId = walletId
-            mailboxRescanOwedAtMs = 0L
-        }
+        val plan =
+            when (dbStatus) {
+                SessionDbStatus.INITIALIZED ->
+                    SessionOpenPlan(
+                        sessionDir = sessionDir,
+                        createIfNotExists = false,
+                        skipRecovery = true,
+                        runImportSidecarAfterOpen = importForceScan,
+                    )
+                SessionDbStatus.CORRUPT ->
+                    // Fail closed on corrupt existing DB - never silently wipe on open.
+                    SessionOpenPlan(
+                        sessionDir = sessionDir,
+                        createIfNotExists = false,
+                        skipRecovery = true,
+                        runImportSidecarAfterOpen = false,
+                    )
+                SessionDbStatus.ABSENT,
+                SessionDbStatus.UNINITIALIZED,
+                -> {
+                    val skipInitialScan =
+                        !forceMailbox &&
+                            !importForceScan &&
+                            secureStorage.isArkSkipInitialMailboxScan(walletId)
+                    val skipRecovery =
+                        ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
+                            hasReusableDb = false,
+                            forceMailbox = forceMailbox || importForceScan,
+                            skipInitialScan = skipInitialScan,
+                        )
+                    SessionOpenPlan(
+                        sessionDir = sessionDir,
+                        createIfNotExists = true,
+                        skipRecovery = skipRecovery,
+                        runImportSidecarAfterOpen = false,
+                    )
+                }
+            }
         SecureLog.d(
             TAG,
-            "Ark mailbox decision reusable=$reusable marker=$marker cachedFunds=$funds " +
-                "forceMailbox=$forceMailbox importForceScan=$importForceScan " +
-                "wipe=$wipe skipRecovery=$skipRecovery",
+            "Ark open plan status=$dbStatus forceMailbox=$forceMailbox " +
+                "importForceScan=$importForceScan wipe=$wipe " +
+                "createIfNotExists=${plan.createIfNotExists} skipRecovery=${plan.skipRecovery}",
         )
-        return sessionDir to skipRecovery
+        return plan
     }
 
     /** Ensure stable wallet dir exists; scrub legacy `walletId-*` ephemeral dirs. */
@@ -752,7 +898,7 @@ class ArkRepository(
     }
 
     /**
-     * Peter's rule (Second): never wipe a Bark session without backing it up
+     * Peter's rule (Second) - never wipe a Bark session without backing it up
      * first. Only real DBs are kept (skeletons/empties are worthless), pruned
      * to the last [SESSION_BACKUP_KEEP_COUNT] per wallet. Backups live under
      * cache (never in Android backup) and are purged on wallet delete and
@@ -768,7 +914,7 @@ class ArkRepository(
         val copied = runCatching {
             val root = arkSessionBackupRootDir()
             val stamp =
-                java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)
+                java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
                     .format(java.util.Date())
             val dest = File(root, "$walletId-$stamp-$reason")
             if (dest.exists()) dest.deleteRecursively()
@@ -776,13 +922,13 @@ class ArkRepository(
             check(hasReusableBarkDb(dest))
             pruneSessionDirBackups(walletId)
         }.onFailure {
-            SecureLog.w(TAG, "Ark session backup before wipe failed: ${publicError(it)}")
+            SecureLog.w(TAG, "Ark session backup before wipe failed - ${publicError(it)}")
         }
         check(copied.isSuccess) { localizedString(R.string.ark_db_export_failed) }
     }
 
     private fun arkSessionBackupRootDir(): File =
-        File(context.cacheDir, ARK_SESSION_BACKUP_ROOT).also { it.mkdirs() }
+        File(context.filesDir, ARK_SESSION_BACKUP_ROOT).also { it.mkdirs() }
 
     private fun pruneSessionDirBackups(walletId: String) {
         runCatching {
@@ -817,12 +963,13 @@ class ArkRepository(
         pendingDeleteSessionWallets.removeAll(ids.toSet())
         ids.forEach { id ->
             deleteSessionDataDir(sessionDataDirForWallet(id))
+            deleteSessionDataDir(onchainDataDirForWallet(id))
             runCatching { purgeSessionDirBackups(id) }
         }
     }
 
     /**
-     * One-shot backstop: delete Ark session/backup dirs whose wallet no longer
+     * One-shot backstop - delete Ark session/backup dirs whose wallet no longer
      * exists. Covers deletes interrupted while the handle was parked (that
      * queue is process-local). Transient sidecar dirs are left to their owner.
      */
@@ -831,6 +978,9 @@ class ArkRepository(
         purgedOrphanSessionDirs = true
         runCatching {
             val live = secureStorage.getWalletIds().toSet()
+            // Never treat an unreadable/empty wallet list as "every wallet was
+            // deleted" - that would wipe every session and on-chain DB at startup.
+            if (live.isEmpty()) return@runCatching
             arkSessionRootDir().listFiles()?.forEach { dir ->
                 if (!dir.isDirectory) return@forEach
                 if (dir.name.startsWith("tmp-rescan-")) return@forEach
@@ -842,8 +992,15 @@ class ArkRepository(
                 if (live.any { id -> dir.name.startsWith("$id-") }) return@forEach
                 dir.deleteRecursively()
             }
+            // Durable on-chain BDK dirs are per wallet too; never let a deleted
+            // wallet leave its on-chain DB (and reveal history) behind.
+            onchainRootDir().listFiles()?.forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                if (dir.name in live) return@forEach
+                dir.deleteRecursively()
+            }
         }.onFailure {
-            SecureLog.w(TAG, "Ark orphan session dir purge failed: ${publicError(it)}")
+            SecureLog.w(TAG, "Ark orphan session dir purge failed - ${publicError(it)}")
         }
     }
 
@@ -852,7 +1009,7 @@ class ArkRepository(
         runCatching {
             if (dir.exists()) dir.deleteRecursively()
         }.onFailure {
-            SecureLog.w(TAG, "Ark session dir delete failed: ${publicError(it)}")
+            SecureLog.w(TAG, "Ark session dir delete failed - ${publicError(it)}")
         }
     }
 
@@ -863,16 +1020,86 @@ class ArkRepository(
         pending.forEach { deleteSessionDataDir(it) }
     }
 
-    /** Detach live session pointer without deleting the cache dir (kept for fast reopen). */
+    /** Detach live session pointer without deleting the durable session dir (fast reopen). */
     private fun detachSessionDataDirLocked() {
         sessionDataDir = null
         sessionWalletId = null
     }
 
-    private fun clearSessionDataDirLocked() {
-        val dir = sessionDataDir
-        detachSessionDataDirLocked()
-        deleteSessionDataDir(dir)
+    /**
+     * One-time move of the old `cacheDir/ark-session` tree into durable `filesDir`.
+     * Cache eviction used to delete the wallet DB (and the on-chain DB nested inside),
+     * forcing mailbox recovery + a full on-chain scan. Migrate before any open/delete
+     * path touches the new roots; keep the legacy copy only if the move cannot be
+     * validated.
+     */
+    private fun migrateLegacyCacheSessionDirsOnce() {
+        if (migratedDurableSessionDirs) return
+        migratedDurableSessionDirs = true
+        val legacyRoot = File(context.cacheDir, ARK_SESSION_ROOT)
+        if (!legacyRoot.isDirectory) return
+        runCatching {
+            legacyRoot.listFiles()?.forEach { legacy ->
+                if (!legacy.isDirectory) return@forEach
+                // Throwaway sidecar dirs are rebuilt on demand; never migrate them.
+                if (legacy.name.startsWith("tmp-rescan-")) return@forEach
+                val dest = File(arkSessionRootDir(), legacy.name)
+                val legacyReusable = hasReusableBarkDb(legacy)
+                if (dest.exists() && hasReusableBarkDb(dest)) {
+                    migrateLegacyOnchainDir(legacy, legacy.name)
+                    deleteSessionDataDir(legacy)
+                    return@forEach
+                }
+                if (dest.exists()) deleteSessionDataDir(dest)
+                val moved =
+                    runCatching {
+                        if (legacy.renameTo(dest)) {
+                            true
+                        } else {
+                            legacy.copyRecursively(dest, overwrite = true)
+                            true
+                        }
+                    }.getOrDefault(false)
+                if (moved && (hasReusableBarkDb(dest) || !legacyReusable)) {
+                    migrateLegacyOnchainDir(dest, legacy.name)
+                    deleteSessionDataDir(legacy)
+                } else if (!moved) {
+                    // Leave the legacy dir for the next attempt.
+                    if (dest.exists() && !hasReusableBarkDb(dest)) deleteSessionDataDir(dest)
+                }
+            }
+            // Old pre-wipe safety copies are still useful; move them to durable storage.
+            val legacyBackups = File(context.cacheDir, ARK_SESSION_BACKUP_ROOT)
+            if (legacyBackups.isDirectory) {
+                legacyBackups.listFiles()?.forEach { dir ->
+                    if (!dir.isDirectory) return@forEach
+                    val dest = File(arkSessionBackupRootDir(), dir.name)
+                    if (!dest.exists()) runCatching { dir.renameTo(dest) }
+                }
+                if (legacyBackups.listFiles().isNullOrEmpty()) {
+                    runCatching { legacyBackups.deleteRecursively() }
+                }
+            }
+        }.onFailure {
+            SecureLog.w(TAG, "Ark cache session migration failed - ${publicError(it)}")
+        }
+    }
+
+    /** Move the legacy nested `onchain/` DB out of a session dir into durable storage. */
+    private fun migrateLegacyOnchainDir(sessionDir: File, walletId: String) {
+        val source = File(sessionDir, "onchain")
+        if (!source.isDirectory) return
+        val sourceDb = File(source, ArkWalletDataPack.DB_FILE_NAME)
+        if (!sourceDb.isFile || sourceDb.length() < MIN_REUSABLE_BARK_DB_BYTES) return
+        val dest = onchainDataDirForWallet(walletId)
+        if (dest.exists() && File(dest, ArkWalletDataPack.DB_FILE_NAME).isFile) return
+        runCatching {
+            if (dest.exists()) dest.deleteRecursively()
+            if (!source.renameTo(dest)) {
+                source.copyRecursively(dest, overwrite = true)
+                source.deleteRecursively()
+            }
+        }
     }
 
     private fun purgeLegacyDurableArkDirsOnce() {
@@ -888,8 +1115,8 @@ class ArkRepository(
 
     /**
      * Resolve the working Bark datadir for this open.
-     * Reuses `cacheDir/ark-session/<walletId>` when present so cold start skips mailbox recovery.
-     * Post-import: consume [pendingImportSessionDir] once.
+     * Reuses `filesDir/ark-session/<walletId>` when present so cold start skips mailbox recovery.
+     * Post-import - consume [pendingImportSessionDir] once.
      *
      * @return the dir plus true when the consumed import requires a mailbox scan.
      */
@@ -913,7 +1140,7 @@ class ArkRepository(
                     if (pending.renameTo(stable)) {
                         stable
                     } else {
-                        // Fallback: copy tree then drop temp.
+                        // Fallback - copy tree then drop temp.
                         runCatching {
                             pending.copyRecursively(stable, overwrite = true)
                             deleteSessionDataDir(pending)
@@ -970,43 +1197,36 @@ class ArkRepository(
 
     private suspend fun loadWalletInner(walletId: String, forceMailbox: Boolean) =
         withContext(Dispatchers.IO) {
+            // Move the old cacheDir session (and nested on-chain DB) to durable
+            // filesDir before any open/delete path looks at the new roots.
+            migrateLegacyCacheSessionDirsOnce()
             // Backstop for a delete interrupted while its handle was parked.
             purgeOrphanSessionDirsOnce()
-            // Single-session invariant: only the selected wallet may be loaded. Direct
+            // Single-session invariant - only the selected wallet may be loaded. Direct
             // repository callers (refresh reopen, delayed reopen timers) must never
             // resurrect a wallet that is no longer selected. Check before touching
             // [loadGeneration] so a refused load cannot abort a legitimate one.
             if (walletId != secureStorage.getActiveWalletId()) {
-                SecureLog.w(TAG, "Ark load refused: not the active wallet")
+                SecureLog.w(TAG, "Ark load refused - not the active wallet")
                 return@withContext
             }
             // Capture generation before any suspend so a timed-out prior load is discarded.
             val generation = loadGeneration.incrementAndGet()
-            // Fresh session attempt — prior transport failures belong to the old one.
+            // Fresh session attempt - prior transport failures belong to the old one.
             arkTransportFailureStreak = 0
 
-            // Fast path: already live — always re-hydrate from ASP (not local-DB-only).
-            // Force-mailbox still reopens when the session DB looks like an unscanned skeleton.
-            // A skeleton (reusable DB, no scan marker, no cached funds) must never take
-            // the fast path even when already connected — hydrate alone cannot invent
-            // mailbox VTXOs, so fall through to a full reopen with mailbox scan.
+            // Fast path - already live - always re-hydrate from ASP (not local-DB-only).
             val sessionDirForCheck = sessionDataDirForWallet(walletId)
-            val isSkeletonDb =
-                ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
-                    hasReusableDb = hasReusableBarkDb(sessionDirForCheck),
-                    hasScannedMarker = hasMailboxScannedMarker(sessionDirForCheck),
-                    cachedHasFunds = cachedArkHasFunds(walletId),
-                )
             val needsMailboxReopen =
-                (forceMailbox &&
+                forceMailbox &&
                     ArkMailboxRecoveryPolicy.shouldWipeForForcedMailboxRescan(
                         hasReusableDb = hasReusableBarkDb(sessionDirForCheck),
-                    )) || isSkeletonDb
+                    )
             val forceReopen = pendingForcedSessionReopen
             val alreadyLive =
                 !forceReopen &&
                     !needsMailboxReopen &&
-                    hasReusableBarkDb(sessionDataDirForWallet(walletId)) &&
+                    hasReusableBarkDb(sessionDirForCheck) &&
                     mutex.withLock {
                         if (generation != loadGeneration.get()) return@withLock true
                         _loadedWalletId.value == walletId && wallet != null && _isConnected.value
@@ -1034,8 +1254,8 @@ class ArkRepository(
                 return@withContext
             }
             if (alreadyLive) {
-                // Off-chain-only session with a BIP39 wallet: full re-open to retry on-chain.
-                SecureLog.w(TAG, "Ark reload: off-chain-only session — retrying on-chain open")
+                // Off-chain-only session with a BIP39 wallet - full re-open to retry on-chain.
+                SecureLog.w(TAG, "Ark reload - off-chain-only session - retrying on-chain open")
             }
 
             if (!isEligible(walletId)) {
@@ -1054,10 +1274,10 @@ class ArkRepository(
             // Unload previous wallet; detach + join background work outside the mutex
             // (exit ops lock in the opposite order), dispose native handles outside
             // it too so the next open is not blocked on slow Bark close.
-            // Capture rescan-blocking activity BEFORE unload clears tracking: a
+            // Capture rescan-blocking activity BEFORE unload clears tracking - a
             // session-DB wipe below must not strand an in-flight refresh/exit.
             var rescanBlockedAtEntry = false
-            // Set once the session dir for this open is known: a fresh Bark DB has no
+            // Set once the session dir for this open is known - a fresh Bark DB has no
             // VTXO address keys, so previously revealed indices must be re-derived
             // after open (see restoreVtxoKeysLocked) before the mailbox replays.
             var keyRestoreNeeded = false
@@ -1080,7 +1300,21 @@ class ArkRepository(
             }
             if (generation != loadGeneration.get()) return@withContext
 
-            // Esplora preflight is pure network — run outside the mutex (parallel probes).
+            // Esplora preflight is pure network - run outside the mutex (parallel probes).
+            if (unattachedBarkHandles?.wallet?.let { nativeBusy(it) } == true) {
+                // Old relays hold the busy native call open; cut them, then wait boundedly.
+                stopEsploraRelays()
+                _isConnecting.value = true
+                var waited = 0L
+                while (waited < PARKED_HANDLE_WAIT_MS &&
+                    generation == loadGeneration.get() &&
+                    unattachedBarkHandles?.wallet?.let { nativeBusy(it) } == true
+                ) {
+                    delay(250.milliseconds)
+                    waited += 250
+                }
+                if (generation != loadGeneration.get()) return@withContext
+            }
             if (unattachedBarkHandles?.wallet?.let { nativeBusy(it) } == true) {
                 markLoadFailed(walletId, localizedString(R.string.ark_error_load_failed))
                 scheduleDatadirLockReopen(walletId)
@@ -1106,23 +1340,25 @@ class ArkRepository(
                     markLoadFailed(walletId, publicError(e))
                     return@withContext
                 }
-            // Stable session dir (or post-import). Reused across cold starts when cache survives.
-            val (sessionDir, reuseLocalDb) =
+            // Stable session dir (or post-import). Reused across cold starts without rescanning.
+            val openPlan =
                 prepareSessionDirForOpen(
                     walletId,
                     generation,
                     forceMailbox = forceMailbox,
                     rescanBlockedAtEntry = rescanBlockedAtEntry,
                 )
-            lastOpenExpectedMailbox = !reuseLocalDb
-            // Fresh session DB (wiped rescan, skeleton reopen, reinstall, cache
-            // eviction): Bark's receive path trusts DB-stored keys only, and seed
-            // recovery cannot rebuild keys for never-processed payments.
-            keyRestoreNeeded = isSkeletonDb || !hasReusableBarkDb(sessionDir)
+            val sessionDir = openPlan.sessionDir
+            val expectedMailboxScan = openPlan.createIfNotExists && !openPlan.skipRecovery
+            lastOpenExpectedMailbox = expectedMailboxScan
+            // Fresh session DB (seed import, rebuild, or forced rescan) - Bark's receive
+            // path trusts DB-stored keys only, so re-derive any indices previously revealed
+            // on this install before the mailbox replays.
+            keyRestoreNeeded = openPlan.createIfNotExists
             val datadir = sessionDir.absolutePath
             val openEndpoints = probeArkOpenEndpoints()
             if (generation != loadGeneration.get()) return@withContext
-            if (!openEndpoints.aspReachable && !reuseLocalDb) {
+            if (!openEndpoints.aspReachable && openPlan.createIfNotExists) {
                 markLoadFailed(walletId, localizedString(R.string.ark_error_asp_unreachable))
                 return@withContext
             }
@@ -1131,7 +1367,7 @@ class ArkRepository(
                 markLoadFailed(walletId, localizedString(R.string.ark_error_chain_source))
                 return@withContext
             }
-            // ASP is live — pill goes Connected. Sync spinner stays until attach + local paint.
+            // ASP is live - pill goes Connected. Sync spinner stays until attach + local paint.
             mutex.withLock {
                 if (generation == loadGeneration.get() && openEndpoints.aspReachable) {
                     markArkServerLiveLocked(walletId)
@@ -1141,51 +1377,14 @@ class ArkRepository(
             var openedHandles: OpenedArkWallet? = null
             try {
                 val opened =
-                    try {
-                        openBarkWalletWithFallbacks(
-                            credentials = credentials,
-                            datadir = datadir,
-                            esploraOrder = esploraOrder,
-                            skipRecovery = reuseLocalDb,
-                        )
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        // Reused DB path only: never wipe on ASP/Esplora/network failures.
-                        if (!reuseLocalDb || isTransientArkOpenError(e) || rescanBlockedAtEntry ||
-                            !openEndpoints.aspReachable
-                        ) throw e
-                        SecureLog.w(
-                            TAG,
-                            "Ark reopen (skipRecovery) failed; retrying with recovery: ${publicError(e)}",
-                        )
-                        try {
-                            openBarkWalletWithFallbacks(
-                                credentials = credentials,
-                                datadir = datadir,
-                                esploraOrder = esploraOrder,
-                                skipRecovery = false,
-                            )
-                        } catch (e2: CancellationException) {
-                            throw e2
-                        } catch (e2: Exception) {
-                            if (isTransientArkOpenError(e2) || !isLocalBarkDbOpenError(e2)) throw e2
-                            SecureLog.w(
-                                TAG,
-                                "Ark local DB unusable; recreating session: ${publicError(e2)}",
-                            )
-                            val fresh = recreateEmptySessionDataDir(walletId, SESSION_BACKUP_REASON_CORRUPT)
-                            sessionDataDir = fresh
-                            sessionWalletId = walletId
-                            keyRestoreNeeded = true
-                            openBarkWalletWithFallbacks(
-                                credentials = credentials,
-                                datadir = fresh.absolutePath,
-                                esploraOrder = esploraOrder,
-                                skipRecovery = false,
-                            )
-                        }
-                    }
+                    openBarkWalletWithFallbacks(
+                        credentials = credentials,
+                        datadir = datadir,
+                        esploraOrder = esploraOrder,
+                        createIfNotExists = openPlan.createIfNotExists,
+                        skipRecovery = openPlan.skipRecovery,
+                        onchainDatadir = onchainDataDirForWallet(walletId).absolutePath,
+                    )
                 openedHandles = opened
                 if (generation != loadGeneration.get()) {
                     disposeBarkHandles(opened.wallet, opened.onchain)
@@ -1229,22 +1428,22 @@ class ArkRepository(
                             sessionWalletId = walletId
                             aspHydratedWalletId = null
                             loadLabelsLocked(walletId)
+                            loadPresignedExitPlanLocked(walletId)
                             startNotificationsLocked(opened.wallet)
                             _isConnected.value = openEndpoints.aspReachable
                             _isConnecting.value = false
                             runCatching { opened.wallet.runDaemon() }
                             if (keyRestoreNeeded) {
-                                // Fresh DB: re-derive revealed keys before the mailbox
+                                // Fresh DB - re-derive revealed keys before the mailbox
                                 // replays, or unprocessed payments are refused as
                                 // unowned and stall the mailbox indefinitely.
-                                keyRestoreNeeded = false
                                 runCatching { nativeCall(opened.wallet) {
                                     restoreVtxoKeysLocked(opened.wallet, walletId)
                                 } }
                                     .onFailure {
                                         SecureLog.w(
                                             TAG,
-                                            "Ark VTXO key restore failed: ${publicError(it)}",
+                                            "Ark VTXO key restore failed - ${publicError(it)}",
                                         )
                                     }
                             }
@@ -1273,16 +1472,16 @@ class ArkRepository(
                         }
                     drop.third?.let { job ->
                         job.cancel()
-                        withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS) { job.join() }
+                        withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS.milliseconds) { job.join() }
                     }
-                    // Cancel cannot interrupt blocking Bark FFI: if the collector is
+                    // Cancel cannot interrupt blocking Bark FFI - if the collector is
                     // still inside notificationsFlow, closing now SIGABRTs. Park and
                     // let the reaper dispose once native goes quiet (same as unload).
                     val collectorStillActive = drop.third?.isCompleted == false
                     if (collectorStillActive) {
                         SecureLog.w(
                             TAG,
-                            "Ark superseded attach: collector still active — parking handles",
+                            "Ark superseded attach - collector still active - parking handles",
                         )
                         mutex.withLock {
                             val stale = unattachedBarkHandles
@@ -1312,7 +1511,7 @@ class ArkRepository(
                 sessionDbReopenAttempts = 0
                 cancelDatadirLockReopen()
                 cancelSessionDbReopen()
-                // Session Bark paint only — ASP/mailbox hydrate runs in post-open.
+                // Session Bark paint only - ASP/mailbox hydrate runs in post-open.
                 mutex.withLock {
                     if (generation != loadGeneration.get() || wallet !== opened.wallet) return@withLock
                     refreshStateLocked(sync = false, attemptBoard = false)
@@ -1326,6 +1525,8 @@ class ArkRepository(
                         generation = generation,
                         walletId = walletId,
                         openedWallet = opened.wallet,
+                        expectedInitialMailboxScan = expectedMailboxScan,
+                        runImportSidecarRescan = openPlan.runImportSidecarAfterOpen,
                     )
                 }
             } catch (e: CancellationException) {
@@ -1337,7 +1538,7 @@ class ArkRepository(
                 if (sessionDataDir == sessionDir) detachSessionDataDirLocked()
                 if (generation != loadGeneration.get()) return@withContext
                 val msg = publicError(e)
-                SecureLog.w(TAG, "Ark load failed for wallet: $msg")
+                SecureLog.w(TAG, "Ark load failed for wallet - $msg")
                 markLoadFailed(walletId, msg)
                 if (generation == loadGeneration.get()) {
                     when {
@@ -1397,8 +1598,17 @@ class ArkRepository(
         autoDbBackupJob = null
         manualRefreshJob = null
         emergencyExitFeeQuoteJob?.cancel()
-        val quotes = listOfNotNull(emergencyExitFeeQuoteJob, watch)
+        remainingExitTransactionsJob?.cancel()
+        val quotes =
+            listOfNotNull(
+                emergencyExitFeeQuoteJob,
+                remainingExitTransactionsJob,
+                presignExitJob,
+                watch,
+            )
         emergencyExitFeeQuoteJob = null
+        remainingExitTransactionsJob = null
+        presignExitJob = null
         postOpen?.cancel()
         staleJobs.forEach { it.cancel() }
         wallet?.let { retiringJobs[it] = listOfNotNull(postOpen) + staleJobs + quotes }
@@ -1407,21 +1617,21 @@ class ArkRepository(
 
     /**
      * Joins detached jobs WITHOUT holding [mutex], then reports whether native
-     * code may still be in flight. Never wait here under [mutex]: exit ops take
+     * code may still be in flight. Never wait here under [mutex] - exit ops take
      * locks in the opposite order (exitOperationMutex → mutex), so joining
      * while holding [mutex] wedges unload against an in-flight exit, and
-     * cancellation cannot interrupt a blocking Bark FFI call anyway — closing
+     * cancellation cannot interrupt a blocking Bark FFI call anyway - closing
      * while a job is inside the native lib aborts the process.
      */
     private suspend fun joinDetachedJobs(detached: DetachedArkJobs): Boolean {
         // Post-open ASP sync can run longer than notification collectors; give it
         // more time so DB import does not dispose mid-sync (SIGABRT).
-        withTimeoutOrNull(ARK_POST_OPEN_JOIN_TIMEOUT_MS) { detached.postOpen?.join() }
-        withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS) { detached.stale.joinAll() }
-        // Fee quotes and the receive watch run blocking Bark FFI — join before
+        withTimeoutOrNull(ARK_POST_OPEN_JOIN_TIMEOUT_MS.milliseconds) { detached.postOpen?.join() }
+        withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS.milliseconds) { detached.stale.joinAll() }
+        // Fee quotes and the receive watch run blocking Bark FFI - join before
         // any close/dispose below.
-        withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS) { detached.quotes.joinAll() }
-        withTimeoutOrNull(ARK_POST_OPEN_JOIN_TIMEOUT_MS) {
+        withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS.milliseconds) { detached.quotes.joinAll() }
+        withTimeoutOrNull(ARK_POST_OPEN_JOIN_TIMEOUT_MS.milliseconds) {
             exitOperationMutex.withLock { }
         }
         return detached.postOpen?.isCompleted == false ||
@@ -1430,8 +1640,11 @@ class ArkRepository(
             exitOperationMutex.isLocked
     }
 
-    suspend fun refreshState(indicateSync: Boolean = true) =
-        withArkContext withContext@{
+    suspend fun refreshState(
+        indicateSync: Boolean = true,
+        maxWaitMs: Long? = null,
+    ) =
+        withArkContext(maxWaitMs = maxWaitMs) withContext@{
             // Always hydrate from ASP outside [mutex] so send/review is not stuck behind
             // heartbeat / maintenance, and local Bark DB is never treated as source of truth.
             data class RefreshSnap(
@@ -1463,19 +1676,19 @@ class ArkRepository(
                     !_isConnected.value &&
                     !_isConnecting.value
                 ) {
-                    SecureLog.w(TAG, "Ark refresh: no live session — reopening")
+                    SecureLog.w(TAG, "Ark refresh - no live session - reopening")
                     loadWallet(retryId)
                 }
                 return@withContext
             }
             if (snapshot.walletId.isBlank()) return@withContext
             if (shouldRetryOnchainReopen(snapshot.walletId)) {
-                // Off-chain-only session: boarding no-ops until the on-chain wallet opens.
-                // Never call loadWallet() here: refreshState already holds
+                // Off-chain-only session - boarding no-ops until the on-chain wallet opens.
+                // Never call loadWallet() here - refreshState already holds
                 // sessionOperationMutex (withArkContext) and loadWallet re-acquires it,
                 // which deadlocks the whole Ark session. Schedule the reload so it starts
                 // after this block releases the session lock.
-                SecureLog.w(TAG, "Ark refresh: off-chain-only session — retrying on-chain open")
+                SecureLog.w(TAG, "Ark refresh - off-chain-only session - retrying on-chain open")
                 // shouldRetry... consumed the debounce above; force the scheduled
                 // load to actually reopen instead of taking the already-live hydrate path.
                 pendingForcedSessionReopen = true
@@ -1522,7 +1735,7 @@ class ArkRepository(
             !_arkState.value.hasInboundDeposit
 
     /**
-     * Manual Wallet Management full sync: open-time mailbox report (if any) + ASP hydrate.
+     * Manual Wallet Management full sync - open-time mailbox report (if any) + ASP hydrate.
      * Normal open already hydrates from ASP; this path also surfaces RecoveryReport details.
      * A missing report after a scan was expected (skeleton DB / cancelled first open) forces
      * a wipe + reopen so Bark actually runs mailbox recovery.
@@ -1547,7 +1760,7 @@ class ArkRepository(
                         generation = loadGeneration.get(),
                     )
                 }
-            var snapshot = currentSnapOrNull()
+            val snapshot = currentSnapOrNull()
             if (snapshot == null) {
                 _lifecycleState.value =
                     ArkLifecycleState.Error(localizedString(R.string.ark_error_wallet_not_loaded))
@@ -1561,28 +1774,17 @@ class ArkRepository(
             }
             _lifecycleState.value = ArkLifecycleState.InProgress
             try {
-                var recovery =
+                val recovery =
                     runMailboxRecoverySteps(
                         w = snapshot.wallet,
                         onchain = snapshot.onchain,
                         walletId = snapshot.walletId,
                     )
                 // A failed scan with zero failedIds (transport/ASP error before IDs)
-                // must force a real rescan: otherwise tapping Full Sync again repeats
-                // the error without ever reopening the session DB.
+                // must force a real rescan - otherwise retrying repeats the error.
                 val needsForcedMailbox =
                     (recovery.report == null || recovery.scanFailed) &&
-                        (
-                            lastOpenExpectedMailbox ||
-                                recovery.scanFailed ||
-                                ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
-                                    hasReusableDb =
-                                        hasReusableBarkDb(sessionDataDirForWallet(snapshot.walletId)),
-                                    hasScannedMarker =
-                                        hasMailboxScannedMarker(sessionDataDirForWallet(snapshot.walletId)),
-                                    cachedHasFunds = cachedArkHasFunds(snapshot.walletId),
-                                )
-                        )
+                        (lastOpenExpectedMailbox || recovery.scanFailed)
                 if (needsForcedMailbox) {
                     sidecarMailboxRescan(snapshot.walletId)
                     return@withContext
@@ -1601,8 +1803,8 @@ class ArkRepository(
                 // re-attach tracking and drive forfeit/claim to completion.
                 resumePendingRefreshRounds()
                 maybeMarkMailboxScanned(recovery)
-                var recoveredCount = recovery.report?.recovered?.vtxoIds?.size ?: 0
-                var notApplied =
+                val recoveredCount = recovery.report?.recovered?.vtxoIds?.size ?: 0
+                val notApplied =
                     ArkMailboxRecoveryPolicy.recoveredButNotApplied(
                         recoveredCount = recoveredCount,
                         liveSpendableSats = _arkState.value.spendableSats,
@@ -1669,14 +1871,14 @@ class ArkRepository(
         }
 
     /**
-     * Non-destructive mailbox rescan ("sidecar"): opens a throwaway Bark
-     * session in a temp dir — the seed scan runs because that DB is freshly
-     * created — then merges anything it finds into the LIVE session via
+     * Non-destructive mailbox rescan ("sidecar") - opens a throwaway Bark
+     * session in a temp dir - the seed scan runs because that DB is freshly
+     * created - then merges anything it finds into the LIVE session via
      * [importVtxos]. The live session (round participations, locks, tracking
      * included) is never unloaded or wiped, so this is safe mid-round, unlike
      * a wipe-first [loadWallet] rescan. When the Bark release containing the
      * delegated-refresh recovery fix lands, this same path picks those outputs
-     * up with no Ibis changes: server announces → scan finds → import merges.
+     * up with no Ibis changes - server announces → scan finds → import merges.
      */
     data class SidecarRescanResult(
         val recovered: Int,
@@ -1688,7 +1890,31 @@ class ArkRepository(
         val importFailed: Boolean = false,
     )
 
-    suspend fun sidecarMailboxRescan(walletId: String): SidecarRescanResult =
+    suspend fun sidecarMailboxRescan(walletId: String): SidecarRescanResult {
+        val result = sidecarMailboxRescanInternal(walletId)
+        recordMailboxRescan(walletId, result)
+        return result
+    }
+
+    /** Persist the last rescan for the Manage VTXOs card and publish it live. */
+    private fun recordMailboxRescan(walletId: String, result: SidecarRescanResult) {
+        if (walletId.isBlank()) return
+        val snapshot =
+            ArkMailboxRescanSnapshot(
+                timestampMs = System.currentTimeMillis(),
+                success = result.success,
+                recovered = result.recovered,
+                skipped = result.skipped,
+                failed = result.failed,
+                detail = result.detail,
+            )
+        secureStorage.setArkMailboxRescanSnapshot(walletId, snapshot)
+        if (_loadedWalletId.value == walletId || _arkState.value.walletId == walletId) {
+            _lastMailboxRescan.value = snapshot
+        }
+    }
+
+    private suspend fun sidecarMailboxRescanInternal(walletId: String): SidecarRescanResult =
         withArkContext withContext@{
             val sidecarStartedAt = System.nanoTime()
             fun fail(message: String): SidecarRescanResult {
@@ -1699,7 +1925,7 @@ class ArkRepository(
                 SecureLog.w(
                     TAG,
                     "Ark sidecar rescan failed after " +
-                        "${(System.nanoTime() - sidecarStartedAt) / 1_000_000}ms: $message",
+                        "${(System.nanoTime() - sidecarStartedAt) / 1_000_000}ms - $message",
                 )
                 return SidecarRescanResult(0, 0, 0, message, success = false)
             }
@@ -1707,9 +1933,7 @@ class ArkRepository(
             if (live == null || _loadedWalletId.value != walletId) {
                 return@withContext fail(localizedString(R.string.ark_error_wallet_not_loaded))
             }
-            // No MailboxRescanStarted here: nothing stale was detected, the user
-            // just tapped Rescan. The button's own progress + result UI covers
-            // feedback; the toast is reserved for the automatic stale-input path.
+            // The button's own progress + result UI covers feedback.
             val credentials =
                 try {
                     resolveBarkCredentials(walletId)
@@ -1737,7 +1961,7 @@ class ArkRepository(
             try {
                 temp =
                     try {
-                        // Phase-2 equivalent (off-chain-only): VTXO recovery
+                        // Phase-2 equivalent (off-chain-only) - VTXO recovery
                         // needs no on-chain wallet. Never parked in
                         // unattachedBarkHandles and never daemon-run, so the
                         // live session cannot confuse it for its own.
@@ -1769,11 +1993,15 @@ class ArkRepository(
                         startDaemon = false,
                         walletId = walletId,
                     )
+                // Also route VTXOs force-exited on-chain into the exit flow -
+                // a sweep before this rescan must not end in a plain
+                // "recovered" count with no exit work left.
+                runCatching { temp.syncForceExitedVtxos() }
                 val report = outcome.report
                 // bark 0.8.0 seed recovery also rebuilds delegated round
                 // participations whose round completed while this wallet was
                 // deleted. Their outputs only become spendable once the normal
-                // pending-round sync signs the forfeit and claims — the live
+                // pending-round sync signs the forfeit and claims - the live
                 // session has no record of them, so drive it in the throwaway
                 // session before we treat the scan as complete.
                 val roundRecoveredIds = completeRecoveredDelegatedRounds(temp)
@@ -1786,7 +2014,7 @@ class ArkRepository(
                         .filter { it.isNotEmpty() }
                         .distinct()
                 // Round outputs the live wallet does not hold yet and the mailbox
-                // report did not count: surface them as recovered so a round-only
+                // report did not count - surface them as recovered so a round-only
                 // recovery does not read as "recovered 0".
                 val liveIdsBeforeImport =
                     runCatching { live.vtxos().map { it.id }.toSet() }
@@ -1804,7 +2032,7 @@ class ArkRepository(
                     val current = mutex.withLock { wallet }
                     if (current === live && _loadedWalletId.value == walletId) {
                         // A repeat rescan usually recovers the same VTXOs the live
-                        // DB already holds. Skip encoding/re-importing those: the
+                        // DB already holds. Skip encoding/re-importing those - the
                         // full-genesis import payload is the expensive part.
                         val liveIds =
                             runCatching { live.vtxos().map { it.id }.toSet() }
@@ -1812,7 +2040,7 @@ class ArkRepository(
                         val newIds = recoveredIds.filter { it !in liveIds }
                         SecureLog.d(
                             TAG,
-                            "Ark sidecar merge: recovered=${recoveredIds.size} " +
+                            "Ark sidecar merge - recovered=${recoveredIds.size} " +
                                 "alreadyHeld=${recoveredIds.size - newIds.size} " +
                                 "new=${newIds.size}",
                         )
@@ -1850,7 +2078,7 @@ class ArkRepository(
                                             sidecarImportFailed = true
                                             SecureLog.w(
                                                 TAG,
-                                                "Ark sidecar import partial: " +
+                                                "Ark sidecar import partial - " +
                                                     "expected=${expected.size} held=${held.size}",
                                             )
                                         }
@@ -1859,7 +2087,7 @@ class ArkRepository(
                                         sidecarImportFailed = true
                                         SecureLog.w(
                                             TAG,
-                                            "Ark sidecar import failed: ${publicError(it)}",
+                                            "Ark sidecar import failed - ${publicError(it)}",
                                         )
                                     }
                                 SecureLog.d(
@@ -1876,7 +2104,7 @@ class ArkRepository(
                         sidecarImportFailed = true
                         SecureLog.w(
                             TAG,
-                            "Ark sidecar import skipped: wallet switched " +
+                            "Ark sidecar import skipped - wallet switched " +
                                 "recovered=${recoveredIds.size}",
                         )
                     }
@@ -1884,7 +2112,7 @@ class ArkRepository(
                 val refreshStartedAt = System.nanoTime()
                 mutex.withLock {
                     if (wallet === live && _loadedWalletId.value == walletId) {
-                        // Local paint only: the import already wrote the VTXOs to
+                        // Local paint only - the import already wrote the VTXOs to
                         // the live DB. A full network sync here is redundant and
                         // can block for up to ARK_SYNC_TIMEOUT_MS (2 minutes).
                         refreshStateLocked(sync = false, attemptBoard = false)
@@ -1977,7 +2205,7 @@ class ArkRepository(
      * session (bark 0.8.0+). A delegated refresh submitted before the wallet's
      * local state was lost only completes when the wallet signs the forfeit and
      * claims the round output; the regular pending-round sync does that. Bounded
-     * and fail-open: on any error the caller falls back to the plain recovery
+     * and fail-open - on any error the caller falls back to the plain recovery
      * report.
      *
      * Returns the spendable VTXO ids the session now holds, so the caller can
@@ -1988,22 +2216,22 @@ class ArkRepository(
         if (rounds.isEmpty()) return emptyList()
         SecureLog.w(
             TAG,
-            "Ark sidecar: finishing ${rounds.size} recovered round participation(s)",
+            "Ark sidecar - finishing ${rounds.size} recovered round participation(s)",
         )
         for (attempt in 1..SIDECAR_ROUND_COMPLETION_ATTEMPTS) {
             runCatching { w.progressPendingRounds() }
                 .onFailure {
-                    SecureLog.w(TAG, "Ark sidecar progressPendingRounds failed: ${publicError(it)}")
+                    SecureLog.w(TAG, "Ark sidecar progressPendingRounds failed - ${publicError(it)}")
                 }
             runCatching { w.sync() }
                 .onFailure {
-                    SecureLog.w(TAG, "Ark sidecar round sync failed: ${publicError(it)}")
+                    SecureLog.w(TAG, "Ark sidecar round sync failed - ${publicError(it)}")
                 }
             val remaining =
                 runCatching { w.pendingRoundStates() }.getOrDefault(emptyList())
             if (remaining.isEmpty()) break
             if (attempt < SIDECAR_ROUND_COMPLETION_ATTEMPTS) {
-                delay(SIDECAR_ROUND_COMPLETION_DELAY_MS)
+                delay(SIDECAR_ROUND_COMPLETION_DELAY_MS.milliseconds)
             }
         }
         return runCatching {
@@ -2027,14 +2255,17 @@ class ArkRepository(
             R.string.ark_mailbox_recovery_report_format,
             recoveredOverride,
             skipped.vtxoIds.size,
-            failed.vtxoIds.size,
+            // `failed` and `abandoned` are both "undecided, funds may be missing";
+            // abandoned additionally exhausted bark's retry budget. Bark does not
+            // retry `notFound` (server says unknown), so nothing is lost by hiding it.
+            failed.vtxoIds.size + abandoned.vtxoIds.size,
             foreign.vtxoIds.size,
             exited.vtxoIds.size,
         )
 
     /**
      * Open-time seed-mailbox report + failed-id retry. Bark only produces a report on the
-     * open that creates the local DB; subsequent opens return NotRun — ASP hydrate still runs.
+     * open that creates the local DB; subsequent opens return NotRun - ASP hydrate still runs.
      * A Failed status (bark-ffi 0.23+/bark 0.7.0 `recoveryStatus()`) means the scan errored
      * before producing a report, so funds may be missing until a retry.
      */
@@ -2054,13 +2285,16 @@ class ArkRepository(
         val status = runCatching { w.recoveryStatus() }.getOrNull()
         val scanFailed = status is RecoveryStatus.Failed
         if (scanFailed) {
-            SecureLog.w(TAG, "Ark seed recovery scan failed: ${(status as RecoveryStatus.Failed).message}")
+            SecureLog.w(TAG, "Ark seed recovery scan failed - ${status.message}")
         }
-        // Bark 0.7.x returns the open-time report with the Completed status.
+        // Bark 0.7.x returns the open-time report with the Completed status. 0.9 adds
+        // InProgress: a resumable, unfinished scan (failed ids stay locked and sync
+        // resumes), so read its report too - but never as a Completed one.
         var recovery =
             (status as? RecoveryStatus.Completed)?.report
+                ?: (status as? RecoveryStatus.InProgress)?.report
                 ?: runCatching { w.recoveryReport() }.getOrNull()
-        // Do not retry `failed` ids here: Bark's recover_from_mailbox already
+        // Do not retry `failed` ids here - Bark's recover_from_mailbox already
         // retried them three times before returning the report. A fourth pass
         // repeats the same slow network failures and adds minutes to a rescan.
         // Foreign ids need a wider gap. Retry them once against every index this
@@ -2083,7 +2317,7 @@ class ArkRepository(
                     gapLimit = gapLimit,
                 )
         }
-        // Remember exited ids for the unrecovered-exit warning: mailbox recovery
+        // Remember exited ids for the unrecovered-exit warning - mailbox recovery
         // restores spendable VTXOs only, never in-flight exits.
         lastMailboxExitedIds =
             recovery?.exited?.vtxoIds
@@ -2091,8 +2325,26 @@ class ArkRepository(
                 ?.filter { it.isNotEmpty() }
                 ?.distinct()
                 .orEmpty()
-        // Keep onchain reference warm; full ASP path continues in hydrateFromAspOutsideLock.
-        runCatching { onchain?.sync() }
+        // bark 0.9: a recovery that left some VTXOs undecided stays InProgress and
+        // resumes on every sync. Drive it once here too - a transient server gap
+        // at open time must not park those ids locked forever.
+        if (status is RecoveryStatus.InProgress) {
+            resumePendingRecoveryLocked(w)
+            // `recoveryStatus()` is a static open-time snapshot; `pendingRecovery()`
+            // reflects live checkpoint state (null once finished).
+            val pendingAfterDrive = runCatching { w.pendingRecovery() }.getOrNull()
+            if (pendingAfterDrive != null) {
+                recovery = pendingAfterDrive
+            } else if (recovery != null) {
+                recovery =
+                    recovery.copy(
+                        failed = RecoveryBucket(emptyList(), 0u),
+                        isComplete =
+                            recovery.foreign.vtxoIds.isEmpty() &&
+                                recovery.abandoned.vtxoIds.isEmpty(),
+                    )
+            }
+        }
         SecureLog.d(
             TAG,
             "Ark mailbox steps (${walletId ?: "sidecar"}) took " +
@@ -2102,6 +2354,22 @@ class ArkRepository(
                 "foreign=${recovery?.foreign?.vtxoIds?.size ?: 0}",
         )
         return MailboxRecoveryOutcome(report = recovery, scanFailed = scanFailed)
+    }
+
+    /**
+     * Best-effort resume of a recovery from seed still checkpointed in SQLite (bark 0.9).
+     * Uses `pendingRecovery()` (live state) rather than `recoveryStatus()` (open snapshot).
+     */
+    private suspend fun resumePendingRecoveryLocked(w: Wallet) {
+        val pending = runCatching { w.pendingRecovery() }.getOrNull() ?: return
+        SecureLog.d(
+            TAG,
+            "Ark resuming pending recovery from seed (failed=${pending.failed.vtxoIds.size})",
+        )
+        runCatching { w.syncPendingRecovery() }
+            .onFailure {
+                SecureLog.w(TAG, "Ark pending recovery drive failed - ${publicError(it)}")
+            }
     }
 
     /**
@@ -2120,7 +2388,7 @@ class ArkRepository(
         return runCatching { w.recoverVtxos(clean, gapLimit) }
             .map { retry -> ArkMailboxRecoveryPolicy.mergeRecoveryReports(recovery, retry, clean) }
             .onFailure {
-                SecureLog.w(TAG, "Ark recoverVtxos retry failed: ${publicError(it)}")
+                SecureLog.w(TAG, "Ark recoverVtxos retry failed - ${publicError(it)}")
             }
             .getOrDefault(recovery)
     }
@@ -2130,7 +2398,7 @@ class ArkRepository(
     }
 
     private fun maybeMarkMailboxScanned(recovery: RecoveryReport?) {
-        // Never mark scanned without a successful hydrate: recovered==0 with no
+        // Never mark scanned without a successful hydrate - recovered==0 with no
         // live state would permanently suppress future rescans.
         if (aspHydratedWalletId != _loadedWalletId.value) return
         val mark =
@@ -2145,14 +2413,16 @@ class ArkRepository(
     }
 
     /**
-     * Full ASP/mailbox hydrate after attach. Always runs — local Bark DB and SecureStorage
-     * cache are paint-only. External arkdb backups are disaster restore only and never skip
-     * this path. Network work is outside [mutex]; publish takes the lock briefly.
+     * Post-open ASP hydrate after attach. Existing DBs run a regular refresh only
+     * (`hydrateFromAspOutsideLock` -> `reconnectServer` + `sync`); seed-mailbox recovery
+     * steps run only when [expectedInitialMailboxScan] is true (fresh seed DB creation).
      */
     private fun schedulePostOpenSync(
         generation: Long,
         walletId: String,
         openedWallet: Wallet,
+        expectedInitialMailboxScan: Boolean,
+        runImportSidecarRescan: Boolean = false,
     ) {
         postOpenSyncJob?.cancel()
         val onchainSnapshot = onchainWallet
@@ -2161,9 +2431,14 @@ class ArkRepository(
                 val self = coroutineContext[Job]
                 try {
                     if (generation != loadGeneration.get()) return@launch
-                    val recovery = nativeCall(openedWallet) {
-                        runMailboxRecoverySteps(openedWallet, onchainSnapshot, walletId = walletId)
-                    }
+                    val recovery =
+                        if (expectedInitialMailboxScan) {
+                            nativeCall(openedWallet) {
+                                runMailboxRecoverySteps(openedWallet, onchainSnapshot, walletId = walletId)
+                            }
+                        } else {
+                            null
+                        }
                     if (generation != loadGeneration.get()) return@launch
                     nativeCall(openedWallet) { hydrateFromAspOutsideLock(
                         reason = "post-open",
@@ -2178,37 +2453,27 @@ class ArkRepository(
                     // Ibis-side tracking; silent unless a round needs driving.
                     nativeCall(openedWallet) { resumePendingRefreshRounds() }
                     if (generation != loadGeneration.get()) return@launch
-                    val liveState = mutex.withLock { _arkState.value }
-                    val notApplied =
-                        ArkMailboxRecoveryPolicy.recoveredButNotApplied(
-                            recoveredCount = recovery.report?.recovered?.vtxoIds?.size ?: 0,
-                            liveSpendableSats = liveState.spendableSats,
-                            liveVtxoCount = liveState.vtxos.size,
-                            livePendingSats =
-                                liveState.pendingInRoundSats +
-                                    liveState.pendingBoardSats +
-                                    liveState.pendingExitSats,
-                            livePendingCount = liveState.vtxosToRefresh.size,
-                            liveClaimableCount = liveState.claimableExitVtxos.size,
-                        )
-                    if (recovery.scanFailed && generation == loadGeneration.get()) {
-                        // Cold-start scan failure must not paint silently: funds may
-                        // be missing until a retry succeeds. Never mark scanned here.
-                        val msg = localizedString(R.string.ark_mailbox_recovery_scan_failed)
-                        _lifecycleState.value = ArkLifecycleState.Error(msg)
-                        _events.tryEmit(
-                            ArkEvent.MailboxRecoveryFailed(message = msg, supported = true),
-                        )
-                    } else {
-                        maybeMarkMailboxScanned(recovery)
+                    if (recovery != null) {
+                        if (recovery.scanFailed) {
+                            // Fresh-seed scan failure must not paint silently - funds may
+                            // be missing until a retry succeeds. Never mark scanned here.
+                            val msg = localizedString(R.string.ark_mailbox_recovery_scan_failed)
+                            _lifecycleState.value = ArkLifecycleState.Error(msg)
+                            _events.tryEmit(
+                                ArkEvent.MailboxRecoveryFailed(message = msg, supported = true),
+                            )
+                        } else {
+                            maybeMarkMailboxScanned(recovery)
+                        }
                     }
-                    if (notApplied && generation == loadGeneration.get()) {
-                        // Recovered VTXOs did not materialize. A fresh sidecar
-                        // scan rediscovers and merges them without wiping.
-                        unmarkedDbRescanAttemptedWalletId = walletId
-                        eventScope.launch { sidecarMailboxRescan(walletId) }
-                    } else {
-                        scheduleUnmarkedDbSidecarIfNeeded(generation, walletId)
+                    if (runImportSidecarRescan && generation == loadGeneration.get()) {
+                        val result = sidecarMailboxRescan(walletId)
+                        if (!result.success) {
+                            SecureLog.w(
+                                TAG,
+                                "Ark post-import sidecar mailbox rescan incomplete - ${result.detail}",
+                            )
+                        }
                     }
                     // Opt-in auto-board only (default off).
                     if (
@@ -2221,7 +2486,7 @@ class ArkRepository(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    SecureLog.w(TAG, "Ark post-open ASP hydrate failed: ${publicError(e)}")
+                    SecureLog.w(TAG, "Ark post-open ASP hydrate failed - ${publicError(e)}")
                 } finally {
                     if (postOpenSyncJob === self) {
                         postOpenSyncJob = null
@@ -2231,80 +2496,7 @@ class ArkRepository(
     }
 
     /**
-     * A reusable session DB with no completed-scan marker is exactly what a
-     * cancelled first open, a failed partial scan, or an evicted DB looks like.
-     * Cached funds alone must not suppress recovery, so run the non-destructive
-     * sidecar once per session instead of wiping the DB.
-     */
-    private suspend fun scheduleUnmarkedDbSidecarIfNeeded(
-        generation: Long,
-        walletId: String,
-    ) {
-        if (generation != loadGeneration.get()) return
-        if (mailboxRescanOwedWalletId == walletId) return
-        val sessionDir = sessionDataDirForWallet(walletId)
-        val blocking =
-            mutex.withLock { hasMailboxRescanBlockingActivity(_arkState.value) }
-        val should =
-            ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-                hasReusableDb = hasReusableBarkDb(sessionDir),
-                hasMarker = hasMailboxScannedMarker(sessionDir),
-                cachedHasFunds = cachedArkHasFunds(walletId),
-                hasBlockingActivity = blocking,
-                alreadyAttempted = unmarkedDbRescanAttemptedWalletId == walletId,
-            )
-        if (!should) return
-        unmarkedDbRescanAttemptedWalletId = walletId
-        SecureLog.w(TAG, "Ark unmarked session DB — running sidecar mailbox rescan")
-        eventScope.launch {
-            val result = sidecarMailboxRescan(walletId)
-            if (!result.success) {
-                SecureLog.w(TAG, "Ark unmarked-DB sidecar rescan incomplete: ${result.detail}")
-            }
-        }
-    }
-
-    /**
-     * Cross-device drift probe. Caller holds [mutex]. Compares the pre-hydrate
-     * cache paint against post-sync live state; returns the unexplained-vanished
-     * VTXO count, or 0 when everything is accounted for (or a rescan already ran
-     * this session). Pure decision lives in [ArkMailboxRecoveryPolicy].
-     */
-    private fun checkCrossDeviceDriftLocked(
-        cachedIds: Collection<String>,
-        cachedSats: Long,
-        cachedNegMovementIds: Set<Int>,
-    ): Int {
-        val live = _arkState.value
-        val id = live.walletId
-        if (id.isNullOrBlank() || crossDeviceDriftRescanWalletId == id) return 0
-        val liveIds = live.vtxos.map { it.id }
-        val exitIds = live.exitVtxos.map { it.vtxoId }
-        val claimIds = live.claimableExitVtxos.map { it.vtxoId }
-        val consumedIds = live.movements.flatMap { it.inputVtxoIds }
-        val newOutgoing =
-            live.movements.any { it.effectiveBalanceSats < 0L && it.id !in cachedNegMovementIds }
-        val should =
-            ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-                cachedSpendableIds = cachedIds,
-                cachedSpendableSats = cachedSats,
-                liveSpendableIds = liveIds,
-                liveSpendableSats = live.spendableSats,
-                activeExitIds = exitIds,
-                claimableIds = claimIds,
-                locallyConsumedIds = consumedIds,
-                hasNewOutgoingMovements = newOutgoing,
-                hasInflightActivity = hasMailboxRescanBlockingActivity(live),
-            )
-        if (!should) return 0
-        val vanished =
-            cachedIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet() -
-                liveIds.toSet() - exitIds.toSet() - claimIds.toSet() - consumedIds.toSet()
-        return vanished.size.coerceAtLeast(1)
-    }
-
-    /**
-     * Source of truth for normal operation: ASP via refreshServer + sync (+ boards/exits/LN).
+     * Source of truth for normal operation - ASP via reconnectServer + sync (+ boards/exits/LN).
      * Local SQLite is updated as a working cache; SecureStorage snapshot is paint-only.
      * Bails when [generation] is superseded (import/unload).
      */
@@ -2320,16 +2512,12 @@ class ArkRepository(
         if (generation != loadGeneration.get()) return
         SecureLog.w(TAG, "Ark ASP hydrate ($reason) for $walletId")
         if (indicateSync) beginSyncSpinner()
-        // Pre-hydrate cache paint: the cross-device drift check at the end compares
-        // this against post-sync live state. Captured before refreshStateLocked
-        // overwrites the SecureStorage cache below.
-        val preHydrateCache = secureStorage.getArkWalletStateCache(walletId)
         try {
             runCatching { expectedWallet.runDaemon() }
             var lastError: String? = null
             var lastSessionDbError = false
             var networkOk = false
-        // Fresh enable is usually empty; one refreshServer+sync is enough. Retry only
+        // Fresh enable is usually empty; one reconnectServer+sync is enough. Retry only
         // when the first pass failed or a known-nonempty wallet still looks empty.
         val maxAttempts =
             if (
@@ -2341,16 +2529,14 @@ class ArkRepository(
             } else {
                 2
             }
-        // Cross-device drift rescan decision for this hydrate (set under mutex below).
-        var driftVanished = 0
         repeat(maxAttempts) { attempt ->
             if (generation != loadGeneration.get()) return
             val refreshOk =
-                runCatching { expectedWallet.refreshServer() }
+                runCatching { expectedWallet.reconnectServer() }
                     .onFailure {
                         if (ArkSessionDbErrorPolicy.isSessionDbError(it)) lastSessionDbError = true
                         lastError = publicError(it)
-                        SecureLog.w(TAG, "Ark hydrate refreshServer[$attempt]: $lastError")
+                        SecureLog.w(TAG, "Ark hydrate reconnectServer[$attempt] - $lastError")
                     }
                     .isSuccess
             if (generation != loadGeneration.get()) return
@@ -2359,14 +2545,17 @@ class ArkRepository(
                     .onFailure {
                         if (ArkSessionDbErrorPolicy.isSessionDbError(it)) lastSessionDbError = true
                         lastError = publicError(it)
-                        SecureLog.w(TAG, "Ark hydrate sync[$attempt]: $lastError")
+                        SecureLog.w(TAG, "Ark hydrate sync[$attempt] - $lastError")
                     }
                     .isSuccess
-            // Both legs must succeed to heal: sync-only success masks
-            // refreshServer degradation and pins the pill connected.
+            // Both legs must succeed to heal - sync-only success masks
+            // reconnectServer degradation and pins the pill connected.
             if (refreshOk && syncOk) networkOk = true
             if (generation != loadGeneration.get()) return
-            runCatching { onchain?.sync() }
+            // Native on-chain wallet sync stays on the explicit boarding/transfer/
+            // exit paths. A large Bark on-chain history can block this refresh for
+            // minutes while holding the session lock; the Esplora crawl paints
+            // deposit UTXOs without it.
             runCatching { expectedWallet.progressPendingRounds() }
             runCatching { expectedWallet.tryClaimAllLightningReceives(wait = false) }
             runCatching { expectedWallet.syncPendingBoards() }
@@ -2387,80 +2576,15 @@ class ArkRepository(
                             "spendable=${_arkState.value.spendableSats} " +
                             "vtxos=${_arkState.value.vtxos.size} " +
                             "movements=${_arkState.value.movements.size} " +
+                            "onchain=${onchain != null} " +
                             "mailbox=${runCatching { expectedWallet.mailboxIdentifier() }.getOrNull()}",
                     )
-                    // Another device may have moved this seed's funds (e.g. refreshed):
-                    // vanished outputs are neither spent-locally nor discoverable here.
-                    driftVanished =
-                        checkCrossDeviceDriftLocked(
-                            cachedIds =
-                                preHydrateCache?.vtxos.orEmpty()
-                                    .filter { ArkBarkMappers.isLiveVtxoLabel(it.state) }
-                                    .map { it.id },
-                            cachedSats = preHydrateCache?.spendableSats ?: 0L,
-                            cachedNegMovementIds =
-                                preHydrateCache?.movements.orEmpty()
-                                    .filter { it.effectiveBalanceSats < 0L }
-                                    .map { it.id }
-                                    .toSet(),
-                        )
                 }
             }
-            if (driftVanished > 0) {
-                if (generation != loadGeneration.get()) return
-                _events.tryEmit(ArkEvent.CrossDeviceDriftRescan(vanishedCount = driftVanished))
-                SecureLog.w(
-                    TAG,
-                    "Ark cross-device drift: $driftVanished vanished VTXO(s), rescanning mailbox",
-                )
-                eventScope.launch { loadWallet(walletId, forceMailbox = true) }
-                // One-shot marker only when the rescan actually ran: a blocked
-                // wipe (in-flight refresh/exit/board) leaves the skeleton live and
-                // must retry on the next hydrate instead of suppressing drift.
-                if (_mailboxRescanBlocked.value) {
-                    SecureLog.w(TAG, "Ark drift rescan blocked — will retry on next hydrate")
-                } else {
-                    crossDeviceDriftRescanWalletId = walletId
-                }
+            if (networkOk && !isArkStateVisiblyEmptyForWallet(walletId)) {
                 return
             }
-            if (networkOk) {
-                // Deferred rescan owed from a blocked wipe: retry once activity
-                // settles instead of leaving the skeleton live until manual rescan.
-                // Runs even when visibly empty — an empty live view is exactly what
-                // a missed mailbox scan looks like, so gating on non-empty would
-                // arm the flag and then skip it on every hydrate forever.
-                if (mailboxRescanOwedWalletId == walletId &&
-                    System.currentTimeMillis() - mailboxRescanOwedAtMs > 60_000L &&
-                    generation == loadGeneration.get()
-                ) {
-                    val blocking =
-                        mutex.withLock { hasMailboxRescanBlockingActivity(_arkState.value) }
-                    if (!blocking && generation == loadGeneration.get()) {
-                        mailboxRescanOwedWalletId = null
-                        SecureLog.w(TAG, "Ark owed mailbox rescan — reopening with mailbox scan")
-                        eventScope.launch {
-                            // The sidecar marks the DB scanned only on a complete
-                            // scan whose recovered VTXOs are visible live.
-                            val result = sidecarMailboxRescan(walletId)
-                            if (!result.success) {
-                                SecureLog.w(
-                                    TAG,
-                                    "Ark owed mailbox rescan incomplete: ${result.detail}",
-                                )
-                            }
-                        }
-                        return
-                    }
-                    // Owed but still blocked: fall through to the retry loop below
-                    // so a later hydrate re-checks instead of stalling. Only return
-                    // early (hydrate succeeded) when the wallet is visibly funded.
-                    if (!isArkStateVisiblyEmptyForWallet(walletId)) return
-                } else if (!isArkStateVisiblyEmptyForWallet(walletId)) {
-                    return
-                }
-            }
-            if (attempt == 0 && maxAttempts > 1) delay(750L)
+            if (attempt == 0 && maxAttempts > 1) delay(750L.milliseconds)
         }
         if (generation != loadGeneration.get()) return
         // Final publish even if still empty (ASP may legitimately have zero balance).
@@ -2503,7 +2627,7 @@ class ArkRepository(
         syncSpinnerTimeoutJob?.cancel()
         syncSpinnerTimeoutJob =
             eventScope.launch {
-                delay(ARK_SYNC_SPINNER_MAX_MS)
+                delay(ARK_SYNC_SPINNER_MAX_MS.milliseconds)
                 forceStopSyncSpinner()
             }
     }
@@ -2590,7 +2714,7 @@ class ArkRepository(
             )
         }
         // Prefer live in-memory state when this wallet is loaded; otherwise cache.
-        // Warn-only (no hard block): also treat an on-disk session DB as activity
+        // Warn-only (no hard block) - also treat an on-disk session DB as activity
         // so risk is still surfaced when Ark is disabled or the cache is empty.
         val state =
             _arkState.value.takeIf { it.walletId == walletId && _loadedWalletId.value == walletId }
@@ -2606,7 +2730,7 @@ class ArkRepository(
         val hasSessionDb = runCatching { hasReusableBarkDb(sessionDataDirForWallet(walletId)) }.getOrDefault(false)
         val activity = state?.hasVtxoActivity == true || total > 0L || pending || claimable || hasSessionDb
         // Off-chain-only (no Bark on-chain wallet) disables boarding AND unilateral
-        // exit — the two escape hatches. Only flag on a known state (live or cache);
+        // exit - the two escape hatches. Only flag on a known state (live or cache);
         // with no state at all the on-chain status is unknown, not degraded.
         val offchainOnly = state != null && !state.onchainWalletOpen
         return ArkDeleteRisk(
@@ -2614,7 +2738,11 @@ class ArkRepository(
             totalSats = total,
             hasPendingExits = pending || (state?.pendingExitSats ?: 0L) > 0L ||
                 (_loadedWalletId.value == walletId && exitStateUnknown) ||
-                secureStorage.getArkPendingClaim(walletId) != null,
+                secureStorage.getArkPendingClaim(walletId) != null ||
+                // Exits the mailbox scan reported but this session cannot find: the
+                // registration may only exist in the DB, so deleting it can strand
+                // funds that are already leaving the Ark.
+                state?.unrecoveredExitIds?.isNotEmpty() == true,
             hasClaimableExits = claimable,
             isBackupProtected = secureStorage.isArkDbBackupProtected(walletId),
             isOffchainOnly = offchainOnly,
@@ -2623,7 +2751,9 @@ class ArkRepository(
 
     suspend fun deleteWalletData(walletId: String) =
         withContext(Dispatchers.IO) {
-            // Fail-closed: a delete mid-exit destroys the exit registration and the
+            // Ensure a legacy cache session is visible to the delete paths below.
+            migrateLegacyCacheSessionDirsOnce()
+            // Fail-closed - a delete mid-exit destroys the exit registration and the
             // claim ledger; the seed alone cannot recover in-progress exits. The UI
             // blocks this (assessDeleteRisk), but direct callers must not bypass it.
             // Check live Bark state when loaded, else cached state.
@@ -2648,7 +2778,10 @@ class ArkRepository(
                                 }.getOrDefault(false)
                             ArkUnilateralExitPolicy.computeHasPendingExits(barkPending, liveStates) ||
                                 liveClaimable ||
-                                _arkState.value.claimableExitVtxos.isNotEmpty()
+                                _arkState.value.claimableExitVtxos.isNotEmpty() ||
+                                // Already-exiting outputs this session cannot see live -
+                                // deleting the DB may drop their only registration.
+                                _arkState.value.unrecoveredExitIds.isNotEmpty()
                         }.getOrDefault(true)
                     } else {
                         null
@@ -2669,14 +2802,15 @@ class ArkRepository(
                 mutex.withLock {
                     if (_loadedWalletId.value == walletId) {
                         val owner = wallet
-                        // Local Bark calls only: fast, and fail-closed on error.
+                        // Local Bark calls only - fast, and fail-closed on error.
                         val safe = runCatching {
                             owner != null && !owner.hasPendingExits() &&
                                 owner.getExitVtxos().none {
                                     ArkUnilateralExitPolicy.isActiveExitState(ArkBarkMappers.exitStateLabel(it.state))
                                 } && owner.listClaimableExits().isEmpty() &&
                                 owner.balance().pendingExitSats == 0uL &&
-                                secureStorage.getArkPendingClaim(walletId) == null
+                                secureStorage.getArkPendingClaim(walletId) == null &&
+                                _arkState.value.unrecoveredExitIds.isEmpty()
                         }.getOrDefault(false)
                         if (!safe) {
                             throw Exception(localizedString(R.string.wallet_delete_ark_pending_exit))
@@ -2715,6 +2849,8 @@ class ArkRepository(
                     pendingImportForceMailboxScan = false
                 }
             }
+            // Presigned exit plan is per wallet - drop it with the wallet.
+            ArkExitPlanStorage.delete(context.filesDir, walletId)
             // Scrub any residue (legacy durable + stable/orphan session dirs for this wallet).
             runCatching {
                 File(legacyDurableArkRoot(), walletId).takeIf { it.exists() }?.deleteRecursively()
@@ -2722,6 +2858,9 @@ class ArkRepository(
             if (!deferSessionDirDelete) {
                 runCatching {
                     deleteSessionDataDir(sessionDataDirForWallet(walletId))
+                }
+                runCatching {
+                    deleteSessionDataDir(onchainDataDirForWallet(walletId))
                 }
             }
             runCatching {
@@ -2731,6 +2870,13 @@ class ArkRepository(
                     ?.forEach { it.deleteRecursively() }
             }
             verifiedReceiveWallets.remove(walletId)
+            if (onchainUtxoSnapshotWalletId == walletId) {
+                onchainUtxoSnapshot = emptyList()
+                onchainUtxoSnapshotWalletId = null
+                onchainUtxoSnapshotAtMs = 0L
+                onchainUtxoRefreshJob?.cancel()
+                onchainUtxoRefreshJob = null
+            }
             secureStorage.clearArkWalletStateCache(walletId)
             secureStorage.clearArkMovementJournal(walletId)
             secureStorage.clearArkFailedSends(walletId)
@@ -2743,8 +2889,8 @@ class ArkRepository(
             secureStorage.setArkExitCheckpointRequired(walletId, false)
             secureStorage.clearArkMovementDestinations(walletId)
             secureStorage.setArkFundingTxids(walletId, emptyList())
-            // Authoritative scrub: claim ledger, backup markers, labels, addresses,
-            // recovered deposits, suppress flags — stale residue must not survive.
+            // Authoritative scrub - claim ledger, backup markers, labels, addresses,
+            // recovered deposits, suppress flags - stale residue must not survive.
             secureStorage.clearArkExitClaimHistory(walletId)
             secureStorage.clearArkAutoDbBackupLastInfo(walletId)
             secureStorage.clearAllArkWalletData(walletId)
@@ -2754,21 +2900,22 @@ class ArkRepository(
             }
             // External auto-backup folder is user-owned; leave it on wallet delete.
             secureStorage.setArkEnabledForWallet(walletId, false)
-            // Fast path: handles were already idle, so remove the queued dir now.
+            // Fast path - handles were already idle, so remove the queued dir now.
             flushPendingDeleteSessionWallets()
         }
 
     /**
      * Best-effort unload + delete of all Ark data dirs for auto-wipe.
-     * Does not hang forever on a stuck native call: tries mutex with a short wait,
+     * Does not hang forever on a stuck native call - tries mutex with a short wait,
      * then deletes files regardless so wipe cannot leave spendable DB on disk.
      */
     suspend fun prepareForFullWipe() =
         withContext(Dispatchers.IO) {
             // Invalidate in-flight opens/timers before tearing down native handles.
             loadGeneration.incrementAndGet()
+            migrateLegacyCacheSessionDirsOnce()
             val unloaded =
-                withTimeoutOrNull(FULL_WIPE_UNLOAD_TIMEOUT_MS) {
+                withTimeoutOrNull(FULL_WIPE_UNLOAD_TIMEOUT_MS.milliseconds) {
                     // Detach + join outside [mutex] (exit ops lock in the opposite
                     // order); the timeout still bounds a hung native call.
                     val detached = mutex.withLock { detachBackgroundJobsLocked() }
@@ -2778,7 +2925,7 @@ class ArkRepository(
                 } ?: false
             if (!unloaded) {
                 SecureLog.w(TAG, "Ark wipe unload timed out; parking handles for reaper + delete")
-                // Park instead of dropping: closing while Bark FFI is in flight
+                // Park instead of dropping - closing while Bark FFI is in flight
                 // aborts the process; the reaper disposes once native goes quiet.
                 runCatching {
                     mutex.withLock {
@@ -2805,14 +2952,80 @@ class ArkRepository(
             runCatching {
                 arkSessionRootDir().takeIf { it.exists() }?.deleteRecursively()
             }.onFailure { SecureLog.w(TAG, "Ark wipe session dir delete failed") }
+            runCatching {
+                onchainRootDir().takeIf { it.exists() }?.deleteRecursively()
+            }.onFailure { SecureLog.w(TAG, "Ark wipe on-chain dir delete failed") }
+            // Legacy cache-resident session + safety copies (pre filesDir migration).
+            runCatching {
+                File(context.cacheDir, ARK_SESSION_ROOT).takeIf { it.exists() }?.deleteRecursively()
+            }
+            runCatching {
+                File(context.cacheDir, ARK_SESSION_BACKUP_ROOT).takeIf { it.exists() }?.deleteRecursively()
+            }
             // Legacy in-app auto-backup dir (pre external-only); wipe if still present.
             runCatching {
                 File(context.filesDir, LEGACY_AUTO_BACKUP_DIR).takeIf { it.exists() }?.deleteRecursively()
             }
             // Pre-wipe session safety copies must never survive auto-wipe.
             runCatching {
-                File(context.cacheDir, ARK_SESSION_BACKUP_ROOT).takeIf { it.exists() }?.deleteRecursively()
+                arkSessionBackupRootDir().takeIf { it.exists() }?.deleteRecursively()
             }.onFailure { SecureLog.w(TAG, "Ark wipe session backup dir delete failed") }
+            ArkExitPlanStorage.deleteAll(context.filesDir)
+        }
+
+    /**
+     * Rebuild the off-chain Bark session without touching the on-chain BDK DB.
+     * Backs up the current session first, then deletes only the off-chain DB and
+     * markers; the next load runs seed-mailbox recovery. This is the safe in-app
+     * equivalent of an uninstall/reimport for a bloated or wedged session, and it
+     * keeps the on-chain scan state (no full on-chain rescan).
+     *
+     * Caller must unload the wallet first (the ViewModel does).
+     */
+    suspend fun rebuildOffChainSession(walletId: String) =
+        withContext(Dispatchers.IO) {
+            if (walletId.isBlank()) return@withContext
+            sessionOperationMutex.withLock {
+                mutex.withLock {
+                    check(wallet == null || _loadedWalletId.value != walletId) {
+                        localizedString(R.string.ark_error_session_busy)
+                    }
+                    check(unattachedBarkHandles?.wallet?.let { nativeBusy(it) } != true) {
+                        localizedString(R.string.ark_error_session_busy)
+                    }
+                }
+                // Same fail-closed rule as wallet delete: an in-progress exit's
+                // registration lives only in this DB.
+                if (assessDeleteRisk(walletId).blocksDelete) {
+                    error(localizedString(R.string.wallet_delete_ark_pending_exit))
+                }
+                val dir = sessionDataDirForWallet(walletId)
+                backupSessionDirBeforeWipe(walletId, dir, SESSION_BACKUP_REASON_REBUILD)
+                deleteSessionDataDir(dir)
+                // Explicit user rebuild always recovers from the seed mailbox on reopen.
+                secureStorage.setArkSkipInitialMailboxScan(walletId, false)
+                if (pendingImportWalletId == walletId) {
+                    deleteSessionDataDir(pendingImportSessionDir)
+                    pendingImportSessionDir = null
+                    pendingImportWalletId = null
+                    pendingImportForceMailboxScan = false
+                }
+                verifiedReceiveWallets.remove(walletId)
+                // A fresh session cannot know about a pending invoice; the next
+                // sync rebuilds what Bark can still see.
+                secureStorage.clearArkOpenLightningInvoice(walletId)
+                if (onchainUtxoSnapshotWalletId == walletId) {
+                    onchainUtxoSnapshot = emptyList()
+                    onchainUtxoSnapshotWalletId = null
+                    onchainUtxoSnapshotAtMs = 0L
+                }
+                mutex.withLock {
+                    if (_loadedWalletId.value == walletId) {
+                        _loadedWalletId.value = null
+                        _isConnected.value = false
+                    }
+                }
+            }
         }
 
     suspend fun receive(
@@ -2828,7 +3041,7 @@ class ArkRepository(
                 val painted =
                     (_receiveState.value as? ArkReceiveState.Ready)
                         ?.takeIf { it.kind == kind && it.paymentRequest.isNotBlank() }
-                // Cache hit is enough for address tabs — don't block on refresh/board.
+                // Cache hit is enough for address tabs - don't block on refresh/board.
                 if (
                     painted != null &&
                         (kind == ArkReceiveKind.ARK_ADDRESS || kind == ArkReceiveKind.BITCOIN_ADDRESS)
@@ -2953,7 +3166,7 @@ class ArkRepository(
                         val cached =
                             (
                                 _arkState.value.currentAddress?.takeIf { it.isNotBlank() }
-                                    ?: walletId?.let { secureStorage.getArkReceiveAddress(it) }
+                                    ?: secureStorage.getArkReceiveAddress(walletId)
                             )?.takeUnless { isAddressUsed(it, walletId = walletId) }
                         if (!cached.isNullOrBlank()) {
                             _receiveState.value =
@@ -2966,8 +3179,7 @@ class ArkRepository(
                     }
                     ArkReceiveKind.BITCOIN_ADDRESS -> {
                         val cached =
-                            walletId
-                                ?.let { secureStorage.getArkOnchainDepositAddress(it) }
+                            secureStorage.getArkOnchainDepositAddress(walletId)
                                 ?.takeUnless { isAddressUsed(it, walletId = walletId) }
                         if (!cached.isNullOrBlank()) {
                             _receiveState.value =
@@ -2981,7 +3193,7 @@ class ArkRepository(
                     ArkReceiveKind.BOLT11_INVOICE -> Unit
                 }
             }
-            // Wait for Bark open — do not flash a hard error while connecting.
+            // Wait for Bark open - do not flash a hard error while connecting.
             if (kind == ArkReceiveKind.BOLT11_INVOICE) {
                 _receiveState.value =
                     ArkReceiveState.Error(localizedString(R.string.ark_error_wallet_not_loaded))
@@ -3108,6 +3320,12 @@ class ArkRepository(
                             description = desc,
                             token = null,
                         )
+                    // The ASP sets the lifetime (its invoice_expiry, also the cap);
+                    // read the real deadline back off the signed invoice.
+                    val expiresAtSecs =
+                        runCatching { decodeBolt11Invoice(invoice.invoice).expiresAt.toLong() }
+                            .getOrNull()
+                            ?.takeIf { it > 0L }
                     receiveLightningBaselineSats = _arkState.value.claimableLightningReceiveSats
                     if (walletId != null && invoice.paymentHash.isNotBlank()) {
                         // The invoice's claim data lives only in Bark's cache DB.
@@ -3123,9 +3341,10 @@ class ArkRepository(
                         ArkReceiveState.Ready(
                             kind = ArkReceiveKind.BOLT11_INVOICE,
                             paymentRequest = invoice.invoice,
-                            amountSats = invoice.amountSats?.toLong(),
+                            amountSats = invoice.amountSats.toLong(),
                             feeSats = feeSats,
                             paymentHash = invoice.paymentHash,
+                            expiresAtSecs = expiresAtSecs,
                         )
                     scheduleLightningReceivePaidWatch()
                 }
@@ -3156,7 +3375,7 @@ class ArkRepository(
         val current = _receiveState.value
         if (current !is ArkReceiveState.Ready || current.kind != ArkReceiveKind.BOLT11_INVOICE) return
         val w = wallet
-        // Payment hashes are 64-hex: normalize case before the native paid query so a
+        // Payment hashes are 64-hex - normalize case before the native paid query so a
         // differently-cased binding return can never silently wedge the invoice open.
         val hash = current.paymentHash?.trim()?.lowercase(Locale.US).orEmpty()
         val paidByHash =
@@ -3169,7 +3388,7 @@ class ArkRepository(
             receiveLightningBaselineSats >= 0L &&
                 _arkState.value.claimableLightningReceiveSats > receiveLightningBaselineSats
         // A landed LN payment also surfaces as an inbound movement carrying the invoice's
-        // payment hash (or the invoice itself) — catch it even when the native paid query
+        // payment hash (or the invoice itself) - catch it even when the native paid query
         // and the claimable-balance heuristic both miss, so the invoice always clears.
         val paidByMovement =
             _arkState.value.movements.any { m ->
@@ -3178,7 +3397,7 @@ class ArkRepository(
                         (current.paymentRequest.isNotBlank() &&
                             m.lightningInvoice?.equals(current.paymentRequest, ignoreCase = true) == true))
             }
-        // paidByBalance alone is not authoritative: an unrelated concurrent inbound
+        // paidByBalance alone is not authoritative - an unrelated concurrent inbound
         // credit could prematurely clear the invoice. Require the native paid query
         // or a matching inbound movement; balance is only supporting evidence.
         if (!paidByHash && !paidByMovement) return
@@ -3218,7 +3437,7 @@ class ArkRepository(
                         } else {
                             LIGHTNING_RECEIVE_WATCH_SLOW_INTERVAL_MS
                         }
-                    delay(intervalMs)
+                    delay(intervalMs.milliseconds)
                     elapsedMs += intervalMs
                     val stillOpen =
                         mutex.withLock {
@@ -3271,12 +3490,14 @@ class ArkRepository(
         amountSats: Long?,
         useAllFunds: Boolean = false,
         label: String? = null,
-    ) =
-        withArkContext withContext@{
+    ) {
+        previewInFlight.set(true)
+        try {
+        if (sendInFlight.get()) return
+        // Paint before waiting for an already-running maintenance operation.
+        _sendState.value = ArkSendState.Preparing
+        withArkContext(maxWaitMs = ARK_SEND_PREVIEW_TIMEOUT_MS) withContext@{
             if (sendInFlight.get()) return@withContext
-            // Paint Preparing immediately so review dialog is not stuck on Idle while
-            // waiting for heartbeat/maintenance mutex or a slow fee quote.
-            _sendState.value = ArkSendState.Preparing
             try {
                 val w =
                     mutex.withLock { wallet }
@@ -3294,9 +3515,9 @@ class ArkRepository(
                                 )
                             return@withContext
                         }
-                val spendable = runCatching { w.balance().spendableSats.toLong() }.getOrDefault(0L)
                 val quote =
-                    withTimeoutOrNull(ARK_SEND_PREVIEW_TIMEOUT_MS) {
+                    withTimeoutOrNull(ARK_SEND_PREVIEW_TIMEOUT_MS.milliseconds) {
+                        val spendable = runCatching { w.balance().spendableSats.toLong() }.getOrDefault(0L)
                         buildSendPreviewQuote(
                             w = w,
                             resolved = resolved,
@@ -3352,6 +3573,14 @@ class ArkRepository(
                 _sendState.value = ArkSendState.Error(publicError(e))
             }
         }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _sendState.value = ArkSendState.Error(publicError(e))
+        } finally {
+            previewInFlight.set(false)
+        }
+    }
 
     private sealed class SendPreviewQuote {
         data class Success(
@@ -3366,7 +3595,7 @@ class ArkRepository(
     }
 
     /**
-     * Fee quotes for send review. Must not hold [mutex] — Bark estimate FFI can block on ASP/network.
+     * Fee quotes for send review. Must not hold [mutex] - Bark estimate FFI can block on ASP/network.
      */
     private suspend fun buildSendPreviewQuote(
         w: Wallet,
@@ -3385,7 +3614,7 @@ class ArkRepository(
         when (resolved.kind) {
             ArkPayKind.ARKOOR -> {
                 if (!w.validateArkoorAddress(resolved.payTarget)) {
-                    // validateArkoorAddress is server-aware: it rejects both a
+                    // validateArkoorAddress is server-aware - it rejects both a
                     // typo'd address (bad checksum) and a valid address for a
                     // different ASP. Distinguish so a typo doesn't misdirect the
                     // user into switching servers.
@@ -3397,23 +3626,24 @@ class ArkRepository(
                         }
                     return SendPreviewQuote.Failure(localizedString(failureRes))
                 }
-                val amount =
-                    when {
-                        useAllFunds -> {
-                            // Fee is deducted from spendable; recipient gets net.
-                            backlogMaxByBinarySearch(
-                                maxBudget = spendable,
-                                estimate = { candidate ->
-                                    w.estimateArkoorPaymentFee(candidate.toULong())
-                                },
-                            )
-                        }
-                        else -> amountSats ?: resolved.fixedAmountSats
+                val maxQuote =
+                    if (useAllFunds) {
+                        // Fee is deducted from spendable; recipient gets net.
+                        findArkMaxFeeQuote(
+                            maxBudget = spendable,
+                            grossAmountSats = { it.grossAmountSats.toLong() },
+                            estimate = { candidate ->
+                                w.estimateArkoorPaymentFee(candidate.toULong())
+                            },
+                        )
+                    } else {
+                        null
                     }
+                val amount = maxQuote?.amountSats ?: amountSats ?: resolved.fixedAmountSats
                 if (amount == null || amount <= 0L) {
                     return SendPreviewQuote.Failure(localizedString(R.string.ark_enter_amount))
                 }
-                val estimate = w.estimateArkoorPaymentFee(amount.toULong())
+                val estimate = maxQuote?.estimate ?: w.estimateArkoorPaymentFee(amount.toULong())
                 method = "Ark"
                 feeSats = estimate.feeSats.toLong()
                 previewAmount = amount
@@ -3484,22 +3714,23 @@ class ArkRepository(
                 }
             }
             ArkPayKind.LN_ADDRESS, ArkPayKind.LNURL -> {
-                val amount =
-                    when {
-                        useAllFunds -> {
-                            backlogMaxByBinarySearch(
-                                maxBudget = spendable,
-                                estimate = { candidate ->
-                                    w.estimateLightningSendFee(candidate.toULong())
-                                },
-                            )
-                        }
-                        else -> amountSats ?: resolved.fixedAmountSats
+                val maxQuote =
+                    if (useAllFunds) {
+                        findArkMaxFeeQuote(
+                            maxBudget = spendable,
+                            grossAmountSats = { it.grossAmountSats.toLong() },
+                            estimate = { candidate ->
+                                w.estimateLightningSendFee(candidate.toULong())
+                            },
+                        )
+                    } else {
+                        null
                     }
+                val amount = maxQuote?.amountSats ?: amountSats ?: resolved.fixedAmountSats
                 if (amount == null || amount <= 0L) {
                     return SendPreviewQuote.Failure(localizedString(R.string.ark_enter_amount))
                 }
-                val estimate = w.estimateLightningSendFee(amount.toULong())
+                val estimate = maxQuote?.estimate ?: w.estimateLightningSendFee(amount.toULong())
                 method =
                     if (resolved.kind == ArkPayKind.LNURL) {
                         "LNURL"
@@ -3526,26 +3757,28 @@ class ArkRepository(
                         localizedString(R.string.ark_error_silent_payments),
                     )
                 }
-                val amount =
-                    when {
-                        useAllFunds -> {
-                            backlogMaxByBinarySearch(
-                                maxBudget = spendable,
-                                estimate = { candidate ->
-                                    w.estimateSendOnchainFee(
-                                        resolved.payTarget,
-                                        candidate.toULong(),
-                                    )
-                                },
-                            )
-                        }
-                        else -> amountSats ?: resolved.fixedAmountSats
+                val maxQuote =
+                    if (useAllFunds) {
+                        findArkMaxFeeQuote(
+                            maxBudget = spendable,
+                            grossAmountSats = { it.grossAmountSats.toLong() },
+                            estimate = { candidate ->
+                                w.estimateSendOnchainFee(
+                                    resolved.payTarget,
+                                    candidate.toULong(),
+                                )
+                            },
+                        )
+                    } else {
+                        null
                     }
+                val amount = maxQuote?.amountSats ?: amountSats ?: resolved.fixedAmountSats
                 if (amount == null || amount <= 0L) {
                     return SendPreviewQuote.Failure(localizedString(R.string.ark_enter_amount))
                 }
                 val estimate =
-                    w.estimateSendOnchainFee(resolved.payTarget, amount.toULong())
+                    maxQuote?.estimate
+                        ?: w.estimateSendOnchainFee(resolved.payTarget, amount.toULong())
                 method = "On-chain"
                 feeSats = estimate.feeSats.toLong()
                 previewAmount = amount
@@ -3588,9 +3821,13 @@ class ArkRepository(
     suspend fun prepareSendMany(
         recipients: List<Pair<String, Long>>,
         label: String? = null,
-    ) = withArkContext withContext@{
-        if (sendInFlight.get()) return@withContext
+    ) {
+        previewInFlight.set(true)
+        try {
+        if (sendInFlight.get()) return
         _sendState.value = ArkSendState.Preparing
+        withArkContext(maxWaitMs = ARK_SEND_PREVIEW_TIMEOUT_MS) withContext@{
+        if (sendInFlight.get()) return@withContext
         try {
             if (recipients.size < 2) {
                 _sendState.value =
@@ -3605,7 +3842,7 @@ class ArkRepository(
                         return@withContext
                     }
             val quote =
-                withTimeoutOrNull(ARK_SEND_PREVIEW_TIMEOUT_MS) {
+                withTimeoutOrNull(ARK_SEND_PREVIEW_TIMEOUT_MS.milliseconds) {
                     val spendable = runCatching { w.balance().spendableSats.toLong() }.getOrDefault(0L)
                     val items = mutableListOf<ArkSendState.MultiPreview.MultiItem>()
                     var totalAmount = 0L
@@ -3697,10 +3934,18 @@ class ArkRepository(
         } catch (e: Exception) {
             _sendState.value = ArkSendState.Error(publicError(e))
         }
+        }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _sendState.value = ArkSendState.Error(publicError(e))
+        } finally {
+            previewInFlight.set(false)
+        }
     }
 
     suspend fun sendPreparedMany() =
-        withArkContext withContext@{
+        withArkContext(maxWaitMs = ARK_SEND_PREVIEW_TIMEOUT_MS) withContext@{
             if (!sendInFlight.compareAndSet(false, true)) return@withContext
             data class PreparedMulti(
                 val wallet: Wallet,
@@ -3736,24 +3981,27 @@ class ArkRepository(
             _sendState.value = ArkSendState.MultiSending(completed = 0, total = items.size)
             // Narrow the race with an in-flight exit start/progress critical section:
             // wait briefly for it to finish so Bark input selection does not run
-            // against exiting VTXOs. Fail-open on timeout — Bark native locks
+            // against exiting VTXOs. Fail-open on timeout - Bark native locks
             // remain the final guard and surface a spend error, never a double-spend.
             runCatching {
-                withTimeoutOrNull(5_000L) { exitOperationMutex.withLock { } }
+                withTimeoutOrNull(5_000L.milliseconds) { exitOperationMutex.withLock { } }
             }
-            // Same staleness guard as single sends: later items re-sync after each success.
+            // Same bounded staleness guard as single sends. A successful batch now
+            // performs one background hydrate instead of one after every recipient.
             try {
-                w.sync()
+                withTimeoutOrNull(PRE_SEND_SYNC_TIMEOUT_MS.milliseconds) { w.sync() }
+                    ?: SecureLog.w(TAG, "Ark multi-send pre-sync timed out - paying anyway")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Ark pre-send sync failed: ${publicError(e)}")
+                SecureLog.w(TAG, "Ark pre-send sync failed - ${publicError(e)}")
             }
             var succeeded = 0
             var failed = 0
             var skipped = 0
             var lastError: String? = null
             val remaining = items.toMutableList()
+            val completedSends = mutableListOf<CompletedSendMetadata>()
             try {
                 while (remaining.isNotEmpty()) {
                     val item = remaining.first()
@@ -3764,40 +4012,16 @@ class ArkRepository(
                         )
                     try {
                         val movementId = w.sendArkoorPayment(item.destination, item.amountSats.toULong()).toInt()
-                        mutex.withLock {
-                            if (wallet !== w) return@withLock
-                            pendingSendDestination = item.destination
-                            pendingSendAmountSats = item.amountSats
-                            pendingSendKind = ArkPayKind.ARKOOR
-                            pendingSendMovementId = movementId
-                            runCatching {
-                                refreshStateLocked(sync = true)
-                                val walletId = prepared.walletId
-                                if (walletId != null) {
-                                    attachPendingSendDestinationLocked(walletId)
-                                    val label = prepared.label
-                                    if (!label.isNullOrBlank()) {
-                                        if (movementId > 0) {
-                                            saveMovementLabel(walletId, movementId, label)
-                                        } else {
-                                            val labeled =
-                                                _arkState.value.movements
-                                                    .asReversed()
-                                                    .firstOrNull { m ->
-                                                        m.effectiveBalanceSats < 0L &&
-                                                            m.sentToAddresses.any {
-                                                                it.equals(item.destination, ignoreCase = true)
-                                                            } &&
-                                                            m.label.isNullOrBlank()
-                                                    }
-                                            if (labeled != null) {
-                                                saveMovementLabel(walletId, labeled.id, label)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        val metadata =
+                            CompletedSendMetadata(
+                                kind = ArkPayKind.ARKOOR,
+                                dest = item.destination,
+                                amount = item.amountSats,
+                                label = prepared.label,
+                                walletId = prepared.walletId,
+                                movementId = movementId,
+                            )
+                        completedSends += metadata
                         remaining.removeAt(0)
                         succeeded++
                     } catch (e: CancellationException) {
@@ -3817,15 +4041,14 @@ class ArkRepository(
                         }
                         if (isStaleInputError(failure)) {
                             lastError = localizedString(R.string.ark_send_input_not_spendable)
-                            staleInputFailureStreak++
                             reconcileStaleSendInput(w, prepared.walletId)
                         }
                         mutex.withLock { preparedMultiItems = remaining.toList() }
                         break
                     }
                 }
+                scheduleSuccessfulSendsRefresh(w, completedSends)
                 if (failed == 0) {
-                    staleInputFailureStreak = 0
                     mutex.withLock {
                         preparedMultiItems = emptyList()
                         preparedMultiLabel = null
@@ -3847,8 +4070,9 @@ class ArkRepository(
                                     if (remaining.isNotEmpty()) {
                                         if (isNotEmpty()) append(" · ")
                                         append(
-                                            localizedString(
-                                                R.string.ark_send_multi_remainder_format,
+                                            localizedQuantityString(
+                                                R.plurals.ark_send_multi_remainder_format,
+                                                remaining.size,
                                                 remaining.size,
                                             ),
                                         )
@@ -3867,7 +4091,7 @@ class ArkRepository(
         }
 
     suspend fun sendPrepared() =
-        withArkContext withContext@{
+        withArkContext(maxWaitMs = ARK_SEND_PREVIEW_TIMEOUT_MS) withContext@{
             if (!sendInFlight.compareAndSet(false, true)) return@withContext
             // Paint Sending before mutex wait so confirm dialog does not sit on Preview.
             _sendState.value = ArkSendState.Sending
@@ -3929,7 +4153,7 @@ class ArkRepository(
                 // Fail closed when a unilateral exit holds the critical section:
                 // concurrent VTXO selection vs exit lock burns fees / double-attempts.
                 val exitFree =
-                    withTimeoutOrNull(5_000L) {
+                    withTimeoutOrNull(5_000L.milliseconds) {
                         exitOperationMutex.withLock { true }
                     } ?: false
                 if (!exitFree) {
@@ -3956,14 +4180,15 @@ class ArkRepository(
                 }
                 // Refresh local VTXO statuses from the server right before paying:
                 // Bark picks inputs locally and the ASP rejects stale ones ("is not
-                // spendable") — typically funds moved by another device on this seed.
-                // Fail-open: a sync failure still attempts the pay.
+                // spendable") - typically funds moved by another device on this seed.
+                // Fail-open - a sync failure still attempts the pay.
                 try {
-                    w.sync()
+                    withTimeoutOrNull(PRE_SEND_SYNC_TIMEOUT_MS.milliseconds) { w.sync() }
+                        ?: SecureLog.w(TAG, "Ark pre-send sync timed out - paying anyway")
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    SecureLog.w(TAG, "Ark pre-send sync failed: ${publicError(e)}")
+                    SecureLog.w(TAG, "Ark pre-send sync failed - ${publicError(e)}")
                 }
                 val payStatus: LightningSendStatus? =
                     when (kind) {
@@ -4001,9 +4226,17 @@ class ArkRepository(
                         }
                         ArkPayKind.LNURL -> {
                             val sats = amount ?: error(localizedString(R.string.ark_error_amount_required))
+                            val barkLnurl =
+                                if (dest.startsWith("https://", ignoreCase = true) ||
+                                    dest.startsWith("http://", ignoreCase = true)
+                                ) {
+                                    MoneyBadgerMerchantQr.encodeLnurlBech32(dest)
+                                } else {
+                                    dest
+                                }
                             awaitLightningSendStatus(w, lightningInvoiceHash) {
                                 w.payLnurl(
-                                    lnurl = dest,
+                                    lnurl = barkLnurl,
                                     amountSats = sats.toULong(),
                                     comment = comment,
                                     wait = true,
@@ -4028,7 +4261,7 @@ class ArkRepository(
                         mutex.withLock {
                             if (wallet === w) runCatching { refreshStateLocked(sync = true) }
                         }
-                        // Anti-double-pay: the pay may still settle via Bark pending sends.
+                        // Anti-double-pay - the pay may still settle via Bark pending sends.
                         // Pin the hash in the error so the UI warns against blind retry.
                         val stillPending =
                             runCatching { w.pendingLightningSends().isNotEmpty() }
@@ -4109,11 +4342,41 @@ class ArkRepository(
                 if (isStaleInputError(failure)) {
                     _sendState.value =
                         ArkSendState.Error(localizedString(R.string.ark_send_input_not_spendable))
-                    staleInputFailureStreak++
                     reconcileStaleSendInput(w, prepared.walletId)
                 } else if (!definitive) {
-                    _sendState.value =
-                        ArkSendState.Error(localizedString(R.string.ark_send_result_unknown))
+                    // The pay call can throw after the ASP accepted / the tx was
+                    // broadcast (slow chain source, lost response). The post-error
+                    // hydrate above is the only proof of outcome: if the outgoing
+                    // movement exists, report success instead of a false failure.
+                    val reconciled =
+                        if (_loadedWalletId.value == prepared.walletId &&
+                            // Offboard/onchain broadcasts are verified by txid, not by a
+                            // movement row - a built-but-not-broadcast tx would look sent.
+                            kind != ArkPayKind.ONCHAIN
+                        ) {
+                            findReconciledSendMovement(dest, amount, kind, pendingMovementId)
+                        } else {
+                            null
+                        }
+                    if (reconciled != null) {
+                        SecureLog.w(
+                            TAG,
+                            "Ark send reported an error but movement ${reconciled.id} was created - treating as sent",
+                        )
+                        finishSuccessfulSend(
+                            w = w,
+                            kind = kind,
+                            dest = dest,
+                            amount = amount,
+                            label = prepared.label,
+                            walletId = prepared.walletId,
+                            movementId = reconciled.id,
+                            detail = null,
+                        )
+                    } else {
+                        _sendState.value =
+                            ArkSendState.Error(localizedString(R.string.ark_send_result_unknown))
+                    }
                 } else {
                     _sendState.value = ArkSendState.Error(failure)
                 }
@@ -4123,11 +4386,57 @@ class ArkRepository(
         }
 
     /**
-     * Server rejected our inputs as already spent — almost always a stale local
+     * Server rejected our inputs as already spent - almost always a stale local
      * DB (e.g. another device on this seed moved the funds). Never matches blank.
      */
     private fun isStaleInputError(message: String): Boolean =
         message.isNotBlank() && message.contains("is not spendable", ignoreCase = true)
+
+    /**
+     * Outgoing movement created by a send whose call threw after the ASP accepted
+     * it (or after the tx was broadcast). Matches the returned movement id first,
+     * then destination + amount inside a short window; never a failed row.
+     */
+    private fun findReconciledSendMovement(
+        dest: String,
+        amountSats: Long?,
+        kind: ArkPayKind,
+        movementId: Int?,
+    ): ArkMovement? {
+        val movements = _arkState.value.movements
+        if (movementId != null && movementId > 0) {
+            movements.firstOrNull { it.id == movementId }?.let { return it }
+        }
+        val now = System.currentTimeMillis()
+        return movements
+            .asReversed()
+            .filter { it.effectiveBalanceSats < 0L }
+            .filter { !isMovementFailed(it.status) }
+            .filter { movement ->
+                val created =
+                    parseArkMovementMillis(movement.createdAt)
+                        ?: parseArkMovementMillis(movement.updatedAt)
+                created == null || now - created <= SEND_RECONCILE_WINDOW_MS
+            }
+            .firstOrNull { movement ->
+                val sameAmount =
+                    amountSats == null ||
+                        kotlin.math.abs(
+                            kotlin.math.abs(movement.effectiveBalanceSats) - amountSats,
+                        ) <= 2L
+                if (!sameAmount) return@firstOrNull false
+                when (kind) {
+                    ArkPayKind.ARKOOR ->
+                        movement.sentToAddresses.any { it.equals(dest, ignoreCase = true) }
+                    ArkPayKind.ONCHAIN ->
+                        movement.sentToAddresses.any { it.equals(dest, ignoreCase = true) } ||
+                            ArkDepositPolicy.movementChainTxids(movement).isNotEmpty()
+                    else ->
+                        movement.lightningInvoice?.equals(dest, ignoreCase = true) == true ||
+                            movement.sentToAddresses.any { it.equals(dest, ignoreCase = true) }
+                }
+            }
+    }
 
     /** BDK coin selection could not fund amount + fee (dust-size balance vs fee pad). */
     private fun isInsufficientFundsError(message: String): Boolean =
@@ -4146,7 +4455,7 @@ class ArkRepository(
     ) {
         if (walletId.isNullOrBlank() || dest.isBlank()) return
         val now = System.currentTimeMillis()
-        val hash = paymentHash?.trim()?.takeIf { it.isNotBlank() }?.lowercase(java.util.Locale.US)
+        val hash = paymentHash?.trim()?.takeIf { it.isNotBlank() }?.lowercase(Locale.US)
         synchronized(failedArkSends) {
             failedArkSends.removeAll { now - it.timestampMs > FAILED_SEND_TOMBSTONE_TTL_MS }
             failedArkSends.removeAll { it.walletId == walletId && it.dest.equals(dest, ignoreCase = true) && it.amountSats == amountSats }
@@ -4201,7 +4510,7 @@ class ArkRepository(
             }
         }
         return (inMemory + persisted)
-            .distinctBy { it.dest.lowercase(java.util.Locale.US) + "|" + it.amountSats }
+            .distinctBy { it.dest.lowercase(Locale.US) + "|" + it.amountSats }
     }
 
     /** True when [movement] looks like the pending ghost of a send that already threw. */
@@ -4222,7 +4531,7 @@ class ArkRepository(
             if (nowMs - tombstone.timestampMs > FAILED_SEND_TOMBSTONE_TTL_MS) continue
             if (isLightningMovement) {
                 // A Lightning ghost is only suppressed by the tombstone of that
-                // same payment: matching payment hash, or the exact invoice /
+                // same payment - matching payment hash, or the exact invoice /
                 // offer that was attempted. ARKOOR/ONCHAIN tombstones must never
                 // hide a real Lightning payment (and vice versa).
                 val hashMatch =
@@ -4247,7 +4556,7 @@ class ArkRepository(
                 }
                 val destMatch =
                     movement.sentToAddresses.any { it.equals(tombstone.dest, ignoreCase = true) } ||
-                        // Bark omits ARKOOR peers — an empty peer list + matching amount +
+                        // Bark omits ARKOOR peers - an empty peer list + matching amount +
                         // recent creation is the phantom signature.
                         (movement.sentToAddresses.isEmpty() && movement.onchainTxids.isEmpty())
                 if (!destMatch) continue
@@ -4276,19 +4585,19 @@ class ArkRepository(
     }
 
     private fun isMovementTerminalComplete(status: String): Boolean {
-        val n = status.trim().lowercase(java.util.Locale.US)
-        return n in setOf("complete", "completed", "confirmed", "settled", "success", "finished", "done", "ok", "finalized") ||
+        val n = status.trim().lowercase(Locale.US)
+        return n in setOf("complete", "completed", "confirmed", "settled", "success", "successful", "finished", "done", "ok", "finalized") ||
             n.contains("complete") || n.contains("settled") || n.contains("finish")
     }
 
     private fun isMovementFailed(status: String): Boolean {
-        val n = status.trim().lowercase(java.util.Locale.US)
+        val n = status.trim().lowercase(Locale.US)
         return n in setOf("failed", "error", "cancelled", "canceled") ||
             n.contains("fail") || n.contains("error")
     }
 
     private fun isMovementExplicitPending(status: String): Boolean {
-        val n = status.trim().lowercase(java.util.Locale.US)
+        val n = status.trim().lowercase(Locale.US)
         if (n.isBlank()) return true
         if (isMovementTerminalComplete(n) || isMovementFailed(n)) return false
         return n in setOf("pending", "inprogress", "in_progress", "confirming", "unconfirmed", "boarding", "mempool", "broadcast", "broadcasted") ||
@@ -4303,27 +4612,21 @@ class ArkRepository(
         value.toLongOrNull()?.takeIf { it > 0L }?.let { epoch ->
             return if (epoch > 10_000_000_000L) epoch else epoch * 1000L
         }
-        runCatching { return java.time.Instant.parse(value).toEpochMilli() }
+        runCatching { return Instant.parse(value).toEpochMilli() }
         runCatching { return java.time.OffsetDateTime.parse(value).toInstant().toEpochMilli() }
-        runCatching { return java.time.Instant.parse(value.replace(' ', 'T')).toEpochMilli() }
+        runCatching { return Instant.parse(value.replace(' ', 'T')).toEpochMilli() }
         return null
     }
 
     /**
-     * After a stale-input failure, run a full hydrate (no spinner) so the
-     * cross-device drift check can rescan the mailbox when replacements are
-     * missing. On repeated consecutive proof the local DB disagrees with the
-     * server, skip straight to a mailbox rescan. Bails internally when the
+     * After a stale-input failure, run a full hydrate (no spinner) so local VTXO
+     * state converges with the ASP. Never rescans the mailbox on its own - that
+     * is a user action (Full Sync or Rescan Mailbox). Bails internally when the
      * session moved on.
      */
     private fun reconcileStaleSendInput(expectedWallet: Wallet, walletId: String?) {
         if (walletId.isNullOrBlank()) return
         eventScope.launch {
-            if (tryClaimStaleInputRescanSlot(walletId)) {
-                _events.tryEmit(ArkEvent.MailboxRescanStarted)
-                loadWallet(walletId, forceMailbox = true)
-                return@launch
-            }
             val onchain =
                 mutex.withLock { if (wallet === expectedWallet) onchainWallet else null }
             hydrateFromAspOutsideLock(
@@ -4338,31 +4641,6 @@ class ArkRepository(
         }
     }
 
-    /**
-     * Claims the one-shot automatic mailbox rescan for persistent stale-input
-     * divergence. Returns false (caller falls back to hydrate) on cooldown,
-     * wallet mismatch, or any in-flight activity a session wipe could strand.
-     */
-    private suspend fun tryClaimStaleInputRescanSlot(walletId: String): Boolean {
-        val blocking =
-            mutex.withLock {
-                hasMailboxRescanBlockingActivity(_arkState.value) ||
-                    _loadedWalletId.value != walletId
-            }
-        if (
-            !ArkMailboxRecoveryPolicy.shouldAutoRescanStaleSession(
-                staleStreak = staleInputFailureStreak,
-                cooldownElapsedMs = SystemClock.elapsedRealtime() - lastForcedRescanElapsedMs,
-                hasBlockingActivity = blocking,
-            )
-        ) {
-            return false
-        }
-        lastForcedRescanElapsedMs = SystemClock.elapsedRealtime()
-        SecureLog.w(TAG, "Ark persistent stale inputs — forcing mailbox rescan")
-        return true
-    }
-
     /** Anything in flight that a session-DB wipe + mailbox rescan could strand. */
     private fun hasMailboxRescanBlockingActivity(state: ArkWalletState): Boolean {
         val walletId = state.walletId ?: _loadedWalletId.value
@@ -4370,7 +4648,7 @@ class ArkRepository(
             walletId?.let { secureStorage.getArkOpenLightningInvoice(it) } != null
         return sendInFlight.get() || boardInFlight || onchainRecoverInFlight || openInvoice ||
             exitStateUnknown || state.pendingExitSats > 0L || state.pendingInRoundSats > 0L ||
-            // bark 0.8.0: in-progress arkoor send / offboard sats are separate buckets.
+            // bark 0.8.0 - in-progress arkoor send / offboard sats are separate buckets.
             state.pendingArkoorSendSats > 0L || state.pendingOffboardSats > 0L ||
             (walletId?.let { secureStorage.getArkPendingClaim(it) } != null) ||
             state.hasPendingExits || state.claimableExitVtxos.isNotEmpty() ||
@@ -4379,6 +4657,15 @@ class ArkRepository(
             trackedRefreshVtxoIds.isNotEmpty() || trackedRefreshRoundId != null ||
             state.claimableLightningReceiveSats > 0L || state.pendingLightningSendSats > 0L
     }
+
+    private data class CompletedSendMetadata(
+        val kind: ArkPayKind,
+        val dest: String,
+        val amount: Long?,
+        val label: String?,
+        val walletId: String?,
+        val movementId: Int?,
+    )
 
     private suspend fun finishSuccessfulSend(
         w: Wallet,
@@ -4390,7 +4677,6 @@ class ArkRepository(
         movementId: Int? = null,
         detail: String?,
     ) {
-        staleInputFailureStreak = 0
         if (!walletId.isNullOrBlank() && dest.isNotBlank()) {
             // A retry that now succeeds must un-suppress this payment.
             synchronized(failedArkSends) {
@@ -4400,53 +4686,100 @@ class ArkRepository(
             }
             runCatching { secureStorage.removeArkFailedSend(walletId, dest, amount) }
         }
-        mutex.withLock {
-            if (wallet !== w) return@withLock
-            if (dest.isNotBlank() &&
-                (kind == ArkPayKind.ARKOOR || kind == ArkPayKind.ONCHAIN)
-            ) {
-                pendingSendDestination = dest
-                pendingSendAmountSats = amount
-                pendingSendKind = kind
-                pendingSendMovementId = movementId
-            }
-            runCatching {
-                refreshStateLocked(sync = true)
-                if (walletId != null) {
-                    attachPendingSendDestinationLocked(walletId)
-                    if (!label.isNullOrBlank()) {
-                        if (movementId != null && movementId > 0) {
-                            // bark 0.8.0: link by the returned movement id instead of
-                            // matching destination/amount/time (fails for repeats).
-                            saveMovementLabel(walletId, movementId, label)
-                        } else {
-                            val labeled =
-                                _arkState.value.movements
-                                    .asReversed()
-                                    .firstOrNull { m ->
-                                        m.effectiveBalanceSats < 0L &&
-                                            (
-                                                m.sentToAddresses.any { it.equals(dest, ignoreCase = true) } ||
-                                                    // Lightning sends often carry no sent-to address —
-                                                    // match the resolved invoice instead.
-                                                    m.lightningInvoice?.equals(dest, ignoreCase = true) == true
-                                            ) &&
-                                            m.label.isNullOrBlank()
-                                    }
-                            if (labeled != null) {
-                                saveMovementLabel(walletId, labeled.id, label)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        val metadata = CompletedSendMetadata(kind, dest, amount, label, walletId, movementId)
+        // Never take [mutex] before publishing: a movement-notification refresh can
+        // hold it for the length of its Esplora calls while the payment is already done.
         _sendState.value =
             ArkSendState.Sent(
                 detail =
                     detail?.takeIf { it.isNotBlank() }
                         ?: dest.takeIf { kind == ArkPayKind.ARKOOR || kind == ArkPayKind.ONCHAIN },
             )
+        // Payment is already settled. Do not hold the success dialog on ASP sync,
+        // on-chain sync, history hydration and the Esplora deposit crawls behind it.
+        scheduleSuccessfulSendRefresh(w, metadata)
+    }
+
+    /** Persist metadata that is already known without waiting for a history rebuild. */
+    private fun stageSuccessfulSendMetadataLocked(metadata: CompletedSendMetadata) {
+        val walletId = metadata.walletId ?: return
+        val movementId = metadata.movementId
+        if (metadata.dest.isNotBlank() &&
+            (metadata.kind == ArkPayKind.ARKOOR || metadata.kind == ArkPayKind.ONCHAIN) &&
+            movementId != null && movementId > 0
+        ) {
+            pendingSendDestination = metadata.dest
+            pendingSendAmountSats = metadata.amount
+            pendingSendKind = metadata.kind
+            pendingSendMovementId = movementId
+            // Persists by id even before the new movement appears in history.
+            attachPendingSendDestinationLocked(walletId)
+        }
+        if (movementId != null && movementId > 0 && !metadata.label.isNullOrBlank()) {
+            saveMovementLabel(walletId, movementId, metadata.label)
+        }
+    }
+
+    private fun scheduleSuccessfulSendRefresh(
+        w: Wallet,
+        metadata: CompletedSendMetadata,
+    ) = scheduleSuccessfulSendsRefresh(w, listOf(metadata))
+
+    private fun scheduleSuccessfulSendsRefresh(
+        w: Wallet,
+        sends: List<CompletedSendMetadata>,
+    ) {
+        if (sends.isEmpty()) return
+        eventScope.launch {
+            withArkContext {
+                mutex.withLock {
+                    if (wallet !== w) return@withLock
+                    sends.forEach { stageSuccessfulSendMetadataLocked(it) }
+                    // Paint the local Bark history immediately. A network sync can
+                    // block for minutes on a large wallet; the movement is already
+                    // in the local DB, so sync=false is enough to show it.
+                    val refreshed = runCatching { refreshStateLocked(sync = false) }.isSuccess
+                    if (refreshed) {
+                        // Newest first lets legacy/no-id batch rows consume distinct
+                        // history entries even when amounts repeat.
+                        sends.asReversed().forEach { metadata ->
+                            attachCompletedSendDestinationLocked(metadata)
+                            val movementId = metadata.movementId
+                            if (movementId == null || movementId <= 0) {
+                                metadata.walletId?.let { walletId ->
+                                    saveSuccessfulSendLabelFallbackLocked(walletId, metadata)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Legacy/no-id label fallback, safe only after fresh history has been hydrated. */
+    private fun saveSuccessfulSendLabelFallbackLocked(
+        walletId: String,
+        metadata: CompletedSendMetadata,
+    ) {
+        val label = metadata.label?.takeIf { it.isNotBlank() } ?: return
+        val labeled =
+            _arkState.value.movements
+                .asReversed()
+                .firstOrNull { movement ->
+                    movement.effectiveBalanceSats < 0L &&
+                        (
+                            movement.sentToAddresses.any {
+                                it.equals(metadata.dest, ignoreCase = true)
+                            } ||
+                                // Lightning sends often carry no sent-to address.
+                                movement.lightningInvoice?.equals(metadata.dest, ignoreCase = true) == true
+                        ) &&
+                        movement.label.isNullOrBlank()
+                }
+        if (labeled != null) {
+            saveMovementLabel(walletId, labeled.id, label)
+        }
     }
 
     private suspend fun awaitLightningSendStatus(
@@ -4455,7 +4788,7 @@ class ArkRepository(
         pay: suspend () -> LightningSendStatus,
     ): LightningSendStatus =
         try {
-            withTimeout(LIGHTNING_PAY_TIMEOUT_MS) { pay() }
+            withTimeout(LIGHTNING_PAY_TIMEOUT_MS.milliseconds) { pay() }
         } catch (e: TimeoutCancellationException) {
             pollLightningSendStatus(wallet, paymentHash) ?: throw e
         }
@@ -4466,7 +4799,7 @@ class ArkRepository(
     ): LightningSendStatus {
         val shortHash = paymentHash?.takeIf { it.isNotBlank() }?.take(8)
         repeat(LIGHTNING_SETTLE_POLL_ATTEMPTS) { attempt ->
-            if (attempt > 0) delay(LIGHTNING_SETTLE_POLL_INTERVAL_MS)
+            if (attempt > 0) delay(LIGHTNING_SETTLE_POLL_INTERVAL_MS.milliseconds)
             val status = pollLightningSendStatus(wallet, paymentHash)
             when (status) {
                 is LightningSendStatus.Paid -> {
@@ -4487,7 +4820,7 @@ class ArkRepository(
         wallet: Wallet,
         paymentHash: String?,
     ): LightningSendStatus? {
-        // Truncated hash only: full hashes correlate payments in log captures.
+        // Truncated hash only - full hashes correlate payments in log captures.
         val shortHash = paymentHash?.takeIf { it.isNotBlank() }?.take(8)
         if (!paymentHash.isNullOrBlank()) {
             runCatching { wallet.checkLightningPayment(paymentHash, wait = false) }
@@ -4511,8 +4844,8 @@ class ArkRepository(
                     return it
                 }
         }
-        // No hash (BOLT12/LNURL/LN-address) or hash lookup missed: never coerce
-        // an unrelated pending send — return Unknown so the UI does not mark the
+        // No hash (BOLT12/LNURL/LN-address) or hash lookup missed - never coerce
+        // an unrelated pending send - return Unknown so the UI does not mark the
         // wrong payment Paid. Hash-scoped queries above already covered BOLT11.
         val pendingCount = runCatching { wallet.pendingLightningSends().size }.getOrNull()
         SecureLog.d(
@@ -4570,26 +4903,51 @@ class ArkRepository(
                             ArkTransferState.Error(
                                 localizedString(
                                     R.string.ark_boarding_min_format,
-                                    "%,d".format(java.util.Locale.US, minBoard),
+                                    "%,d".format(Locale.US, minBoard),
                                 ),
                             )
                         return@withLock
                     }
                     val estimate = w.estimateBoardFee(estimateAmount.toULong())
                     val boardFeeSats = estimate.feeSats.toLong()
-                    // Single-tx self-board (default): mint a Bark funding destination and
-                    // build the funding tx in the L1 wallet against it. No PDK involved —
+                    // Single-tx self-board (default) - mint a Bark funding destination and
+                    // build the funding tx in the L1 wallet against it. No PDK involved -
                     // Bark only needs the PSBT. Passphrase wallets can use this path
                     // because funding comes from L1 (passphrase-capable), not Bark's
                     // bundled on-chain wallet (which stays null for passphrase wallets).
+                    // Bark 0.9.1 FFI bug workaround: BoardFundingInfo carries only
+                    // address/expiry/userPubkey and drops the new board session's
+                    // ephemeral server key/nonce, so boardPsbt rebuilt from those
+                    // scalars expects the LEGACY funding script and refuses a PSBT
+                    // paying the new-protocol address. Mint the legacy address for a
+                    // stored keypair instead; compute expiry from tip + 432 (Bark's
+                    // mainnet board_lifetime default) without calling boardFundingAddress
+                    // (which burns a rate-limited StartCosignSession RPC), falling back
+                    // to boardFundingAddress only when tip or arkInfo is unavailable.
                     val funding =
-                        runCatching { w.boardFundingAddress() }.getOrNull()?.let {
+                        runCatching {
+                            val tip = resolveChainTipHeight()
+                            val vtxoLifetime = runCatching { w.arkInfo()?.vtxoLifetime?.toInt() }.getOrNull()
+                            val expiryHeight =
+                                if (tip != null && tip > 0 && vtxoLifetime != null && vtxoLifetime > 0) {
+                                    val lifetime =
+                                        if (vtxoLifetime > 448) {
+                                            432
+                                        } else {
+                                            (vtxoLifetime - 16).coerceAtLeast(1)
+                                        }
+                                    (tip + lifetime).toUInt()
+                                } else {
+                                    w.boardFundingAddress().expiryHeight
+                                }
+                            val legacyIndex = w.newAddressWithIndex().index
+                            val legacy = w.legacyBoardFundingAddress(legacyIndex, expiryHeight)
                             ArkTransferState.BoardFundingInfo(
-                                address = it.address,
-                                keypairIndex = it.keypairIndex,
-                                expiryHeight = it.expiryHeight,
+                                address = legacy.address,
+                                userPubkey = legacy.userPubkey,
+                                expiryHeight = legacy.expiryHeight,
                             )
-                        }
+                        }.getOrNull()
                     if (funding != null) {
                         _transferState.value =
                             ArkTransferState.BoardPreview(
@@ -4607,7 +4965,7 @@ class ArkRepository(
                             )
                         return@withLock
                     }
-                    // Funding-address mint failed: fall back to legacy 2-tx preview.
+                    // Funding-address mint failed - fall back to legacy 2-tx preview.
                     if (hasPassphrase || onchainWallet == null) {
                         _transferState.value =
                             ArkTransferState.Error(
@@ -4648,7 +5006,7 @@ class ArkRepository(
 
     /**
      * Finish BTC→Ark after Ibis L1 funding broadcast. Completes immediately with the L1
-     * funding txid — this is "funding broadcast", not "boarded" (board success is
+     * funding txid - this is "funding broadcast", not "boarded" (board success is
      * reported separately via BoardSucceeded). Do not block on Bark Esplora sync /
      * board (that hung Confirm for ~1 min). Auto-board only when the user opted in;
      * otherwise funds stay on-chain until the Boarding tab.
@@ -4674,7 +5032,7 @@ class ArkRepository(
     /**
      * Resolve Bark's on-chain deposit address for legacy-fallback sends.
      * Null when the bundled on-chain wallet is unavailable (e.g. passphrase
-     * wallets) — those have no 2-tx path to fall back to.
+     * wallets) - those have no 2-tx path to fall back to.
      */
     suspend fun legacyDepositAddressForFallback(): String? =
         withArkContext withContext@{
@@ -4686,9 +5044,11 @@ class ArkRepository(
 
     /**
      * Register a fully-signed single-tx board funding PSBT with Bark (`boardPsbt`).
-     * Bark cosigns the board against this exact transaction — the PSBT must already
+     * Bark cosigns the board against this exact transaction - the PSBT must already
      * carry final signatures (see `buildSignedBoardFundingTx`), and [funding] must
-     * be the destination minted by [prepareBoard], echoed back unchanged.
+     * be the destination minted by [prepareBoard], echoed back unchanged. Since
+     * 0.9.1 that is a legacy-protocol funding address (see [prepareBoard]), so the
+     * cosign rides the legacy board endpoints until the FFI carries board sessions.
      *
      * Returns the board funding txid. No transfer-state or event side effects:
      * the caller falls back to the legacy 2-tx path on failure, so a Bark
@@ -4705,11 +5065,20 @@ class ArkRepository(
                         IllegalStateException(localizedString(R.string.ark_error_wallet_not_loaded)),
                     )
                 try {
-                    val pending = w.boardPsbt(signedPsbtBase64, funding.keypairIndex, funding.expiryHeight)
+                    val pending =
+                        w.boardPsbt(
+                            psbtBase64 = signedPsbtBase64,
+                            funding =
+                                uniffi.bark.BoardFundingInfo(
+                                    address = funding.address,
+                                    expiryHeight = funding.expiryHeight,
+                                    userPubkey = funding.userPubkey,
+                                ),
+                        )
                     runCatching { w.syncPendingBoards() }
                     Result.success(pending.txid)
                 } catch (e: CancellationException) {
-                    // Never swallow cancellation into a fallback: the board may have
+                    // Never swallow cancellation into a fallback - the board may have
                     // registered server-side, and falling back would broadcast a
                     // second, different funding tx.
                     throw e
@@ -4721,11 +5090,11 @@ class ArkRepository(
 
     /**
      * Finish BTC→Ark after a single-tx board funding broadcast. The board is
-     * already registered with Bark via [boardSingleTxFunding], so — unlike
-     * [completeLayer1Funding] — no deferred board attempts are scheduled;
+     * already registered with Bark via [boardSingleTxFunding], so - unlike
+     * [completeLayer1Funding] - no deferred board attempts are scheduled;
      * normal refresh/sync tracks the pending board to confirmation.
      *
-     * No BoardSucceeded event here: like the legacy swap path, completion is
+     * No BoardSucceeded event here - like the legacy swap path, completion is
      * "funding broadcast, boarding pending" (surfaced by the transfer toast),
      * not "boarded".
      */
@@ -4796,9 +5165,9 @@ class ArkRepository(
                         1_800_000L,
                     )
                 for ((index, waitMs) in delaysMs.withIndex()) {
-                    if (waitMs > 0L) delay(waitMs)
+                    if (waitMs > 0L) delay(waitMs.milliseconds)
                     if (wallet == null) break
-                    // Auto path only — explicit board uses boardOnchain* APIs.
+                    // Auto path only - explicit board uses boardOnchain* APIs.
                     if (!secureStorage.isArkAutoBoardEnabled() && index > 0) break
                     val state = _arkState.value
                     if (
@@ -4812,7 +5181,7 @@ class ArkRepository(
                     if (boarded) {
                         SecureLog.w(TAG, "Ark deferred board succeeded (attempt ${index + 1})")
                         repeat(4) { i ->
-                            delay(if (i == 0) 10_000L else 30_000L)
+                            delay((if (i == 0) 10_000L else 30_000L).milliseconds)
                             if (wallet == null) return@launch
                             tryBoardPendingOnchainFunds(forceRefresh = true, force = false)
                             if (_arkState.value.pendingBoardSats <= 0L &&
@@ -4865,7 +5234,7 @@ class ArkRepository(
                     IllegalArgumentException(
                         localizedString(
                             R.string.ark_boarding_min_format,
-                            "%,d".format(java.util.Locale.US, minBoard),
+                            "%,d".format(Locale.US, minBoard),
                         ),
                     ),
                 )
@@ -4885,7 +5254,7 @@ class ArkRepository(
         }
 
     /**
-     * Best-effort: sync Bark on-chain and board when allowed.
+     * Best-effort - sync Bark on-chain and board when allowed.
      * [force] true = user-initiated (ignores auto-board pref).
      */
     private suspend fun tryBoardPendingOnchainFunds(
@@ -4945,11 +5314,11 @@ class ArkRepository(
         if (remaining.isNotEmpty()) {
             SecureLog.w(
                 TAG,
-                "Ark on-chain reveal catch-up incomplete: ${remaining.size}/${known.size} " +
+                "Ark on-chain reveal catch-up incomplete - ${remaining.size}/${known.size} " +
                     "known deposit address(es) not reproduced after $revealed reveals",
             )
         } else if (revealed > 0) {
-            SecureLog.w(TAG, "Ark on-chain reveal catch-up: $revealed address(es) re-revealed")
+            SecureLog.w(TAG, "Ark on-chain reveal catch-up - $revealed address(es) re-revealed")
         }
         return remaining.size
     }
@@ -4971,7 +5340,7 @@ class ArkRepository(
         }
         val onchain = onchainWallet
         if (onchain == null) {
-            SecureLog.w(TAG, "Ark board skipped: on-chain wallet not loaded")
+            SecureLog.w(TAG, "Ark board skipped - on-chain wallet not loaded")
             if (force || _arkState.value.hasInboundDeposit || _arkState.value.movements.isNotEmpty()) {
                 emitOnchainUnavailableThrottled()
             }
@@ -4993,7 +5362,7 @@ class ArkRepository(
                         w.getExitVtxos().map { ArkBarkMappers.exitStateLabel(it.state) }
                     }.getOrDefault(_arkState.value.exitVtxos.map { it.state }),
             )
-        // Fail closed: an unreadable exit set may hide in-flight exits whose CPFP
+        // Fail closed - an unreadable exit set may hide in-flight exits whose CPFP
         // fee UTXOs boarding would compete for, stalling the exit.
         val exitsUnknown = pendingExitsQuery.isFailure
         if (!ArkUnilateralExitPolicy.shouldAutoBoardOnchainFunds(hasPendingExits) || exitsUnknown) {
@@ -5021,13 +5390,13 @@ class ArkRepository(
             }
         }
         runCatching { onchain.sync() }
-            .onFailure { SecureLog.w(TAG, "Ark on-chain sync failed: ${publicError(it)}") }
+            .onFailure { SecureLog.w(TAG, "Ark on-chain sync failed - ${publicError(it)}") }
         var bal = runCatching { onchain.balance() }.getOrNull()
         var confirmed = bal?.confirmedSats?.toLong() ?: 0L
         var pending = bal?.pendingSats?.toLong() ?: 0L
         var total = bal?.totalSats?.toLong() ?: (confirmed + pending)
         if (total <= 0L && _arkState.value.onchainTotalSats > 0L) {
-            delay(1_500L)
+            delay(1_500L.milliseconds)
             runCatching { onchain.sync() }
             bal = runCatching { onchain.balance() }.getOrNull()
             confirmed = bal?.confirmedSats?.toLong() ?: 0L
@@ -5037,7 +5406,7 @@ class ArkRepository(
         if (total <= 0L) {
             SecureLog.d(
                 TAG,
-                "Ark board skipped: on-chain total=0 " +
+                "Ark board skipped - on-chain total=0 " +
                     "(uiOnchain=${_arkState.value.onchainTotalSats} " +
                     "pendingBoard=${_arkState.value.pendingBoardSats})",
             )
@@ -5047,7 +5416,7 @@ class ArkRepository(
                     blindBoardAttempts = 0
                     SecureLog.w(
                         TAG,
-                        "Ark board blind: Esplora sees deposit but Bark on-chain balance=0 " +
+                        "Ark board blind - Esplora sees deposit but Bark on-chain balance=0 " +
                             "after reveal catch-up + sync",
                     )
                     emitOnchainUnavailableThrottled()
@@ -5074,7 +5443,7 @@ class ArkRepository(
                 SecureLog.w(
                     TAG,
                     "Ark board deferred (onchain total=$total conf=$confirmed pend=$pending " +
-                        "amount=$amountSats force=$force): $msg",
+                        "amount=$amountSats force=$force) - $msg",
                 )
                 if (force) {
                     _events.tryEmit(ArkEvent.BoardFailed(msg))
@@ -5086,7 +5455,7 @@ class ArkRepository(
 
     /**
      * Sweep confirmed Bark on-chain funds (stuck unboarded deposit) to a Layer 1 address.
-     * Uses Bark [OnchainWallet.send] — not board.
+     * Uses Bark [OnchainWallet.send] - not board.
      *
      * Native send/sync run **outside** [mutex] so a hung Esplora/send cannot brick Ark UI.
      * Mutex waits are bounded so a stuck refresh cannot pin the Recover spinner.
@@ -5105,7 +5474,7 @@ class ArkRepository(
     /**
      * Recover only the selected confirmed on-chain deposits to a Layer 1
      * address. Bark's on-chain wallet has no coin control, so the sweep is
-     * amount-based: the selected total (minus fee) is sent, letting Bark's
+     * amount-based - the selected total (minus fee) is sent, letting Bark's
      * coin selection pick the deposit outputs; any change returns to the Ark
      * on-chain balance.
      */
@@ -5140,7 +5509,7 @@ class ArkRepository(
                     Result.failure(Exception(localizedString(R.string.loc_9f80cab8))),
                 )
             }
-            // Fail-closed like boarding: never sweep Bark on-chain while exits may
+            // Fail-closed like boarding - never sweep Bark on-chain while exits may
             // need those UTXOs for CPFP (AwaitingCpfpBroadcast stalls otherwise).
             val recoverBlockedByExits =
                 _arkState.value.hasPendingExits ||
@@ -5176,7 +5545,7 @@ class ArkRepository(
             val walletId = snapshot.walletId
             val depositSnapshot = snapshot.deposit
 
-            // send() spends already-indexed BDK UTXOs — do not Esplora-sync first.
+            // send() spends already-indexed BDK UTXOs - do not Esplora-sync first.
             var confirmed =
                 runCatching { onchain.balance().confirmedSats.toLong() }.getOrDefault(0L)
             if (confirmed <= 0L) {
@@ -5187,7 +5556,7 @@ class ArkRepository(
                 if (!onchainRevealCatchUpDone) {
                     val remaining =
                         try {
-                            withTimeout(RECOVER_ONCHAIN_REVEAL_TIMEOUT_MS) {
+                            withTimeout(RECOVER_ONCHAIN_REVEAL_TIMEOUT_MS.milliseconds) {
                                 catchUpOnchainDepositRevelation(onchain)
                             }
                         } catch (err: TimeoutCancellationException) {
@@ -5201,7 +5570,7 @@ class ArkRepository(
                 var syncFailure: Exception? = null
                 for (attempt in 0 until 2) {
                     try {
-                        withTimeout(RECOVER_ONCHAIN_SYNC_TIMEOUT_MS) {
+                        withTimeout(RECOVER_ONCHAIN_SYNC_TIMEOUT_MS.milliseconds) {
                             onchain.sync()
                         }
                         syncFailure = null
@@ -5215,14 +5584,14 @@ class ArkRepository(
                     confirmed =
                         runCatching { onchain.balance().confirmedSats.toLong() }.getOrDefault(0L)
                     if (confirmed > 0L) break
-                    if (attempt == 0) delay(1_500L)
+                    if (attempt == 0) delay(1_500L.milliseconds)
                 }
                 // A painted total can outlive the UTXO it came from (previous-state
                 // carryover). Verify against Esplora before treating it as real funds.
                 if (confirmed <= 0L && snapshot.paintedConfirmedSats > 0L && walletId != null) {
                     val painted = liveOnchainDepositUtxos(walletId)
                     if (painted.isSuccess && painted.getOrThrow().isEmpty()) {
-                        // Provider answered and no unspent deposit output remains: the
+                        // Provider answered and no unspent deposit output remains - the
                         // paint is stale (already boarded/spent/recovered). Clear it so the
                         // UI stops advertising funds Bark cannot sweep.
                         withMutexTimeout(RECOVER_MUTEX_WAIT_MS) {
@@ -5249,7 +5618,7 @@ class ArkRepository(
                 // initialScan() is Bark's gap-limited full scan for exactly that case.
                 if (confirmed <= 0L && snapshot.paintedConfirmedSats > 0L) {
                     try {
-                        withTimeout(RECOVER_ONCHAIN_RESCAN_TIMEOUT_MS) {
+                        withTimeout(RECOVER_ONCHAIN_RESCAN_TIMEOUT_MS.milliseconds) {
                             onchain.initialScan(null)
                         }
                     } catch (err: TimeoutCancellationException) {
@@ -5257,14 +5626,14 @@ class ArkRepository(
                     } catch (err: CancellationException) {
                         throw err
                     } catch (err: Exception) {
-                        SecureLog.w(TAG, "Ark recover initialScan failed: ${publicError(err)}")
+                        SecureLog.w(TAG, "Ark recover initialScan failed - ${publicError(err)}")
                     }
                     confirmed =
                         runCatching { onchain.balance().confirmedSats.toLong() }.getOrDefault(0L)
                 }
                 if (confirmed <= 0L) {
                     // Esplora may already paint the deposit, so "nothing to recover" would
-                    // hide the real cause: the sync failed or Bark has not indexed it yet.
+                    // hide the real cause - the sync failed or Bark has not indexed it yet.
                     SecureLog.w(
                         TAG,
                         "Ark recover found no confirmed on-chain funds " +
@@ -5297,7 +5666,7 @@ class ArkRepository(
                 }
             }
 
-            // Amount to sweep: everything confirmed, or just the selected deposits.
+            // Amount to sweep - everything confirmed, or just the selected deposits.
             val selectedTargetSats =
                 selectedOutpoints?.let { ids ->
                     if (ids.none { it.isNotBlank() }) {
@@ -5327,7 +5696,7 @@ class ArkRepository(
             val rate = feeRateSatPerVb.coerceIn(1L, 200L)
             // 1-in-1-out P2TR is ~110 vB, but multi-input wallets need more; keep a
             // small pad so change is not dust. Under-estimation fails at build time
-            // (nothing broadcast) — back the pad off and retry so small balances can
+            // (nothing broadcast) - back the pad off and retry so small balances can
             // still sweep instead of failing a few sats short of the fee.
             var feePadVb = 140L
             var finalTxid: String? = null
@@ -5352,7 +5721,7 @@ class ArkRepository(
                 } catch (err: CancellationException) {
                     throw err
                 } catch (err: Exception) {
-                    lastBuildError = err as? Exception ?: Exception(publicError(err))
+                    lastBuildError = err
                     if (!isInsufficientFundsError(publicError(err))) break
                     feePadVb *= 2
                 }
@@ -5369,7 +5738,7 @@ class ArkRepository(
             val sweptAmount = finalSendAmount.takeIf { it > 0L } ?: targetSats
             val persistBlock = {
                 if (selectedOutpoints == null) {
-                    // Full sweep: clear the whole on-chain paint and suppress it.
+                    // Full sweep - clear the whole on-chain paint and suppress it.
                     persistRecoveredOnchainDepositLocked(
                         walletId = walletId,
                         destinationAddress = dest,
@@ -5380,7 +5749,7 @@ class ArkRepository(
                     )
                     applyRecoverOnchainPaintClearedLocked(walletId)
                 } else {
-                    // Partial sweep: record the recovery but keep the remaining
+                    // Partial sweep - record the recovery but keep the remaining
                     // deposits painted; only the sweep tx is suppressed.
                     persistRecoveredOnchainDepositLocked(
                         walletId = walletId,
@@ -5429,7 +5798,7 @@ class ArkRepository(
         timeoutMs: Long,
         block: suspend () -> T,
     ): T? =
-        withTimeoutOrNull(timeoutMs) {
+        withTimeoutOrNull(timeoutMs.milliseconds) {
             mutex.withLock { block() }
         }
 
@@ -5492,7 +5861,7 @@ class ArkRepository(
                                 ArkTransferState.Error(
                                     localizedString(
                                         R.string.ark_error_insufficient_available_format,
-                                        "%,d".format(java.util.Locale.US, spendable),
+                                        "%,d".format(Locale.US, spendable),
                                     ),
                                 )
                             return@withLock
@@ -5507,7 +5876,7 @@ class ArkRepository(
                                 _transferState.value = ArkTransferState.Error(localizedString(R.string.ark_enter_amount))
                                 return@withLock
                             }
-                            // Partial exact amount: cooperative on-chain send fee path
+                            // Partial exact amount - cooperative on-chain send fee path
                             w.estimateSendOnchainFee(dest, amount.toULong())
                         }
                     _transferState.value =
@@ -5530,7 +5899,7 @@ class ArkRepository(
             }
         }
 
-    suspend fun executeOffboard() =
+    suspend fun executeOffboard(label: String? = null) =
         withArkContext withContext@{
             exitOperationMutex.withLock {
             mutex.withLock {
@@ -5556,7 +5925,7 @@ class ArkRepository(
                             w.offboardAll(preview.destinationAddress)
                         } else {
                             val amount = preview.amountSats ?: error(localizedString(R.string.ark_error_amount_required))
-                            // bark 0.8.0: send_onchain returns OffboardResult (txid + movement id).
+                            // bark 0.8.0 - send_onchain returns OffboardResult (txid + movement id).
                             w.sendOnchain(preview.destinationAddress, amount.toULong())
                         }
                     // Link the offboard movement directly by the id Bark returned so
@@ -5567,7 +5936,7 @@ class ArkRepository(
                             result.movementId.toInt(),
                             preview.destinationAddress,
                         )
-                        // Center Swap (Ark -> L1): tag both legs. The L1 tx source drives the
+                        // Center Swap (Ark -> L1) - tag both legs. The L1 tx source drives the
                         // "Swap" title on Layer 1; the movement->txid link lets the Ark row
                         // resolve that L1 leg exactly instead of guessing by amount/time.
                         secureStorage.setArkMovementTxid(walletId, result.movementId.toInt(), result.txid)
@@ -5576,6 +5945,15 @@ class ArkRepository(
                             result.txid.trim().lowercase(Locale.US),
                             BitcoinTxSource.CENTER_SWAP,
                         )
+                        val trimmedLabel = label?.trim()
+                        if (!trimmedLabel.isNullOrBlank()) {
+                            saveMovementLabel(walletId, result.movementId.toInt(), trimmedLabel)
+                            secureStorage.saveTransactionLabel(
+                                walletId,
+                                result.txid.trim().lowercase(Locale.US),
+                                trimmedLabel,
+                            )
+                        }
                     }
                     _transferState.value = ArkTransferState.Completed(detail = result.txid)
                     refreshStateLocked(sync = true)
@@ -5590,7 +5968,11 @@ class ArkRepository(
 
     suspend fun maintenance() =
         withArkContext withContext@{
-            // Native maintenance can block for a long time — never hold [mutex] across it
+            // An interactive send preview/send owns the session. Yield instead of
+            // queueing a background sync ahead of it on the session lock - with a
+            // slow fallback Esplora that wait is what made Send look hung.
+            if (previewInFlight.get() || sendInFlight.get()) return@withContext
+            // Native maintenance can block for a long time - never hold [mutex] across it
             // or send review waits forever behind the 5-minute tick.
             // Snapshot handles under mutex so unload cannot close them mid-FFI.
             data class MaintenanceSnap(
@@ -5605,16 +5987,23 @@ class ArkRepository(
             val w = snap.wallet
             val feeRate = resolveExitProgressFeeRateSatPerVbLocked(onchainSnapshot = snap.onchain)
             if (sessionRetiring) return@withContext
-            val cooperative = runCatching { nativeCall(w) { w.refreshServer() } }.isSuccess
-            noteTransportResult(cooperative)
-            if (cooperative) runCatching { nativeCall(w) { w.sync() } }
+            val serverOk = runCatching { nativeCall(w) { w.reconnectServer() } }.isSuccess
+            noteTransportResult(serverOk)
+            if (previewInFlight.get() || sendInFlight.get()) return@withContext
+            if (serverOk) runCatching { nativeCall(w) { w.sync() } }
+            if (previewInFlight.get() || sendInFlight.get()) return@withContext
             runCatching { nativeCall(w) { w.progressPendingRounds() } }
             val onchain =
                 mutex.withLock {
                     if (wallet !== w) return@withContext
                     onchainWallet
                 }
-            runCatching { nativeCall(w) { onchain?.sync() } }
+            // Do not run the native on-chain wallet sync on every 30 s tick.
+            // It can block for minutes on a large Bark on-chain history while it
+            // holds the session lock, delaying sends, reviews and history paints.
+            // Explicit refresh/open and the boarding paths still sync it.
+            runCatching { nativeCall(w) { onchain?.balance() } }
+            if (previewInFlight.get() || sendInFlight.get()) return@withContext
             runCatching {
                 exitOperationMutex.withLock {
                     if (mutex.withLock { wallet !== w }) return@withLock
@@ -5632,7 +6021,7 @@ class ArkRepository(
                             if (secureStorage.isArkExitCheckpointRequired(id)) checkpointRegisteredExit(w, id)
                         }
                         // Same authoritative unfundable gate as the manual path
-                        // (uncapped by user choice — only known-unfundable skips).
+                        // (uncapped by user choice - only known-unfundable skips).
                         val activeIds =
                             runCatching {
                                 w.getExitVtxos()
@@ -5661,7 +6050,7 @@ class ArkRepository(
                         if (quote != null &&
                             ArkUnilateralExitPolicy.isEmergencyExitBlockedByQuote(quote, confirmedNow)
                         ) {
-                            SecureLog.w(TAG, "Ark maintenance: exit unfundable per quote — skipping progress")
+                            SecureLog.w(TAG, "Ark maintenance - exit unfundable per quote - skipping progress")
                             return@withLock
                         }
                         val progress =
@@ -5688,13 +6077,16 @@ class ArkRepository(
             runCatching { nativeCall(w) { w.syncExits() } }
             runCatching { nativeCall(w) { w.syncForceExitedVtxos() } }
             runCatching { nativeCall(w) { w.syncPendingBoards() } }
+            // Do not start the long history/on-chain/Esplora hydrate when Review
+            // or Confirm is waiting for the session; the next tick can finish it.
+            if (previewInFlight.get() || sendInFlight.get()) return@withContext
             mutex.withLock {
                 if (wallet !== w) return@withLock
                 // Opt-in auto-board only (default off).
                 if (secureStorage.isArkAutoBoardEnabled()) {
                     runCatching { boardPendingOnchainFundsLocked(force = false) }
                 }
-                // refreshServer()/sync()/syncExits()/syncPendingBoards() already ran
+                // reconnectServer()/sync()/syncExits()/syncPendingBoards() already ran
                 // above for this tick; syncing again here doubled maintenance work.
                 refreshStateLocked(sync = false, attemptBoard = false)
             }
@@ -5709,10 +6101,14 @@ class ArkRepository(
     private fun publishPendingRefreshToWalletStateLocked() {
         val ids = trackedRefreshVtxoIds
         val height = trackedRefreshScheduledHeight
+        // A restored/scheduled round hides its inputs until it starts - publish a
+        // separate signal so re-refresh is blocked and stale recovery stays visible.
+        val untargeted = refreshParticipations.values.any { it.vtxoIds.isEmpty() }
         val current = _arkState.value
         if (
             current.pendingRefreshVtxoIds == ids &&
-                current.pendingRefreshScheduledHeight == height
+                current.pendingRefreshScheduledHeight == height &&
+                current.pendingRefreshUntargetedRound == untargeted
         ) {
             publishMailboxRescanBlockedLocked()
             return
@@ -5721,6 +6117,7 @@ class ArkRepository(
             current.copy(
                 pendingRefreshVtxoIds = ids,
                 pendingRefreshScheduledHeight = height,
+                pendingRefreshUntargetedRound = untargeted,
             )
         publishMailboxRescanBlockedLocked()
     }
@@ -5730,20 +6127,10 @@ class ArkRepository(
         _mailboxRescanBlocked.value = hasMailboxRescanBlockingActivity(_arkState.value)
     }
 
-    private fun clearTrackedRefreshLocked() {
-        refreshParticipations.clear()
-        trackedRefreshRoundId = null
-        trackedRefreshScheduledHeight = null
-        trackedRefreshAutomatic = false
-        trackedRefreshVtxoIds = emptyList()
-        _loadedWalletId.value?.let { secureStorage.saveArkRefreshParticipations(it, emptyList()) }
-        publishPendingRefreshToWalletStateLocked()
-    }
-
     /**
      * Explicit recovery for a refresh whose submission outcome was lost.
      *
-     * Only drops participations Bark proves idle: no live round owns the inputs
+     * Only drops participations Bark proves idle - no live round owns the inputs
      * and every submitted input is still spendable. If Bark cannot answer, or
      * an input is locked/spent, nothing is cleared. This is the user-facing
      * escape hatch for a `roundId=null` participation that would otherwise keep
@@ -5834,13 +6221,13 @@ class ArkRepository(
     ) {
         if (refreshParticipations.isNotEmpty()) {
             val rounds = runCatching { nativeCall(w) { w.pendingRoundStates() } }.getOrElse { return }
-            // Movement history is best-effort: a history failure must not stop the
+            // Movement history is best-effort - a history failure must not stop the
             // round/input-based stale cleanup below.
             val history = runCatching { nativeCall(w) { w.history() } }.getOrNull()
             val live = liveVtxoIds.toSet()
             var anyFailed = false
             // Terminal round state is authoritative even when history() is
-            // unavailable: clear the reservation and surface the failure now.
+            // unavailable - clear the reservation and surface the failure now.
             for (participation in refreshParticipations.values.toList()) {
                 val round = rounds.firstOrNull { it.id == participation.roundId }
                 if (round?.state == RoundFlowKind.FAILED || round?.state == RoundFlowKind.CANCELED) {
@@ -5863,7 +6250,7 @@ class ArkRepository(
                     val round = rounds.firstOrNull { it.id == participation.roundId }
                     val outcome = ArkRefreshOutcomePolicy.resolve(participation, movements, live)
                     val failed = round == null && outcome == ArkRefreshOutcomePolicy.Outcome.FAILED
-                    // Disappearance is not settlement: require a completed refresh movement
+                    // Disappearance is not settlement - require a completed refresh movement
                     // associating the submitted inputs with replacement outputs.
                     val settled = outcome == ArkRefreshOutcomePolicy.Outcome.CONFIRMED
                     if (failed || settled) {
@@ -5888,42 +6275,51 @@ class ArkRepository(
             // holds them, after a registration grace period. Inputs may be spent
             // already (a round finished elsewhere) or still spendable (submission
             // never happened); either way the local reservation is stale.
-            val liveRoundIds =
-                rounds
-                    .filter { it.state != RoundFlowKind.FAILED && it.state != RoundFlowKind.CANCELED }
-                    .map { it.id }
-                    .toSet()
+            val liveRounds =
+                rounds.filter { it.state != RoundFlowKind.FAILED && it.state != RoundFlowKind.CANCELED }
+            val liveRoundIds = liveRounds.map { it.id }.toSet()
             val pendingRoundInputs =
                 runCatching {
                     nativeCall(w) { w.pendingRoundInputVtxos().map { it.id }.toSet() }
                 }.getOrNull()
             if (pendingRoundInputs != null) {
-                // A restored scheduled round starts with no input ids because Bark
-                // does not lock them until the round begins. Once exactly one live
-                // round reports inputs, attach them so exit selection and retry
-                // blocking target the real VTXOs.
-                if (liveRoundIds.size == 1) {
-                    val roundId = liveRoundIds.first()
-                    val roundHeight =
-                        rounds.firstOrNull { it.id == roundId }?.scheduledHeight?.toInt()
-                    for (participation in refreshParticipations.values.toList()) {
-                        if (participation.vtxoIds.isEmpty() && participation.roundId == roundId) {
-                            if (pendingRoundInputs.isNotEmpty()) {
-                                refreshParticipations[participation.operationId] =
-                                    participation.copy(vtxoIds = pendingRoundInputs.toList())
+                // Bark 0.9.1 sync() auto-schedules unlocked DELEGATED_PENDING rounds; drop
+                // any leftover untargeted restored entry for one so it cannot lock out UI.
+                for (participation in refreshParticipations.values.toList()) {
+                    if (participation.operationId.startsWith("restored-") &&
+                        participation.vtxoIds.isEmpty() &&
+                        pendingRoundInputs.isEmpty()
+                    ) {
+                        val round = rounds.firstOrNull { it.id == participation.roundId }
+                        if (round == null || round.state == RoundFlowKind.DELEGATED_PENDING) {
+                            refreshParticipations.remove(participation.operationId)
+                        }
+                    }
+                }
+                // A restored active/locked round starts with no input ids until inputs lock;
+                // once a unique live round reports inputs, attach them. For lost-response
+                // submissions (roundId == null), match uniquely by scheduledHeight even when
+                // background DELEGATED_PENDING rounds also exist.
+                for (participation in refreshParticipations.values.toList()) {
+                    if (participation.vtxoIds.isEmpty() && participation.roundId != null) {
+                        if (liveRoundIds.size == 1 &&
+                            participation.roundId == liveRoundIds.first() &&
+                            pendingRoundInputs.isNotEmpty()
+                        ) {
+                            refreshParticipations[participation.operationId] =
+                                participation.copy(vtxoIds = pendingRoundInputs.toList())
+                        }
+                    } else if (participation.roundId == null && participation.vtxoIds.isNotEmpty()) {
+                        val heightMatches =
+                            liveRounds.filter {
+                                it.scheduledHeight?.toInt() == participation.scheduledHeight
                             }
-                        } else if (participation.roundId == null &&
-                            participation.vtxoIds.isNotEmpty() &&
-                            participation.scheduledHeight == roundHeight &&
+                        if (heightMatches.size == 1 &&
                             (pendingRoundInputs.isEmpty() ||
                                 participation.vtxoIds.all { it in pendingRoundInputs })
                         ) {
-                            // The submission response was lost, but Bark reports a single
-                            // live round with the same schedule (and, once it starts, the
-                            // same inputs). Reattach instead of letting the stale-null
-                            // cleanup misread it.
                             refreshParticipations[participation.operationId] =
-                                participation.copy(roundId = roundId)
+                                participation.copy(roundId = heightMatches.first().id)
                         }
                     }
                 }
@@ -5962,7 +6358,7 @@ class ArkRepository(
 
     /**
      * Re-attach to refresh rounds the loaded Bark session knows about but Ibis
-     * isn't tracking — e.g. session restored from backup, or tracking wiped by
+     * isn't tracking - e.g. session restored from backup, or tracking wiped by
      * an earlier rescan. Re-publishes pending badges from
      * [pendingRoundInputVtxos], then drives [progressPendingRounds] + sync
      * until no live round remains. Terminal outcomes flow through the existing
@@ -5978,39 +6374,66 @@ class ArkRepository(
             rounds.filter {
                 it.state != RoundFlowKind.FAILED && it.state != RoundFlowKind.CANCELED
             }
-        if (rounds.isEmpty()) return false
         val inputs =
             runCatching { w.pendingRoundInputVtxos() }.getOrDefault(emptyList())
+        // Bark 0.9.1 sync() auto-schedules unlocked DELEGATED_PENDING participations for
+        // every spendable VTXO. Only restore active/locked rounds (non-DELEGATED_PENDING,
+        // or a DELEGATED_PENDING round that actually holds locked inputs); restoring an
+        // unlocked background schedule with vtxoIds=emptyList() sets
+        // pendingRefreshUntargetedRound=true and permanently locks out manual refresh/rescan.
+        val activeRounds = live.filter { it.state != RoundFlowKind.DELEGATED_PENDING }
+        val roundsToRestore =
+            when {
+                activeRounds.isNotEmpty() -> activeRounds
+                inputs.isNotEmpty() -> live
+                else -> emptyList()
+            }
+        var changed = false
         mutex.withLock {
             if (wallet !== w) return false
-            // Round/input/scheduled-height aggregates are derived from the
-            // participation map by saveRefreshParticipationsLocked below.
-            for (round in live) {
+            for (participation in refreshParticipations.values.toList()) {
+                if (participation.operationId.startsWith("restored-") &&
+                    participation.vtxoIds.isEmpty() &&
+                    inputs.isEmpty()
+                ) {
+                    val round = rounds.firstOrNull { it.id == participation.roundId }
+                    if (round == null || round.state == RoundFlowKind.DELEGATED_PENDING) {
+                        refreshParticipations.remove(participation.operationId)
+                        changed = true
+                    }
+                }
+            }
+            for (round in roundsToRestore) {
                 if (refreshParticipations.values.none { it.roundId == round.id }) {
                     val id = "restored-${round.id}"
                     refreshParticipations[id] = ArkRefreshParticipation(
                         id, inputs.map { it.id }, round.id, round.scheduledHeight?.toInt(),
                         createdAtMs = System.currentTimeMillis(),
                     )
+                    changed = true
                 }
             }
-            saveRefreshParticipationsLocked()
-            publishPendingRefreshToWalletStateLocked()
+            if (changed) {
+                saveRefreshParticipationsLocked()
+                publishPendingRefreshToWalletStateLocked()
+            }
         }
-        if (live.isEmpty()) {
-            mutex.withLock {
-                if (wallet !== w) return false
-                refreshStateLocked(sync = false, attemptBoard = false)
+        if (roundsToRestore.isEmpty()) {
+            if (changed || (rounds.isNotEmpty() && live.isEmpty())) {
+                mutex.withLock {
+                    if (wallet !== w) return false
+                    refreshStateLocked(sync = false, attemptBoard = false)
+                }
             }
             return false
         }
-        // Scheduled-but-future rounds need no driving: badges are back, the
+        // Scheduled-but-future rounds need no driving - badges are back, the
         // round runs on its own schedule.
         val tip = mutex.withLock { _arkState.value.chainTipHeight }
         val awaitingBlock =
             tip != null &&
-                live.all { it.state == RoundFlowKind.DELEGATED_PENDING } &&
-                live.all { round -> round.scheduledHeight?.toInt()?.let { it > tip } == true }
+                roundsToRestore.all { it.state == RoundFlowKind.DELEGATED_PENDING } &&
+                roundsToRestore.all { round -> round.scheduledHeight?.toInt()?.let { it > tip } == true }
         if (awaitingBlock) return true
         repeat(4) {
             val progressError =
@@ -6031,13 +6454,18 @@ class ArkRepository(
                 )
                 return false
             }
-            val stillLive =
+            val stillLiveRounds =
                 runCatching { w.pendingRoundStates() }.getOrDefault(emptyList())
                     .filter {
                         it.state != RoundFlowKind.FAILED && it.state != RoundFlowKind.CANCELED
                     }
-            if (stillLive.isEmpty()) return true
-            delay(15_000)
+            val stillInputs =
+                runCatching { w.pendingRoundInputVtxos() }.getOrDefault(emptyList())
+            val stillActive =
+                stillLiveRounds.any { it.state != RoundFlowKind.DELEGATED_PENDING } ||
+                    (stillLiveRounds.isNotEmpty() && stillInputs.isNotEmpty())
+            if (!stillActive) return true
+            delay(15_000.milliseconds)
         }
         return true
     }
@@ -6049,6 +6477,16 @@ class ArkRepository(
      */
     fun prepareRefresh(vtxoIds: List<String> = emptyList()) {
         val alreadyPending = trackedRefreshVtxoIds.toSet()
+        // A restored/scheduled round hides its inputs until it starts. Submitting
+        // another refresh for the same outputs would create a duplicate round, so
+        // refuse until reconciliation attaches the ids or stale recovery drops it.
+        if (_arkState.value.pendingRefreshUntargetedRound) {
+            _lifecycleState.value =
+                ArkLifecycleState.Error(
+                    localizedString(R.string.ark_error_refresh_already_pending),
+                )
+            return
+        }
         if (vtxoIds.isNotEmpty()) {
             val targets = vtxoIds.filter { it !in alreadyPending }
             if (targets.isEmpty()) {
@@ -6069,7 +6507,7 @@ class ArkRepository(
                     snap.chainTipHeight,
                     selectedVtxos,
                 )
-            // Instant paint on caller thread — dialog never blocks on IO / fee FFI.
+            // Instant paint on caller thread - dialog never blocks on IO / fee FFI.
             _lifecycleState.value =
                 ArkLifecycleState.RefreshPreview(
                     vtxoIds = targets,
@@ -6086,7 +6524,7 @@ class ArkRepository(
             return
         }
 
-        // No ids: resolve due list off the UI thread (rare / auto path).
+        // No ids - resolve due list off the UI thread (rare / auto path).
         _lifecycleState.value = ArkLifecycleState.Loading
         eventScope.launch {
             try {
@@ -6102,7 +6540,7 @@ class ArkRepository(
                             return@launch
                         }
                 val rawTargets =
-                    withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS) {
+                    withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS.milliseconds) {
                         runCatching { nativeCall(w) { w.getVtxosToRefresh().map { it.id } } }.getOrNull()
                     }.orEmpty()
                 // A wallet switch/unload during the native query must not paint the
@@ -6133,7 +6571,6 @@ class ArkRepository(
                         ArkLifecycleState.Error(localizedString(R.string.ark_error_claim_preview_stale))
                     return@launch
                 }
-                val selectedVtxos = snap.vtxos.filter { it.id in targets.toSet() }
                 val scheduledHeight: Int? = null // Bark due selection also includes depth-limited inputs.
                 _lifecycleState.value =
                     ArkLifecycleState.RefreshPreview(
@@ -6159,7 +6596,7 @@ class ArkRepository(
         val preview = _lifecycleState.value as? ArkLifecycleState.RefreshPreview ?: return
         val w = mutex.withLock { wallet } ?: return
         val estimate =
-            withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS) {
+            withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS.milliseconds) {
                 runCatching { nativeCall(w) { w.estimateRefreshFee(targets) } }.getOrNull()
             } ?: return
         val current = _lifecycleState.value as? ArkLifecycleState.RefreshPreview ?: return
@@ -6167,13 +6604,13 @@ class ArkRepository(
         if (current.vtxoIds != targets) return
         if (mutex.withLock { wallet !== w }) return
         // Scheduled-leg quote from the server fee schedule at the booked height,
-        // so the dialog can price both modes. Best-effort: stays null on failure.
+        // so the dialog can price both modes. Best-effort - stays null on failure.
         var scheduledFee: Long? = null
         val scheduledHeight = current.scheduledHeight
         if (scheduledHeight != null) {
             val snap = _arkState.value
             scheduledFee =
-                withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS) {
+                withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS.milliseconds) {
                     runCatching {
                         estimateScheduledRefreshFeeLocked(
                             wallet = w,
@@ -6198,7 +6635,7 @@ class ArkRepository(
 
     /**
      * Authoritative unilateral-exit cost via Bark `estimateEmergencyExitFee`
-     * (bark-ffi 0.23+/bark 0.6.2+). Debounced and dialog-independent: never
+     * (bark-ffi 0.23+/bark 0.6.2+). Debounced and dialog-independent - never
      * touches [_lifecycleState]. Bark syncs the on-chain wallet first so
      * `fundable` reflects confirmed funds; the UI keeps the manual 2x-weight
      * estimate until this lands (or when it fails and clears back to null).
@@ -6225,7 +6662,7 @@ class ArkRepository(
             )
         emergencyExitFeeQuoteJob =
             eventScope.launch {
-                delay(FEE_QUOTE_DEBOUNCE_MS)
+                delay(FEE_QUOTE_DEBOUNCE_MS.milliseconds)
                 val w = mutex.withLock { wallet }
                 val walletId = _loadedWalletId.value
                 if (w == null || walletId.isNullOrBlank()) {
@@ -6233,7 +6670,7 @@ class ArkRepository(
                     return@launch
                 }
                 val quote =
-                    withTimeoutOrNull(EMERGENCY_EXIT_QUOTE_TIMEOUT_MS) {
+                    withTimeoutOrNull(EMERGENCY_EXIT_QUOTE_TIMEOUT_MS.milliseconds) {
                         runCatching {
                             nativeCall(w) {
                                 w.estimateEmergencyExitFee(ids, resolveExitProgressFeeRateSatPerVbLocked().toULong(), null)
@@ -6269,6 +6706,446 @@ class ArkRepository(
     }
 
     /**
+     * Load the exit transactions Bark still needs confirmed for [vtxoIds]
+     * (`Wallet.remainingExitTransactions`, bark 0.8.1+). Read-only: signs
+     * nothing, never touches the onchain wallet, and leaves [_lifecycleState]
+     * alone. Process-lifetime state only.
+     */
+    fun loadRemainingExitTransactions(vtxoIds: List<String>) {
+        val ids = vtxoIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        remainingExitTransactionsJob?.cancel()
+        remainingExitTransactionsJob = null
+        if (ids.isEmpty()) {
+            _remainingExitTransactions.value = null
+            return
+        }
+        val walletId = _loadedWalletId.value
+        _remainingExitTransactions.value =
+            ArkRemainingExitTransactions(
+                vtxoIds = ids,
+                exits = emptyList(),
+                transactions = emptyList(),
+                isLoading = true,
+            )
+        remainingExitTransactionsJob =
+            eventScope.launch {
+                val w = mutex.withLock { wallet }
+                if (w == null || walletId.isNullOrBlank()) {
+                    clearLoadingRemainingExitTransactions(ids)
+                    return@launch
+                }
+                val snapshot =
+                    withTimeoutOrNull(REMAINING_EXIT_TX_TIMEOUT_MS.milliseconds) {
+                        runCatching { nativeCall(w) { w.remainingExitTransactions(ids) } }.getOrNull()
+                    }
+                if (mutex.withLock { wallet !== w } || _loadedWalletId.value != walletId) {
+                    return@launch
+                }
+                val painting = _remainingExitTransactions.value
+                if (painting == null || !painting.isLoading || painting.vtxoIds.toSet() != ids.toSet()) {
+                    return@launch
+                }
+                _remainingExitTransactions.value =
+                    if (snapshot == null) {
+                        ArkRemainingExitTransactions(
+                            vtxoIds = ids,
+                            exits = emptyList(),
+                            transactions = emptyList(),
+                            error = localizedString(R.string.ark_exit_remaining_error),
+                        )
+                    } else {
+                        mapRemainingExitTransactions(ids, snapshot)
+                    }
+            }
+    }
+
+    /** Drop the remaining-exit snapshot (card collapsed or wallet switched). */
+    fun clearRemainingExitTransactions() {
+        remainingExitTransactionsJob?.cancel()
+        remainingExitTransactionsJob = null
+        _remainingExitTransactions.value = null
+    }
+
+    private fun clearLoadingRemainingExitTransactions(ids: List<String>) {
+        val current = _remainingExitTransactions.value
+        if (current != null && current.isLoading && current.vtxoIds.toSet() == ids.toSet()) {
+            _remainingExitTransactions.value = null
+        }
+    }
+
+    /**
+     * One entry per requested VTXO in request order; every transaction appears
+     * once, parents before children. An empty `txids` list means that VTXO's
+     * exit chain is already confirmed.
+     */
+    private fun mapRemainingExitTransactions(
+        vtxoIds: List<String>,
+        snapshot: RemainingExitTransactions,
+    ): ArkRemainingExitTransactions =
+        ArkRemainingExitTransactions(
+            vtxoIds = vtxoIds,
+            exits =
+                snapshot.exits.map { exit ->
+                    ArkRemainingExit(vtxoId = exit.vtxoId, txids = exit.txids)
+                },
+            transactions =
+                snapshot.transactions.map {
+                    ArkExitTransaction(txid = it.txid, txHex = it.txHex)
+                },
+        )
+
+    /**
+     * Sign (without broadcasting) a CPFP child for every remaining exit
+     * transaction of [vtxoIds] (`Wallet.presignEmergencyExit`, bark 0.8.1+) and
+     * persist the resulting broadcast plan.
+     *
+     * Works for VTXOs that never exited (the whole chain is signed) as well as
+     * for exits in progress. A zero-fee exit tx can never relay alone, so the
+     * plan's `(exit, child)` packages are meant for `submitpackage` - Ibis has
+     * no Esplora package endpoint and therefore never broadcasts it itself.
+     * Presigning reveals the onchain change addresses and reserves no funds.
+     */
+    fun presignUnilateralExit(vtxoIds: List<String>) {
+        val ids = vtxoIds.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        presignExitJob?.cancel()
+        presignExitJob = null
+        val walletId = _loadedWalletId.value
+        if (ids.isEmpty() || walletId.isNullOrBlank()) {
+            _presignedExitPlan.value = null
+            return
+        }
+        val previous = _presignedExitPlan.value
+        _presignedExitPlan.value =
+            ArkPresignedExitPlan(
+                vtxoIds = ids,
+                chainTipHeight = previous?.chainTipHeight ?: _arkState.value.chainTipHeight,
+                feeRateSatPerVb = previous?.feeRateSatPerVb ?: 0L,
+                isSigning = true,
+            )
+        presignExitJob =
+            eventScope.launch {
+                val w = mutex.withLock { wallet }
+                if (w == null) {
+                    failPresign(ids, localizedString(R.string.ark_error_wallet_not_loaded))
+                    return@launch
+                }
+                val feeRate = resolveExitProgressFeeRateSatPerVbLocked()
+                if (mutex.withLock { wallet !== w } || _loadedWalletId.value != walletId) {
+                    return@launch
+                }
+                _presignedExitPlan.value =
+                    _presignedExitPlan.value?.copy(feeRateSatPerVb = feeRate)
+                val plan =
+                    withTimeoutOrNull(PRESIGN_EXIT_TIMEOUT_MS.milliseconds) {
+                        runCatching {
+                            nativeCall(w) {
+                                w.presignEmergencyExit(ids, feeRate.toULong())
+                            }
+                        }
+                    }
+                if (mutex.withLock { wallet !== w } || _loadedWalletId.value != walletId) {
+                    return@launch
+                }
+                val painting = _presignedExitPlan.value
+                if (painting == null || !painting.isSigning || painting.vtxoIds != ids) {
+                    return@launch
+                }
+                val signed = plan?.getOrNull()
+                if (signed == null) {
+                    failPresign(ids, localizedString(R.string.ark_exit_presign_failed))
+                    return@launch
+                }
+                val mapped =
+                    mapPresignedExitPlan(
+                        vtxoIds = ids,
+                        chainTipHeight = _arkState.value.chainTipHeight,
+                        feeRateSatPerVb = feeRate,
+                        signed = signed,
+                    )
+                _presignedExitPlan.value = mapped
+                presignedExitPlanJson(mapped)?.let {
+                    ArkExitPlanStorage.write(context.filesDir, walletId, it)
+                }
+            }
+    }
+
+    private fun failPresign(ids: List<String>, message: String) {
+        _presignedExitPlan.value =
+            ArkPresignedExitPlan(
+                vtxoIds = ids,
+                chainTipHeight = _arkState.value.chainTipHeight,
+                feeRateSatPerVb = 0L,
+                error = message,
+            )
+    }
+
+    /** Drop the presigned plan (memory + the persisted file). */
+    fun clearPresignedExitPlan() {
+        presignExitJob?.cancel()
+        presignExitJob = null
+        _presignedExitPlan.value = null
+        _loadedWalletId.value?.let { ArkExitPlanStorage.delete(context.filesDir, it) }
+    }
+
+    /** Reload the persisted plan for [walletId]; drops one that belongs to another wallet. */
+    private fun loadPresignedExitPlanLocked(walletId: String) {
+        presignExitJob?.cancel()
+        presignExitJob = null
+        val raw = ArkExitPlanStorage.read(context.filesDir, walletId)
+        _presignedExitPlan.value =
+            raw?.let {
+                runCatching { parsePresignedExitPlan(it) }.getOrNull()
+            }
+    }
+
+    private fun mapPresignedExitPlan(
+        vtxoIds: List<String>,
+        chainTipHeight: Int?,
+        feeRateSatPerVb: Long,
+        signed: PresignedExits,
+    ): ArkPresignedExitPlan =
+        ArkPresignedExitPlan(
+            vtxoIds = vtxoIds,
+            chainTipHeight = chainTipHeight,
+            feeRateSatPerVb = feeRateSatPerVb,
+            exits =
+                signed.exits.map { exit ->
+                    val status =
+                        when (val s = exit.status) {
+                            is PresignedExitStatus.FullySigned ->
+                                ArkPresignedExit(
+                                    vtxoId = exit.vtxoId,
+                                    status = ArkPresignedExitStatus.FULLY_SIGNED,
+                                    exitedInWave = s.exitedInWave?.toInt(),
+                                    totalFeeSats = s.feeInfo.totalFeeSats.toLong(),
+                                    feeRateSatPerVb = (s.feeInfo.feeRateSatPerKwu.toLong() + 125L) / 250L,
+                                )
+                            is PresignedExitStatus.PartiallySigned ->
+                                ArkPresignedExit(
+                                    vtxoId = exit.vtxoId,
+                                    status = ArkPresignedExitStatus.PARTIALLY_SIGNED,
+                                    lastWave = s.lastWave.toInt(),
+                                )
+                            is PresignedExitStatus.Unsigned ->
+                                ArkPresignedExit(
+                                    vtxoId = exit.vtxoId,
+                                    status = ArkPresignedExitStatus.UNSIGNED,
+                                )
+                        }
+                    status.copy(
+                        unsignedTxs =
+                            exit.unsigned.map { ArkExitTransaction(it.txid, it.txHex) },
+                    )
+                },
+            waves =
+                signed.waves.mapIndexed { index, wave ->
+                    ArkPresignedWave(
+                        index = index,
+                        packages =
+                            wave.packages.map { package_ ->
+                                ArkPresignedExitPackage(
+                                    vtxoId = package_.vtxoId,
+                                    exit =
+                                        ArkExitTransaction(
+                                            package_.exit.txid,
+                                            package_.exit.txHex,
+                                        ),
+                                    childTxid = package_.child.txid,
+                                    childTxHex = package_.child.txHex,
+                                    packageFeeSats = package_.child.feeInfo.totalFeeSats.toLong(),
+                                )
+                            },
+                        inMempool = wave.inMempool.map { ArkExitTransaction(it.txid, it.txHex) },
+                    )
+                },
+        )
+
+    /**
+     * Public, wallet-agnostic plan document. Everything needed to execute it by
+     * hand is inside: `submitpackage` each wave's packages together, then wait
+     * for that wave to confirm before the next one. No wallet id and no labels.
+     */
+    fun presignedExitPlanJson(plan: ArkPresignedExitPlan? = _presignedExitPlan.value): String? {
+        val current = plan?.takeIf { !it.isSigning && it.error == null } ?: return null
+        if (!current.hasBroadcastableWork) return null
+        return runCatching {
+            JSONObject()
+                .put(PLAN_FORMAT, PLAN_FORMAT_VALUE)
+                .put("version", ArkExitPlanStorage.VERSION)
+                .put("network", "bitcoin")
+                .put("createdAtMs", current.generatedAtMs)
+                .put("chainTipHeight", current.chainTipHeight ?: JSONObject.NULL)
+                .put("feeRateSatPerVb", current.feeRateSatPerVb)
+                .put("instructions", localizedString(R.string.ark_exit_presign_instructions))
+                .put("vtxoIds", JSONArray(current.vtxoIds))
+                .put(
+                    "exits",
+                    JSONArray().apply {
+                        current.exits.forEach { exit ->
+                            put(
+                                JSONObject()
+                                    .put("vtxoId", exit.vtxoId)
+                                    .put("status", exit.status.name)
+                                    .put("exitedInWave", exit.exitedInWave ?: JSONObject.NULL)
+                                    .put("lastWave", exit.lastWave ?: JSONObject.NULL)
+                                    .put("totalFeeSats", exit.totalFeeSats ?: JSONObject.NULL)
+                                    .put(
+                                        "unsignedTxs",
+                                        JSONArray().apply {
+                                            exit.unsignedTxs.forEach { tx ->
+                                                put(JSONObject().put("txid", tx.txid).put("txHex", tx.txHex))
+                                            }
+                                        },
+                                    ),
+                            )
+                        }
+                    },
+                )
+                .put(
+                    "waves",
+                    JSONArray().apply {
+                        current.waves.forEach { wave ->
+                            put(
+                                JSONObject()
+                                    .put("wave", wave.index)
+                                    .put(
+                                        "inMempool",
+                                        JSONArray().apply {
+                                            wave.inMempool.forEach { tx ->
+                                                put(JSONObject().put("txid", tx.txid).put("txHex", tx.txHex))
+                                            }
+                                        },
+                                    )
+                                    .put(
+                                        "packages",
+                                        JSONArray().apply {
+                                            wave.packages.forEach { package_ ->
+                                                put(
+                                                    JSONObject()
+                                                        .put("vtxoId", package_.vtxoId)
+                                                        .put(
+                                                            "exit",
+                                                            JSONObject()
+                                                                .put("txid", package_.exit.txid)
+                                                                .put("txHex", package_.exit.txHex),
+                                                        )
+                                                        .put(
+                                                            "child",
+                                                            JSONObject()
+                                                                .put("txid", package_.childTxid)
+                                                                .put("txHex", package_.childTxHex)
+                                                                .put("feeSats", package_.packageFeeSats),
+                                                        ),
+                                                )
+                                            }
+                                        },
+                                    ),
+                            )
+                        }
+                    },
+                )
+                .toString(2)
+        }.getOrNull()
+    }
+
+    /** Read back a persisted plan document (best effort - a bad file is dropped). */
+    private fun parsePresignedExitPlan(raw: String): ArkPresignedExitPlan? {
+        val head = JSONObject(raw)
+        if (head.optString(PLAN_FORMAT) != PLAN_FORMAT_VALUE) return null
+        if (head.optInt("version") != ArkExitPlanStorage.VERSION) return null
+        fun txs(array: JSONArray?): List<ArkExitTransaction> =
+            buildList {
+                if (array == null) return@buildList
+                for (i in 0 until array.length()) {
+                    val tx = array.optJSONObject(i) ?: continue
+                    val hex = tx.optString("txHex").takeIf { it.isNotBlank() } ?: continue
+                    add(ArkExitTransaction(txid = tx.optString("txid"), txHex = hex))
+                }
+            }
+        val exitsArray = head.optJSONArray("exits")
+        val exits =
+            buildList {
+                if (exitsArray == null) return@buildList
+                for (i in 0 until exitsArray.length()) {
+                    val exit = exitsArray.optJSONObject(i) ?: continue
+                    val vtxoId = exit.optString("vtxoId").takeIf { it.isNotBlank() } ?: continue
+                    val status =
+                        runCatching {
+                            ArkPresignedExitStatus.valueOf(exit.optString("status"))
+                        }.getOrDefault(ArkPresignedExitStatus.UNSIGNED)
+                    add(
+                        ArkPresignedExit(
+                            vtxoId = vtxoId,
+                            status = status,
+                            exitedInWave = exit.optIntOrNull("exitedInWave"),
+                            lastWave = exit.optIntOrNull("lastWave"),
+                            totalFeeSats = exit.optLongOrNull("totalFeeSats"),
+                            unsignedTxs = txs(exit.optJSONArray("unsignedTxs")),
+                        ),
+                    )
+                }
+            }
+        val wavesArray = head.optJSONArray("waves")
+        val waves =
+            buildList {
+                if (wavesArray == null) return@buildList
+                for (i in 0 until wavesArray.length()) {
+                    val wave = wavesArray.optJSONObject(i) ?: continue
+                    val packagesArray = wave.optJSONArray("packages")
+                    val packages =
+                        buildList {
+                            if (packagesArray == null) return@buildList
+                            for (p in 0 until packagesArray.length()) {
+                                val package_ = packagesArray.optJSONObject(p) ?: continue
+                                val exit = package_.optJSONObject("exit") ?: continue
+                                val child = package_.optJSONObject("child") ?: continue
+                                val exitHex = exit.optString("txHex").takeIf { it.isNotBlank() } ?: continue
+                                val childHex = child.optString("txHex").takeIf { it.isNotBlank() } ?: continue
+                                add(
+                                    ArkPresignedExitPackage(
+                                        vtxoId = package_.optString("vtxoId"),
+                                        exit = ArkExitTransaction(exit.optString("txid"), exitHex),
+                                        childTxid = child.optString("txid"),
+                                        childTxHex = childHex,
+                                        packageFeeSats = child.optLong("feeSats"),
+                                    ),
+                                )
+                            }
+                        }
+                    add(
+                        ArkPresignedWave(
+                            index = wave.optInt("wave"),
+                            packages = packages,
+                            inMempool = txs(wave.optJSONArray("inMempool")),
+                        ),
+                    )
+                }
+            }
+        if (exits.isEmpty() && waves.isEmpty()) return null
+        return ArkPresignedExitPlan(
+            vtxoIds =
+                head.optJSONArray("vtxoIds")?.let { array ->
+                    buildList {
+                        for (i in 0 until array.length()) {
+                            array.optString(i).takeIf { it.isNotBlank() }?.let(::add)
+                        }
+                    }
+                } ?: exits.map { it.vtxoId },
+            chainTipHeight = head.optIntOrNull("chainTipHeight"),
+            feeRateSatPerVb = head.optLong("feeRateSatPerVb"),
+            generatedAtMs = head.optLong("createdAtMs"),
+            exits = exits,
+            waves = waves,
+        )
+    }
+
+    private fun JSONObject.optIntOrNull(key: String): Int? =
+        if (has(key) && !isNull(key)) optInt(key) else null
+
+    private fun JSONObject.optLongOrNull(key: String): Long? =
+        if (has(key) && !isNull(key)) optLong(key) else null
+
+    /**
      * Landed authoritative exit quote covering [ids], or null when missing,
      * still quoting, or stale. Blocks when the landed quote covers all targets
      * and reports fundable=false, even if the quote was taken for a superset
@@ -6282,7 +7159,7 @@ class ArkRepository(
         if (ids.isNotEmpty()) {
             val targets = ids.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
             val quoted = quote.vtxoIds.toSet()
-            // Exact match: full quote. Subset: block only on known-unfundable,
+            // Exact match - full quote. Subset - block only on known-unfundable,
             // never treat a superset fundable=true as proof for a subset.
             if (targets != quoted) {
                 return null
@@ -6309,7 +7186,7 @@ class ArkRepository(
                     ArkLifecycleState.Error(localizedString(R.string.ark_error_claim_preview_stale))
                 return@withContext
             }
-            // Mode choice from the review dialog: false forces the next round even
+            // Mode choice from the review dialog - false forces the next round even
             // when a cheaper scheduled height was previewed. A non-delegated
             // interactive refresh cannot be scheduled, so it always uses the
             // next-round quote.
@@ -6330,9 +7207,16 @@ class ArkRepository(
                     ArkLifecycleState.Error(localizedString(R.string.ark_error_no_vtxos_need_refresh))
                 return@withContext
             }
+            // Another round may still hide its inputs (restored scheduled round).
+            // Refuse the submission before pricing it rather than racing that round.
+            if (_arkState.value.pendingRefreshUntargetedRound) {
+                _lifecycleState.value =
+                    ArkLifecycleState.Error(localizedString(R.string.ark_error_refresh_already_pending))
+                return@withContext
+            }
             val expectedFee = if (effectiveScheduledHeight != null) preview.scheduledFeeSats else preview.feeSats
             val currentFee = if (effectiveScheduledHeight != null) {
-                withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS) {
+                withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS.milliseconds) {
                     estimateScheduledRefreshFeeLocked(
                         w,
                         _arkState.value.vtxos.filter { it.id in submitIds },
@@ -6340,7 +7224,7 @@ class ArkRepository(
                     )
                 }
             } else {
-                withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS) {
+                withTimeoutOrNull(ARK_REFRESH_QUOTE_TIMEOUT_MS.milliseconds) {
                     runCatching { w.estimateRefreshFee(submitIds).feeSats.toLong() }.getOrNull()
                 }
             }
@@ -6353,7 +7237,8 @@ class ArkRepository(
             val operationId = mutex.withLock {
                 if (wallet !== w || sessionRetiring || _lifecycleState.value !== preview ||
                     preview.walletId != _loadedWalletId.value || preview.sessionGeneration != loadGeneration.get() ||
-                    submitIds.any { it in pendingRefreshVtxoIdsSnapshot() } || manualRefreshJob?.isActive == true
+                    submitIds.any { it in pendingRefreshVtxoIdsSnapshot() } || manualRefreshJob?.isActive == true ||
+                    refreshParticipations.values.any { it.vtxoIds.isEmpty() }
                 ) return@withLock null
                 beginRefreshLocked(submitIds, effectiveScheduledHeight, false)
             }
@@ -6471,14 +7356,14 @@ class ArkRepository(
                             ),
                         )
                     } finally {
-                        if (manualRefreshJob === coroutineContext[Job]) manualRefreshJob = null
+                        if (manualRefreshJob === currentCoroutineContext()[Job]) manualRefreshJob = null
                     }
                     }
                 }
             manualRefreshJob = job
         }
 
-    /** Balance one-tap: schedule ahead when soon, otherwise submit delegated to the next round. */
+    /** Balance one-tap - schedule ahead when soon, otherwise submit delegated to the next round. */
     suspend fun quickRefreshVtxos() =
         withArkContext withContext@{
             data class QuickPlan(
@@ -6523,7 +7408,6 @@ class ArkRepository(
                     val ids = targets.map { it.id }
                     trackedRefreshVtxoIds = (trackedRefreshVtxoIds + ids).distinct()
                     trackedRefreshScheduledHeight = scheduledHeight
-                    trackedRefreshAutomatic = false
                     publishPendingRefreshToWalletStateLocked()
                     _arkState.value = _arkState.value.copy(isAutoRefreshing = true)
                     _lifecycleState.value =
@@ -6560,7 +7444,7 @@ class ArkRepository(
                                     )
                             } else {
                                 // No VTXO needed refreshing (or a plain refresh already
-                                // completed): drop the reservation instead of pinning a
+                                // completed) - drop the reservation instead of pinning a
                                 // roundId-null participation forever.
                                 refreshParticipations.remove(plan.operationId)
                                 saveRefreshParticipationsLocked()
@@ -6635,7 +7519,7 @@ class ArkRepository(
                             if (wallet === plan.wallet) {
                                 _arkState.value = _arkState.value.copy(isAutoRefreshing = false)
                             }
-                            if (manualRefreshJob === coroutineContext[Job]) {
+                            if (manualRefreshJob === currentCoroutineContext()[Job]) {
                                 manualRefreshJob = null
                             }
                         }
@@ -6721,7 +7605,7 @@ class ArkRepository(
                 RefreshSubmission(detail = status.takeIf { it.isNotBlank() } ?: "refresh", delegated = false)
             status.startsWith("Failed") || status.startsWith("Canceled") ->
                 throw DefinitiveRefreshException(status.ifBlank { "refresh failed" })
-            // Pending/Unconfirmed: keep a reservation. Do not guess a round id from
+            // Pending/Unconfirmed - keep a reservation. Do not guess a round id from
             // unrelated pending rounds; round/pending-input reconciliation owns it.
             else ->
                 RefreshSubmission(
@@ -6827,7 +7711,7 @@ class ArkRepository(
             // drops them from spendableVtxos(). Merge live past-expiry ids so exit
             // remains available after expiry (cooperative refresh may also still
             // accept them; exit needs no ASP permission).
-            // VTXOs already submitted to a refresh round are locked by that round —
+            // VTXOs already submitted to a refresh round are locked by that round -
             // exit must refuse them, never race the round.
             val pendingRefreshAtPlan = pendingRefreshVtxoIdsSnapshot()
             val tipAtPlan = runCatching { resolveChainTipHeight() }.getOrNull()
@@ -6869,7 +7753,7 @@ class ArkRepository(
                     )
                 return@withContext
             }
-            // Strict affordability gate: refuse to register an exit the wallet cannot
+            // Strict affordability gate - refuse to register an exit the wallet cannot
             // fund. Fail-open when weights are unknown (no false blocks).
             val gateTargets =
                 when (plan) {
@@ -6887,9 +7771,9 @@ class ArkRepository(
             if (gateTargets.isNotEmpty()) {
                 // Refresh the authoritative quote synchronously for these exact ids:
                 // a debounced background quote may be missing/stale and would fail-open
-                // an unfundable start. Best-effort with a short timeout — fail-open on error.
+                // an unfundable start. Best-effort with a short timeout - fail-open on error.
                 runCatching {
-                    withTimeoutOrNull(8_000L) {
+                    withTimeoutOrNull(8_000L.milliseconds) {
                         val fresh =
                             w?.let {
                                 runCatching {
@@ -6916,9 +7800,9 @@ class ArkRepository(
                 val liveWeights =
                     runCatching { w?.let { listLiveVtxos(it) }.orEmpty() }.getOrDefault(emptyList())
                         .associate { it.id to it.exitTxWeightWu.toLong() }
-                // Price at the same live rate the start/progress path spends at —
+                // Price at the same live rate the start/progress path spends at -
                 // a cached rate could pass an exit the network can no longer fund.
-                // No dust padding: confirmed >= fee is sufficient (a sub-dust
+                // No dust padding - confirmed >= fee is sufficient (a sub-dust
                 // remainder is absorbed into the fee, no change output needed).
                 val gateFee =
                     ArkUnilateralExitPolicy.estimateCpfpFeeSats(
@@ -6956,7 +7840,7 @@ class ArkRepository(
                     }
                 }
             }
-            // Authoritative Bark quote gate: compare the quote's funding target
+            // Authoritative Bark quote gate - compare the quote's funding target
             // (broadcast leg incl. fee margin, bark 0.8.0+) against confirmed
             // on-chain funds. Fail-open when the quote or balance is unknown.
             val landedQuote = authoritativeExitQuoteFor(gateTargets)
@@ -6972,7 +7856,7 @@ class ArkRepository(
             checkNotNull(w)
             exitOperationMutex.withLock {
                 try {
-                    // TOCTOU: the pre-lock spendable snapshot may be stale (refresh/send
+                    // TOCTOU - the pre-lock spendable snapshot may be stale (refresh/send
                     // landed during the 8s quote window). Re-read inside the lock and
                     // recompute the lock set; abort if the session changed underneath.
                     if (wallet !== w) {
@@ -6982,7 +7866,7 @@ class ArkRepository(
                     }
                     val freshSpendableIds =
                         w.spendableVtxos().map { it.id }
-                    // Re-resolve exit eligibility inside the lock: expiry heights
+                    // Re-resolve exit eligibility inside the lock - expiry heights
                     // move with the tip, and a refresh round may have been
                     // submitted during the quote window above.
                     val freshPendingRefresh = pendingRefreshVtxoIdsSnapshot()
@@ -7074,7 +7958,7 @@ class ArkRepository(
                     // does not have to discover and press a separate Push action.
                     runCatching { onchainWallet?.sync() }
                     runCatching { w.syncExits() }
-                    // Fee helper is pure (no wallet handle) — avoid taking [mutex] under
+                    // Fee helper is pure (no wallet handle) - avoid taking [mutex] under
                     // [exitOperationMutex] (opposite of maintenance lock order).
                     val feeRate = resolveExitProgressFeeRateSatPerVbLocked().toULong()
                     val statuses =
@@ -7086,7 +7970,7 @@ class ArkRepository(
                     mutex.withLock {
                         if (wallet !== w) return@withLock
                         refreshStateLocked(sync = false, attemptBoard = false)
-                        // Re-check live exit state before declaring hollow: Bark may have
+                        // Re-check live exit state before declaring hollow - Bark may have
                         // registered the exit but progressExits returned empty (e.g. AwaitingCpfp).
                         // Only unlock when nothing is actually tracked.
                         val liveExitIds =
@@ -7108,8 +7992,8 @@ class ArkRepository(
                                             ArkUnilateralExitPolicy.markEntireWalletInResult(effectivePlan),
                                     )
                                 else -> {
-                                    // Bark accepted the call but no exit is trackable —
-                                    // re-sync once more before unlocking: registration may
+                                    // Bark accepted the call but no exit is trackable -
+                                    // re-sync once more before unlocking - registration may
                                     // not be query-visible yet, and dropping locks early
                                     // opens a refresh/send window on an exiting VTXO.
                                     // Default to keeping locks on uncertainty.
@@ -7206,7 +8090,11 @@ class ArkRepository(
                         _lifecycleState.value =
                             if (canceledCount > 0) {
                                 ArkLifecycleState.Completed(
-                                    detail = localizedString(R.string.ark_exit_cancel_done_format, canceledCount),
+                                    detail = localizedQuantityString(
+                                        R.plurals.ark_exit_cancel_done_format,
+                                        canceledCount,
+                                        canceledCount,
+                                    ),
                                 )
                             } else {
                                 ArkLifecycleState.Error(
@@ -7255,8 +8143,8 @@ class ArkRepository(
                 return@withContext
             }
             val feeRate = resolveExitProgressFeeRateSatPerVbLocked(feeRateSatPerVb)
-            // Authoritative Bark quote gate: pushing an exit Bark reports as
-            // unfundable only burns time — surface the clear error instead.
+            // Authoritative Bark quote gate - pushing an exit Bark reports as
+            // unfundable only burns time - surface the clear error instead.
             // Fail-open when the quote is missing or stale.
             val activeExitIds =
                 runCatching {
@@ -7268,13 +8156,13 @@ class ArkRepository(
                         }
                         .map { it.vtxoId }
                 }.getOrDefault(emptyList())
-            // Mirror the start-path sync refresh for the active set: after partial
+            // Mirror the start-path sync refresh for the active set - after partial
             // progress the set shrinks and a cached superset quote no longer matches
             // (exact-or-unfundable-superset), so Push would fail-open on the manual
             // estimate only and stall mid-walk. Bounded + fail-open on error.
             if (activeExitIds.isNotEmpty()) {
                 runCatching {
-                    withTimeoutOrNull(8_000L) {
+                    withTimeoutOrNull(8_000L.milliseconds) {
                         val fresh =
                             runCatching { w.estimateEmergencyExitFee(activeExitIds, feeRate.toULong(), null) }
                                 .getOrNull()
@@ -7315,7 +8203,7 @@ class ArkRepository(
                     }
                     runCatching { onchain.sync() }
                         .onFailure {
-                            SecureLog.w(TAG, "Ark exit on-chain sync failed: ${publicError(it)}")
+                            SecureLog.w(TAG, "Ark exit on-chain sync failed - ${publicError(it)}")
                         }
                     runCatching { w.syncExits() }
                     runCatching { w.syncForceExitedVtxos() }
@@ -7358,7 +8246,7 @@ class ArkRepository(
                 val wallet: Wallet,
                 val plan: ArkUnilateralExitPolicy.ClaimPreparePlan.Ready,
             )
-            // Null means auto: price at the same live rate the start/progress
+            // Null means auto - price at the same live rate the start/progress
             // path spends at instead of the fixed default.
             val effectiveRate =
                 feeRateSatPerVb?.let { ArkUnilateralExitPolicy.clampExitFeeRateSatPerVb(it) }
@@ -7415,7 +8303,7 @@ class ArkRepository(
                         )
                     mutex.withLock {
                         if (wallet !== prep.wallet) return@withLock
-                        // Snapshot the preview-time total: if the live amount query
+                        // Snapshot the preview-time total - if the live amount query
                         // fails at execute time, the ledger still records reality.
                         val previewAmount =
                             runCatching {
@@ -7512,7 +8400,7 @@ class ArkRepository(
                     ) {
                         val alreadyResolved =
                             mutex.withLock {
-                                val currentId = exec.walletId ?: return@withLock false
+                                val currentId = exec.walletId
                                 if (wallet !== exec.wallet) return@withLock false
                                 reconcilePendingClaimLocked(currentId)
                                 secureStorage.getArkPendingClaim(currentId) == null
@@ -7585,7 +8473,7 @@ class ArkRepository(
                             )
                     val (signedHex, signedTxid) = signedBundle
                     journalSignedHex = signedHex
-                    // Journal BEFORE broadcast: a crash from here on retains the
+                    // Journal BEFORE broadcast - a crash from here on retains the
                     // signed transaction hex and txid, reconciled on the next load.
                     persistPendingClaim(
                         walletId = exec.walletId,
@@ -7607,8 +8495,8 @@ class ArkRepository(
                     )
                     mutex.withLock {
                         if (wallet !== exec.wallet) {
-                            // Broadcast succeeded but the UI moved on: persist the
-                            // history row anyway — a txid must never be dropped.
+                            // Broadcast succeeded but the UI moved on - persist the
+                            // history row anyway - a txid must never be dropped.
                             if (exec.walletId != null) {
                                 secureStorage.saveArkExitClaimHistory(
                                     exec.walletId,
@@ -7632,7 +8520,7 @@ class ArkRepository(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    // Broadcast may throw post-accept: journal the derived txid so the
+                    // Broadcast may throw post-accept - journal the derived txid so the
                     // attempt stays trackable, then surface the error for retry.
                     val derived = journalSignedHex?.let { claimBundleForBroadcast(it)?.second }
                     if (derived != null) {
@@ -7653,7 +8541,7 @@ class ArkRepository(
     /**
      * Bark's `signExitClaimInputs` returns a signed base64 **PSBT**, not raw
      * transaction hex. Finalize/extract it and return the exact broadcast
-     * payload plus its txid. Null means the PSBT could not be finalized — never
+     * payload plus its txid. Null means the PSBT could not be finalized - never
      * journal or broadcast a guess.
      */
     private fun claimBundleFromSignedPsbt(psbtBase64: String): Pair<String, String>? {
@@ -7741,7 +8629,7 @@ class ArkRepository(
      * Explicit recovery for a claim journal that can never be resolved by retrying
      * the same signed transaction (e.g. its inputs were refreshed away).
      *
-     * Fails closed: only clears when the tx is provably absent from chain and every
+     * Fails closed - only clears when the tx is provably absent from chain and every
      * journaled VTXO is still claimable. Any uncertainty (accepted flag, provider
      * unreachable, txid present with signed bytes but unverifiable, one input no
      * longer claimable) keeps the journal and reports why.
@@ -7826,9 +8714,9 @@ class ArkRepository(
 
     /**
      * Consume a pending-claim journal left by an interrupted [executeClaimExits].
-     * A recorded txid means broadcast may have succeeded: ensure the history row
+     * A recorded txid means broadcast may have succeeded - ensure the history row
      * exists (dedupe by txid makes this idempotent). Without a txid the attempt
-     * died pre-sign/post-failure untracked — funds remain claimable, drop the row.
+     * died pre-sign/post-failure untracked - funds remain claimable, drop the row.
      * No-op when no journal exists (hot refresh path).
      */
     private fun reconcilePendingClaimLocked(walletId: String) {
@@ -7873,7 +8761,7 @@ class ArkRepository(
 
     /**
      * Encrypted Bark session snapshot for standalone external file export.
-     * Must zip **while loaded** — the session dir is deleted on unload.
+     * Must zip **while loaded**: the session dir is deleted on unload.
      * Durable copies live only on the user-chosen SAF path (Backup tab / auto-backup).
      */
     suspend fun exportWalletDataZipBytes(walletId: String): ByteArray? =
@@ -8004,7 +8892,7 @@ class ArkRepository(
 
     /**
      * Restore Bark data from an external backup zip into a **session** dir (cache only).
-     * Unloads first when loaded. Caller should reload Ark after — [loadWallet] will open
+     * Unloads first when loaded. Caller should reload Ark after - [loadWallet] will open
      * the pending import session (mailbox/ASP hydrate still runs when reachable).
      *
      * Durable copies remain only on the user SAF folder; nothing is written under filesDir.
@@ -8038,7 +8926,7 @@ class ArkRepository(
             }
             // Bind the backup to this seed before anything on disk is touched:
             // a foreign seed's export is rejected, never installed. walletId in
-            // the manifest is diagnostic only — same seed reimported under a new
+            // the manifest is diagnostic only - same seed reimported under a new
             // wallet id (or renamed) must still restore.
             val importedManifest = ArkWalletDataPack.readManifest(plainZip)
             if (importedManifest != null &&
@@ -8051,7 +8939,7 @@ class ArkRepository(
             // the opposite order); the final lock re-checks the generation so a
             // newer load attached in between is never torn down here.
             repeat(4) { attempt ->
-                // Fast-fail before detaching anything: a newer load owns the session.
+                // Fast-fail before detaching anything - a newer load owns the session.
                 if (loadGeneration.get() != importGeneration) {
                     throw Exception(localizedString(R.string.ark_db_import_failed))
                 }
@@ -8066,7 +8954,7 @@ class ArkRepository(
                             throw Exception(localizedString(R.string.ark_db_import_failed))
                         }
                         if (wallet != null || _loadedWalletId.value == walletId) {
-                            // Never re-write pre-import history into SecureStorage during unload —
+                            // Never re-write pre-import history into SecureStorage during unload -
                             // that race re-paints ghost txs after the imported DB is installed.
                             unloadLocked(
                                 disposeHandles = false,
@@ -8149,7 +9037,7 @@ class ArkRepository(
         val importedHistoryHasFunds =
             importedMovements.any { it.effectiveBalanceSats != 0L || it.intendedBalanceSats != 0L }
         // Only an encrypted + fingerprint-bound import may install its DB as the
-        // live session. A plaintext or unbound DB is unauthenticated: opening it
+        // live session. A plaintext or unbound DB is unauthenticated - opening it
         // can paint foreign balances and, worse, supply a foreign on-chain
         // deposit address. For those, keep the Ibis sidecars but rebuild the
         // Bark DB from the seed mailbox so the on-chain wallet is ours.
@@ -8157,7 +9045,7 @@ class ArkRepository(
         val untrustedImport = !wasEncrypted || !manifestBound
         var secureScanMark = false
         if (untrustedImport) {
-            SecureLog.w(TAG, "Ark import: unauthenticated DB discarded; rebuilding from seed")
+            SecureLog.w(TAG, "Ark import - unauthenticated DB discarded; rebuilding from seed")
             deleteSessionDataDir(dir)
             dir.mkdirs()
         } else {
@@ -8182,14 +9070,14 @@ class ArkRepository(
                     manifestBound = manifestBound,
                     wasEncrypted = wasEncrypted,
                     hasReusableDb = hasReusableBarkDb(dir),
-                    importedSpendableSats = importedManifest?.spendableSats ?: 0L,
+                    importedSpendableSats = importedManifest.spendableSats,
                     importedHistoryHasFunds = importedHistoryHasFunds,
                 )
             if (secureScanMark) {
                 markMailboxScanned(dir)
             }
         }
-        // Disaster restore into session dir — next load opens this path (stable wallet path preferred).
+        // Disaster restore into session dir - next load opens this path (stable wallet path preferred).
         // ASP/mailbox still hydrates when reachable; external SAF remains the durable copy.
         deleteSessionDataDir(pendingImportSessionDir)
         pendingImportSessionDir = dir
@@ -8202,9 +9090,9 @@ class ArkRepository(
                     secureScanMark = secureScanMark,
                 )
         // Prefer history embedded in the zip; legacy zips without a sidecar keep
-        // existing journal/cache — a stale backup must not wipe newer rows.
+        // existing journal/cache - a stale backup must not wipe newer rows.
         // Seed the journal too so imported rows survive later session-DB recreations.
-        // Union (sidecar wins ties): a stale backup must not wipe newer journal rows.
+        // Union (sidecar wins ties) - a stale backup must not wipe newer journal rows.
         val orderedImport = ArkDepositPolicy.sortMovementsChronologically(importedMovements)
         if (orderedImport.isNotEmpty()) {
             val seeded =
@@ -8252,7 +9140,7 @@ class ArkRepository(
         _arkMovementLabels.value = emptyMap()
         // Movement labels key on the local integer id space, which the imported DB replaces.
         secureStorage.clearArkMovementLabels(walletId)
-        // Destinations / funding txids are app-side annotations keyed by movement id — they can
+        // Destinations / funding txids are app-side annotations keyed by movement id - they can
         // mis-attach onto the imported DB's different id space and invent peer/txid details.
         secureStorage.clearArkMovementDestinations(walletId)
         secureStorage.clearArkOpenLightningInvoice(walletId)
@@ -8261,7 +9149,7 @@ class ArkRepository(
             failedArkSends.removeAll { it.walletId == walletId }
         }
         if (importedClaims.isNotEmpty()) {
-            // Claim rows are keyed by on-chain txid (stable across DBs) — restore the
+            // Claim rows are keyed by on-chain txid (stable across DBs) - restore the
             // ledger instead of clearing it. Legacy zips without the sidecar keep it:
             // without it a broadcast claim goes invisible.
             secureStorage.restoreArkExitClaimHistory(walletId, importedClaims)
@@ -8296,12 +9184,12 @@ class ArkRepository(
                     chainTipHeight = state?.chainTipHeight?.toLong() ?: 0L,
                     createdAtMs = System.currentTimeMillis(),
                 )
-            // Mailbox restores VTXOs only — embed Ibis history so disaster restore keeps txs.
+            // Mailbox restores VTXOs only - embed Ibis history so disaster restore keeps txs.
             val historyJson =
                 movements
                     .takeIf { it.isNotEmpty() }
                     ?.let { secureStorage.encodeArkMovementsForBackup(it) }
-            // Claim txids are on-chain facts — embed the ledger so broadcast claims
+            // Claim txids are on-chain facts - embed the ledger so broadcast claims
             // stay visible after a session-DB loss even before Bark re-derives them.
             val claimsJson = secureStorage.encodeArkExitClaimsForBackup(walletId)
             val zip =
@@ -8397,22 +9285,22 @@ class ArkRepository(
         if (secureStorage.getArkAutoDbBackupFolderUri().isNullOrBlank()) return
         if (walletId.isBlank()) return
         if (fingerprint == lastAutoDbBackupFingerprint) return
-        // Empty Bark state: nothing useful to snapshot (seed-only / pre-fund).
+        // Empty Bark state - nothing useful to snapshot (seed-only / pre-fund).
         if (isEmptyAutoBackupFingerprint(fingerprint)) {
             lastAutoDbBackupFingerprint = fingerprint
             return
         }
-        // Post-import / full-backup restore: adopt state as baseline without rewriting folder.
+        // Post-import / full-backup restore - adopt state as baseline without rewriting folder.
         if (secureStorage.consumeArkAutoDbBackupSuppressOnce(walletId)) {
             lastAutoDbBackupFingerprint = fingerprint
             return
         }
-        // First observation this session with external latest already present: baseline only.
+        // First observation this session with external latest already present - baseline only.
         // Avoids re-writing the same VTXO set on every cold start / reload.
         autoDbBackupJob?.cancel()
         autoDbBackupJob =
             eventScope.launch {
-                delay(AUTO_DB_BACKUP_DEBOUNCE_MS)
+                delay(AUTO_DB_BACKUP_DEBOUNCE_MS.milliseconds)
                 if (!secureStorage.isArkAutoDbBackupEnabled()) return@launch
                 if (secureStorage.getArkAutoDbBackupFolderUri().isNullOrBlank()) return@launch
                 if (_loadedWalletId.value != walletId) return@launch
@@ -8426,7 +9314,7 @@ class ArkRepository(
             }
     }
 
-    /** Fingerprint with no VTXOs/movements/balances — skip external auto-backup. */
+    /** Fingerprint with no VTXOs/movements/balances - skip external auto-backup. */
     private fun isEmptyAutoBackupFingerprint(fingerprint: String): Boolean {
         // arkStateBackupFingerprint joins walletId + numeric balances + empty list parts.
         val parts = fingerprint.split("§")
@@ -8435,21 +9323,6 @@ class ArkRepository(
         val balancesEmpty = parts.subList(1, 9).all { it == "0" }
         val listsEmpty = parts.drop(9).all { it.isEmpty() }
         return balancesEmpty && listsEmpty
-    }
-
-    private fun hasValidExternalLatestAutoBackup(walletId: String): Boolean {
-        val folderUri = secureStorage.getArkAutoDbBackupFolderUri() ?: return false
-        val latest = findLatestExternalBackup(walletId, folderUri) ?: return false
-        if (!latest.fileName.equals(AUTO_BACKUP_LATEST_NAME, ignoreCase = true) &&
-            !isCommittedAutoBackupName(latest.fileName)
-        ) {
-            return false
-        }
-        return isDocumentValidAutoBackupZip(
-            context.contentResolver,
-            latest.docUri,
-            latest.sizeBytes,
-        )
     }
 
     private suspend fun runAutoDbBackup(
@@ -8486,7 +9359,7 @@ class ArkRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            SecureLog.w(TAG, "Ark auto DB backup failed: ${publicError(e)}")
+            SecureLog.w(TAG, "Ark auto DB backup failed - ${publicError(e)}")
             _events.tryEmit(
                 ArkEvent.ArkDbAutoBackupFailed(
                     message = publicError(e).ifBlank { localizedString(R.string.ark_db_auto_backup_failed) },
@@ -8529,7 +9402,7 @@ class ArkRepository(
         val walletDocUri =
             resolveOrCreateAutoBackupWalletDir(resolver, treeDocUri, walletId) ?: return null
         cleanupAutoBackupTempsAndStrays(resolver, walletDocUri)
-        // Stage complete payload first — never overwrite latest until this succeeds.
+        // Stage complete payload first - never overwrite latest until this succeeds.
         val tempUri =
             writeDocumentBytesDurable(
                 resolver = resolver,
@@ -8540,7 +9413,7 @@ class ArkRepository(
         try {
             // 1) Commit latest from verified temp
             promoteTempToLatest(resolver, walletDocUri, tempUri, zip)
-            // 2) Mirror: backup is a second full copy of the same bytes as latest
+            // 2) Mirror - backup is a second full copy of the same bytes as latest
             val backupOk =
                 writeDocumentBytesDurable(
                     resolver = resolver,
@@ -8602,7 +9475,7 @@ class ArkRepository(
             runCatching { DocumentsContract.deleteDocument(resolver, stagingUri) }
             return null
         }
-        // Final name: rename staging → target when needed.
+        // Final name - rename staging → target when needed.
         if (stagingName.equals(fileName, ignoreCase = true)) {
             return stagingUri
         }
@@ -8612,7 +9485,7 @@ class ArkRepository(
                 DocumentsContract.renameDocument(resolver, stagingUri, fileName)
             }.getOrNull()
         if (renamed != null) return renamed
-        // Rename unsupported: write target directly (still fsync), then drop staging.
+        // Rename unsupported - write target directly (still fsync), then drop staging.
         deleteChildrenNamed(resolver, parentDocUri, fileName)
         val targetUri =
             DocumentsContract.createDocument(
@@ -8698,7 +9571,7 @@ class ArkRepository(
                 )
             }.getOrNull()
         if (renamed != null) return
-        // Fallback: durable write of in-memory zip (already verified), then drop temp.
+        // Fallback - durable write of in-memory zip (already verified), then drop temp.
         val latestUri =
             writeDocumentBytesDurable(
                 resolver = resolver,
@@ -8777,34 +9650,10 @@ class ArkRepository(
         return ArkWalletDataPack.isValidZipStructure(bytes)
     }
 
-    private fun isDocumentValidAutoBackupZip(
-        resolver: android.content.ContentResolver,
-        docUri: Uri,
-        reportedSize: Long,
-    ): Boolean {
-        if (reportedSize in 1 until 22 && reportedSize < ArkBackupCrypto.MIN_ENCRYPTED_SIZE) {
-            return false
-        }
-        return runCatching {
-            resolver.openInputStream(docUri)?.use { input ->
-                val bytes = input.readBytes()
-                isValidAutoBackupPayload(bytes)
-            } ?: false
-        }.getOrDefault(false)
-    }
-
     private fun isCommittedAutoBackupName(fileName: String): Boolean {
         val n = fileName.trim()
         return n.equals(AUTO_BACKUP_LATEST_NAME, ignoreCase = true) ||
             n.equals(AUTO_BACKUP_BACKUP_NAME, ignoreCase = true)
-    }
-
-    private fun isManagedAutoBackupName(fileName: String): Boolean {
-        val n = fileName.trim()
-        return isCommittedAutoBackupName(n) ||
-            n.equals(AUTO_BACKUP_LATEST_TMP_NAME, ignoreCase = true) ||
-            n.endsWith(".tmp.zip", ignoreCase = true) ||
-            n.endsWith(".partial", ignoreCase = true)
     }
 
     private fun scanExternalLatestBackup(
@@ -8825,12 +9674,6 @@ class ArkRepository(
             hasBackupCopy = hasBackup,
         )
     }
-
-    private fun findLatestExternalBackup(
-        walletId: String,
-        folderUriRaw: String,
-    ): ExternalBackupDoc? =
-        findPreferredExternalBackup(listExternalBackupDocs(walletId, folderUriRaw))
 
     /** Prefer labelled latest, then labelled backup, then newest zip (legacy). */
     private fun findPreferredExternalBackup(docs: List<ExternalBackupDoc>): ExternalBackupDoc? {
@@ -8864,7 +9707,7 @@ class ArkRepository(
     }
 
     /**
-     * Human-readable per-wallet folder: `ibis-ark-{WalletName}-{shortId}`.
+     * Human-readable per-wallet folder - `ibis-ark-{WalletName}-{shortId}`.
      * shortId keeps uniqueness if two wallets share a name.
      */
     private fun autoBackupWalletFolderName(walletId: String): String {
@@ -9166,7 +10009,7 @@ class ArkRepository(
     }
 
     /**
-     * Durable history journal: union painted rows into the per-wallet SecureStorage
+     * Durable history journal - union painted rows into the per-wallet SecureStorage
      * journal so rows survive session-DB recreation (Bark movement ids restart per
      * DB) and restarts where Bark returns newest-only/empty history. Painted rows
      * win on fingerprint collision (status updates); oldest beyond the cap drop.
@@ -9283,13 +10126,13 @@ class ArkRepository(
             _arkAddressLabels.value = emptyMap()
         } else {
             applyDisconnectedArkStateLocked(walletId)
-            // Same wallet still active — keep Receive QR from cache while offline.
+            // Same wallet still active - keep Receive QR from cache while offline.
             primeCachedReceiveStateLocked(walletId)
         }
     }
 
     /**
-     * Eager UI retarget for wallet switches: paint SecureStorage cache for [walletId]
+     * Eager UI retarget for wallet switches - paint SecureStorage cache for [walletId]
      * immediately so Balance never shows the previous wallet while Bark unload/open runs.
      */
     fun beginConnecting(walletId: String) {
@@ -9340,7 +10183,7 @@ class ArkRepository(
     /**
      * Transport-liveness accounting. Bark exposes no connection state and every
      * call site swallows errors, so consecutive sync/hydrate outcomes are the
-     * disconnect detector: sustained failure flips the pill (unblocking every
+     * disconnect detector - sustained failure flips the pill (unblocking every
      * reload path gated on the stale `connected=true`), any success heals.
      * Pure thresholds live in [ArkConnectionPolicy].
      */
@@ -9349,7 +10192,7 @@ class ArkRepository(
         arkTransportFailureStreak = ArkConnectionPolicy.nextFailureStreak(ok, arkTransportFailureStreak)
         if (ok) {
             if (!_isConnected.value) {
-                SecureLog.w(TAG, "Ark transport recovered — marking connected")
+                SecureLog.w(TAG, "Ark transport recovered - marking connected")
                 _isConnected.value = true
                 _arkState.value = _arkState.value.copy(isConnected = true)
             }
@@ -9364,7 +10207,7 @@ class ArkRepository(
         ) {
             SecureLog.w(
                 TAG,
-                "Ark transport failed ${arkTransportFailureStreak}x consecutively — marking disconnected",
+                "Ark transport failed ${arkTransportFailureStreak}x consecutively - marking disconnected",
             )
             _isConnected.value = false
             _arkState.value = _arkState.value.copy(isConnected = false)
@@ -9392,6 +10235,7 @@ class ArkRepository(
      */
     private fun applyLoadingArkStateLocked(walletId: String) {
         loadLabelsLocked(walletId)
+        loadPresignedExitPlanLocked(walletId)
         val cached = secureStorage.getArkWalletStateCache(walletId)?.withNoiseMovementsFiltered(walletId)
         val inMemory =
             _arkState.value
@@ -9408,8 +10252,9 @@ class ArkRepository(
         val cachedArkAddress =
             base.currentAddress?.takeIf { it.isNotBlank() }
                 ?: secureStorage.getArkReceiveAddress(walletId)?.takeIf { it.isNotBlank() }
-        // Cache/local paint only — ASP remains source of truth until hydrate completes.
+        // Cache/local paint only - ASP remains source of truth until hydrate completes.
         aspHydratedWalletId = null
+        _lastMailboxRescan.value = secureStorage.getArkMailboxRescanSnapshot(walletId)
         _arkState.value =
             base.copy(
                 walletId = walletId,
@@ -9436,7 +10281,7 @@ class ArkRepository(
         primeCachedReceiveStateUnlocked(walletId)
     }
 
-    /** Safe without [mutex] — only writes receive/address StateFlows from prefs. */
+    /** Safe without [mutex] - only writes receive/address StateFlows from prefs. */
     private fun primeCachedReceiveStateUnlocked(walletId: String) {
         if (walletId !in verifiedReceiveWallets || walletId != secureStorage.getActiveWalletId()) return
         val ark =
@@ -9521,7 +10366,7 @@ class ArkRepository(
     }
 
     /**
-     * Offline paint after Bark unload: last cache, not empty zeros.
+     * Offline paint after Bark unload - last cache, not empty zeros.
      * @param persistCache when false (DB import), do not write live history back to SecureStorage.
      */
     private fun applyDisconnectedArkStateLocked(
@@ -9551,7 +10396,7 @@ class ArkRepository(
             if (persistCache) {
                 cached ?: inMemory
             } else {
-                // Import path: never re-surface pre-import in-memory history.
+                // Import path - never re-surface pre-import in-memory history.
                 cached
             }
                 ?: ArkWalletState(
@@ -9612,16 +10457,16 @@ class ArkRepository(
         val previousRefreshSoon = _arkState.value.refreshSoon
         try {
             if (sync) {
-                // w.sync() is the transport-liveness signal: account it so a dead
+                // w.sync() is the transport-liveness signal - account it so a dead
                 // ASP flips the pill instead of wedging every gated reload path.
-                // Bound: native Bark sync can stall inside FFI (dead ASP/Esplora
+                // Bound - native Bark sync can stall inside FFI (dead ASP/Esplora
                 // socket) and this runs under [mutex] on the maintenance tick and
-                // post-send refresh — an unbounded hang queues every Ark
+                // post-send refresh - an unbounded hang queues every Ark
                 // operation silently behind it. Timeout counts as transport
                 // failure so the pill/auto-reconnect logic engages.
                 val syncOk =
-                    withTimeoutOrNull(ARK_SYNC_TIMEOUT_MS) {
-                        val reachable = runCatching { nativeCall(w) { w.refreshServer() } }.isSuccess
+                    withTimeoutOrNull(ARK_SYNC_TIMEOUT_MS.milliseconds) {
+                        val reachable = runCatching { nativeCall(w) { w.reconnectServer() } }.isSuccess
                         if (reachable) runCatching { nativeCall(w) { w.sync() } }
                         reachable
                     } ?: false
@@ -9629,9 +10474,14 @@ class ArkRepository(
                     SecureLog.w(TAG, "Ark sync timed out or failed")
                 }
                 noteTransportResult(syncOk)
-                runCatching { onchainWallet?.sync() }
+                // On-chain sync is explicit (board/transfer/exit); do not block
+                // this refresh on a large Bark on-chain history.
                 runCatching { w.tryClaimAllLightningReceives(wait = false) }
                 runCatching { w.syncExits() }
+                // Detect force-exited VTXOs on-chain too - sync() already runs
+                // this, but only when the ASP is reachable, and a sweep must
+                // still surface as exit work instead of staying "Spendable".
+                runCatching { w.syncForceExitedVtxos() }
                 runCatching { w.syncPendingBoards() }
             }
             // Auto-board only when opted in (default off). Explicit board uses boardOnchain*.
@@ -9695,9 +10545,9 @@ class ArkRepository(
             val tipHeight = resolveChainTipHeight()
             if (tipHeight != null) lastKnownChainTipHeight = tipHeight
             val fingerprint = runCatching { w.fingerprint() }.getOrNull()
-            // Cross-wallet guard: the previous paint may belong to another wallet
+            // Cross-wallet guard - the previous paint may belong to another wallet
             // (stale session paint mid-switch, or a prefs cache poisoned by an
-            // earlier mixup). Bark fingerprints are seed-derived: a positive
+            // earlier mixup). Bark fingerprints are seed-derived - a positive
             // mismatch proves foreign data, and a walletId mismatch means the
             // paint was retargeted mid-switch. Either way, none of its on-chain
             // or movement carryover may feed this wallet.
@@ -9707,9 +10557,9 @@ class ArkRepository(
                     !previousState.fingerprint.equals(fingerprint, ignoreCase = true)
             val previousForeign = previousState.walletId != walletId || previousForeignFingerprint
             if (previousForeignFingerprint) {
-                // Proven foreign paint: its deposit addresses can never be ours
+                // Proven foreign paint - its deposit addresses can never be ours
                 // (different seed), so drop them from this wallet's remembered
-                // history — otherwise Esplora keeps attributing their UTXOs here.
+                // history - otherwise Esplora keeps attributing their UTXOs here.
                 // The live session re-derives and re-remembers its own below.
                 val foreignAddresses =
                     previousState.onchainUtxos
@@ -9755,7 +10605,7 @@ class ArkRepository(
                 expiringSoonList
                     .map { it.toArkVtxo() }
                     .filter { soon -> mappedRefresh.none { it.id == soon.id } }
-            // Expired-but-unswept: still live in Bark, still exitable per Bark
+            // Expired-but-unswept - still live in Bark, still exitable per Bark
             // docs (cooperative refresh may also still accept them; exit is
             // guaranteed). Tracked separately so the UI can surface both paths
             // instead of hiding them behind NO_SPENDABLE.
@@ -9785,12 +10635,53 @@ class ArkRepository(
             val minBoardAmountSats =
                 arkInfo?.minBoardAmountSats?.toLong()?.takeIf { it > 0L }
                     ?: _arkState.value.minBoardAmountSats?.takeIf { it > 0L }
+            val maxVtxoAmountSats =
+                arkInfo?.maxVtxoAmountSats?.toLong()?.takeIf { it > 0L }
+                    ?: _arkState.value.maxVtxoAmountSats?.takeIf { it > 0L }
             val exitDeltaBlocks =
                 arkInfo?.vtxoExitDelta?.toInt()?.takeIf { it > 0 }
                     ?: _arkState.value.exitDeltaBlocks?.takeIf { it > 0 }
             val roundIntervalSecs =
                 arkInfo?.roundIntervalSecs?.toLong()?.takeIf { it > 0L }
                     ?: _arkState.value.roundIntervalSecs?.takeIf { it > 0L }
+            // Live depth per in-progress board. The ASP waits on the board tx, not
+            // the deposit tx, so this is the counter that decides "boarded".
+            // A failed lookup stays null (unknown) instead of masquerading as 0.
+            val pendingBoardDetails =
+                pendingBoards.map { board ->
+                    val txid = board.txid.trim().lowercase(Locale.US)
+                    val confs =
+                        if (txid.length == 64) {
+                            fetchEsploraTransactionChecked(txid).fold(
+                                onSuccess = { tx ->
+                                    tx?.optJSONObject("status")
+                                        ?.let { esploraConfirmationCount(it, tipHeight) }
+                                        ?: 0
+                                },
+                                onFailure = { null },
+                            )
+                        } else {
+                            null
+                        }
+                    if (confs != null && confs >= requiredBoardConfirmations) {
+                        SecureLog.d(
+                            TAG,
+                            "Ark board $txid has $confs/$requiredBoardConfirmations confs but is still pending - registration retry",
+                        )
+                    } else if (BuildConfig.DEBUG) {
+                        SecureLog.d(
+                            TAG,
+                            "Ark board $txid depth=$confs tip=$tipHeight required=$requiredBoardConfirmations",
+                        )
+                    }
+                    github.aeonbtc.ibiswallet.data.model.ArkPendingBoard(
+                        txid = txid,
+                        vtxoId = board.vtxoId,
+                        amountSats = board.amountSats.toLong(),
+                        confirmations = confs,
+                        requiredConfirmations = requiredBoardConfirmations,
+                    )
+                }
             val knownBoardTxids =
                 (
                     pendingBoards.map { it.txid } +
@@ -9809,7 +10700,7 @@ class ArkRepository(
                     .distinct()
             // Bridge Esplora-known inbound + preserve previous when Bark on-chain still 0.
             // Also preserve across sync=true (session wipe forces full resync every open).
-            // After L1 recover of a stuck deposit, never re-inflate stale inbound paint —
+            // After L1 recover of a stuck deposit, never re-inflate stale inbound paint -
             // including fee-pad leftover dust (session + prefs flag).
             val liveOnchainTotal = liveOnchainConfirmed + liveOnchainPending
             // /utxo already includes mempool. /txs fallback can resurrect spent boarded funding.
@@ -9822,7 +10713,7 @@ class ArkRepository(
             // painted as an unboarded self-deposit; exclude them from every crawl.
             // Stored movement destinations cover the same refresh a send lands on
             // (its movement is stamped only at the end of this pass), while the
-            // live receive address is never excluded — a self-transfer to it is
+            // live receive address is never excluded - a self-transfer to it is
             // still our own deposit.
             val liveDepositAddress = bitcoinDeposit?.trim()?.lowercase(Locale.US)
             // Any address some movement says we received on is ours, even if a
@@ -9845,25 +10736,32 @@ class ArkRepository(
                 ).filterNot { it == liveDepositAddress }
                     .toSet()
             // Never carry previous on-chain paint that came from a counterparty
-            // address: it would keep a phantom "unboarded" balance alive even
+            // address - it would keep a phantom "unboarded" balance alive even
             // after the excluded address is no longer crawled.
             val (carriedConfirmed, carriedPending) =
                 carriedOnchainPaint(carryPrevious, externalOnchain)
+            val onchainExtraAddresses =
+                (
+                    listOfNotNull(bitcoinDeposit) +
+                        carryPrevious?.onchainUtxos.orEmpty().map { it.address }
+                ).map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
             val liveListedOnchainUtxos =
                 if (onchainWallet == null) {
                     emptyList()
                 } else {
-                    listArkOnchainUtxosLocked(
+                    // Never block the state build on Esplora. Use the last
+                    // off-lock snapshot and refresh it in the background.
+                    scheduleOnchainUtxoRefresh(
                         walletId = walletId,
                         tipHeight = tipHeight,
-                        extraAddresses =
-                            listOfNotNull(
-                                bitcoinDeposit,
-                                carryPrevious?.onchainUtxos?.firstOrNull()?.address,
-                            ),
+                        extraAddresses = onchainExtraAddresses,
                         allowTxHistoryFallback = allowTxHistoryFallback,
                         excludeAddresses = externalOnchain,
-                    ).filterNot { ignoredOnchainTxids.contains(it.txid.trim().lowercase()) }
+                    )
+                    currentOnchainUtxoSnapshot(walletId)
+                        .filterNot { ignoredOnchainTxids.contains(it.txid.trim().lowercase()) }
                 }
             val depositChainDetails =
                 resolveArkDepositChainDetails(
@@ -9882,7 +10780,7 @@ class ArkRepository(
                 )
             // Leftover recover change lives on an unremembered Bark address, so Esplora never
             // lists it while Bark balance still counts it. With no fresh listed UTXO, that is
-            // recover dust — keep suppress on even if the flag was already cleared.
+            // recover dust - keep suppress on even if the flag was already cleared.
             val recoverSuppressed =
                 suppressStaleOnchainPaint ||
                     secureStorage.isArkOnchainRecoverSuppressed(walletId) ||
@@ -9911,7 +10809,7 @@ class ArkRepository(
             val utxoPendingSats =
                 listedOnchainUtxos.filter { !it.isConfirmed }.sumOf { it.amountSats.coerceAtLeast(0L) }
             val utxoTotalSats = utxoConfirmedSats + utxoPendingSats
-            // Bark may see mempool deposits before Esplora /utxo indexes them — still paint.
+            // Bark may see mempool deposits before Esplora /utxo indexes them - still paint.
             val barkPendingOnly =
                 liveOnchainPending.coerceAtLeast(0L).takeIf {
                     it > 0L && utxoTotalSats <= 0L && (depositChainDetails?.amountSats ?: 0L) <= 0L
@@ -10005,7 +10903,7 @@ class ArkRepository(
             ) {
                 SecureLog.d(
                     TAG,
-                    "Ark on-chain paint bridge: bark=0 esplora/prev=${onchainBuckets.totalSats} " +
+                    "Ark on-chain paint bridge - bark=0 esplora/prev=${onchainBuckets.totalSats} " +
                         "pendingBoard=${balance.pendingBoardSats} confs=" +
                         "${depositChainDetails?.fundingConfirmations}/${depositChainDetails?.boardConfirmations}",
                 )
@@ -10017,16 +10915,25 @@ class ArkRepository(
             )
             val fundingTxids =
                 secureStorage.getArkFundingTxids(walletId).map { it.lowercase() }
+            // Recover deposit/board pairings for completed manual boards (the
+            // pending-board record is gone once it registers). Runs once per board.
+            archiveManualBoardFundings(walletId, history, fundingTxids)
+            val boardFundingsByBoard =
+                secureStorage.getArkBoardFundings(walletId).associateBy { it.boardTxid }
             reconcilePendingClaimLocked(walletId)
             val claimHistory = secureStorage.getArkExitClaimHistory(walletId)
             val movements =
                 history
                     .map {
-                        it.toArkMovement(
-                            label = labels[it.id.toString()],
-                            storedDestination = destinations[it.id.toString()],
-                            storedTxid = linkedTxids[it.id.toString()],
-                            ownArkAddress = address,
+                        annotateManualBoardMovement(
+                            movement =
+                                it.toArkMovement(
+                                    label = labels[it.id.toString()],
+                                    storedDestination = destinations[it.id.toString()],
+                                    storedTxid = linkedTxids[it.id.toString()],
+                                ),
+                            metadataJson = it.metadataJson,
+                            fundingsByBoard = boardFundingsByBoard,
                         )
                     }
                     .let { mapped ->
@@ -10066,6 +10973,7 @@ class ArkRepository(
                             withFunding + recoveredOnchainDepositsToMovements(walletId)
                         val withPendingDeposit =
                             addPendingOnchainDepositMovement(
+                                walletId = walletId,
                                 movements = withRecovered,
                                 previousMovements = carryPrevious?.movements.orEmpty(),
                                 confirmedSats = resolvedOnchainConfirmed,
@@ -10090,9 +10998,9 @@ class ArkRepository(
                                 onchainUtxos = onchainUtxos,
                                 requiredBoardConfirmations = requiredBoardConfirmations,
                             )
-                        // Fresh session: Bark history() is often empty after mailbox VTXO
-                        // recovery — never clobber SecureStorage-painted movements with [].
-                        // The journal also guards id-space resets: Bark movement ids are
+                        // Fresh session - Bark history() is often empty after mailbox VTXO
+                        // recovery - never clobber SecureStorage-painted movements with [].
+                        // The journal also guards id-space resets - Bark movement ids are
                         // per-DB row ids, so any session recreation restarts them.
                         val journaledMovements =
                             filterFailedSendPhantoms(
@@ -10107,11 +11015,13 @@ class ArkRepository(
                             )
                         val liveWithoutGhosts =
                             filterFailedSendPhantoms(walletId, withPendingDeposit)
+                        val liveWithManualBoards =
+                            addManualBoardFundingRows(walletId, liveWithoutGhosts)
                         val mergedHistory =
                             filterFailedSendPhantoms(
                                 walletId,
                                 ArkDepositPolicy.mergePreservedMovements(
-                                    live = liveWithoutGhosts,
+                                    live = liveWithManualBoards,
                                     previous = previousMovements,
                                 ),
                             )
@@ -10158,7 +11068,7 @@ class ArkRepository(
             // Drop refresh tracking once the round is gone or submitted VTXO ids were replaced.
             reconcileTrackedRefreshLocked(w, allVtxos.map { it.id })
             // Exits the mailbox scan saw but this session cannot find live,
-            // progressing, or claimed: surface instead of silently dropping.
+            // progressing, or claimed - surface instead of silently dropping.
             val unrecoveredExitIds =
                 run {
                     val liveExitIds =
@@ -10179,7 +11089,7 @@ class ArkRepository(
                     isConnecting = false,
                     fingerprint = fingerprint,
                     spendableSats = balance.spendableSats.toLong(),
-                    // bark 0.8.0: these sats live outside spendableSats; keep them in the
+                    // bark 0.8.0 - these sats live outside spendableSats; keep them in the
                     // header total and out of "available" (they cannot be sent out-of-round).
                     needsRefreshSats = balance.needsRefreshSats.toLong(),
                     pendingArkoorSendSats = balance.pendingArkoorSendSats.toLong(),
@@ -10221,11 +11131,16 @@ class ArkRepository(
                     isAutoRefreshing = _arkState.value.isAutoRefreshing,
                     pendingRefreshVtxoIds = trackedRefreshVtxoIds,
                     pendingRefreshScheduledHeight = trackedRefreshScheduledHeight,
+                    pendingRefreshUntargetedRound = refreshParticipations.values.any { it.vtxoIds.isEmpty() },
+                    pendingBoardVtxoIds = pendingBoardVtxos.map { it.id },
+                    pendingBoards = pendingBoardDetails,
+                    activeEsploraUrl = activeEsploraUrl(),
                     currentAddress = unusedAfterHistory ?: address,
                     serverAddress = secureStorage.getArkServerAddress(),
                     lastSyncTimestamp = System.currentTimeMillis(),
                     aspHydrated = wasAspHydrated,
                     minBoardAmountSats = minBoardAmountSats,
+                    maxVtxoAmountSats = maxVtxoAmountSats,
                     requiredBoardConfirmations = requiredBoardConfirmations,
                     exitDeltaBlocks = exitDeltaBlocks,
                     roundIntervalSecs = roundIntervalSecs,
@@ -10233,7 +11148,7 @@ class ArkRepository(
                     pendingClaimPresent = secureStorage.getArkPendingClaim(walletId) != null,
                 )
             // Never persist empty movements over a non-empty cache.
-            // Fresh mailbox sessions often return empty history() — that must not
+            // Fresh mailbox sessions often return empty history() - that must not
             // clobber SecureStorage-painted movements, even for a drained (0 + empty
             // vtxos) wallet where balance already proves the drain.
             val stateToCache = _arkState.value
@@ -10298,7 +11213,7 @@ class ArkRepository(
             throw e
         } catch (e: Exception) {
             // A throw before the hydrate relock must not leave exiting VTXOs
-            // unlocked for refresh to spend — best-effort relock here.
+            // unlocked for refresh to spend - best-effort relock here.
             runCatching { wallet?.let { relockActiveExitsLocked(it) } }
             _arkState.value =
                 _arkState.value.copy(
@@ -10328,10 +11243,10 @@ class ArkRepository(
         refreshParticipations.clear()
         trackedRefreshRoundId = null
         trackedRefreshScheduledHeight = null
-        trackedRefreshAutomatic = false
         trackedRefreshVtxoIds = emptyList()
         // Wallet state is wiped below; no need to publishPendingRefresh here.
         _mailboxRescanBlocked.value = false
+        _lastMailboxRescan.value = null
         cancelDatadirLockReopen()
         cancelSessionDbReopen()
         datadirLockReopenAttempts = 0
@@ -10341,19 +11256,21 @@ class ArkRepository(
             (wallet?.let { nativeBusy(it) } == true)
         lastNeedsRefreshEmitMs = 0L
         lastRefreshSoonEmitMs = 0L
-        crossDeviceDriftRescanWalletId = null
-        mailboxRescanOwedWalletId = null
-        mailboxRescanOwedAtMs = 0L
-        staleInputFailureStreak = 0
         lastAutoRefreshAttemptMs = 0L
         lastAutoRefreshFailed = false
         lastExitFeeRateSatPerVb = 0L
         lastMailboxExitedIds = emptyList()
-        unmarkedDbRescanAttemptedWalletId = null
         // Job handles are detached + joined outside [mutex] before this runs
-        // (see detachBackgroundJobsLocked/joinDetachedJobs) — only clear paint.
+        // (see detachBackgroundJobsLocked/joinDetachedJobs) - only clear paint.
         _emergencyExitFeeQuote.value = null
+        _remainingExitTransactions.value = null
+        presignExitJob?.cancel()
+        presignExitJob = null
+        _presignedExitPlan.value = null
         lastKnownChainTipHeight = null
+        lastEsploraTipHeight = null
+        lastEsploraTipFetchMs = 0L
+        probedManualBoardTxids.clear()
         lastAutoDbBackupFingerprint = null
         onchainRevealCatchUpDone = false
         recoverOnchainReopenAttempted = false
@@ -10368,7 +11285,7 @@ class ArkRepository(
         // the flag set after a plain unload made every later user action (Send,
         // refresh, receive) fail the withArkContext invariant and crash the app.
         sessionRetiring = false
-        // Keep cacheDir session for fast reopen; wipe only on deleteWalletData / full wipe.
+        // Keep the durable session dir for fast reopen; wipe only on deleteWalletData / full wipe.
         detachSessionDataDirLocked()
         val unloadedWalletId = _loadedWalletId.value
         // beginConnecting may already have painted the *next* wallet's cache; don't clobber it.
@@ -10381,7 +11298,7 @@ class ArkRepository(
         val parkNative =
             nativeBusy && current != null
         if (parkNative) {
-            // Single-slot park: dispose any previous leftover first so repeated
+            // Single-slot park - dispose any previous leftover first so repeated
             // busy unloads cannot leak a daemon + datadir lock.
             val stale = unattachedBarkHandles
             if (stale != null && stale.wallet !== current) {
@@ -10416,7 +11333,7 @@ class ArkRepository(
         clearPendingSendLink()
         sendInFlight.set(false)
         if (switchedAway) {
-            // Display already retargeted via beginConnecting — leave next-wallet paint alone.
+            // Display already retargeted via beginConnecting - leave next-wallet paint alone.
         } else if (walletIdForCache.isNullOrBlank()) {
             _arkState.value = ArkWalletState(isInitialized = true, aspHydrated = false)
             _arkMovementLabels.value = emptyMap()
@@ -10428,14 +11345,14 @@ class ArkRepository(
     }
 
     /**
-     * Opt-in **auto delegated** refresh: only when the settings toggle is on, wallet is live,
+     * Opt-in **auto delegated** refresh - only when the settings toggle is on, wallet is live,
      * Bark lists due VTXOs, and the fee estimate is under [AUTO_REFRESH_MAX_FEE_SATS].
      * Always uses [runDelegatedRefreshWithFallbackLocked] (delegated first).
-     * Not a closed-wallet / OS background job — live Ark session only.
+     * Not a closed-wallet / OS background job - live Ark session only.
      *
      * Triggered from [refreshStateLocked] after each successful state rebuild (heartbeat,
      * notifications, manual refresh, opt-in toggle). Cooldown applies only after a real
-     * refresh attempt starts — fee-cap skips do not burn the cooldown window.
+     * refresh attempt starts - fee-cap skips do not burn the cooldown window.
      */
     private fun autoRefreshCooldownMs(): Long =
         if (lastAutoRefreshFailed) AUTO_REFRESH_FAILURE_RETRY_MS else AUTO_REFRESH_COOLDOWN_MS
@@ -10543,7 +11460,7 @@ class ArkRepository(
                             return@withLock null
                         }
                         lastAutoRefreshAttemptMs = lockedNow
-                        // Reserve before submission: acceptance with a lost response
+                        // Reserve before submission - acceptance with a lost response
                         // must not reset the daily fee allowance after a restart.
                         recordAutoRefreshFeeLocked(checkNotNull(fee))
                         lastAutoRefreshFailed = false
@@ -10552,7 +11469,7 @@ class ArkRepository(
                                 isAutoRefreshing = true,
                                 autoRefreshNeedsAttention = false,
                             )
-                        AutoPlan(w, targets, scheduledHeight, checkNotNull(fee),
+                        AutoPlan(w, targets, scheduledHeight, fee,
                             beginRefreshLocked(targets, scheduledHeight, true))
                     } ?: return@nativeCall
                 _events.tryEmit(
@@ -10670,38 +11587,47 @@ class ArkRepository(
     }
 
     /**
-     * Prefer Bark on-chain wallet tip when open; fall back to Esplora HTTP.
-     * Used for refresh scheduling and blocks-until-refresh UI.
+     * Best chain tip for confirmation depth and refresh scheduling.
+     *
+     * Confirmation counts are derived from Esplora tx status, so the tip must come
+     * from that same chain view. Bark's BDK on-chain tip only advances on its own
+     * on-chain sync and can lag several blocks behind Esplora, which made deposits
+     * and board txs read 0/1 confirmations while the network was many blocks deep.
+     * Take the higher of the two live views; fall back to the last known value.
      */
     private suspend fun resolveChainTipHeight(): Int? {
         val now = System.currentTimeMillis()
         if (lastKnownChainTipHeight != null && now - lastTipFetchMs < TIP_CACHE_MS) {
             return lastKnownChainTipHeight
         }
+        val fromEsplora = fetchEsploraTipHeight()
         val fromOnchain =
             runCatching {
                 onchainWallet?.tipHeight()?.toInt()?.takeIf { it > 0 }
             }.getOrNull()
-        if (fromOnchain != null) {
-            lastKnownChainTipHeight = fromOnchain
+        val best =
+            maxOf(fromEsplora ?: 0, fromOnchain ?: 0)
+                .takeIf { it > 0 }
+                ?: lastKnownChainTipHeight
+        if (best != null) {
+            lastKnownChainTipHeight = best
             lastTipFetchMs = now
-            return fromOnchain
         }
-        return fetchEsploraTipHeight()
+        return best
     }
 
-    /** Best-effort Bitcoin tip from configured Esplora (for blocks-until-refresh UI). */
+    /** Best-effort Bitcoin tip from configured Esplora (short-lived cache). */
     private fun fetchEsploraTipHeight(): Int? {
         val now = System.currentTimeMillis()
-        if (lastKnownChainTipHeight != null && now - lastTipFetchMs < TIP_CACHE_MS) {
-            return lastKnownChainTipHeight
+        if (lastEsploraTipHeight != null && now - lastEsploraTipFetchMs < ESPLORA_TIP_CACHE_MS) {
+            return lastEsploraTipHeight
         }
-        // Same base as fetchEsploraJson — onion goes through EsploraTorRelay when running.
+        // Same base as fetchEsploraJson - onion goes through EsploraTorRelay when running.
         val base = activeEsploraHttpBase()
-        if (base.isBlank()) return lastKnownChainTipHeight
+        if (base.isBlank()) return lastEsploraTipHeight ?: lastKnownChainTipHeight
         // Direct onion without relay cannot be reached from app OkHttp; keep last tip.
         if (isOnionEsplora(base) && esploraTorRelay?.takeIf { it.isRunning() } == null) {
-            return lastKnownChainTipHeight
+            return lastEsploraTipHeight ?: lastKnownChainTipHeight
         }
         val tip =
             runCatching {
@@ -10713,14 +11639,14 @@ class ArkRepository(
                         .build()
                 esploraHttpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@use null
-                    response.body?.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+                    response.body.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES).trim().toIntOrNull()?.takeIf { it > 0 }
                 }
             }.getOrNull()
         if (tip != null) {
-            lastKnownChainTipHeight = tip
-            lastTipFetchMs = now
+            lastEsploraTipHeight = tip
+            lastEsploraTipFetchMs = now
         }
-        return tip ?: lastKnownChainTipHeight
+        return tip ?: lastEsploraTipHeight ?: lastKnownChainTipHeight
     }
 
     private suspend fun disposeBarkHandles(
@@ -10784,7 +11710,7 @@ class ArkRepository(
     /**
      * Deferred kill for native handles parked by [unloadLocked]. Runs only while a
      * leftover is parked and no load is in flight (a fresh open consumes the leftover
-     * itself). Guarantees a deselected wallet's Bark daemon always dies — switching
+     * itself). Guarantees a deselected wallet's Bark daemon always dies - switching
      * wallets, leaving Ark, or deleting the wallet must never leave it running.
      */
     private fun scheduleParkedHandlesReap() {
@@ -10792,11 +11718,11 @@ class ArkRepository(
         parkedHandlesReapJob =
             eventScope.launch {
                 try {
-                    // Grace period: a quick switch-back consumes the parked session
+                    // Grace period - a quick switch-back consumes the parked session
                     // on open instead of paying a full close + reopen. A deleted
                     // wallet has no switch-back, so reap it immediately.
                     val deletePending = pendingDeleteSessionWallets.isNotEmpty()
-                    delay(if (deletePending) 0L else PARKED_HANDLES_REAP_GRACE_MS)
+                    delay((if (deletePending) 0L else PARKED_HANDLES_REAP_GRACE_MS).milliseconds)
                     while (unattachedBarkHandles != null) {
                         val quietGeneration = loadGeneration.get()
                         delay(
@@ -10818,7 +11744,7 @@ class ArkRepository(
                             disposeOpenedArkWalletLocked(leftover)
                         }
                         flushPendingDeleteSessionWallets()
-                        delay(PARKED_HANDLES_REAP_RETRY_MS)
+                        delay(PARKED_HANDLES_REAP_RETRY_MS.milliseconds)
                     }
                     flushPendingDeleteSessionWallets()
                 } finally {
@@ -10830,7 +11756,7 @@ class ArkRepository(
     }
 
     /**
-     * Cache-evicted or unreadable Bark SQLite: drop the stale native handle and reopen
+     * Cache-evicted or unreadable Bark SQLite - drop the stale native handle and reopen
      * so mailbox recovery can rebuild the session without an app restart.
      */
     private fun scheduleSessionDbReopen(walletId: String) {
@@ -10842,12 +11768,12 @@ class ArkRepository(
         pendingForcedSessionReopen = true
         sessionDbReopenJob =
             eventScope.launch {
-                delay(ArkSessionDbErrorPolicy.retryDelayMs(sessionDbReopenAttempts))
+                delay(ArkSessionDbErrorPolicy.retryDelayMs(sessionDbReopenAttempts).milliseconds)
                 if (loadGeneration.get() != scheduledGeneration) return@launch
                 if (_isConnecting.value) return@launch
                 if (_arkState.value.walletId != walletId) return@launch
                 if (!isEligible(walletId)) return@launch
-                SecureLog.w(TAG, "Ark session DB — automatic reopen")
+                SecureLog.w(TAG, "Ark session DB - automatic reopen")
                 runCatching { loadWallet(walletId) }
             }
     }
@@ -10864,12 +11790,12 @@ class ArkRepository(
         cancelDatadirLockReopen()
         datadirLockReopenJob =
             eventScope.launch {
-                delay(ArkDatadirLockPolicy.retryDelayMs(datadirLockReopenAttempts))
+                delay(ArkDatadirLockPolicy.retryDelayMs(datadirLockReopenAttempts).milliseconds)
                 if (loadGeneration.get() != scheduledGeneration) return@launch
                 if (_isConnected.value || _isConnecting.value) return@launch
                 if (_arkState.value.walletId != walletId) return@launch
                 if (!isEligible(walletId)) return@launch
-                SecureLog.w(TAG, "Ark datadir lock — automatic reopen")
+                SecureLog.w(TAG, "Ark datadir lock - automatic reopen")
                 runCatching { loadWallet(walletId) }
             }
     }
@@ -10880,7 +11806,7 @@ class ArkRepository(
     }
 
     /**
-     * Coalesce Bark movement notifications: a single payment commonly emits
+     * Coalesce Bark movement notifications - a single payment commonly emits
      * several MovementCreated/MovementUpdated events back to back. The event
      * itself is emitted immediately; only the expensive state rebuild is debounced.
      */
@@ -10892,7 +11818,7 @@ class ArkRepository(
         if (!eventRefreshScheduled.compareAndSet(false, true)) return
         eventScope.launch {
             try {
-                delay(400)
+                delay(400.milliseconds)
                 mutex.withLock {
                     if (wallet !== opened || loadGeneration.get() != attachGeneration) return@withLock
                     if (checkLightning) checkLightningReceivePaidLocked()
@@ -10908,17 +11834,17 @@ class ArkRepository(
         val prev = notificationJob.takeIf { notificationWallet !== opened }
         val prevWallet = notificationWallet.takeIf { notificationWallet !== opened }
         prev?.cancel()
-        // Join the previous collector outside the attach path: cancel cannot
+        // Join the previous collector outside the attach path - cancel cannot
         // interrupt a blocking native notificationsFlow, so bound the overlap
         // instead of disposing its handle underneath it.
         if (prev != null) {
             eventScope.launch {
-                withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS) { prev.join() }
+                withTimeoutOrNull(ARK_JOB_JOIN_TIMEOUT_MS.milliseconds) { prev.join() }
             }
         }
         if (prevWallet != null && prevWallet !== opened) {
             SecureLog.w(TAG, "Ark notifications collector superseded")
-            // Never drop the previous handle: park it for the reaper so a fast
+            // Never drop the previous handle - park it for the reaper so a fast
             // re-attach cannot leak a daemon + datadir lock.
             val orphan = prevWallet
             val stale = unattachedBarkHandles
@@ -10932,7 +11858,7 @@ class ArkRepository(
             // until its join above completes, and the reaper waits for quiet.
             if (unattachedBarkHandles?.wallet !== orphan) {
                 // Find its onchain counterpart if still parked alongside; else null.
-                // Park wallet-only: onchain (if any) is closed with the wallet reap.
+                // Park wallet-only - onchain (if any) is closed with the wallet reap.
                 unattachedBarkHandles = OpenedArkWallet(orphan, null)
                 scheduleParkedHandlesReap()
             }
@@ -10970,7 +11896,7 @@ class ArkRepository(
     }
 
     private data class BarkCredentials(
-        /** Value for Wallet.open — space-separated BIP39 words, or 64-byte hex when passphrase. */
+        /** Value for Wallet.open - space-separated BIP39 words, or 64-byte hex when passphrase. */
         val mnemonicOrSeed: String,
         /** Value for OnchainWallet.default (phrase only); null when passphrase is set. */
         val onchainMnemonic: String?,
@@ -10995,7 +11921,7 @@ class ArkRepository(
         if (mnemonic.isBlank()) error("Empty mnemonic")
         val wordCount = mnemonic.split(" ").size
         if (wordCount !in setOf(12, 15, 18, 21, 24)) {
-            error("Invalid mnemonic word count: $wordCount")
+            error("Invalid mnemonic word count - $wordCount")
         }
         val passphrase = secureStorage.getPassphrase(walletId).orEmpty()
         return if (passphrase.isEmpty()) {
@@ -11016,7 +11942,6 @@ class ArkRepository(
     private fun buildConfig(esploraAddress: String = secureStorage.getArkEsploraAddress()): Config =
         Config(
             serverAddress = secureStorage.getArkServerAddress(),
-            serverAccessToken = null,
             esploraAddress = esploraAddress.trim().trimEnd('/'),
             bitcoindAddress = null,
             bitcoindCookiefile = null,
@@ -11029,13 +11954,20 @@ class ArkRepository(
             roundTxRequiredConfirmations = null,
             daemonSyncIntervalSecs = null,
             offboardRequiredConfirmations = null,
-            // Ibis owns fee-paying refresh and exit automation.
+            // Ibis owns fee-paying refresh and exit automation. DISABLED stops the
+            // daemon/maintenance from self-signing refreshes behind Ibis's capped
+            // automation; explicit Ibis refreshes ignore the strategy, and Bark's
+            // scheduled delegated refresh (0.9.1) still runs near expiry regardless.
+            autoRefreshStrategy = AutoRefreshStrategy.DISABLED,
             daemonManualSync = true,
             lightningReceiveClaimRetries = null,
             userAgent = ArkDefaults.USER_AGENT,
-            // Null keeps Bark's default VTXO key gap limit (250): bounds how many
+            // Null keeps Bark's default VTXO key gap limit (250) - bounds how many
             // consecutive unused key indices a mailbox recovery scan crosses.
             vtxoKeyGapLimit = null,
+            // Null keeps Bark 0.9's default board lifetime (432 blocks on mainnet,
+            // 4320 elsewhere), capped by the server's VTXO lifetime.
+            boardLifetime = null,
         )
 
     private fun normalizeEsploraUrl(url: String): String = url.trim().trimEnd('/')
@@ -11078,11 +12010,11 @@ class ArkRepository(
 
     private fun esploraCandidates(): List<String> {
         val preferred = normalizeEsploraUrl(secureStorage.getArkEsploraAddress())
-        // Onion is explicit privacy choice — don't silently fall back to clearnet.
+        // Onion is explicit privacy choice - don't silently fall back to clearnet.
         if (isOnionEsplora(preferred)) {
             return listOf(preferred)
         }
-        // Fail-closed mode: only the configured host is ever contacted.
+        // Fail-closed mode - only the configured host is ever contacted.
         if (!secureStorage.getArkEsploraAutoFallback()) {
             return listOf(preferred)
         }
@@ -11176,7 +12108,7 @@ class ArkRepository(
                     response.isSuccessful
                 }
             }.getOrElse { error ->
-                SecureLog.w(TAG, "Esplora preflight failed ($esplora): ${publicError(error)}")
+                SecureLog.w(TAG, "Esplora preflight failed ($esplora) - ${publicError(error)}")
                 false
             }
         return if (ok) (System.nanoTime() - started) / 1_000_000L else null
@@ -11186,10 +12118,10 @@ class ArkRepository(
     private fun preflightClearnetHttps(url: String): Boolean {
         val normalized = url.trim().trimEnd('/')
         if (normalized.isBlank()) return false
-        // Bark cannot dial .onion ASP (no Tor path in current bindings) — fail fast
+        // Bark cannot dial .onion ASP (no Tor path in current bindings) - fail fast
         // with asp_unreachable instead of hanging native DNS inside Wallet.open.
         if (isOnionEsplora(normalized)) {
-            SecureLog.w(TAG, "Ark ASP onion unsupported by Bark bindings: $normalized")
+            SecureLog.w(TAG, "Ark ASP onion unsupported by Bark bindings - $normalized")
             return false
         }
         if (secureStorage.isTorEnabled()) {
@@ -11207,7 +12139,7 @@ class ArkRepository(
                 response.code > 0
             }
         }.getOrElse { error ->
-            SecureLog.w(TAG, "HTTPS preflight failed ($normalized): ${publicError(error)}")
+            SecureLog.w(TAG, "HTTPS preflight failed ($normalized) - ${publicError(error)}")
             false
         }
     }
@@ -11215,10 +12147,10 @@ class ArkRepository(
     /**
      * Resolve the Esplora base URL Bark should actually dial.
      *
-     * Clearnet: start [EsploraClearnetRelay] (loopback HTTP → IPv4-first HTTPS)
+     * Clearnet - start [EsploraClearnetRelay] (loopback HTTP → IPv4-first HTTPS)
      * so Bark never dials broken AAAA records.
-     * Onion: start [EsploraTorRelay] (loopback HTTP → Tor SOCKS) so Bark never
-     * DNS-resolves `.onion` itself — the UniFFI stack does not reliably honor
+     * Onion - start [EsploraTorRelay] (loopback HTTP → Tor SOCKS) so Bark never
+     * DNS-resolves `.onion` itself - the UniFFI stack does not reliably honor
      * Android `ALL_PROXY` env vars.
      *
      * @return URL to put in Bark [Config.esploraAddress]
@@ -11227,8 +12159,8 @@ class ArkRepository(
         stopEsploraRelays()
         configuredEsploraUrl = esplora
         if (!isOnionEsplora(esplora)) {
-            // L1 Tor does not force onion Esplora: clearnet Ark Esplora stays
-            // direct (ASP is direct-only too — see ark_tor_asp_direct_note).
+            // L1 Tor does not force onion Esplora - clearnet Ark Esplora stays
+            // direct (the ASP is direct-only too - Bark has no Tor path for it).
             // Only .onion Esplora goes over Tor.
             val relay = EsploraClearnetRelay.fromUrl(esplora)
             if (relay == null) return esplora
@@ -11245,7 +12177,7 @@ class ArkRepository(
             if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
                 error("Tor connection timed out for onion Esplora")
             }
-            delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+            delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
         }
         val localBase = relay.start()
         esploraTorRelay = relay
@@ -11284,6 +12216,8 @@ class ArkRepository(
         datadir: String,
         esploraOrder: List<String> = emptyList(),
         skipRecovery: Boolean = false,
+        createIfNotExists: Boolean = !skipRecovery,
+        onchainDatadir: String? = null,
     ): OpenedArkWallet {
         // Serialize native open vs close, but release [nativeHandleMutex] between
         // datadir-lock retries so a stale close can finish. Holding the mutex across
@@ -11306,7 +12240,9 @@ class ArkRepository(
                             credentials = credentials,
                             datadir = datadir,
                             esploraOrder = esploraOrder,
+                            createIfNotExists = createIfNotExists,
                             skipRecovery = skipRecovery,
+                            onchainDatadir = onchainDatadir,
                         )
                     unattachedBarkHandles = opened
                     scheduleParkedHandlesReap()
@@ -11325,7 +12261,7 @@ class ArkRepository(
                     TAG,
                     "Ark open hit datadir lock, retry ${attempt + 1}/${ArkDatadirLockPolicy.MAX_ATTEMPTS}",
                 )
-                delay(ArkDatadirLockPolicy.retryDelayMs(attempt))
+                delay(ArkDatadirLockPolicy.retryDelayMs(attempt).milliseconds)
             }
         }
         throw lastError ?: Exception("Ark datadir lock retry failed")
@@ -11335,13 +12271,15 @@ class ArkRepository(
      * Caller must hold [nativeHandleMutex].
      *
      * Phase 1 tries on-chain open across preflight-reachable Esplora hosts (fastest first).
-     * Degrading to off-chain-only is phase 2 only — boarding needs a working chain source.
+     * Degrading to off-chain-only is phase 2 only - boarding needs a working chain source.
      */
     private suspend fun openBarkWalletWithFallbacksLocked(
         credentials: BarkCredentials,
         datadir: String,
         esploraOrder: List<String>,
+        createIfNotExists: Boolean,
         skipRecovery: Boolean,
+        onchainDatadir: String?,
     ): OpenedArkWallet {
         var lastError: Exception? = null
         val hosts =
@@ -11359,27 +12297,35 @@ class ArkRepository(
                 throw e
             } catch (e: Exception) {
                 lastError = e
-                SecureLog.w(TAG, "Ark Tor/Esplora prepare failed ($esplora): ${publicError(e)}")
+                SecureLog.w(TAG, "Ark Tor/Esplora prepare failed ($esplora) - ${publicError(e)}")
                 stopEsploraRelays()
                 null
             }
-        // Phase 1: full open (ASP + on-chain) — one host at a time so the IPv4 relay stays live.
-        if (credentials.onchainMnemonic != null) {
+        // Phase 1 - full open (ASP + on-chain) - one host at a time so the IPv4 relay stays live.
+        if (credentials.onchainMnemonic != null && onchainDatadir != null) {
             for (esplora in hosts) {
                 val config = prepareHost(esplora) ?: continue
                 try {
                     val opened =
                         run {
-                            val onchainDatadir =
-                                File(datadir, "onchain").apply { mkdirs() }.absolutePath
+                            // On-chain DB lives outside the off-chain session dir so a
+                            // mailbox rescan / corrupt-DB rebuild keeps its scan state.
+                            File(onchainDatadir).mkdirs()
                             val onchainDir = File(onchainDatadir)
                             val scanMarker = File(onchainDir, ONCHAIN_SCAN_MARKER)
-                            val onchainDirHasFiles =
-                                onchainDir.listFiles().orEmpty().any { it.isFile && it.length() > 0L }
+                            // A failed scan leaves a DB behind. Treat only a *new*
+                            // on-chain DB as needing the full history scan; otherwise
+                            // every open after an interrupted scan re-ran it inside
+                            // the NonCancellable open path with no timeout - the
+                            // exact multi-minute stall a clean reinstall cleared.
+                            val onchainDbExists =
+                                File(onchainDir, ArkWalletDataPack.DB_FILE_NAME).let {
+                                    it.isFile && it.length() >= MIN_REUSABLE_BARK_DB_BYTES
+                                }
                             val needsInitialScan =
                                 shouldRunOnchainInitialScan(
                                     scanMarkerExists = scanMarker.isFile,
-                                    onchainDirHasFiles = onchainDirHasFiles,
+                                    onchainDbExists = onchainDbExists,
                                 )
                             val onchain =
                                 OnchainWallet.default(
@@ -11396,14 +12342,14 @@ class ArkRepository(
                                             runCatching { scanMarker.writeText("1") }
                                         }
                                         .onFailure {
-                                            // Do not pretend the on-chain wallet is ready: a
+                                            // Do not pretend the on-chain wallet is ready - a
                                             // restored seed may still have undiscovered funds.
                                             // Keep the failure latched so refresh re-opens and
                                             // retries the scan (the marker stays absent).
                                             onchainScanIncomplete = true
                                             SecureLog.w(
                                                 TAG,
-                                                "Ark on-chain initialScan failed: ${publicError(it)}",
+                                                "Ark on-chain initialScan failed - ${publicError(it)}",
                                             )
                                         }
                                 } else {
@@ -11414,6 +12360,7 @@ class ArkRepository(
                                     config,
                                     datadir,
                                     onchain,
+                                    createIfNotExists = createIfNotExists,
                                     skipRecovery = skipRecovery,
                                 ) to onchain
                             } catch (e: Exception) {
@@ -11429,20 +12376,20 @@ class ArkRepository(
                     throw e
                 } catch (e: Exception) {
                     lastError = e
-                    SecureLog.w(TAG, "Ark open+onchain failed ($esplora): ${publicError(e)}")
+                    SecureLog.w(TAG, "Ark open+onchain failed ($esplora) - ${publicError(e)}")
                     if (!isChainSourceError(e) && !isDnsOrNetworkError(e)) {
                         stopEsploraRelays()
                         throw e
                     }
-                    // Chain-source/network only — try on-chain with the next host.
+                    // Chain-source/network only - try on-chain with the next host.
                 }
             }
             SecureLog.w(
                 TAG,
-                "Ark on-chain open failed on all Esplora hosts — boarding disabled this session",
+                "Ark on-chain open failed on all Esplora hosts - boarding disabled this session",
             )
         }
-        // Phase 2: off-chain-only so ASP features still work; boarding is retried on reload.
+        // Phase 2 - off-chain-only so ASP features still work; boarding is retried on reload.
         for (esplora in hosts) {
             val config = prepareHost(esplora) ?: continue
             try {
@@ -11452,6 +12399,7 @@ class ArkRepository(
                         config,
                         datadir,
                         onchain = null,
+                        createIfNotExists = createIfNotExists,
                         skipRecovery = skipRecovery,
                     )
                 maybeEmitEsploraFallback(preferred = secureStorage.getArkEsploraAddress(), active = esplora)
@@ -11471,7 +12419,7 @@ class ArkRepository(
                 throw e
             } catch (e: Exception) {
                 lastError = e
-                SecureLog.w(TAG, "Ark open failed ($esplora): ${publicError(e)}")
+                SecureLog.w(TAG, "Ark open failed ($esplora) - ${publicError(e)}")
                 if (!isChainSourceError(e) && !isDnsOrNetworkError(e)) {
                     stopEsploraRelays()
                     throw e
@@ -11485,7 +12433,7 @@ class ArkRepository(
 
     /**
      * True when this session opened off-chain-only but the wallet can have an on-chain
-     * wallet — boarding silently no-ops until a re-open succeeds. Debounced.
+     * wallet - boarding silently no-ops until a re-open succeeds. Debounced.
      */
     private fun shouldRetryOnchainReopen(walletId: String): Boolean {
         if (walletId.isBlank()) return false
@@ -11496,7 +12444,11 @@ class ArkRepository(
         // A completed initial scan is required for restored seeds. Keep reopening
         // until the marker is written; otherwise pre-existing on-chain funds can
         // remain invisible even though the wallet itself opened successfully.
-        if (!onchainScanIncomplete && onchainWallet != null) return false
+        // Never tear down a working on-chain wallet just because a scan was
+        // incomplete: the old rule forced a full reopen on every refresh, which
+        // re-ran the scan and wedged the session. Only a missing on-chain wallet
+        // (off-chain-only fallback) is worth retrying.
+        if (onchainWallet != null) return false
         val now = System.currentTimeMillis()
         if (now - lastOnchainReopenAttemptMs < ONCHAIN_REOPEN_DEBOUNCE_MS) return false
         lastOnchainReopenAttemptMs = now
@@ -11529,24 +12481,38 @@ class ArkRepository(
         datadir: String,
         onchain: OnchainWallet?,
         skipRecovery: Boolean,
+        createIfNotExists: Boolean = !skipRecovery,
         runDaemon: Boolean = true,
     ): Wallet {
+        val dir = File(datadir)
+        val hadDbBeforeOpen = File(dir, ArkWalletDataPack.DB_FILE_NAME).exists()
         val openArgs =
             WalletOpenArgs(
                 runDaemon = runDaemon,
                 datadir = datadir,
                 onchain = onchain,
-                createIfNotExists = !skipRecovery,
+                createIfNotExists = createIfNotExists,
                 createWithoutServer = false,
-                // Fresh DB: mailbox recovery. Reused cache DB: skip (hydrate still runs).
                 skipRecovery = skipRecovery,
             )
-        return Wallet.open(
-            network = Network.BITCOIN,
-            mnemonicOrSeed = mnemonicOrSeed,
-            config = config,
-            args = openArgs,
-        )
+        return try {
+            Wallet.open(
+                network = Network.BITCOIN,
+                mnemonicOrSeed = mnemonicOrSeed,
+                config = config,
+                args = openArgs,
+            )
+        } catch (e: Throwable) {
+            if (createIfNotExists && !hadDbBeforeOpen) {
+                // First-time creation failed before Wallet.open returned (for example
+                // chain.require_version failed after bark_properties was written, before
+                // start_recovery checkpointed). Remove partial creation files so the
+                // fallback host / next open still treats it as a fresh wallet.
+                deleteSessionDataDir(dir)
+                dir.mkdirs()
+            }
+            throw e
+        }
     }
 
     /**
@@ -11568,8 +12534,8 @@ class ArkRepository(
     }
 
     /**
-     * Bark datadir lock-manager conflict: a timed-out prior native open/close still holds
-     * the datadir lock (holder PID is this same process). Transient — retry lets the stale
+     * Bark datadir lock-manager conflict - a timed-out prior native open/close still holds
+     * the datadir lock (holder PID is this same process). Transient - retry lets the stale
      * handle finish closing before the next [Wallet.open].
      */
     private fun isDatadirLockError(error: Throwable): Boolean =
@@ -11600,28 +12566,6 @@ class ArkRepository(
 
     private fun isSessionDbError(error: Throwable): Boolean =
         ArkSessionDbErrorPolicy.isSessionDbError(error.message)
-
-    /** ASP / Esplora / lock races — keep the cached Bark DB. */
-    private fun isTransientArkOpenError(error: Throwable): Boolean =
-        isChainSourceError(error) || isDnsOrNetworkError(error) || isDatadirLockError(error)
-
-    /** Signals that the on-disk Bark DB itself is unusable (safe to wipe + mailbox recover). */
-    private fun isLocalBarkDbOpenError(error: Throwable): Boolean {
-        if (isSessionDbError(error)) return true
-        val message = error.message.orEmpty().lowercase()
-        return message.contains("sqlite") ||
-            message.contains("database") ||
-            message.contains("db.sqlite") ||
-            message.contains("corrupt") ||
-            message.contains("malformed") ||
-            message.contains("disk image") ||
-            message.contains("migration") ||
-            message.contains("schema") ||
-            message.contains("no such table") ||
-            message.contains("file is not a database") ||
-            message.contains("unable to open") ||
-            message.contains("failed to open")
-    }
 
     private fun publicError(error: Throwable): String {
         val raw =
@@ -11763,7 +12707,7 @@ class ArkRepository(
 
     /**
      * wait=true Lightning calls throw on real failures. Non-Paid terminal status here
-     * means the payment was dispatched but not yet settled — report honestly instead
+     * means the payment was dispatched but not yet settled - report honestly instead
      * of erroring (Bark returns InProgress for in-flight pays that settle fine).
      */
     private fun lightningSendDetail(status: LightningSendStatus): String =
@@ -11776,35 +12720,6 @@ class ArkRepository(
             LightningSendStatus.Unknown ->
                 localizedString(R.string.ark_send_lightning_unknown)
         }
-
-    /**
-     * Binary-search the largest recipient amount whose FeeEstimate.gross <= [maxBudget].
-     * Bark estimates take the recipient amount; gross = amount + fees for some rails.
-     */
-    private suspend fun backlogMaxByBinarySearch(
-        maxBudget: Long,
-        estimate: suspend (Long) -> FeeEstimate,
-    ): Long? {
-        if (maxBudget <= 0L) return null
-        var lo = 1L
-        var hi = maxBudget
-        var best: Long? = null
-        var guard = 0
-        while (lo <= hi && guard < 40) {
-            guard++
-            val mid = lo + (hi - lo) / 2L
-            val gross =
-                runCatching { estimate(mid).grossAmountSats.toLong() }
-                    .getOrElse { Long.MAX_VALUE }
-            if (gross <= maxBudget) {
-                best = mid
-                lo = mid + 1L
-            } else {
-                hi = mid - 1L
-            }
-        }
-        return best
-    }
 
     private fun isArkAddress(value: String): Boolean {
         val trimmed = value.trim()
@@ -11833,7 +12748,7 @@ class ArkRepository(
         ArkDepositPolicy.looksLikeBitcoinAddress(value)
 
     /**
-     * True if [address] is known used: durable prefs, Bark history/metadata, or funded BTC
+     * True if [address] is known used - durable prefs, Bark history/metadata, or funded BTC
      * deposit evidence (pending deposit / Esplora history).
      */
     private fun isAddressUsed(
@@ -11860,7 +12775,7 @@ class ArkRepository(
      * Persist addresses proven used by the current movement set.
      *
      * Receiving addresses are ours and safe to remember. Outbound destinations
-     * are counterparties: recording them as used addresses made an external
+     * are counterparties - recording them as used addresses made an external
      * offboard/on-chain send look like an unboarded self-deposit (a phantom
      * "Received" row plus a bogus on-chain balance), because that address then
      * got crawled by the deposit-UTXO listing.
@@ -11919,7 +12834,7 @@ class ArkRepository(
                 ?: mintArkAddressLocked(w, walletId)?.address?.also {
                     secureStorage.setArkReceiveAddress(walletId, it)
                 }
-        // Prefer one quick onchain.newAddress() when cache is empty — don't burn the
+        // Prefer one quick onchain.newAddress() when cache is empty - don't burn the
         // reveal-catchup loop on first paint (that runs later during board).
         val bitcoin =
             runCatching {
@@ -12019,12 +12934,15 @@ class ArkRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Ark address mint failed: ${publicError(e)}")
+                SecureLog.w(TAG, "Ark address mint failed - ${publicError(e)}")
                 return null
             }
         if (walletId != null && minted.address.isNotBlank()) {
             secureStorage.recordArkRevealedKeyIndex(walletId, minted.index.toInt())
-            // Bind the address to this seed: a cached address that fails this
+            // A just-minted key is owned by construction; mark it proven so a
+            // later load does not need to re-derive it.
+            secureStorage.setArkVerifiedReceiveAddress(walletId, minted.address)
+            // Bind the address to this seed - a cached address that fails this
             // binding later is never displayed (it would receive into a mailbox
             // this wallet never polls). Fail-open when fingerprint is unavailable.
             val fp =
@@ -12047,7 +12965,7 @@ class ArkRepository(
      * Offline receive paint is safe only when this process has already verified
      * the wallet's live Bark fingerprint, and the stored address fingerprint
      * (when both are known) matches the cached Bark fingerprint. A cold start
-     * with no live binding must not show a cached address: it may belong to a
+     * with no live binding must not show a cached address - it may belong to a
      * different seed after a restore, and funds sent there would be stranded.
      */
     private fun cachedAddressTrustedOffline(walletId: String): Boolean =
@@ -12058,13 +12976,14 @@ class ArkRepository(
         )
 
     /**
-     * True when [address] may be shown as this wallet's receive address: its
-     * recorded seed binding matches the loaded wallet. A mismatch means the
-     * cache holds another seed's address (wrong-wallet paint, restored-over
-     * prefs) — displaying it would strand funds in an unpolled mailbox, so the
-     * caller must mint fresh instead. Missing bindings (pre-recording installs)
-     * adopt the live one; unavailable live fingerprint fails open (offline).
-     * Caller holds [mutex].
+     * True when [address] may be shown as this wallet's receive address.
+     *
+     * Ownership is proven by derivation, not by the stored seed fingerprint:
+     * the fingerprint is per wallet, so a stale or foreign cached address can
+     * carry a matching fingerprint and still receive into a mailbox this
+     * wallet cannot read. The proof is cached per address (process + prefs) so
+     * the bounded key scan runs once, not on every load. A failed proof mints
+     * fresh instead of displaying the address. Caller holds [mutex].
      */
     private suspend fun arkAddressSeedBindingOk(
         w: Wallet,
@@ -12072,41 +12991,106 @@ class ArkRepository(
         address: String,
     ): Boolean {
         if (walletId.isNullOrBlank() || address.isBlank()) return true
+        val normalized = address.trim().lowercase(Locale.US)
+        if (normalized in verifiedReceiveAddresses) return true
+        if (
+            secureStorage.getArkVerifiedReceiveAddress(walletId)
+                ?.equals(normalized, ignoreCase = true) == true
+        ) {
+            verifiedReceiveAddresses.add(normalized)
+            verifiedReceiveWallets.add(walletId)
+            return true
+        }
         val liveFp =
             try {
-                w.fingerprint()?.trim()?.takeIf { it.isNotEmpty() }
+                w.fingerprint().trim().takeIf { it.isNotEmpty() }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 null
             }
-        return when (
-            arkAddressSeedBindingVerdict(
-                boundFp = secureStorage.getArkReceiveAddressSeedFp(walletId),
-                liveFp = liveFp,
-            )
-        ) {
-            ArkAddressSeedBinding.MATCH -> {
-                verifiedReceiveWallets.add(walletId)
-                true
-            }
-            ArkAddressSeedBinding.UNVERIFIED -> walletId in verifiedReceiveWallets
-            ArkAddressSeedBinding.ADOPT -> {
-                // Verdict is ADOPT only when liveFp is present.
-                if (liveFp != null) {
-                    secureStorage.setArkReceiveAddressSeedFp(walletId, liveFp)
-                    verifiedReceiveWallets.add(walletId)
-                    SecureLog.w(TAG, "Ark receive address seed binding adopted for wallet")
-                }
-                true
-            }
-            ArkAddressSeedBinding.MISMATCH -> {
-                verifiedReceiveWallets.remove(walletId)
-                _receiveState.value = ArkReceiveState.Loading
-                _arkState.value = _arkState.value.copy(currentAddress = null)
-                false
+        if (!addressOwnedByLoadedWallet(w, walletId, address)) {
+            rejectForeignCachedAddress(walletId)
+            return false
+        }
+        secureStorage.setArkVerifiedReceiveAddress(walletId, normalized)
+        if (liveFp != null) {
+            secureStorage.setArkReceiveAddressSeedFp(walletId, liveFp)
+        }
+        verifiedReceiveAddresses.add(normalized)
+        verifiedReceiveWallets.add(walletId)
+        SecureLog.w(TAG, "Ark receive address ownership verified by derivation")
+        return true
+    }
+
+    /**
+     * True when [address] is derived from the loaded wallet's seed.
+     *
+     * Used only when the stored seed-binding fingerprint cannot prove it
+     * (missing binding or unavailable live fingerprint). Bounded [Wallet.peekAddress]
+     * scan - derivation only, no minting - up to the highest key index this
+     * install could have revealed. A false result means the cached address
+     * belongs to another seed and must never be shown as this wallet's receive
+     * address: payments to it land in a mailbox this wallet cannot read.
+     *
+     * Caller holds [mutex].
+     */
+    private suspend fun addressOwnedByLoadedWallet(
+        w: Wallet,
+        walletId: String,
+        address: String,
+    ): Boolean {
+        val target = address.trim().lowercase(Locale.US)
+        if (target.isBlank()) return false
+        val peek: suspend (Int) -> String? = { idx ->
+            try {
+                w.peekAddress(idx.toUInt()).trim().lowercase(Locale.US)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
             }
         }
+        suspend fun scan(upper: Int): Boolean {
+            var i = 0
+            while (i <= upper) {
+                val candidate = peek(i) ?: break
+                if (candidate.isNullOrBlank()) break
+                if (candidate == target) return true
+                i++
+            }
+            return false
+        }
+        val recordedMax = secureStorage.getArkMaxRevealedKeyIndex(walletId)
+        if (recordedMax >= 0) {
+            val upper =
+                (recordedMax + VTXO_KEY_RESTORE_ALLOC_EXTRA)
+                    .coerceAtMost(VTXO_KEY_RESTORE_SCAN_CAP)
+            if (scan(upper)) return true
+        }
+        // A legacy address may have been revealed without its index being
+        // recorded. One spare mint gives the exact live counter; derivation is
+        // deterministic, so it cannot change which address the cached address
+        // maps to. Only reached when the recorded range did not match.
+        val counter =
+            runCatching { w.newAddressWithIndex().index.toInt() }
+                .getOrNull()
+                ?.coerceAtMost(VTXO_KEY_RESTORE_SCAN_CAP)
+                ?: return false
+        return counter >= 0 && scan(counter)
+    }
+
+    /** Drop a cached receive address whose ownership could not be proven. */
+    private fun rejectForeignCachedAddress(walletId: String) {
+        verifiedReceiveWallets.remove(walletId)
+        secureStorage.clearArkReceiveAddress(walletId)
+        _receiveState.value = ArkReceiveState.Loading
+        _arkState.value = _arkState.value.copy(currentAddress = null)
+        SecureLog.w(
+            TAG,
+            "Ark cached receive address failed seed ownership - minting fresh",
+        )
+        _events.tryEmit(ArkEvent.ForeignReceiveAddressRejected)
     }
 
     /**
@@ -12139,19 +13123,19 @@ class ArkRepository(
      * Re-derive + store VTXO keys up to the highest previously revealed index.
      * A session-DB wipe (mailbox rescan, reinstall, cache eviction) drops Bark's
      * key table; Bark's receive path trusts DB keys only and seed recovery cannot
-     * rebuild keys for payments this instance never processed — without this, the
+     * rebuild keys for payments this instance never processed - without this, the
      * mailbox replay refuses them as unowned and stalls (invisible forever, and a
      * rescan cannot fix it). Derivation is deterministic per seed, so re-minting
      * reproduces the exact original addresses. Caller holds [mutex].
      */
     private suspend fun restoreVtxoKeysLocked(w: Wallet, walletId: String) {
         val known = collectKnownArkAddresses(walletId)
-        // Authoritative floor: every mint records its index, independent of
+        // Authoritative floor - every mint records its index, independent of
         // footprint pruning (journal cap, used-address cap). Footprints cover
         // installs predating the recording.
         val recordedMax = secureStorage.getArkMaxRevealedKeyIndex(walletId)
         if (known.isEmpty() && recordedMax < 0) return
-        // Read the live mint counter with one spare mint: Bark derives
+        // Read the live mint counter with one spare mint - Bark derives
         // deterministically per seed, so indices 0..counter reproduce the exact
         // original addresses. This bounds the re-derivation scan precisely.
         val counter =
@@ -12160,7 +13144,7 @@ class ArkRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Ark VTXO key restore: counter read failed: ${publicError(e)}")
+                SecureLog.w(TAG, "Ark VTXO key restore - counter read failed - ${publicError(e)}")
                 return
             }
         if (counter < 0) return
@@ -12182,7 +13166,7 @@ class ArkRepository(
         if (target < 0) {
             SecureLog.w(
                 TAG,
-                "Ark VTXO key restore: no known address re-derived " +
+                "Ark VTXO key restore - no known address re-derived " +
                     "(known=${known.size} counter=$counter)",
             )
             return
@@ -12203,7 +13187,7 @@ class ArkRepository(
         check(lastIndex >= goal) { localizedString(R.string.ark_mailbox_recovery_not_applied) }
         SecureLog.w(
             TAG,
-            "Ark VTXO key restore: known=${known.size} target=$target minted=$minted lastIndex=$lastIndex",
+            "Ark VTXO key restore - known=${known.size} target=$target minted=$minted lastIndex=$lastIndex",
         )
     }
 
@@ -12221,15 +13205,15 @@ class ArkRepository(
                 _arkState.value.currentAddress?.takeIf { it.isNotBlank() }
                     ?: walletId?.let { secureStorage.getArkReceiveAddress(it) }
             if (!cached.isNullOrBlank() && !isAddressUsed(cached, walletId = walletId)) {
-                // Never hand out an address minted under a different seed: it would
+                // Never hand out an address minted under a different seed - it would
                 // receive into a mailbox this wallet never polls (silent stranding).
                 // Mismatches fall through to a fresh mint below (never marked used
-                // under this wallet — it is not ours).
+                // under this wallet - it is not ours).
                 if (arkAddressSeedBindingOk(w, walletId, cached)) {
                     if (walletId != null) secureStorage.setArkReceiveAddress(walletId, cached)
                     return cached
                 }
-                SecureLog.w(TAG, "Ark cached receive address failed seed binding — minting fresh")
+                SecureLog.w(TAG, "Ark cached receive address failed seed binding - minting fresh")
             } else if (
                 !cached.isNullOrBlank() && walletId != null &&
                 isAddressUsed(cached, walletId = walletId)
@@ -12346,10 +13330,10 @@ class ArkRepository(
 
     /**
      * Stamp [pendingSendDestination] onto the newest matching outbound movement.
-     * History is typically oldest-first — always prefer highest movement id / last match.
+     * History is typically oldest-first - always prefer highest movement id / last match.
      */
     private fun attachPendingSendDestinationLocked(walletId: String) {
-        val dest = pendingSendDestination?.takeIf { it.isNotBlank() } ?: return
+        if (pendingSendDestination.isNullOrBlank()) return
         val updated = attachPendingSendDestinationToList(walletId, _arkState.value.movements)
         if (updated !== _arkState.value.movements) {
             _arkState.value = _arkState.value.copy(movements = updated)
@@ -12366,34 +13350,80 @@ class ArkRepository(
         movements: List<ArkMovement>,
     ): List<ArkMovement> {
         val dest = pendingSendDestination?.takeIf { it.isNotBlank() } ?: return movements
-        val movementId = pendingSendMovementId
+        val metadata =
+            CompletedSendMetadata(
+                kind = pendingSendKind ?: ArkPayKind.ARKOOR,
+                dest = dest,
+                amount = pendingSendAmountSats,
+                label = null,
+                walletId = walletId,
+                movementId = pendingSendMovementId,
+            )
+        val updated = attachCompletedSendDestinationToList(metadata, movements)
+        if ((metadata.movementId ?: 0) > 0 || updated !== movements) {
+            clearPendingSendLink()
+        }
+        return updated
+    }
+
+    /** Attach one captured send, independent of any later send's pending-link slot. */
+    private fun attachCompletedSendDestinationLocked(metadata: CompletedSendMetadata) {
+        if (metadata.walletId == null ||
+            (metadata.kind != ArkPayKind.ARKOOR && metadata.kind != ArkPayKind.ONCHAIN)
+        ) {
+            return
+        }
+        val movements = _arkState.value.movements
+        val updated = attachCompletedSendDestinationToList(metadata, movements)
+        if (updated !== movements) {
+            _arkState.value = _arkState.value.copy(movements = updated)
+        }
+        if (((metadata.movementId ?: 0) > 0 || updated !== movements) &&
+            pendingSendDestination?.equals(metadata.dest, ignoreCase = true) == true &&
+            pendingSendMovementId == metadata.movementId
+        ) {
+            clearPendingSendLink()
+        }
+    }
+
+    private fun attachCompletedSendDestinationToList(
+        metadata: CompletedSendMetadata,
+        movements: List<ArkMovement>,
+    ): List<ArkMovement> {
+        val walletId = metadata.walletId ?: return movements
+        val dest = metadata.dest.takeIf { it.isNotBlank() } ?: return movements
+        val movementId = metadata.movementId
         if (movementId != null && movementId > 0) {
             // Persist by id even when history has not painted the row yet; the
             // stored destination is applied when the movement appears.
             secureStorage.setArkMovementDestination(walletId, movementId, dest)
-            clearPendingSendLink()
-            return movements.map { m ->
-                if (m.id == movementId) {
-                    m.copy(sentToAddresses = listOf(dest))
+            return movements.map { movement ->
+                if (movement.id == movementId) {
+                    movement.copy(sentToAddresses = listOf(dest))
                 } else {
-                    m
+                    movement
                 }
             }
         }
-        val kind = pendingSendKind ?: ArkPayKind.ARKOOR
-        val amount = pendingSendAmountSats
+        val amount = metadata.amount
         val candidates =
-            movements.filter { m ->
-                m.effectiveBalanceSats < 0L &&
-                    when (kind) {
+            movements.filter { movement ->
+                movement.effectiveBalanceSats < 0L &&
+                    when (metadata.kind) {
                         ArkPayKind.ARKOOR ->
-                            m.paymentHash.isNullOrBlank() &&
-                                m.lightningInvoice.isNullOrBlank() &&
-                                !m.subsystemName.lowercase(Locale.US).contains("board") &&
-                                !m.subsystemKind.lowercase(Locale.US).contains("board")
+                            (
+                                movement.sentToAddresses.isEmpty() ||
+                                    movement.sentToAddresses.any {
+                                        it.equals(metadata.dest, ignoreCase = true)
+                                    }
+                            ) &&
+                                movement.paymentHash.isNullOrBlank() &&
+                                movement.lightningInvoice.isNullOrBlank() &&
+                                !movement.subsystemName.lowercase(Locale.US).contains("board") &&
+                                !movement.subsystemKind.lowercase(Locale.US).contains("board")
                         ArkPayKind.ONCHAIN ->
-                            m.onchainTxids.isNotEmpty() ||
-                                m.subsystemName.lowercase(Locale.US).let {
+                            movement.onchainTxids.isNotEmpty() ||
+                                movement.subsystemName.lowercase(Locale.US).let {
                                     it.contains("offboard") || it.contains("onchain") || it.contains("bitcoin")
                                 }
                         else -> false
@@ -12415,12 +13445,11 @@ class ArkRepository(
                 candidates.maxByOrNull { it.id }
             } ?: return movements
         secureStorage.setArkMovementDestination(walletId, newest.id, dest)
-        clearPendingSendLink()
-        return movements.map { m ->
-            if (m.id == newest.id) {
-                m.copy(sentToAddresses = listOf(dest))
+        return movements.map { movement ->
+            if (movement.id == newest.id) {
+                movement.copy(sentToAddresses = listOf(dest))
             } else {
-                m
+                movement
             }
         }
     }
@@ -12436,7 +13465,6 @@ class ArkRepository(
         label: String?,
         storedDestination: String? = null,
         storedTxid: String? = null,
-        @Suppress("UNUSED_PARAMETER") ownArkAddress: String? = null,
     ): ArkMovement {
         val parsed = parseMovementMetadata(metadataJson)
         val isLightning =
@@ -12462,8 +13490,14 @@ class ArkRepository(
                 }
             }
         // Bark address lists are often empty for ARKOOR; fall back to metadata + Ibis-stored dest.
-        val barkSent = sentToAddresses.filter(::looksLikeUsableAddressField)
-        val barkReceived = receivedOnAddresses.filter(::looksLikeUsableAddressField)
+        // Bark 0.8 FFI serializes each destination as a JSON object
+        // ({"type":"ark","value":"ark1..."}), so unwrap those before validation.
+        val barkSent =
+            ArkDepositPolicy.normalizeMovementDestinationEntries(sentToAddresses)
+                .filter(::looksLikeUsableAddressField)
+        val barkReceived =
+            ArkDepositPolicy.normalizeMovementDestinationEntries(receivedOnAddresses)
+                .filter(::looksLikeUsableAddressField)
         val metaAddrs = parsed.addresses.filter(::looksLikeUsableAddressField)
         val dest = storedDestination?.trim()?.takeIf { looksLikeUsableAddressField(it) }
         val isSend = effectiveBalanceSats < 0L
@@ -12476,10 +13510,12 @@ class ArkRepository(
             }
         val received =
             when {
-                // Prefer genuine Bark / metadata addresses only — never inject own address here
-                // (that would mark the current receive address as "used" and force churn).
+                // Prefer genuine Bark / metadata addresses only. The Ibis-stored
+                // destination is the *send* destination and its id is keyed to a
+                // Bark movement id, which restarts when a session DB is recreated.
+                // Reusing it here mislabels a later receive with the counterparty's
+                // address (and would mark the wrong address as used).
                 barkReceived.isNotEmpty() -> barkReceived
-                !isSend && dest != null -> listOf(dest)
                 !isSend && metaAddrs.isNotEmpty() -> metaAddrs
                 else -> emptyList()
             }
@@ -12514,12 +13550,154 @@ class ArkRepository(
     }
 
     /**
+     * Board txid from a Bark board movement's metadata (`chain_anchor: "<txid>:vout"`).
+     * This is the tx the ASP waits on for `required_board_confirmations`.
+     */
+    private fun boardAnchorTxid(metadataJson: String?): String? {
+        if (metadataJson.isNullOrBlank()) return null
+        return runCatching {
+            org.json.JSONObject(metadataJson)
+                .optString("chain_anchor")
+                .trim()
+                .substringBefore(':')
+                .lowercase(Locale.US)
+                .takeIf { it.length == 64 }
+        }.getOrNull()
+    }
+
+    /**
+     * Record the deposit/board tx pairing for manual (two-tx) boards. The Swap
+     * flow is single-tx (its funding txid is recorded via [recordBoardFundingTxid])
+     * and must stay one history row, so anything tied to a recorded funding txid
+     * is skipped. Runs once per board txid; the pairing is then used to paint the
+     * deposit row separately after the board completes and to title the board row.
+     */
+    private fun archiveManualBoardFundings(
+        walletId: String,
+        history: List<Movement>,
+        fundingTxids: List<String>,
+    ) {
+        val recorded = fundingTxids.map { it.lowercase(Locale.US) }.toSet()
+        val known = secureStorage.getArkBoardFundings(walletId).mapTo(HashSet()) { it.boardTxid }
+        val candidates =
+            history
+                .asSequence()
+                .filter { movement ->
+                    val blob = "${movement.subsystemName} ${movement.subsystemKind}".lowercase(Locale.US)
+                    blob.contains("board") && !blob.contains("offboard")
+                }
+                .sortedByDescending { it.id.toLong() }
+                .take(5)
+                .toList()
+        for (movement in candidates) {
+            val boardTxid =
+                boardAnchorTxid(movement.metadataJson)
+                    ?: parseMovementMetadata(movement.metadataJson)
+                        .txids
+                        .firstOrNull { it.length == 64 && it !in recorded }
+                    ?: continue
+            if (boardTxid in recorded || boardTxid in known) continue
+            if (!probedManualBoardTxids.add(boardTxid)) continue
+            val boardTx = fetchEsploraTransaction(boardTxid) ?: continue
+            val input = boardTx.optJSONArray("vin")?.optJSONObject(0) ?: continue
+            val prevout = input.optJSONObject("prevout") ?: continue
+            val fundingTxid = input.optString("txid").trim().lowercase(Locale.US)
+            val fundingVout = input.optInt("vout", -1)
+            val address = prevout.optString("scriptpubkey_address").trim()
+            val valueSats = prevout.optLong("value", 0L)
+            if (fundingTxid.length != 64 || fundingVout < 0 || valueSats <= 0L) continue
+            // The board tx spends the deposit. A recorded funding txid means the
+            // Swap flow initiated this board - keep it a single history line.
+            if (fundingTxid == boardTxid || fundingTxid in recorded) continue
+            secureStorage.saveArkBoardFunding(
+                walletId,
+                ArkBoardFunding(
+                    fundingTxid = fundingTxid,
+                    fundingVout = fundingVout,
+                    boardTxid = boardTxid,
+                    amountSats = valueSats,
+                    depositAddress = address.takeIf { it.isNotBlank() },
+                    createdAt = movement.createdAt,
+                ),
+            )
+        }
+    }
+
+    /** Tag a Bark board movement with its manual-board deposit/board pairing. */
+    private fun annotateManualBoardMovement(
+        movement: ArkMovement,
+        metadataJson: String?,
+        fundingsByBoard: Map<String, ArkBoardFunding>,
+    ): ArkMovement {
+        if (!ArkDepositPolicy.isBoardDepositMovement(movement)) return movement
+        val boardTxid =
+            movement.boardTxid?.trim()?.lowercase(Locale.US)
+                ?: boardAnchorTxid(metadataJson)
+                ?: movement.onchainTxids.singleOrNull()?.takeIf { it.length == 64 }
+                ?: return movement
+        val funding = fundingsByBoard[boardTxid] ?: return movement
+        return movement.copy(
+            boardTxid = funding.boardTxid,
+            boardFundingTxid = funding.fundingTxid,
+            onchainTxids = (listOf(funding.boardTxid) + movement.onchainTxids).distinct(),
+        )
+    }
+
+    /**
+     * Keep the manual-board deposit row after the board completes. A completed
+     * board has no pending-board record and its deposit UTXO is spent, so the
+     * live synthetic row disappears; this restores it from the persisted pairing.
+     */
+    private fun addManualBoardFundingRows(
+        walletId: String,
+        movements: List<ArkMovement>,
+    ): List<ArkMovement> {
+        val fundings = secureStorage.getArkBoardFundings(walletId)
+        if (fundings.isEmpty()) return movements
+        val boardTxids = fundings.mapTo(HashSet()) { it.boardTxid }
+        val existingDepositTxids =
+            movements
+                .asSequence()
+                .filter { movement ->
+                    // The annotated board row is not the deposit row.
+                    movement.onchainTxids.none { it.lowercase(Locale.US) in boardTxids }
+                }
+                .flatMap { it.onchainTxids.asSequence() }
+                .map { it.lowercase(Locale.US) }
+                .toSet()
+        val rows =
+            fundings.mapNotNull { funding ->
+                if (funding.fundingTxid in existingDepositTxids) return@mapNotNull null
+                ArkMovement(
+                    id =
+                        ArkDepositPolicy.pendingOnchainOutpointMovementId(
+                            funding.fundingTxid,
+                            funding.fundingVout,
+                        ),
+                    status = "completed",
+                    subsystemName = "Bitcoin",
+                    subsystemKind = "board-funding",
+                    intendedBalanceSats = funding.amountSats,
+                    effectiveBalanceSats = funding.amountSats,
+                    offchainFeeSats = 0L,
+                    receivedOnAddresses = listOfNotNull(funding.depositAddress),
+                    createdAt = funding.createdAt,
+                    updatedAt = funding.createdAt,
+                    completedAt = funding.createdAt,
+                    onchainTxids = listOf(funding.fundingTxid),
+                )
+            }
+        return if (rows.isEmpty()) movements else movements + rows
+    }
+
+    /**
      * Bark exposes on-chain balance and pending boards separately from movement history.
      * Keep unboarded deposits visible as a synthetic inbound row until Bark publishes a
-     * board movement for the same funding — including after older boards already exist
+     * board movement for the same funding - including after older boards already exist
      * (self-fund Ark→own deposit must show Sent + Received).
      */
     private fun addPendingOnchainDepositMovement(
+        walletId: String,
         movements: List<ArkMovement>,
         previousMovements: List<ArkMovement>,
         confirmedSats: Long,
@@ -12539,12 +13717,22 @@ class ArkRepository(
             } else {
                 val fundingKey = chainDetails.fundingTxid.trim().lowercase(Locale.US)
                 val boardKey = chainDetails.boardTxid?.trim()?.lowercase(Locale.US)
+                // Exactly one board in flight + one unfinished board row of the same
+                // amount - Bark's movement often omits the board txid, so matching only
+                // by onchainTxids would leave the row stuck at "Pending 0/N".
+                val singleBoard = pendingBoards.singleOrNull()
                 movements.map { movement ->
                     if (!ArkDepositPolicy.isBoardDepositMovement(movement)) return@map movement
                     val chainIds = ArkDepositPolicy.movementChainTxids(movement)
+                    val amountMatchesSingleBoard =
+                        singleBoard != null &&
+                            movement.boardTxid.isNullOrBlank() &&
+                            movement.completedAt.isNullOrBlank() &&
+                            movement.displayBalanceSats() == singleBoard.amountSats.toLong()
                     val matches =
                         (fundingKey.length == 64 && fundingKey in chainIds) ||
-                            (boardKey != null && boardKey.length == 64 && boardKey in chainIds)
+                            (boardKey != null && boardKey.length == 64 && boardKey in chainIds) ||
+                            amountMatchesSingleBoard
                     if (!matches) {
                         movement
                     } else {
@@ -12572,6 +13760,30 @@ class ArkRepository(
         val now = Instant.now().toString()
         val boardTxid = chainDetails?.boardTxid ?: pendingBoards.firstOrNull()?.txid?.trim()
         val boardVtxoIds = pendingBoards.map { it.vtxoId }.filter { it.isNotBlank() }
+        val recordedFundingTxids = fundingTxids.map { it.lowercase(Locale.US) }.toSet()
+        // Manual (two-tx) board: persist the deposit/board pairing so both rows
+        // survive completion. Swap boards are single-tx and stay one row.
+        val chainBoard = chainDetails?.boardTxid?.trim()?.lowercase(Locale.US)
+        val chainFunding = chainDetails?.fundingTxid?.trim()?.lowercase(Locale.US)
+        if (chainBoard != null && chainBoard.length == 64 &&
+            chainFunding != null && chainFunding.length == 64 &&
+            chainBoard != chainFunding &&
+            chainBoard !in recordedFundingTxids && chainFunding !in recordedFundingTxids
+        ) {
+            secureStorage.saveArkBoardFunding(
+                walletId,
+                ArkBoardFunding(
+                    fundingTxid = chainFunding,
+                    fundingVout = chainDetails.fundingVout,
+                    boardTxid = chainBoard,
+                    amountSats = chainDetails.amountSats,
+                    depositAddress = chainDetails.address.takeIf { it.isNotBlank() },
+                    createdAt = now,
+                ),
+            )
+        }
+        val manualBoardFundingTxids =
+            secureStorage.getArkBoardFundings(walletId).mapTo(HashSet()) { it.fundingTxid }
 
         // One history row per unspent deposit UTXO (0-conf included).
         val depositUtxos =
@@ -12617,8 +13829,12 @@ class ArkRepository(
         val syntheticRows =
             depositUtxos.mapNotNull { utxo ->
                 val fundingTxid = utxo.txid.trim().lowercase(Locale.US)
+                val isManualBoard = fundingTxid.length == 64 && fundingTxid in manualBoardFundingTxids
                 // Skip if Bark already published a real board for this funding tx.
+                // Manual boards keep their own deposit row - the board tx is a
+                // separate line.
                 if (
+                    !isManualBoard &&
                     fundingTxid.length == 64 &&
                     withoutSynthetics.any { m ->
                         ArkDepositPolicy.isBoardDepositMovement(m) &&
@@ -12647,10 +13863,13 @@ class ArkRepository(
                         }
                 val amount = utxo.amountSats.coerceAtLeast(0L)
                 val confs = utxo.confirmations.coerceAtLeast(0)
+                val fundingConfirmed = utxo.isConfirmed && confs > 0
                 val status =
                     when {
+                        isManualBoard ->
+                            if (fundingConfirmed) "completed" else "confirming"
                         pendingBoardTotal > 0L -> "boarding"
-                        !utxo.isConfirmed || confs <= 0 -> "confirming"
+                        !fundingConfirmed -> "confirming"
                         else -> "pending"
                     }
                 val address =
@@ -12662,20 +13881,40 @@ class ArkRepository(
                     id = movementId,
                     status = status,
                     subsystemName = "Bitcoin",
-                    subsystemKind = "board",
+                    subsystemKind = if (isManualBoard) "board-funding" else "board",
                     intendedBalanceSats = amount,
                     effectiveBalanceSats = amount,
                     offchainFeeSats = 0L,
                     receivedOnAddresses = listOfNotNull(address),
                     createdAt = previous?.createdAt ?: now,
-                    updatedAt = now,
+                    // Keep the first-sighting time for an unchanged synthetic row.
+                    // Bumping it every refresh made the backup fingerprint churn
+                    // (auto-snapshot every tick) and made the wallet look newer than
+                    // its last backup forever, re-raising the backup popup.
+                    updatedAt = previous?.updatedAt ?: now,
+                    completedAt =
+                        if (isManualBoard && fundingConfirmed) {
+                            previous?.completedAt ?: now
+                        } else {
+                            null
+                        },
                     onchainTxids =
                         listOfNotNull(fundingTxid.takeIf { it.length == 64 })
                             .ifEmpty { fundingTxids.map { it.lowercase(Locale.US) }.filter { it.length == 64 } },
-                    outputVtxoIds = boardVtxoIds,
-                    boardTxid = boardTxid?.takeIf { it.length == 64 },
-                    fundingConfirmations = confs,
-                    boardConfirmations = chainDetails?.boardConfirmations,
+                    outputVtxoIds = if (isManualBoard) emptyList() else boardVtxoIds,
+                    boardTxid =
+                        if (isManualBoard) null else boardTxid?.takeIf { it.length == 64 },
+                    fundingConfirmations =
+                        if (chainDetails?.fundingTxid?.equals(utxo.txid, ignoreCase = true) == true) {
+                            chainDetails.fundingConfirmations
+                        } else if (utxo.txid.isBlank()) {
+                            // Synthetic row with no tx lookup: depth is unknown, not 0.
+                            null
+                        } else {
+                            utxo.confirmations
+                        },
+                    boardConfirmations =
+                        if (isManualBoard) null else chainDetails?.boardConfirmations,
                     requiredBoardConfirmations = requiredBoardConfirmations,
                 )
             }
@@ -12749,7 +13988,7 @@ class ArkRepository(
                 secureStorage.getArkFundingTxids(walletId).lastOrNull().orEmpty()
             }
         // Suppress every painted funding output + the recover sweep itself, not just the
-        // snapshot row — leftover recover change must never re-paint as a fresh deposit.
+        // snapshot row - leftover recover change must never re-paint as a fresh deposit.
         val suppressTxids =
             (
                 paintedUtxos.map { it.txid } +
@@ -12821,7 +14060,7 @@ class ArkRepository(
         /** Counterparty addresses (lowercase) that must never be treated as ours. */
         excludeAddresses: Set<String> = emptySet(),
     ): ArkDepositChainDetails? {
-        // Live pending boards only — historical board txids resurrect already-boarded funding.
+        // Live pending boards only - historical board txids resurrect already-boarded funding.
         val liveBoardTxids =
             pendingBoards
                 .map { it.txid.trim().lowercase() }
@@ -12862,7 +14101,7 @@ class ArkRepository(
             }
         }
 
-        // Reuse UTXOs already listed this refresh — avoid a second address crawl.
+        // Reuse UTXOs already listed this refresh - avoid a second address crawl.
         if (knownUtxos.isNotEmpty()) {
             val best =
                 knownUtxos.minByOrNull {
@@ -12911,7 +14150,7 @@ class ArkRepository(
         fetchEsploraJson("tx/$txid") as? org.json.JSONObject
 
     /**
-     * Tri-state tx lookup for fund-recovery decisions: success(null) means the
+     * Tri-state tx lookup for fund-recovery decisions - success(null) means the
      * provider definitively does not know the tx; failure means we could not
      * verify (offline, relay down, provider error). Callers must fail closed on
      * failure instead of treating it as "not broadcast".
@@ -12931,7 +14170,7 @@ class ArkRepository(
                     response.code == 404 -> null
                     !response.isSuccessful -> error("Esplora HTTP ${response.code}")
                     else -> {
-                        val raw = response.body?.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES)?.takeIf { it.isNotBlank() }
+                        val raw = response.body.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES).takeIf { it.isNotBlank() }
                             ?: return@use null
                         org.json.JSONObject(raw)
                     }
@@ -12945,12 +14184,23 @@ class ArkRepository(
         vout: Int,
     ): org.json.JSONObject? = fetchEsploraJson("tx/$txid/outspend/$vout") as? org.json.JSONObject
 
-    private fun fetchEsploraAddressUtxos(address: String): List<org.json.JSONObject> {
+    private fun fetchEsploraAddressUtxos(
+        address: String,
+        force: Boolean = false,
+    ): List<org.json.JSONObject> {
         val key = address.trim()
         if (key.isEmpty()) return emptyList()
         val now = System.currentTimeMillis()
-        esploraUtxoCache[key]?.let { cached ->
-            if (now - cached.fetchedAtMs <= ESPLORA_UTXO_CACHE_MS) return cached.utxos
+        if (!force) {
+            esploraUtxoCache[key]?.let { cached ->
+                val ttl =
+                    if (cached.utxos.isEmpty()) {
+                        ESPLORA_EMPTY_UTXO_CACHE_MS
+                    } else {
+                        ESPLORA_UTXO_CACHE_MS
+                    }
+                if (now - cached.fetchedAtMs <= ttl) return cached.utxos
+            }
         }
         val array =
             fetchEsploraJson("address/$key/utxo") as? org.json.JSONArray ?: return emptyList()
@@ -13005,7 +14255,7 @@ class ArkRepository(
                     .build()
             esploraHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("Esplora HTTP ${response.code}")
-                val raw = response.body?.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES).orEmpty()
+                val raw = response.body.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES).orEmpty()
                 if (raw.isBlank()) return@use emptyList()
                 val array = org.json.JSONArray(raw)
                 List(array.length()) { index -> array.optJSONObject(index) }.filterNotNull()
@@ -13013,12 +14263,88 @@ class ArkRepository(
         }
     }
 
+    /** Last off-lock Esplora deposit-UTXO list for [walletId] (cached state fallback). */
+    private fun currentOnchainUtxoSnapshot(walletId: String): List<ArkOnchainUtxo> {
+        if (onchainUtxoSnapshotWalletId == walletId) return onchainUtxoSnapshot
+        val state = _arkState.value
+        return if (state.walletId == walletId) state.onchainUtxos else emptyList()
+    }
+
+    /**
+     * Start an Esplora deposit crawl outside the Ark session lock. The result is
+     * applied by a short local repaint; callers never wait for the network here.
+     * Keyed by wallet id so a switch cannot paint another wallet's UTXOs.
+     */
+    private fun scheduleOnchainUtxoRefresh(
+        walletId: String,
+        tipHeight: Int?,
+        extraAddresses: List<String>,
+        allowTxHistoryFallback: Boolean,
+        excludeAddresses: Set<String>,
+    ) {
+        if (walletId.isBlank()) return
+        if (onchainUtxoRefreshInFlight) return
+        val now = System.currentTimeMillis()
+        if (onchainUtxoSnapshotWalletId == walletId &&
+            now - onchainUtxoSnapshotAtMs < ESPLORA_UTXO_CACHE_MS
+        ) {
+            return
+        }
+        onchainUtxoRefreshInFlight = true
+        onchainUtxoRefreshJob?.cancel()
+        onchainUtxoRefreshJob =
+            eventScope.launch(Dispatchers.IO) {
+                val startedAt = System.nanoTime()
+                try {
+                    val list =
+                        listArkOnchainUtxos(
+                            walletId = walletId,
+                            tipHeight = tipHeight,
+                            extraAddresses = extraAddresses,
+                            allowTxHistoryFallback = allowTxHistoryFallback,
+                            excludeAddresses = excludeAddresses,
+                        )
+                    // A wallet switch while the crawl was in flight must not
+                    // replace the new wallet's snapshot.
+                    if (secureStorage.getActiveWalletId() != walletId) return@launch
+                    onchainUtxoSnapshot = list
+                    onchainUtxoSnapshotWalletId = walletId
+                    onchainUtxoSnapshotAtMs = System.currentTimeMillis()
+                    SecureLog.d(
+                        TAG,
+                        "Ark deposit UTXO crawl (${list.size}) took " +
+                            "${(System.nanoTime() - startedAt) / 1_000_000}ms",
+                    )
+                    // Apply with a short local repaint; the crawl already finished.
+                    withArkContext {
+                        mutex.withLock {
+                            if (_loadedWalletId.value == walletId &&
+                                wallet != null &&
+                                !sessionRetiring
+                            ) {
+                                refreshStateLocked(sync = false, attemptBoard = false)
+                            }
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Back off for one cache window instead of hammering a dead provider.
+                    onchainUtxoSnapshotAtMs = System.currentTimeMillis()
+                    SecureLog.w(TAG, "Ark on-chain UTXO background refresh failed - ${publicError(e)}")
+                } finally {
+                    onchainUtxoRefreshInFlight = false
+                }
+            }
+    }
+
     /**
      * Esplora UTXOs across remembered Bark deposit addresses.
      * Includes **0-conf / mempool** outputs via `/utxo`. Falls back to address tx history only
      * when `/utxo` is empty and Bark/previous state already shows on-chain funds (slow path).
+     * Call only outside the Ark session lock.
      */
-    private fun listArkOnchainUtxosLocked(
+    private suspend fun listArkOnchainUtxos(
         walletId: String,
         tipHeight: Int?,
         extraAddresses: List<String> = emptyList(),
@@ -13036,25 +14362,45 @@ class ArkRepository(
                 .filter { it.lowercase(Locale.US) !in excludeAddresses }
                 .distinct()
         if (addresses.isEmpty()) return emptyList()
-        return addresses
-            .flatMap { address ->
-                val fromUtxoEndpoint =
-                    fetchEsploraAddressUtxos(address).mapNotNull { utxo ->
-                        parseEsploraUtxoJson(utxo, address, tipHeight)
+        // The live deposit address and addresses holding known outputs bypass the
+        // empty-result cache so a new deposit/spend is seen promptly. Everything
+        // else (old, already-empty addresses) is reused for a few minutes.
+        val forced =
+            (
+                extraAddresses +
+                    listOfNotNull(secureStorage.getArkOnchainDepositAddress(walletId))
+            ).map { it.trim().lowercase(Locale.US) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        return coroutineScope {
+            val permits = Semaphore(ARK_ONCHAIN_UTXO_CONCURRENCY)
+            addresses
+                .map { address ->
+                    async(Dispatchers.IO) {
+                        permits.withPermit {
+                            val force = address.lowercase(Locale.US) in forced
+                            val fromUtxoEndpoint =
+                                fetchEsploraAddressUtxos(address, force = force).mapNotNull { utxo ->
+                                    parseEsploraUtxoJson(utxo, address, tipHeight)
+                                }
+                            if (fromUtxoEndpoint.isNotEmpty() || !allowTxHistoryFallback) {
+                                fromUtxoEndpoint
+                            } else {
+                                // Slow path - /txs + outspend only when /utxo is empty but funds are expected.
+                                fetchEsploraAddressUnspentFromTxs(address, tipHeight)
+                            }
+                        }
                     }
-                if (fromUtxoEndpoint.isNotEmpty() || !allowTxHistoryFallback) {
-                    fromUtxoEndpoint
-                } else {
-                    // Slow path: /txs + outspend only when /utxo is empty but funds are expected.
-                    fetchEsploraAddressUnspentFromTxs(address, tipHeight)
                 }
-            }
-            .distinctBy { it.outpoint }
-            .sortedWith(
-                // Pending (0-conf) first so new deposits are obvious.
-                compareBy<ArkOnchainUtxo> { it.isConfirmed }
-                    .thenByDescending { it.amountSats },
-            )
+                .awaitAll()
+                .flatten()
+                .distinctBy { it.outpoint }
+                .sortedWith(
+                    // Pending (0-conf) first so new deposits are obvious.
+                    compareBy<ArkOnchainUtxo> { it.isConfirmed }
+                        .thenByDescending { it.amountSats },
+                )
+        }
     }
 
     private fun parseEsploraUtxoJson(
@@ -13087,7 +14433,7 @@ class ArkRepository(
         address: String,
         tipHeight: Int?,
     ): List<ArkOnchainUtxo> {
-        // Cap history + outspend fan-out — full address history is too slow over Tor/clearnet.
+        // Cap history + outspend fan-out - full address history is too slow over Tor/clearnet.
         val txs = fetchEsploraAddressTransactions(address).take(ESPLORA_TX_HISTORY_FALLBACK_LIMIT)
         return txs.flatMap { tx ->
             val txid = tx.optString("txid").trim().lowercase(Locale.US)
@@ -13145,7 +14491,7 @@ class ArkRepository(
                     .build()
             esploraHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null
-                val raw = response.body?.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES)?.takeIf { it.isNotBlank() } ?: return@use null
+                val raw = response.body.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES).takeIf { it.isNotBlank() } ?: return@use null
                 when (raw.firstOrNull()) {
                     '{' -> org.json.JSONObject(raw)
                     '[' -> org.json.JSONArray(raw)
@@ -13350,7 +14696,7 @@ class ArkRepository(
             harvestStringArray("output_vtxo_ids", outputIds)
             harvestStringArray("outputVtxoIds", outputIds)
             fun harvestAddress(key: String) {
-                val v = obj.optString(key)?.trim()?.takeIf { it.isNotBlank() } ?: return
+                val v = obj.optString(key).trim().takeIf { it.isNotBlank() } ?: return
                 if (looksLikeUsableAddressField(v)) addresses.add(v)
             }
             listOf(
@@ -13405,7 +14751,7 @@ class ArkRepository(
     private suspend fun listLiveVtxos(w: Wallet): List<Vtxo> {
         // w.vtxos() returns every tracked VTXO, including Spent/Exited ones the
         // mailbox recovery re-imports. Only Spendable + Locked (in-round/in-exit)
-        // are live — anything else (e.g. pre-refresh outputs after a rescan) must
+        // are live - anything else (e.g. pre-refresh outputs after a rescan) must
         // never paint or count toward the balance. Same filter as the fallback
         // below and the refresh-target queries.
         fun isLive(vtxo: Vtxo): Boolean =
@@ -13479,7 +14825,7 @@ class ArkRepository(
                             lastExitFeeRateSatPerVb.takeIf { it > 0L }
                                 ?: ArkUnilateralExitPolicy.PROGRESS_EXIT_FEE_RATE_SAT_VB,
                     )
-                // No dust padding here either: the message must quote the fee the
+                // No dust padding here either - the message must quote the fee the
                 // gate enforces, otherwise it overstates the top-up by 330 sats.
                 val requiredFunds = estimatedFee
                 if (requiredFunds != null) {
@@ -13507,7 +14853,7 @@ class ArkRepository(
     /**
      * Caller must hold [mutex] OR guarantee the wallet cannot be unloaded
      * concurrently (maintenance/progress snapshot paths). Reads [onchainWallet]
-     * directly to avoid nested [mutex] deadlock — never take [mutex] in here.
+     * directly to avoid nested [mutex] deadlock - never take [mutex] in here.
      */
     private suspend fun resolveExitProgressFeeRateSatPerVbLocked(
         requestedFeeRateSatPerVb: Long = ArkUnilateralExitPolicy.DEFAULT_EXIT_FEE_RATE_SAT_VB,
@@ -13541,7 +14887,7 @@ class ArkRepository(
     /**
      * Resolve the live exit CPFP fee rate (same source the start/progress path
      * spends at) and publish it so review dialogs price at the current network
-     * rate instead of the last-resolved — or flat fallback — value.
+     * rate instead of the last-resolved - or flat fallback - value.
      */
     suspend fun refreshExitFeeRate() =
         withArkContext withContext@{
@@ -13575,7 +14921,7 @@ class ArkRepository(
             if (ids.isNotEmpty()) {
                 runCatching {
                     w.lockVtxos(ids, VtxoLockHolder.Action(ArkUnilateralExitPolicy.EXIT_LOCK_HOLDER_ID))
-                }.onFailure { SecureLog.w(TAG, "Ark exit relock failed: ${publicError(it)}") }
+                }.onFailure { SecureLog.w(TAG, "Ark exit relock failed - ${publicError(it)}") }
             }
             unlockTerminalExitLocksLocked(w, exits)
         } finally {
@@ -13602,10 +14948,14 @@ class ArkRepository(
                 }
             }.getOrNull() ?: return
         val staleIds =
-            ArkUnilateralExitPolicy.terminalOrphanExitLockIds(
+            ArkUnilateralExitPolicy.orphanExitLockIds(
                 lockedExitIds = lockedExitIds,
                 exitStates = exitStates,
                 activeExitIds = activeIds,
+                // Callers hold the exit-operation mutex and just re-read a complete
+                // exit list - a start cannot be between lock and registration, so an
+                // id with no live exit record is a lock orphaned by an aborted start.
+                includeUnknown = true,
             )
         if (staleIds.isEmpty()) return
         runCatching {
@@ -13613,7 +14963,7 @@ class ArkRepository(
                 staleIds,
                 VtxoLockHolder.Action(ArkUnilateralExitPolicy.EXIT_LOCK_HOLDER_ID),
             )
-        }.onFailure { SecureLog.w(TAG, "Ark orphan exit unlock failed: ${publicError(it)}") }
+        }.onFailure { SecureLog.w(TAG, "Ark orphan exit unlock failed - ${publicError(it)}") }
     }
 
     companion object {
@@ -13625,15 +14975,17 @@ class ArkRepository(
 
         private const val TAG = "ArkRepository"
         /** Reserved local-only history id for BTC visible before Bark creates a board movement. */
-        /** Bark working dirs under cacheDir — reused per wallet; never Android-backed-up storage. */
+        /** Bark working dirs under filesDir - durable across cache eviction; never Android-backed-up. */
         private const val ARK_SESSION_ROOT = "ark-session"
+        /** Durable BDK on-chain wallet dirs - kept across off-chain session rebuilds. */
+        private const val ARK_ONCHAIN_ROOT = "ark-onchain"
         /** Pre-wipe safety copies of Bark session dirs (see backupSessionDirBeforeWipe). */
         private const val ARK_SESSION_BACKUP_ROOT = "ark-session-backups"
         /** Safety copies kept per wallet (mirrors the auto-backup latest + backup pair). */
         private const val SESSION_BACKUP_KEEP_COUNT = 2
         private const val SESSION_BACKUP_REASON_RESCAN = "rescan"
-        private const val SESSION_BACKUP_REASON_CORRUPT = "corrupt-db"
         private const val SESSION_BACKUP_REASON_IMPORT = "import-replace"
+        private const val SESSION_BACKUP_REASON_REBUILD = "manual-rebuild"
         /**
          * A sidecar rescan drives round participations rebuilt by a seed recovery
          * (bark 0.8.0 delegated-round recovery) until the claim lands. Bounded so a
@@ -13651,16 +15003,20 @@ class ArkRepository(
         private const val ONCHAIN_SCAN_MARKER = "ibis-onchain-initial-scanned"
         private const val TOR_BOOTSTRAP_TIMEOUT_MS = 90_000L
         private const val TOR_POST_BOOTSTRAP_DELAY_MS = 1_500L
-        // Tight preflight: ASP + Esplora probes run in parallel; dead hosts never reach Wallet.open.
+        // Tight preflight - ASP + Esplora probes run in parallel; dead hosts never reach Wallet.open.
         private const val ESPLORA_PREFLIGHT_CONNECT_SECONDS = 2L
         private const val ESPLORA_PREFLIGHT_READ_SECONDS = 2L
         private const val ESPLORA_PREFLIGHT_CALL_SECONDS = 3L
         private const val ESPLORA_DETAIL_TIMEOUT_SECONDS = 8L
         /** Reuse /utxo responses within one pull-to-refresh burst. */
         private const val ESPLORA_UTXO_CACHE_MS = 30_000L
+        /** Empty addresses are unlikely to receive again; check them far less often. */
+        private const val ESPLORA_EMPTY_UTXO_CACHE_MS = 120_000L
+        /** Bound concurrent deposit-address lookups so a 64-address crawl is not serial. */
+        private const val ARK_ONCHAIN_UTXO_CONCURRENCY = 4
         /** Cap slow /txs fallback (and its per-output outspend fan-out). */
         private const val ESPLORA_TX_HISTORY_FALLBACK_LIMIT = 8
-        /** Fallback when ArkInfo is unknown — Second ASP uses 6. */
+        /** Fallback when ArkInfo is unknown - Second ASP uses 6. */
         private const val DEFAULT_BOARD_CONFIRMATIONS = 6
         /** Only used when Bark's local BDK cache has no confirmed funds. */
         private const val RECOVER_ONCHAIN_SYNC_TIMEOUT_MS = 20_000L
@@ -13672,7 +15028,7 @@ class ArkRepository(
         private const val RECOVER_ESPLORA_VERIFY_MAX_ADDRESSES = 32
         /** Fail recover quickly when another Ark job is holding [mutex]. */
         private const val RECOVER_MUTEX_WAIT_MS = 3_000L
-        /** Balance-card spinner hard cap — native ASP hydrate must not hold it indefinitely. */
+        /** Balance-card spinner hard cap - native ASP hydrate must not hold it indefinitely. */
         private const val ARK_SYNC_SPINNER_MAX_MS = 12_000L
         /** Poll open BOLT11 receive for paid status while Receive is open. */
         private const val LIGHTNING_RECEIVE_WATCH_FAST_INTERVAL_MS = 2_000L
@@ -13681,7 +15037,7 @@ class ArkRepository(
         private const val LIGHTNING_RECEIVE_WATCH_TOTAL_MS = 300_000L
         /** Grace before clearing a persisted open-invoice marker Bark no longer lists. */
         private const val OPEN_INVOICE_MARKER_GRACE_MS = 2 * 60_000L
-        /** Quiet auto-refresh fee cap per attempt — above this, only banner / manual refresh. */
+        /** Quiet auto-refresh fee cap per attempt - above this, only banner / manual refresh. */
         private const val AUTO_REFRESH_MAX_FEE_SATS = 5_000L
         /** Cumulative auto-refresh fee budget per UTC day. */
         private const val AUTO_REFRESH_DAILY_CAP_SATS = 25_000L
@@ -13690,7 +15046,9 @@ class ArkRepository(
         /** Faster retry after a failed auto-refresh (still rate-limited). */
         private const val AUTO_REFRESH_FAILURE_RETRY_MS = 2 * 60_000L
         private const val REFRESH_SIGNAL_COOLDOWN_MS = 10 * 60_000L
-        private const val TIP_CACHE_MS = 5 * 60_000L
+        private const val TIP_CACHE_MS = 30_000L
+        /** Esplora tip cache - same order as the UI refresh tick. */
+        private const val ESPLORA_TIP_CACHE_MS = 30_000L
         /** Pre external-only path; deleted on full wipe if still present. */
         private const val LEGACY_AUTO_BACKUP_DIR = "ark_auto_backup"
         private const val AUTO_DB_BACKUP_DEBOUNCE_MS = 8_000L
@@ -13715,10 +15073,12 @@ class ArkRepository(
         /** Post-open ASP sync may be mid-native call; wait longer before dispose on import/unload. */
         private const val ARK_POST_OPEN_JOIN_TIMEOUT_MS = 30_000L
         /**
-         * Parked-handle reaper (see [ArkRepository.scheduleParkedHandlesReap]): grace
+         * Parked-handle reaper (see [ArkRepository.scheduleParkedHandlesReap]) - grace
          * before the first kill attempt so a quick switch-back reuses the session,
          * quiet window to never race an in-flight open, retry cadence while parked.
          */
+        private const val PARKED_HANDLE_WAIT_MS = 30_000L
+        private const val PRE_SEND_SYNC_TIMEOUT_MS = 10_000L
         private const val PARKED_HANDLES_REAP_GRACE_MS = 30_000L
         private const val PARKED_HANDLES_REAP_QUIET_MS = 10_000L
         /** Shorter quiet window when the parked handle belongs to a deleted wallet. */
@@ -13732,31 +15092,46 @@ class ArkRepository(
         private const val ARK_REFRESH_QUOTE_TIMEOUT_MS = 15_000L
         /** Debounce fee-quote triggers so rapid toggles do not spam FFI. */
         private const val FEE_QUOTE_DEBOUNCE_MS = 400L
-        private const val ARK_REFRESH_STATUS_POLL_MS = 10_000L
-        private const val ARK_REFRESH_INITIAL_STATUS_CHECKS = 3
         /** Bound send fee-quote FFI so review cannot spin forever on a hung ASP. */
         private const val ARK_SEND_PREVIEW_TIMEOUT_MS = 45_000L
+        /** Post-error send reconciliation only trusts outgoing rows created this recently. */
+        private const val SEND_RECONCILE_WINDOW_MS = 10 * 60_000L
         /**
-         * Bound Bark sync in refreshStateLocked: native sync can stall inside FFI
+         * Bound Bark sync in refreshStateLocked - native sync can stall inside FFI
          * and this path holds [mutex]. Generous (healthy syncs take seconds even
          * over Tor); only a genuine hang trips it.
          */
         private const val ARK_SYNC_TIMEOUT_MS = 120_000L
         /**
          * Bound the authoritative exit-fee quote. Bark syncs the on-chain wallet
-         * first, so allow longer than refresh quotes — the dialog paints the
+         * first, so allow longer than refresh quotes - the dialog paints the
          * manual estimate meanwhile.
          */
         private const val EMERGENCY_EXIT_QUOTE_TIMEOUT_MS = 45_000L
+        /**
+         * Bound the read-only remaining-exit listing. It is local and cheap, but
+         * this path holds [mutex] while the FFI call runs, so a hung native call
+         * must not wedge the wallet.
+         */
+        private const val REMAINING_EXIT_TX_TIMEOUT_MS = 15_000L
+        /**
+         * Bound presigning. Each child signs against the onchain wallet, so a large
+         * selection of deep chains can take a while - but a hung native call must
+         * not wedge the wallet.
+         */
+        private const val PRESIGN_EXIT_TIMEOUT_MS = 90_000L
+        /** Marker key/version of the exported presigned-exit plan document. */
+        private const val PLAN_FORMAT = "format"
+        private const val PLAN_FORMAT_VALUE = "ibis-ark-presigned-exit"
         /** Min gap between forced re-opens when a seed wallet is running off-chain-only. */
-        private const val ONCHAIN_REOPEN_DEBOUNCE_MS = 2 * 60_000L
+        private const val ONCHAIN_REOPEN_DEBOUNCE_MS = 10 * 60_000L
         /** Min gap between on-chain-unavailable snackbars. */
         private const val ONCHAIN_UNAVAILABLE_COOLDOWN_MS = 10 * 60_000L
         /** Max newAddress() replays to re-reveal prior-session deposit addresses. */
         private const val ONCHAIN_REVEAL_CATCHUP_MAX = 64
         /** Blind board attempts (Esplora sees funds, Bark doesn't) before alerting. */
         private const val ONCHAIN_BLIND_BOARD_ATTEMPTS_ALERT = 3
-        /** Failed-send tombstone lifetime — long enough for Bark ghosts to settle/drop. */
+        /** Failed-send tombstone lifetime - long enough for Bark ghosts to settle/drop. */
         private const val FAILED_SEND_TOMBSTONE_TTL_MS = 30 * 60_000L
         /** Max tombstones kept (per process; purged oldest-first). */
         private const val MAX_FAILED_SEND_TOMBSTONES = 20
@@ -13781,7 +15156,7 @@ class ArkRepository(
         /**
          * Highest revealed VTXO key index at or below [maxIndex] among [known]
          * addresses, or -1 when none match. [peek] maps key index to address
-         * (Bark peekAddress: pure derivation, no storage). Indices are dense from
+         * (Bark peekAddress - pure derivation, no storage). Indices are dense from
          * zero (the mint counter only advances), so every revealed index at or
          * below the highest hit is covered by re-minting up to it.
          */        internal suspend fun planVtxoKeyRestore(
@@ -13837,10 +15212,15 @@ class ArkRepository(
             return bound.equals(cached, ignoreCase = true)
         }
 
-        /** A full on-chain history scan is required until its success marker exists. */
+        /**
+         * Only a brand-new on-chain DB needs the full history scan. An existing DB
+         * (including one left by an interrupted scan) must not re-run it on every
+         * open - that repeated inside the NonCancellable open path and produced
+         * multi-minute stalls. A manual rescan can be added for the interrupted case.
+         */
         internal fun shouldRunOnchainInitialScan(
             scanMarkerExists: Boolean,
-            onchainDirHasFiles: Boolean,
-        ): Boolean = !scanMarkerExists || !onchainDirHasFiles
+            onchainDbExists: Boolean,
+        ): Boolean = !onchainDbExists
     }
 }

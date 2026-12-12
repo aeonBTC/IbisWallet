@@ -1,5 +1,6 @@
 package github.aeonbtc.ibiswallet.nfc
 
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -95,7 +96,7 @@ object NfcRuntimeStatus {
     private fun scheduleReaderReset(delayMs: Long) {
         readerResetJob =
             scope.launch {
-                delay(delayMs)
+                delay(delayMs.milliseconds)
                 if (_readerState.value != NfcReaderUiState.Inactive) {
                     _readerState.value = NfcReaderUiState.Ready
                 }
@@ -105,7 +106,7 @@ object NfcRuntimeStatus {
     private fun scheduleShareReset() {
         shareResetJob =
             scope.launch {
-                delay(TAP_STATUS_MS)
+                delay(TAP_STATUS_MS.milliseconds)
                 if (_shareState.value != NfcShareUiState.Inactive) {
                     _shareState.value = NfcShareUiState.Ready
                 }

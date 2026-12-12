@@ -1,6 +1,7 @@
 package github.aeonbtc.ibiswallet.data.lightning
 
 import android.util.Base64
+import github.aeonbtc.ibiswallet.util.hmacSha256
 import org.bitcoinj.crypto.ECKey
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -213,15 +214,6 @@ object Nip44 {
         return result
     }
 
-    private fun hmacSha256(
-        key: ByteArray,
-        message: ByteArray,
-    ): ByteArray {
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key, "HmacSHA256"))
-        return mac.doFinal(message)
-    }
-
     private fun constantTimeEquals(
         a: ByteArray,
         b: ByteArray,
@@ -240,14 +232,6 @@ object Nip44 {
             bytes.size > 32 -> bytes.copyOfRange(bytes.size - 32, bytes.size)
             else -> ByteArray(32 - bytes.size) + bytes
         }
-
-    private fun hexToBytes(hex: String): ByteArray {
-        val clean = hex.removePrefix("0x")
-        require(clean.length % 2 == 0)
-        return ByteArray(clean.length / 2) { i ->
-            clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
-        }
-    }
 
     /** ChaCha20 (RFC 8439) stream cipher, counter starts at 0. */
     private fun chacha20(

@@ -3,7 +3,7 @@ package github.aeonbtc.ibiswallet.data.repository
 import android.content.Context
 import breez_sdk_spark.AssetFilter
 import breez_sdk_spark.BreezSdk
-import breez_sdk_spark.CheckUnilateralExitRequest
+import breez_sdk_spark.CheckRecoverFundsRequest
 import breez_sdk_spark.ClaimDepositRequest
 import breez_sdk_spark.ConnectRequest
 import breez_sdk_spark.CpfpFundingKind
@@ -23,6 +23,7 @@ import breez_sdk_spark.ListUnclaimedDepositsRequest
 import breez_sdk_spark.LnurlPayRequest
 import breez_sdk_spark.LnurlPayRequestDetails
 import breez_sdk_spark.MaxFee
+import breez_sdk_spark.MaxOnchainFee
 import breez_sdk_spark.Network
 import breez_sdk_spark.OnchainConfirmationSpeed
 import breez_sdk_spark.Payment
@@ -34,10 +35,17 @@ import breez_sdk_spark.PrepareLnurlPayRequest
 import breez_sdk_spark.PrepareLnurlPayResponse
 import breez_sdk_spark.PrepareSendPaymentRequest
 import breez_sdk_spark.PrepareSendPaymentResponse
-import breez_sdk_spark.PrepareUnilateralExitRequest
-import breez_sdk_spark.PrepareUnilateralExitResponse
+import breez_sdk_spark.PrepareRecoverFundsRequest
+import breez_sdk_spark.PrepareRecoverFundsResponse
 import breez_sdk_spark.ReceivePaymentMethod
 import breez_sdk_spark.ReceivePaymentRequest
+import breez_sdk_spark.RecoverFundsLeaf
+import breez_sdk_spark.RecoverFundsRequest
+import breez_sdk_spark.RecoverFundsResponse
+import breez_sdk_spark.RecoveryMethod
+import breez_sdk_spark.RecoveryTransaction
+import breez_sdk_spark.RecoveryTxKind
+import breez_sdk_spark.RecoveryVerdict
 import breez_sdk_spark.SdkEvent
 import breez_sdk_spark.SdkException
 import breez_sdk_spark.Seed
@@ -45,13 +53,10 @@ import breez_sdk_spark.SendOnchainSpeedFeeQuote
 import breez_sdk_spark.SendPaymentMethod
 import breez_sdk_spark.SendPaymentOptions
 import breez_sdk_spark.SendPaymentRequest
+import breez_sdk_spark.SkippedLeaf
+import breez_sdk_spark.SkippedLeafReason
+import breez_sdk_spark.SyncError
 import breez_sdk_spark.SyncWalletRequest
-import breez_sdk_spark.UnilateralExitLeaf
-import breez_sdk_spark.UnilateralExitRequest
-import breez_sdk_spark.UnilateralExitResponse
-import breez_sdk_spark.UnilateralExitTransaction
-import breez_sdk_spark.UnilateralExitTxKind
-import breez_sdk_spark.UnilateralExitVerdict
 import breez_sdk_spark.UpdateUserSettingsRequest
 import breez_sdk_spark.connect
 import breez_sdk_spark.defaultConfig
@@ -66,11 +71,14 @@ import github.aeonbtc.ibiswallet.data.model.SparkEvent
 import github.aeonbtc.ibiswallet.data.model.SparkExitBranchFunding
 import github.aeonbtc.ibiswallet.data.model.SparkExitFlowState
 import github.aeonbtc.ibiswallet.data.model.SparkExitFundingUtxo
+import github.aeonbtc.ibiswallet.data.model.SparkExitLeafMethod
 import github.aeonbtc.ibiswallet.data.model.SparkExitLeafScope
 import github.aeonbtc.ibiswallet.data.model.SparkExitLiveUtxo
 import github.aeonbtc.ibiswallet.data.model.SparkExitQuote
 import github.aeonbtc.ibiswallet.data.model.SparkExitQuotedLeaf
 import github.aeonbtc.ibiswallet.data.model.SparkExitRedoReason
+import github.aeonbtc.ibiswallet.data.model.SparkExitSkipReason
+import github.aeonbtc.ibiswallet.data.model.SparkExitSkippedLeaf
 import github.aeonbtc.ibiswallet.data.model.SparkExitTx
 import github.aeonbtc.ibiswallet.data.model.SparkExitTxKind
 import github.aeonbtc.ibiswallet.data.model.SparkExitTxStatus
@@ -94,11 +102,14 @@ import github.aeonbtc.ibiswallet.util.SecureLog
 import github.aeonbtc.ibiswallet.util.SparkServiceErrors
 import github.aeonbtc.ibiswallet.util.normalizeSparkAddressLabelRef
 import github.aeonbtc.ibiswallet.util.stripSparkPaymentRequest
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -174,7 +185,7 @@ class SparkRepository(
     private val mutex = Mutex()
     private val reconnectMutex = Mutex()
 
-    // Never replaced (even on wallet detach): swapping the mutex would let an
+    // Never replaced (even on wallet detach) - swapping the mutex would let an
     // in-flight refresh for the old wallet run concurrently with the new one.
     private val refreshMutex = Mutex()
     // Serializes prepare→send pairs so two concurrent withdrawals/sends cannot
@@ -185,10 +196,15 @@ class SparkRepository(
     private val exitMutex = Mutex()
     private val eventScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var sdk: BreezSdk? = null
+    // In-flight SDK wallet sync. A sync that outlived its wait budget is still
+    // running (see [runSdkSync]); the next refresh joins it instead of stacking
+    // another sync behind the SDK's sync coordinator.
+    private var sdkSyncJob: Deferred<Result<Unit>>? = null
+    private var sdkSyncJobSdk: BreezSdk? = null
     private var listenerId: String? = null
     private var preparedSend: PreparedSparkSend? = null
     private var preparedSendWalletId: String? = null
-    private var preparedExitQuote: PrepareUnilateralExitResponse? = null
+    private var preparedExitQuote: PrepareRecoverFundsResponse? = null
     // UI copy of the quote the user reviewed. Captured before Building so the
     // built set keeps the reviewed fee rate, destination, and funding splits
     // (reading them back from _exitFlow after it flips to Building loses them).
@@ -200,7 +216,7 @@ class SparkRepository(
     /**
      * Monotonic generation of [_exitFlow] writes. A slow `check` must never
      * apply (or persist) a stale result over a newer build/rebuild/quote that
-     * landed while it was reading the chain — it drops its result instead.
+     * landed while it was reading the chain - it drops its result instead.
      * Every exit transition (including wallet-switch resets) goes through
      * [setExitFlow] so nothing can bypass the guard.
      */
@@ -228,7 +244,7 @@ class SparkRepository(
      * Monotonic load request counter. A rapid A→B→A switch can leave two
      * `connect()` calls in flight (the switch join times out after 2s and the
      * loser proceeds anyway); the loser must never publish last-writer-wins
-     * over the newer request — it disconnects its SDK and yields instead.
+     * over the newer request - it disconnects its SDK and yields instead.
      */
     private val loadGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -263,7 +279,7 @@ class SparkRepository(
             refreshState(refreshMode)
             return@withContext
         }
-        // Await (bounded 15s) before opening the new wallet's DB: the old SDK
+        // Await (bounded 15s) before opening the new wallet's DB - the old SDK
         // may still hold the SQLite lock on filesDir/spark/<id>, and a
         // background fire-and-forget disconnect races the connect.
         sdkToDisconnect?.awaitDisconnect()
@@ -288,9 +304,9 @@ class SparkRepository(
                 }
                 val handle = mutex.withLock { softDetachSdkLocked(markDisconnected = false) }
                 handle?.awaitDisconnect()
-                // Same-generation reconnect: not a new load request, so the
+                // Same-generation reconnect - not a new load request, so the
                 // switch guard must not treat it as stale if a load lands
-                // concurrently — the load bumps the generation and wins.
+                // concurrently - the load bumps the generation and wins.
                 val generation = loadGeneration.get()
                 val connectedSdk = connectWalletLocked(walletId, showConnectingStatus = false, generation = generation)
                 reconnected = true
@@ -323,7 +339,7 @@ class SparkRepository(
         _isConnecting.value = false
         _sendState.value = SparkSendState.Idle
         _receiveState.value = SparkReceiveState.Idle
-        // Exit state is per-wallet: a stale InProgress from the previous
+        // Exit state is per-wallet - a stale InProgress from the previous
         // wallet must never paint (or build) on the next one. The persisted
         // tx set survives per wallet id, so restoreSparkExit() repaints it.
         preparedExitQuote = null
@@ -331,7 +347,7 @@ class SparkRepository(
         preparedExitFundingWeight = null
         setExitFlow(SparkExitFlowState.Idle)
         _isExitBackupStale.value = false
-        // In-memory only: the SecureStorage pending invoice survives so the
+        // In-memory only - the SecureStorage pending invoice survives so the
         // Receive screen can repaint it when this wallet is loaded again.
         _pendingLnInvoice.value = null
         // Keep last-known balance/history offline (cache), same as L1 local DB paint.
@@ -383,7 +399,7 @@ class SparkRepository(
             isMature = false,
             timestamp = System.currentTimeMillis(),
             address = address,
-            // Sole caller is the L1→Spark swap execute path: the deposit is a
+            // Sole caller is the L1→Spark swap execute path - the deposit is a
             // center-Swap peg from birth, before any L1 link exists to prove it.
             isSwapDeposit = true,
         )
@@ -422,7 +438,7 @@ class SparkRepository(
     }
 
     /**
-     * Manual refresh (pull-to-refresh): returns true on success, false when the
+     * Manual refresh (pull-to-refresh) - returns true on success, false when the
      * sync failed. A failed manual refresh attempts one SDK reconnect so a
      * dead socket heals without waiting for 3 heartbeat misses.
      */
@@ -430,14 +446,20 @@ class SparkRepository(
         refreshState(SparkSyncPolicy.modeForManualRefresh(), allowReconnectOnFailure = true)
 
     /**
-     * Heartbeat probe: returns true only when the wallet actually synced.
+     * Heartbeat probe - returns true only when the wallet actually synced.
      * Failures return false (never throw) so the ViewModel can count
      * consecutive misses and reconnect. Previously this always returned
      * normally even on error, so dead sockets never healed.
      */
     suspend fun refreshStateForHeartbeat(): Boolean = refreshState(SparkSyncPolicy.modeForHeartbeat())
 
-    private suspend fun refreshFromEvent(): Boolean = refreshState(SparkRefreshMode.ReadCached)
+    /**
+     * Cache-only refresh driven by an SDK event. [synced] marks the SDK's
+     * `Synced` event: the wallet sync step completed, so a stale-balance
+     * warning left by an earlier failed sync is dropped.
+     */
+    private suspend fun refreshFromEvent(synced: Boolean = false): Boolean =
+        refreshState(SparkRefreshMode.ReadCached, clearSyncError = synced)
 
     suspend fun receive(
         kind: SparkReceiveKind,
@@ -461,7 +483,7 @@ class SparkRepository(
                 }
             } else {
                 // Negative amounts would wrap via toULong()/BigInteger into a huge
-                // invoice instead of failing — reject locally before touching SDK.
+                // invoice instead of failing - reject locally before touching SDK.
                 if (amountSats != null && amountSats <= 0L) {
                     _receiveState.value = SparkReceiveState.Error("Invalid amount")
                     return@withContext
@@ -510,6 +532,11 @@ class SparkRepository(
                                 paymentHash = null,
                                 // External Spark recipient identity; null = this wallet.
                                 receiverIdentityPublicKey = null,
+                                // SDK-generated preimage, as before 0.28. A
+                                // user-supplied preimage lets the SSP settle
+                                // without this wallet and drops the Spark
+                                // address from the invoice, so it stays null.
+                                preimage = null,
                             )
                         },
                     ),
@@ -527,7 +554,7 @@ class SparkRepository(
                     val pending =
                         SparkPendingLnInvoice(
                             paymentRequest = paymentRequest,
-                            amountSats = amountSats?.takeIf { it > 0L },
+                            amountSats = amountSats,
                             description = description,
                             createdAtMs = System.currentTimeMillis(),
                         )
@@ -560,7 +587,7 @@ class SparkRepository(
     ) = withContext(Dispatchers.IO) {
         _sendState.value = SparkSendState.Preparing
         try {
-            // Serialize with send paths: concurrent prepares must not overwrite
+            // Serialize with send paths - concurrent prepares must not overwrite
             // each other's prepared payment (A prepares, B overwrites, A sends B's).
             val preview = sendMutex.withLock {
                 prepareSendPreviewInternal(
@@ -628,7 +655,7 @@ class SparkRepository(
             // Token sends settle off-chain on Spark; there are no on-chain fee
             // speed quotes for them (fee is quoted in token base units).
             if (!tokenIdentifier.isNullOrBlank()) return@withContext emptyList()
-            // `spark:` URIs carry amount/label outside the address — the SDK
+            // `spark:` URIs carry amount/label outside the address - the SDK
             // only parses the bare address/invoice.
             val normalizedRequest = stripSparkPaymentRequest(paymentRequest.trim())
             if (normalizedRequest.isEmpty() || amountSats <= 0L) return@withContext emptyList()
@@ -659,14 +686,14 @@ class SparkRepository(
             lookup.cached?.let { return@withContext it }
             val deferred = lookup.deferred ?: return@withContext emptyList()
             if (!lookup.isOwner) {
-                // Bounded wait: a hung owner (SDK stall) must not park
-                // coalesced callers forever — cache TTL doesn't unblock waiters.
-                return@withContext withTimeout(SPARK_FEE_QUOTE_TIMEOUT_MS) { deferred.await() }
+                // Bounded wait - a hung owner (SDK stall) must not park
+                // coalesced callers forever - cache TTL doesn't unblock waiters.
+                return@withContext withTimeout(SPARK_FEE_QUOTE_TIMEOUT_MS.milliseconds) { deferred.await() }
             }
 
             try {
                 val response =
-                    withTimeout(SPARK_FEE_QUOTE_TIMEOUT_MS) {
+                    withTimeout(SPARK_FEE_QUOTE_TIMEOUT_MS.milliseconds) {
                         sdkOrThrow().prepareSendPayment(
                             PrepareSendPaymentRequest(
                                 paymentRequest = PaymentRequest.Input(normalizedRequest),
@@ -719,7 +746,7 @@ class SparkRepository(
                 halfHourFee = fees.halfHourFee.toDouble(),
                 hourFee = fees.hourFee.toDouble(),
                 minimumFee = fees.minimumFee.toDouble(),
-                // Provenance: these come from the Spark SDK operator feed,
+                // Provenance - these come from the Spark SDK operator feed,
                 // not mempool.space (Tor/clearnet routing is the SDK's).
                 source = FeeEstimateSource.SPARK_SERVICE,
             )
@@ -730,11 +757,11 @@ class SparkRepository(
     // The SDK builds and signs the transaction set; broadcasting stays manual
     // (tree-tx + CPFP pairs need package relay). Funding UTXOs always come
     // from the L1 wallet as Custom inputs (script + upper-bound weight), so
-    // no key material is ever extracted — signing runs through the BDK PSBT
+    // no key material is ever extracted - signing runs through the BDK PSBT
     // path via [signPsbt].
 
     /**
-     * Claim quote for a pending deposit: the early (instant / expedited) offer
+     * Claim quote for a pending deposit - the early (instant / expedited) offer
      * when the provider makes one, otherwise standard-claim terms so the
      * dialog can still arm a ceiling instead of hiding. Null only when neither
      * quote is internally consistent. Claiming under the mature terms on an
@@ -761,7 +788,7 @@ class SparkRepository(
      * Claims a pending deposit at the reviewed quote's fee ceiling and returns
      * what the call did (Breez 0.26+: declined claims are ordinary Deferred
      * outcomes, not errors). The ceiling is recorded on the deposit, so a
-     * Deferred claim keeps retrying automatically — callers must surface the
+     * Deferred claim keeps retrying automatically - callers must surface the
      * outcome instead of assuming success. Anything at or above the deposit
      * value is refused locally. Refreshes state in all cases.
      */
@@ -780,11 +807,11 @@ class SparkRepository(
             val outcome =
                 try {
                     sdkOrThrow()
-                        .claimDeposit(ClaimDepositRequest(txid, vout, MaxFee.Fixed(maxFeeSats.toULong())))
+                        .claimDeposit(ClaimDepositRequest(txid, vout, MaxFee(MaxOnchainFee.Fixed(maxFeeSats.toULong()))))
                         .outcome
                         .let(SparkClaimPolicy::outcomeOf)
                 } catch (e: SdkException.DepositClaimInProgress) {
-                    // Recovery-path signal, not a failure: a claim is already
+                    // Recovery-path signal, not a failure - a claim is already
                     // running (background attempt or another call). The ceiling
                     // stands and the deposit settles on its own.
                     SparkClaimOutcome.Deferred(SparkClaimDeferredReason.IN_PROGRESS)
@@ -808,17 +835,17 @@ class SparkRepository(
             // return for review) a quote belonging to another wallet.
             val generation = exitFlowGeneration.get()
             try {
-                // Sync first: exit-chain data is fetched during syncWallet, and
-                // heartbeat/loads are cached reads — quoting without a sync
+                // Sync first - exit-chain data is fetched during syncWallet, and
+                // heartbeat/loads are cached reads - quoting without a sync
                 // prices stale leaves (e.g. funds received since the last
                 // manual refresh silently missing from the quote). Single
-                // bounded attempt, no auto-reconnect cascade: a dead socket is
+                // bounded attempt, no auto-reconnect cascade - a dead socket is
                 // the heartbeat's job to heal; the error tells the user to
                 // retry once reconnected.
                 val synced =
                     refreshState(SparkRefreshMode.ExplicitSdkSync, allowReconnectOnFailure = false)
                 if (!synced) {
-                    throw IllegalStateException("Spark sync failed — reconnect and retry")
+                    throw IllegalStateException("Spark sync failed - reconnect and retry")
                 }
                 if (generation != exitFlowGeneration.get()) {
                     throw IllegalStateException("Exit state changed during quote - re-quote if needed")
@@ -842,7 +869,6 @@ class SparkRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
                 if (generation == exitFlowGeneration.get()) {
                     setExitFlow(SparkExitFlowState.Failed(e.safeMessage("Spark exit quote failed")))
                 }
@@ -863,7 +889,7 @@ class SparkRepository(
         fundingScriptHex: String?,
         fundingWeight: Long?,
     ): SparkExitQuote {
-        // Fail before the SDK prices anything: a typo'd sweep destination
+        // Fail before the SDK prices anything - a typo'd sweep destination
         // would otherwise burn the quote/build fee or strand funds.
         // Network-exact validation (mainnet vs testnet) runs at the UI
         // boundary against the loaded L1 wallet; this checksum gate catches
@@ -873,14 +899,15 @@ class SparkRepository(
         }
         val flooredRate = SparkUnilateralExitPolicy.floorFeeRateSatPerVb(feeRateSatPerVb)
         val quoted =
-            sdkOrThrow().prepareUnilateralExit(
-                PrepareUnilateralExitRequest(
+            sdkOrThrow().prepareRecoverFunds(
+                PrepareRecoverFundsRequest(
                     feeRateSatPerVbyte = flooredRate.toULong(),
                     fundingKind = exitFundingKind(fundingScriptHex, fundingWeight),
                     destination = destination,
                     selection =
                         when (leafScope) {
-                            SparkExitLeafScope.AUTO -> ExitLeafSelection.Auto
+                            SparkExitLeafScope.AUTO -> ExitLeafSelection.All
+                            SparkExitLeafScope.RECOVERABLE_ONLY -> ExitLeafSelection.RecoverableOnly
                             SparkExitLeafScope.SPECIFIC ->
                                 ExitLeafSelection.Specific(
                                     leafIds,
@@ -903,7 +930,7 @@ class SparkRepository(
                     }
                 }
                 ?: SparkUnilateralExitPolicy.P2WPKH_SIGNED_INPUT_WEIGHT
-        // Note: no flow paint here — callers (quote/rebuild) paint after
+        // Note - no flow paint here - callers (quote/rebuild) paint after
         // passing their generation guards, so a wallet switch mid-prepare
         // can never surface another wallet's quote.
         return quote
@@ -911,12 +938,12 @@ class SparkRepository(
 
     /**
      * Builds the signed exit set from the in-memory [quoteSparkExit] result.
-     * [reviewedQuote] must be the exact quote the user reviewed: the build
+     * [reviewedQuote] must be the exact quote the user reviewed - the build
      * refuses to consume a prepared response that no longer matches it (a
      * concurrent re-quote swapping the prepared state fails loudly instead of
      * signing a non-reviewed set). [liveUtxos] is the current L1 wallet view
      * used to reject stale funding (spent/frozen/unconfirmed) before the SDK
-     * sees it. Throws when the quote expired (e.g. process death) — callers
+     * sees it. Throws when the quote expired (e.g. process death) - callers
      * re-quote from persisted params and retry.
      */
     suspend fun buildSparkExit(
@@ -928,7 +955,7 @@ class SparkRepository(
         withContext(Dispatchers.IO) {
             setExitFlow(SparkExitFlowState.Building)
             // A wallet switch/unload mid-build must neither persist for nor
-            // paint another wallet: the signer already refuses cross-wallet
+            // paint another wallet - the signer already refuses cross-wallet
             // signatures, and this guard drops the whole result.
             val generation = exitFlowGeneration.get()
             try {
@@ -946,26 +973,15 @@ class SparkRepository(
                     secureStorage.saveSparkExitFunding(walletId, built.fundingInputs)
                 }
                 val inProgress =
-                    SparkExitFlowState.InProgress(
-                        txs = txs,
-                        recoverableValueSats = built.uiQuote.recoverableValueSats,
-                        totalFeeSats = built.uiQuote.totalFeeSats,
-                        feeRateSatPerVb = built.uiQuote.feeRateSatPerVb,
-                        destination = built.uiQuote.destination,
-                        leafIds = built.uiQuote.leafIds,
-                        cpfpFeeSats = built.uiQuote.cpfpFeeSats,
-                        fanoutFeeSats = built.uiQuote.fanoutFeeSats,
-                        sweepFeeSats = built.uiQuote.sweepFeeSats,
-                    )
+                    built.uiQuote.toInProgress(txs, failedCooperativeLeaves = built.response.failed.size)
                 setExitFlow(inProgress)
                 inProgress
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
                 // The prepared quote survives a failed build (it is only
                 // consumed on success), so drop back to it instead of losing
-                // the reviewed quote — the user can fix funding and retry.
+                // the reviewed quote - the user can fix funding and retry.
                 // Never repaint over a wallet switch that landed meanwhile.
                 if (generation == exitFlowGeneration.get()) {
                     val retryQuote = preparedExitUiQuote
@@ -982,7 +998,7 @@ class SparkRepository(
         }
 
     private data class BuiltSparkExit(
-        val response: UnilateralExitResponse,
+        val response: RecoverFundsResponse,
         val uiQuote: SparkExitQuote,
         val fundingInputs: List<SparkExitFundingUtxo>,
     )
@@ -991,8 +1007,8 @@ class SparkRepository(
      * SDK build step. Assumes [exitMutex] is held and pairs with the
      * [prepareExitLocked] result recorded under the same lock acquisition, so
      * a concurrent quote cannot swap the prepared response mid-build. The
-     * reviewed UI quote travels with the build explicitly — it must not be
-     * re-read from [_exitFlow] (already [SparkExitFlowState.Building]) — and
+     * reviewed UI quote travels with the build explicitly - it must not be
+     * re-read from [_exitFlow] (already [SparkExitFlowState.Building]) - and
      * must match the prepared quote, otherwise the build refuses to sign.
      */
     private suspend fun buildExitLocked(
@@ -1003,72 +1019,89 @@ class SparkRepository(
     ): BuiltSparkExit {
         val prepared =
             preparedExitQuote
-                ?: throw IllegalStateException("Exit quote expired — re-quote before building")
+                ?: throw IllegalStateException("Exit quote expired - re-quote before building")
         val uiQuote =
             preparedExitUiQuote
-                ?: throw IllegalStateException("Exit quote expired — re-quote before building")
-        // Quote→build binding: a re-quote between review and build swaps the
+                ?: throw IllegalStateException("Exit quote expired - re-quote before building")
+        // Quote→build binding - a re-quote between review and build swaps the
         // prepared response; building it would sign a non-reviewed set.
         require(SparkUnilateralExitPolicy.quotesMatch(reviewedQuote, uiQuote)) {
-            "Exit quote changed since review — re-review before building"
+            "Exit quote changed since review - re-review before building"
         }
-        require(fundingInputs.isNotEmpty()) { "Exit funding UTXO required" }
-        // Live-wallet re-validation: the picker snapshot can go stale (funding
-        // spent, frozen, or reorged out). Fail here with the conflicting
-        // outpoint named instead of inside the SDK signer.
-        SparkUnilateralExitPolicy.validateFundingAgainstLive(fundingInputs, liveUtxos)?.let {
-            throw IllegalArgumentException(it)
-        }
-        // Repository build gate (mirrors the quote-card gate): the reviewed
-        // quote determines the funding mode, so an underfunded selection can
-        // never reach the SDK even if the UI check is bypassed.
-        require(
-            SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
-                quote = uiQuote,
-                selectedCount = fundingInputs.size,
-                selectedTotalSats = fundingInputs.sumOf { it.valueSats },
-            ),
-        ) { "Selected funding does not cover the quoted exit fee" }
-        // Placeholder-quote guard: the initial quote is priced with a P2WPKH
-        // weight when no funding is selected yet. Building it with heavier
-        // funding (e.g. P2WSH multisig) would under-price the CPFP leg.
-        // Refuse loudly so the caller re-quotes with the exact funding
-        // (rebuild path) instead of signing a stale fee.
-        val assumedWeight =
-            preparedExitFundingWeight
-                ?: SparkUnilateralExitPolicy.P2WPKH_SIGNED_INPUT_WEIGHT
-        val heaviestFunding =
-            fundingInputs.maxOf { input ->
-                input.signedInputWeight.takeIf { it > 0L }
-                    ?: SparkUnilateralExitPolicy.classifyFundingScript(input.scriptPubkeyHex)?.let { cls ->
-                        SparkUnilateralExitPolicy.signedInputWeightFor(cls)
-                    }
-                    ?: SparkUnilateralExitPolicy.P2WSH_SIGNED_INPUT_WEIGHT
+        // Cooperative-only recoveries have no CPFP child (quote.funding unset):
+        // no L1 funding is selected, validated, or signed.
+        val effectiveFunding = if (uiQuote.fundingRequired) fundingInputs else emptyList()
+        if (uiQuote.fundingRequired) {
+            require(fundingInputs.isNotEmpty()) { "Exit funding UTXO required" }
+            // Live-wallet re-validation - the picker snapshot can go stale (funding
+            // spent, frozen, or reorged out). Fail here with the conflicting
+            // outpoint named instead of inside the SDK signer.
+            SparkUnilateralExitPolicy.validateFundingAgainstLive(fundingInputs, liveUtxos)?.let {
+                throw IllegalArgumentException(it)
             }
-        require(heaviestFunding <= assumedWeight) {
-            "Funding exceeds quoted weight — rebuild with selected funding"
+            // Repository build gate (mirrors the quote-card gate) - the reviewed
+            // quote determines the funding mode, so an underfunded selection can
+            // never reach the SDK even if the UI check is bypassed.
+            require(
+                SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
+                    quote = uiQuote,
+                    selectedCount = fundingInputs.size,
+                    selectedTotalSats = fundingInputs.sumOf { it.valueSats },
+                ),
+            ) { "Selected funding does not cover the quoted exit fee" }
+            // Placeholder-quote guard - the initial quote is priced with a P2WPKH
+            // weight when no funding is selected yet. Building it with heavier
+            // funding (e.g. P2WSH multisig) would under-price the CPFP leg.
+            // Refuse loudly so the caller re-quotes with the exact funding
+            // (rebuild path) instead of signing a stale fee.
+            val assumedWeight =
+                preparedExitFundingWeight
+                    ?: SparkUnilateralExitPolicy.P2WPKH_SIGNED_INPUT_WEIGHT
+            val heaviestFunding =
+                fundingInputs.maxOf { input ->
+                    input.signedInputWeight.takeIf { it > 0L }
+                        ?: SparkUnilateralExitPolicy.classifyFundingScript(input.scriptPubkeyHex)?.let { cls ->
+                            SparkUnilateralExitPolicy.signedInputWeightFor(cls)
+                        }
+                        ?: SparkUnilateralExitPolicy.P2WSH_SIGNED_INPUT_WEIGHT
+                }
+            require(heaviestFunding <= assumedWeight) {
+                "Funding exceeds quoted weight - rebuild with selected funding"
+            }
         }
         val activeSdk = sdkOrThrow()
         val response =
-            activeSdk.unilateralExit(
-                UnilateralExitRequest(
+            activeSdk.recoverFunds(
+                RecoverFundsRequest(
                     prepared = prepared,
-                    fundingInputs = fundingInputs.map { it.toCpfpInput() },
+                    fundingInputs = effectiveFunding.map { it.toCpfpInput() },
                 ),
                 BdkBackedCpfpSigner(signPsbt),
             )
+        // Per-leaf cooperative failures do not fail the SDK call. When nothing
+        // at all was produced there is nothing to broadcast or persist - keep
+        // the prepared quote for a retry and say why.
+        if (response.transactions.isEmpty()) {
+            throw IllegalStateException(
+                if (response.failed.isNotEmpty()) {
+                    "Operators did not co-sign the recovery - retry when they are reachable"
+                } else {
+                    "Nothing left to recover - check status instead"
+                },
+            )
+        }
         preparedExitQuote = null
         preparedExitUiQuote = null
         preparedExitFundingWeight = null
         val quote = response.toSparkExitQuote(uiQuote)
-        return BuiltSparkExit(response, quote, fundingInputs)
+        return BuiltSparkExit(response, quote, effectiveFunding)
     }
 
     /**
-     * Resume / fee-bump path: re-quotes the same leaves (chain state is
+     * Resume / fee-bump path - re-quotes the same leaves (chain state is
      * re-read, confirmed steps drop out) and rebuilds the unconfirmed
      * remainder. Statuses in the returned set are freshly resolved by the SDK
-     * against the chain tip — no manual flags are preserved or needed.
+     * against the chain tip - no manual flags are preserved or needed.
      *
      * The re-quote and rebuild run under a single [exitMutex] acquisition so
      * a concurrent quote cannot swap the prepared response between them.
@@ -1089,18 +1122,18 @@ class SparkRepository(
         withContext(Dispatchers.IO) {
             val walletId = _loadedWalletId.value
             setExitFlow(SparkExitFlowState.Building)
-            // Same generation guard as the initial build: a wallet switch (or
+            // Same generation guard as the initial build - a wallet switch (or
             // any concurrent exit transition) mid-rebuild must not persist
             // for or paint another wallet.
             val generation = exitFlowGeneration.get()
             try {
                 // Sync first (same stale-leaves rationale as the initial
-                // quote): the re-quote must see current chain state, not the
+                // quote) - the re-quote must see current chain state, not the
                 // leaves as of the original build.
                 val synced =
                     refreshState(SparkRefreshMode.ExplicitSdkSync, allowReconnectOnFailure = false)
                 if (!synced) {
-                    throw IllegalStateException("Spark sync failed — reconnect and retry")
+                    throw IllegalStateException("Spark sync failed - reconnect and retry")
                 }
                 if (generation != exitFlowGeneration.get() || _loadedWalletId.value != walletId) {
                     throw IllegalStateException("Exit state changed during build - review and retry")
@@ -1109,9 +1142,6 @@ class SparkRepository(
                     fundingInputs.ifEmpty {
                         walletId?.let { secureStorage.getSparkExitFunding(it) }.orEmpty()
                     }
-                SparkUnilateralExitPolicy.validateFundingAgainstLive(effectiveFunding, liveUtxos)?.let {
-                    throw IllegalArgumentException(it)
-                }
                 val merged =
                     exitMutex.withLock {
                         // Re-quote with the exact funding input so the fee the
@@ -1128,9 +1158,9 @@ class SparkRepository(
                             )
                         if (freshQuote.leafIds.isEmpty()) {
                             // Everything resolved on-chain since the last
-                            // build: there is nothing to sign. 0.26 quotes
+                            // build - there is nothing to sign. 0.26 quotes
                             // skip already-swept leaves, so a re-quote after
-                            // a finished exit routinely lands here — resolve
+                            // a finished exit routinely lands here - resolve
                             // via check instead of invoking the signer.
                             val persisted = walletId?.let { secureStorage.getSparkExitTxSet(it) }
                             if (persisted != null && SparkUnilateralExitPolicy.isExitComplete(persisted.second)) {
@@ -1141,7 +1171,14 @@ class SparkRepository(
                                 setExitFlow(SparkExitFlowState.Completed(sweepTxid))
                                 throw SparkExitAlreadyCompleteException(sweepTxid)
                             }
-                            throw IllegalStateException("Nothing left to exit — check status instead")
+                            throw IllegalStateException("Nothing left to exit - check status instead")
+                        }
+                        // Funding is validated only when the fresh quote has
+                        // a CPFP leg; cooperative-only rebuilds need none.
+                        if (freshQuote.fundingRequired) {
+                            SparkUnilateralExitPolicy
+                                .validateFundingAgainstLive(effectiveFunding, liveUtxos)
+                                ?.let { throw IllegalArgumentException(it) }
                         }
                         val built = buildExitLocked(effectiveFunding, freshQuote, liveUtxos, signPsbt)
                         if (generation != exitFlowGeneration.get() || _loadedWalletId.value != walletId) {
@@ -1152,17 +1189,7 @@ class SparkRepository(
                             secureStorage.saveSparkExitTxSet(walletId, built.uiQuote, txs)
                             secureStorage.saveSparkExitFunding(walletId, built.fundingInputs)
                         }
-                        SparkExitFlowState.InProgress(
-                            txs = txs,
-                            recoverableValueSats = built.uiQuote.recoverableValueSats,
-                            totalFeeSats = built.uiQuote.totalFeeSats,
-                            feeRateSatPerVb = built.uiQuote.feeRateSatPerVb,
-                            destination = built.uiQuote.destination,
-                            leafIds = built.uiQuote.leafIds,
-                            cpfpFeeSats = built.uiQuote.cpfpFeeSats,
-                            fanoutFeeSats = built.uiQuote.fanoutFeeSats,
-                            sweepFeeSats = built.uiQuote.sweepFeeSats,
-                        )
+                        built.uiQuote.toInProgress(txs, failedCooperativeLeaves = built.response.failed.size)
                     }
                 setExitFlow(merged)
                 // A rebuild whose set is fully chain-confirmed finishes the
@@ -1172,7 +1199,6 @@ class SparkRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
                 // A failed fee-bump must not destroy the persisted progress:
                 // repaint the stored set (the error still surfaces via the
                 // rethrown exception → snackbar) so broadcast tracking survives.
@@ -1181,19 +1207,7 @@ class SparkRepository(
                     val persisted = walletId?.let { secureStorage.getSparkExitTxSet(it) }
                     if (persisted != null) {
                         val (quote, txs) = persisted
-                        setExitFlow(
-                            SparkExitFlowState.InProgress(
-                                txs = txs,
-                                recoverableValueSats = quote.recoverableValueSats,
-                                totalFeeSats = quote.totalFeeSats,
-                                feeRateSatPerVb = quote.feeRateSatPerVb,
-                                destination = quote.destination,
-                                leafIds = quote.leafIds,
-                                cpfpFeeSats = quote.cpfpFeeSats,
-                                fanoutFeeSats = quote.fanoutFeeSats,
-                                sweepFeeSats = quote.sweepFeeSats,
-                            ),
-                        )
+                        setExitFlow(quote.toInProgress(txs))
                     } else {
                         setExitFlow(SparkExitFlowState.Failed(e.safeMessage("Spark exit build failed")))
                     }
@@ -1203,17 +1217,17 @@ class SparkRepository(
         }
 
     /**
-     * Follow-up loop (Breez 0.25 `check_unilateral_exit`): reads the persisted
+     * Follow-up loop (Breez 0.27 `check_recover_funds`) - reads the persisted
      * exit back against the chain and stores what it returns in its place.
      * Returns the flow state the UI should paint:
      * - `Valid` → refreshed [SparkExitFlowState.InProgress] (broadcast what
      *   is `Ready`, wait on the rest);
-     * - `Done` → [SparkExitFlowState.Completed] (persisted set cleared — the
+     * - `Done` → [SparkExitFlowState.Completed] (persisted set cleared - the
      *   money is at the destination);
      * - `Redo` → [SparkExitFlowState.RedoRequired] (persisted set kept for
-     *   reference; rebuild the same leaves to continue — funds are not lost).
+     *   reference; rebuild the same leaves to continue - funds are not lost).
      *
-     * Needs no wallet leaves, signer, or funding: an exit can be followed from
+     * Needs no wallet leaves, signer, or funding - an exit can be followed from
      * the stored response alone.
      */
     suspend fun checkSparkExit(): SparkExitFlowState =
@@ -1224,24 +1238,24 @@ class SparkRepository(
                 secureStorage.getSparkExitTxSet(walletId)
                     ?: throw IllegalStateException("No persisted Spark exit to check")
             if (txs.isEmpty() || quote.leafIds.isEmpty() || quote.recoverableValueSats <= 0L) {
-                throw IllegalStateException("Persisted exit is unreadable — rebuild the exit")
+                throw IllegalStateException("Persisted exit is unreadable - rebuild the exit")
             }
             val funding = secureStorage.getSparkExitFunding(walletId)
             val stored =
                 runCatching { buildSdkExitForCheck(quote, txs, funding) }.getOrElse {
-                    throw IllegalStateException("Persisted exit funding is unreadable — rebuild the exit")
+                    throw IllegalStateException("Persisted exit funding is unreadable - rebuild the exit")
                 }
-            // Generation guard: a build/rebuild/quote/discard that lands while
-            // the chain is being read must win — persisting this stale result
+            // Generation guard - a build/rebuild/quote/discard that lands while
+            // the chain is being read must win - persisting this stale result
             // over it would destroy the newer recovery set.
             val generation = exitFlowGeneration.get()
-            val checked = sdkOrThrow().checkUnilateralExit(CheckUnilateralExitRequest(stored))
+            val checked = sdkOrThrow().checkRecoverFunds(CheckRecoverFundsRequest(stored))
             if (generation != exitFlowGeneration.get()) {
                 // State moved on (e.g. a fee-bump finished); the newer state
-                // already paints — drop this result without persisting.
+                // already paints - drop this result without persisting.
                 return@withContext _exitFlow.value
             }
-            val next = applyCheckedExit(walletId, quote, funding, checked.exit, checked.verdict)
+            val next = applyCheckedExit(walletId, quote, funding, checked.recovery, checked.verdict)
             setExitFlow(next)
             next
         }
@@ -1255,26 +1269,43 @@ class SparkRepository(
         quote: SparkExitQuote,
         txs: List<SparkExitTx>,
         funding: List<SparkExitFundingUtxo>,
-    ): UnilateralExitResponse =
-        UnilateralExitResponse(
-            recoverableValueSat = quote.recoverableValueSats.toULong(),
-            totalFeeSat = quote.totalFeeSats.toULong(),
-            cpfpFeeSat = quote.cpfpFeeSats.toULong(),
-            fanoutFeeSat = quote.fanoutFeeSats.toULong(),
-            sweepFeeSat = quote.sweepFeeSats.toULong(),
-            leaves = quote.leaves.map { UnilateralExitLeaf(it.leafId, it.valueSats.toULong()) },
+    ): RecoverFundsResponse =
+        RecoverFundsResponse(
+            recoverableValueSats = quote.recoverableValueSats.toULong(),
+            totalFeeSats = quote.totalFeeSats.toULong(),
+            cooperativeFeeSats = quote.cooperativeFeeSats.toULong(),
+            cpfpFeeSats = quote.cpfpFeeSats.toULong(),
+            fanoutFeeSats = quote.fanoutFeeSats.toULong(),
+            refundFeeSats = quote.refundFeeSats.toULong(),
+            sweepFeeSats = quote.sweepFeeSats.toULong(),
+            leaves =
+                quote.leaves.map {
+                    RecoverFundsLeaf(it.leafId, it.valueSats.toULong(), it.method.toSdk())
+                },
+            // Failures are not part of the set a check follows - they carry no
+            // transactions and add nothing to the totals.
+            failed = emptyList(),
             transactions = txs.map { it.toSdkExitTransaction() },
             fundingInputs = funding.map { it.toCpfpInput() },
+            feeRateSatPerVbyte = quote.feeRateSatPerVb.toULong(),
+            destination = quote.destination,
         )
 
-    private fun SparkExitTx.toSdkExitTransaction(): UnilateralExitTransaction =
-        UnilateralExitTransaction(
+    private fun SparkExitLeafMethod.toSdk(): RecoveryMethod =
+        when (this) {
+            SparkExitLeafMethod.COOPERATIVE -> RecoveryMethod.COOPERATIVE
+            SparkExitLeafMethod.UNILATERAL -> RecoveryMethod.UNILATERAL
+        }
+
+    private fun SparkExitTx.toSdkExitTransaction(): RecoveryTransaction =
+        RecoveryTransaction(
             kind =
                 when (kind) {
-                    SparkExitTxKind.FAN_OUT -> UnilateralExitTxKind.FAN_OUT
-                    SparkExitTxKind.NODE -> UnilateralExitTxKind.NODE
-                    SparkExitTxKind.REFUND -> UnilateralExitTxKind.REFUND
-                    SparkExitTxKind.SWEEP -> UnilateralExitTxKind.SWEEP
+                    SparkExitTxKind.COOPERATIVE -> RecoveryTxKind.COOPERATIVE
+                    SparkExitTxKind.FAN_OUT -> RecoveryTxKind.FAN_OUT
+                    SparkExitTxKind.NODE -> RecoveryTxKind.NODE
+                    SparkExitTxKind.REFUND -> RecoveryTxKind.REFUND
+                    SparkExitTxKind.SWEEP -> RecoveryTxKind.SWEEP
                 },
             nodeId = nodeId,
             txid = txid,
@@ -1304,30 +1335,20 @@ class SparkRepository(
         walletId: String,
         reviewedQuote: SparkExitQuote,
         funding: List<SparkExitFundingUtxo>,
-        checked: UnilateralExitResponse,
-        verdict: UnilateralExitVerdict,
+        checked: RecoverFundsResponse,
+        verdict: RecoveryVerdict,
     ): SparkExitFlowState {
         // Chain truth from check always wins; keep the reviewed presentation
         // context (funding splits, rate, destination) alongside it.
         val uiQuote = checked.toSparkExitQuote(reviewedQuote)
         val txs = checked.transactions.map { it.toSparkExitTx() }
         return when (verdict) {
-            UnilateralExitVerdict.Valid -> {
+            RecoveryVerdict.Valid -> {
                 secureStorage.saveSparkExitTxSet(walletId, uiQuote, txs)
                 secureStorage.saveSparkExitFunding(walletId, funding)
-                SparkExitFlowState.InProgress(
-                    txs = txs,
-                    recoverableValueSats = uiQuote.recoverableValueSats,
-                    totalFeeSats = uiQuote.totalFeeSats,
-                    feeRateSatPerVb = uiQuote.feeRateSatPerVb,
-                    destination = uiQuote.destination,
-                    leafIds = uiQuote.leafIds,
-                    cpfpFeeSats = uiQuote.cpfpFeeSats,
-                    fanoutFeeSats = uiQuote.fanoutFeeSats,
-                    sweepFeeSats = uiQuote.sweepFeeSats,
-                )
+                uiQuote.toInProgress(txs)
             }
-            UnilateralExitVerdict.Done -> {
+            RecoveryVerdict.Done -> {
                 // The money is at the destination; the recovery set has served
                 // its purpose. The exit-state backup blob is kept (operator-
                 // outage recovery is independent of this exit).
@@ -1336,11 +1357,11 @@ class SparkRepository(
                 val sweepTxid = txs.lastOrNull { it.kind == SparkExitTxKind.SWEEP }?.txid
                 SparkExitFlowState.Completed(sweepTxid)
             }
-            is UnilateralExitVerdict.Redo -> {
+            is RecoveryVerdict.Redo -> {
                 // The stored exit cannot finish (foreign spend, external fee
                 // bump, or funding spent elsewhere). Keep it for reference;
                 // rebuilding the same leaves picks up from wherever the money
-                // is — funds are not lost. Persist funding too: a rebuild
+                // is - funds are not lost. Persist funding too - a rebuild
                 // after Redo reuses it when the UI selection is gone, and
                 // known-stale funding is caught by live re-validation.
                 secureStorage.saveSparkExitTxSet(walletId, uiQuote, txs)
@@ -1354,7 +1375,7 @@ class SparkRepository(
     }
 
     /**
-     * Chain-truth completion for freshly built sets: clears the persisted
+     * Chain-truth completion for freshly built sets - clears the persisted
      * recovery set only when every transaction reports chain-confirmed.
      * Steady-state completion flows through [checkSparkExit]'s `Done`
      * verdict; this covers a build that lands fully confirmed (e.g. resumed
@@ -1386,7 +1407,7 @@ class SparkRepository(
             secureStorage.clearSparkExitTxSet(it)
             secureStorage.clearSparkExitFunding(it)
             // The backup blob survives a discard (it is operator-outage
-            // recovery, independent of the tx set), so re-sync — never reset —
+            // recovery, independent of the tx set), so re-sync - never reset -
             // the staleness flag here.
             _isExitBackupStale.value = secureStorage.isSparkExitBackupStale(it)
         }
@@ -1395,10 +1416,10 @@ class SparkRepository(
 
     /** Repaints a persisted multi-day exit after wallet load. */
     fun restoreSparkExit() {
-        // Never clobber live flow state (e.g. a freshly reviewed quote): the
+        // Never clobber live flow state (e.g. a freshly reviewed quote) - the
         // persisted set is only a repaint source when the flow is Idle or a
         // terminal Failed (a prior run's error must not hide persisted progress
-        // across restarts — the user can still check/rebuild from it).
+        // across restarts - the user can still check/rebuild from it).
         val current = _exitFlow.value
         if (current != SparkExitFlowState.Idle && current !is SparkExitFlowState.Failed) return
         val walletId = _loadedWalletId.value ?: return
@@ -1406,24 +1427,12 @@ class SparkRepository(
         val persisted = secureStorage.getSparkExitTxSet(walletId)
         if (persisted != null) {
             val (quote, txs) = persisted
-            setExitFlow(
-                SparkExitFlowState.InProgress(
-                    txs = txs,
-                    recoverableValueSats = quote.recoverableValueSats,
-                    totalFeeSats = quote.totalFeeSats,
-                    feeRateSatPerVb = quote.feeRateSatPerVb,
-                    destination = quote.destination,
-                    leafIds = quote.leafIds,
-                    cpfpFeeSats = quote.cpfpFeeSats,
-                    fanoutFeeSats = quote.fanoutFeeSats,
-                    sweepFeeSats = quote.sweepFeeSats,
-                ),
-            )
+            setExitFlow(quote.toInProgress(txs))
             return
         }
-        // Legacy (pre-0.25) snapshot: the transactions cannot be checked, but
+        // Legacy (pre-0.25) snapshot - the transactions cannot be checked, but
         // the quote context survives for a rebuild, which resumes from chain
-        // state under the 0.25 planner — nothing is lost.
+        // state under the 0.25 planner - nothing is lost.
         val legacy = secureStorage.peekSparkExitQuoteAnyVersion(walletId) ?: return
         setExitFlow(
             SparkExitFlowState.RedoRequired(
@@ -1444,7 +1453,7 @@ class SparkRepository(
             val stateHex = exportExitStateHex()
             val dir = File(context.filesDir, "spark-exit-backup").apply { mkdirs() }
             val file = File(dir, "$walletId.exitstate")
-            // Atomic write: a crash mid-write must not leave a truncated
+            // Atomic write - a crash mid-write must not leave a truncated
             // .exitstate that later imports as corrupt. Write tmp + fsync +
             // rename so readers only ever see the old or the new blob.
             val tmp = File(dir, "$walletId.exitstate.tmp")
@@ -1470,12 +1479,12 @@ class SparkRepository(
     suspend fun importSparkExitBackup(stateHex: String): SparkExitImportResult =
         withContext(Dispatchers.IO) {
             val normalized = SparkUnilateralExitPolicy.normalizeExitStateHex(stateHex)
-            // Hold exitMutex while clearing the prepared quote: a concurrent
+            // Hold exitMutex while clearing the prepared quote - a concurrent
             // quote/build must not slip a new prepared response between the
             // SDK import and our clear (stale win either way loses money).
             val response = exitMutex.withLock {
                 val imported = sdkOrThrow().importUnilateralExitState(ImportUnilateralExitStateRequest(normalized))
-                // Imported leaves can obsolete a reviewed-but-unbuilt quote: force
+                // Imported leaves can obsolete a reviewed-but-unbuilt quote - force
                 // a re-quote rather than building from a stale leaf set.
                 preparedExitQuote = null
                 preparedExitUiQuote = null
@@ -1516,11 +1525,11 @@ class SparkRepository(
         weight: Long?,
     ): CpfpFundingKind {
         val scriptClass = scriptPubkeyHex?.let { SparkUnilateralExitPolicy.classifyFundingScript(it) }
-        if (scriptClass != null && scriptPubkeyHex != null) {
+        if (scriptClass != null) {
             val w = weight ?: SparkUnilateralExitPolicy.signedInputWeightFor(scriptClass)
             return CpfpFundingKind.Custom(scriptPubkeyHex.lowercase(), w.toULong())
         }
-        // Pre-UTXO informational quote: P2WPKH-class weight placeholder.
+        // Pre-UTXO informational quote - P2WPKH-class weight placeholder.
         // The binding build always re-quotes with the exact funding input.
         return CpfpFundingKind.P2wpkh
     }
@@ -1535,61 +1544,115 @@ class SparkRepository(
         return CpfpInput.Custom(
             txid = txid,
             vout = vout,
-            value = valueSats.toULong(),
+            valueSats = valueSats.toULong(),
             scriptPubkeyHex = scriptPubkeyHex.lowercase(),
             signedInputWeight = weight.toULong(),
         )
     }
 
-    private fun PrepareUnilateralExitResponse.toSparkExitQuote(
+    private fun PrepareRecoverFundsResponse.toSparkExitQuote(
         destination: String,
         feeRateSatPerVb: Long,
     ): SparkExitQuote =
         SparkExitQuote(
             leafIds = leaves.map { it.leafId },
-            leaves = leaves.map { SparkExitQuotedLeaf(it.leafId, it.value.toLongExact()) },
-            recoverableValueSats = recoverableValueSat.toLongExact(),
-            totalFeeSats = totalFeeSat.toLongExact(),
-            fanoutFeeSats = fanoutFeeSat.toLongExact(),
-            singleUtxoFundingSats = singleUtxoFundingSat.toLongExact(),
+            leaves = leaves.map { it.toSparkQuotedLeaf() },
+            recoverableValueSats = recoverableValueSats.toLongExact(),
+            totalFeeSats = totalFeeSats.toLongExact(),
+            fanoutFeeSats = fanoutFeeSats.toLongExact(),
+            // `funding` is unset when no step has a CPFP child (cooperative-only).
+            singleUtxoFundingSats = funding?.singleUtxoSats?.toLongExact() ?: 0L,
             perBranchFunding =
-                perBranchFunding.map {
-                    SparkExitBranchFunding(it.leafId, it.fundingSat.toLongExact())
+                funding?.perBranch.orEmpty().map {
+                    SparkExitBranchFunding(it.leafId, it.fundingSats.toLongExact())
                 },
             feeRateSatPerVb = feeRateSatPerVb,
             destination = destination,
             chainProgress = SparkUnilateralExitPolicy.chainProgressOf(exitChainState),
-            cpfpFeeSats = cpfpFeeSat.toLongExact(),
-            sweepFeeSats = sweepFeeSat.toLongExact(),
+            cpfpFeeSats = cpfpFeeSats.toLongExact(),
+            sweepFeeSats = sweepFeeSats.toLongExact(),
+            cooperativeFeeSats = cooperativeFeeSats.toLongExact(),
+            refundFeeSats = refundFeeSats.toLongExact(),
+            fundingRequired = funding != null,
+            skippedLeaves = skipped.map { it.toSparkSkippedLeaf() },
+        )
+
+    private fun RecoverFundsLeaf.toSparkQuotedLeaf(): SparkExitQuotedLeaf =
+        SparkExitQuotedLeaf(
+            leafId = leafId,
+            valueSats = valueSats.toLongExact(),
+            method =
+                when (method) {
+                    RecoveryMethod.COOPERATIVE -> SparkExitLeafMethod.COOPERATIVE
+                    RecoveryMethod.UNILATERAL -> SparkExitLeafMethod.UNILATERAL
+                },
+        )
+
+    private fun SkippedLeaf.toSparkSkippedLeaf(): SparkExitSkippedLeaf =
+        SparkExitSkippedLeaf(
+            leafId = leafId,
+            valueSats = valueSats.toLongExact(),
+            reason =
+                when (reason) {
+                    SkippedLeafReason.FeeExceedsValue -> SparkExitSkipReason.FEE_EXCEEDS_VALUE
+                    SkippedLeafReason.FundsNotFound -> SparkExitSkipReason.FUNDS_NOT_FOUND
+                    SkippedLeafReason.Unverified,
+                    SkippedLeafReason.OperatorsUnavailable -> SparkExitSkipReason.UNVERIFIED
+                    is SkippedLeafReason.NotRecoverable -> SparkExitSkipReason.NOT_RECOVERABLE
+                },
+        )
+
+    /** One mapping for every site that paints a persisted/built set as in-progress. */
+    private fun SparkExitQuote.toInProgress(
+        txs: List<SparkExitTx>,
+        failedCooperativeLeaves: Int = 0,
+    ): SparkExitFlowState.InProgress =
+        SparkExitFlowState.InProgress(
+            txs = txs,
+            recoverableValueSats = recoverableValueSats,
+            totalFeeSats = totalFeeSats,
+            feeRateSatPerVb = feeRateSatPerVb,
+            destination = destination,
+            leafIds = leafIds,
+            cpfpFeeSats = cpfpFeeSats,
+            fanoutFeeSats = fanoutFeeSats,
+            sweepFeeSats = sweepFeeSats,
+            cooperativeFeeSats = cooperativeFeeSats,
+            refundFeeSats = refundFeeSats,
+            failedCooperativeLeaves = failedCooperativeLeaves,
         )
 
     /**
-     * Merges the authoritative SDK build amounts (leaves, recoverable, fees —
+     * Merges the authoritative SDK build amounts (leaves, recoverable, fees -
      * including the actual CPFP/sweep split) with the reviewed quote's
      * presentation fields (funding splits, fee rate, destination). The SDK
      * build response carries no funding or destination context, so [quoted]
-     * must be the [prepareExitLocked] result paired with this build — never
+     * must be the [prepareExitLocked] result paired with this build - never
      * re-read from [_exitFlow], which has already flipped to
      * [SparkExitFlowState.Building].
      */
-    private fun UnilateralExitResponse.toSparkExitQuote(quoted: SparkExitQuote): SparkExitQuote {
+    private fun RecoverFundsResponse.toSparkExitQuote(quoted: SparkExitQuote): SparkExitQuote {
         return SparkExitQuote(
             leafIds = leaves.map { it.leafId },
-            leaves = leaves.map { SparkExitQuotedLeaf(it.leafId, it.value.toLongExact()) },
-            recoverableValueSats = recoverableValueSat.toLongExact(),
-            totalFeeSats = totalFeeSat.toLongExact(),
-            fanoutFeeSats = fanoutFeeSat.toLongExact(),
+            leaves = leaves.map { it.toSparkQuotedLeaf() },
+            recoverableValueSats = recoverableValueSats.toLongExact(),
+            totalFeeSats = totalFeeSats.toLongExact(),
+            fanoutFeeSats = fanoutFeeSats.toLongExact(),
             singleUtxoFundingSats = quoted.singleUtxoFundingSats,
             perBranchFunding = quoted.perBranchFunding,
             feeRateSatPerVb = quoted.feeRateSatPerVb,
             destination = quoted.destination,
             chainProgress = quoted.chainProgress,
-            cpfpFeeSats = cpfpFeeSat.toLongExact(),
-            sweepFeeSats = sweepFeeSat.toLongExact(),
+            cpfpFeeSats = cpfpFeeSats.toLongExact(),
+            sweepFeeSats = sweepFeeSats.toLongExact(),
+            cooperativeFeeSats = cooperativeFeeSats.toLongExact(),
+            refundFeeSats = refundFeeSats.toLongExact(),
+            fundingRequired = quoted.fundingRequired,
+            skippedLeaves = quoted.skippedLeaves,
         )
     }
 
-    private fun breez_sdk_spark.UnilateralExitTransaction.toSparkExitTx(): SparkExitTx {
+    private fun RecoveryTransaction.toSparkExitTx(): SparkExitTx {
         val mappedStatus =
             when (val s = status) {
                 is ExitTransactionStatus.Confirmed ->
@@ -1609,10 +1672,11 @@ class SparkRepository(
             cpfpTxHex = cpfpTxHex,
             kind =
                 when (kind) {
-                    UnilateralExitTxKind.FAN_OUT -> SparkExitTxKind.FAN_OUT
-                    UnilateralExitTxKind.NODE -> SparkExitTxKind.NODE
-                    UnilateralExitTxKind.REFUND -> SparkExitTxKind.REFUND
-                    UnilateralExitTxKind.SWEEP -> SparkExitTxKind.SWEEP
+                    RecoveryTxKind.COOPERATIVE -> SparkExitTxKind.COOPERATIVE
+                    RecoveryTxKind.FAN_OUT -> SparkExitTxKind.FAN_OUT
+                    RecoveryTxKind.NODE -> SparkExitTxKind.NODE
+                    RecoveryTxKind.REFUND -> SparkExitTxKind.REFUND
+                    RecoveryTxKind.SWEEP -> SparkExitTxKind.SWEEP
                 },
             nodeId = nodeId,
             dependsOn = dependsOn,
@@ -1638,14 +1702,13 @@ class SparkRepository(
                     preparedSend = null
                     payment
                 }
-            _sendState.value = SparkSendState.Sent(result?.id)
+            _sendState.value = SparkSendState.Sent(result.id)
             refreshFromEvent()
         } catch (e: CancellationException) {
             throw e
         } catch (e: NoPreparedSparkPaymentException) {
             _sendState.value = SparkSendState.Error(sessionExpiredMessage())
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             _sendState.value = SparkSendState.Error(e.safeMessage("Spark send failed"))
         }
     }
@@ -1659,9 +1722,9 @@ class SparkRepository(
                     preparedSend = null
                     payment
                 }
-            val paymentId = result?.id
+            val paymentId = result.id
             val walletId = _loadedWalletId.value
-            // Center Swap control (Spark Transfer) only — not Spark Send screen.
+            // Center Swap control (Spark Transfer) only - not Spark Send screen.
             if (walletId != null && !paymentId.isNullOrBlank()) {
                 secureStorage.saveSparkTransactionSource(
                     walletId,
@@ -1696,9 +1759,8 @@ class SparkRepository(
             _sendState.value = SparkSendState.Error(sessionExpiredMessage())
             null
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             _sendState.value = SparkSendState.Error(e.safeMessage("Spark send failed"))
-            // Never rethrow: this runs in fire-and-forget scope.launch from the
+            // Never rethrow - this runs in fire-and-forget scope.launch from the
             // Spark Transfer review flow (including PIN-deferred execution after
             // the dialog already reset prepared state). Rethrowing crashes the app
             // with IllegalStateException instead of showing a user-visible error.
@@ -1721,6 +1783,7 @@ class SparkRepository(
         amountSats: Long?,
         onchainFeeSpeed: SparkOnchainFeeSpeed = SparkOnchainFeeSpeed.FAST,
         useAllFunds: Boolean = false,
+        label: String? = null,
     ): String? = withContext(Dispatchers.IO) {
         _sendState.value = SparkSendState.Sending
         try {
@@ -1758,7 +1821,7 @@ class SparkRepository(
                     preparedSend = null
                     payment
                 }
-            val paymentId = result?.id
+            val paymentId = result.id
             val walletId = _loadedWalletId.value
             if (walletId != null && !paymentId.isNullOrBlank()) {
                 secureStorage.saveSparkTransactionSource(
@@ -1767,6 +1830,10 @@ class SparkRepository(
                     BitcoinTxSource.CENTER_SWAP,
                 )
                 _sparkTransactionSources.value = secureStorage.getAllSparkTransactionSources(walletId)
+                val trimmedLabel = label?.trim()
+                if (!trimmedLabel.isNullOrBlank()) {
+                    saveSparkTransactionLabel(walletId, paymentId, trimmedLabel)
+                }
             }
             _sendState.value = SparkSendState.Sent(paymentId)
             refreshFromEvent()
@@ -1793,7 +1860,6 @@ class SparkRepository(
             _sendState.value = SparkSendState.Error(sessionExpiredMessage())
             null
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
             _sendState.value = SparkSendState.Error(e.safeMessage("Spark send failed"))
             null
         }
@@ -1817,7 +1883,7 @@ class SparkRepository(
     }
 
     fun resetSendState() {
-        // Best-effort under sendMutex: clearing mid-prepare must not orphan a
+        // Best-effort under sendMutex - clearing mid-prepare must not orphan a
         // prepared payment that a concurrent send is about to consume. tryLock
         // keeps this synchronous for UI callers; on contention clear anyway
         // (the in-flight prepare/send will overwrite state consistently).
@@ -1859,7 +1925,7 @@ class SparkRepository(
             }
             if (recipients.size < 2) {
                 _sendState.value = SparkSendState.Error(
-                    // reuse shared string via app context when available — set from UI otherwise
+                    // reuse shared string via app context when available - set from UI otherwise
                     "Add at least two recipients",
                 )
                 return@withContext
@@ -1869,7 +1935,7 @@ class SparkRepository(
                 val items = mutableListOf<SparkSendState.MultiPreview.MultiItem>()
                 var totalAmount = 0L
                 var totalFee = 0L
-                // Hold sendMutex for the whole multi-prepare: each iteration
+                // Hold sendMutex for the whole multi-prepare - each iteration
                 // overwrites preparedSend, so a concurrent single-send prepare
                 // would corrupt both flows.
                 sendMutex.withLock {
@@ -2197,17 +2263,43 @@ class SparkRepository(
     private suspend fun refreshState(
         mode: SparkRefreshMode,
         allowReconnectOnFailure: Boolean = false,
-    ): Boolean = withContext(Dispatchers.IO) {
-        refreshMutex.withLock {
-            refreshStateInternal(mode, allowReconnectOnFailure)
+        clearSyncError: Boolean = false,
+    ): Boolean {
+        val refreshed =
+            withContext(Dispatchers.IO) {
+                refreshMutex.withLock {
+                    refreshStateInternal(mode, clearSyncError)
+                }
+            }
+        // Reconnect outside refreshMutex. reconnectWallet() refreshes the new
+        // session itself, so reconnecting from inside the lock deadlocks on a
+        // mutex it already holds - and that hang would block every later Spark
+        // refresh (heartbeat included) until the process restarts.
+        if (!refreshed && allowReconnectOnFailure && !reconnectInProgress && loadedWalletId.value != null) {
+            SecureLog.w(
+                TAG,
+                "Spark refresh failed; attempting SDK reconnect",
+                releaseMessage = "Spark refresh failed",
+            )
+            runCatching { reconnectWallet() }
+                .onFailure { reconnectError ->
+                    if (reconnectError is CancellationException) throw reconnectError
+                    SecureLog.w(
+                        TAG,
+                        "Spark reconnect after refresh failure failed",
+                        reconnectError,
+                        releaseMessage = "Spark reconnect failed",
+                    )
+                }
         }
+        return refreshed
     }
 
     private suspend fun refreshStateInternal(
         mode: SparkRefreshMode,
-        allowReconnectOnFailure: Boolean,
+        clearSyncError: Boolean,
     ): Boolean {
-        val (activeSdk, walletId, previousPayments, previousLastSyncTimestamp) =
+        val (activeSdk, walletId, previousPayments, previousLastSyncTimestamp, previousError) =
             mutex.withLock {
                 val activeSdk = sdk ?: return false
                 val walletId = _loadedWalletId.value
@@ -2218,23 +2310,25 @@ class SparkRepository(
                     walletId = walletId,
                     previousPayments = previousState.payments,
                     previousLastSyncTimestamp = previousState.lastSyncTimestamp,
+                    previousError = previousState.error.takeIf { previousState.walletId == walletId },
                 )
             }
         return try {
-            if (mode.syncWallet) {
-                withTimeout(SPARK_REFRESH_TIMEOUT_MS) {
-                    activeSdk.syncWalletCompat()
+            val syncOutcome =
+                if (mode.syncWallet) {
+                    runSdkSync(activeSdk)
+                } else {
+                    SparkSdkSyncOutcome.NotRun
                 }
-            }
             val info = activeSdk.getInfo(GetInfoRequest(ensureSynced = false))
-            // Guard every write to shared mutable state with an identity check: a
+            // Guard every write to shared mutable state with an identity check - a
             // wallet switch may have happened while the SDK calls above were in flight.
             if (walletId != null && _loadedWalletId.value == walletId) {
                 localPendingDeposits = secureStorage.getAllSparkPendingDeposits(walletId)
             }
             val storedPaymentRecipients = walletId?.let { secureStorage.getAllSparkPaymentRecipients(it) }.orEmpty()
             val storedDepositAddresses = walletId?.let { secureStorage.getAllSparkDepositAddresses(it) }.orEmpty()
-            // Bound payment history: an SDK/Tor stall must fail the refresh
+            // Bound payment history - an SDK/Tor stall must fail the refresh
             // (heartbeat counts it) rather than hold refreshMutex forever.
             // Null asset filter = BTC + all BTKN tokens.
             // Heartbeats only need recent changes. Merge them into the existing
@@ -2257,7 +2351,7 @@ class SparkRepository(
                         .toULong()
                 }
             val fetchedPayments =
-                withTimeout(SPARK_LIST_PAYMENTS_TIMEOUT_MS) {
+                withTimeout(SPARK_LIST_PAYMENTS_TIMEOUT_MS.milliseconds) {
                     activeSdk.listAllSparkPayments(fromTimestamp = incrementalFromTimestamp)
                 }.map { it.toSparkPayment(storedPaymentRecipients, storedDepositAddresses) }
             val payments =
@@ -2296,7 +2390,7 @@ class SparkRepository(
             }
             val visiblePayments = filterHiddenSparkPayments(walletId, payments)
             val unclaimedDeposits =
-                runCatching {
+                try {
                     activeSdk.listUnclaimedDeposits(ListUnclaimedDepositsRequest).deposits.map { deposit ->
                         SparkUnclaimedDeposit(
                             txid = deposit.txid,
@@ -2306,14 +2400,30 @@ class SparkRepository(
                             timestamp = localPendingDeposits.firstOrNull { it.txid == deposit.txid }?.timestamp,
                             address = storedDepositAddresses[deposit.txid],
                             claimError = deposit.claimError?.toString()?.takeIf { it.isNotBlank() },
-                            // 0.26: credited deposits linger until the provider
-                            // spends the output — CLAIMED is settled, not
+                            // 0.26 - credited deposits linger until the provider
+                            // spends the output - CLAIMED is settled, not
                             // awaiting action (the dialog branches on this).
                             claimStatus = SparkClaimPolicy.claimStatusOf(deposit.instantClaimStatus),
                             maxClaimFeeSats = SparkClaimPolicy.maxClaimFeeSatsOf(deposit.maxClaimFee),
                         )
                     }
-                }.getOrDefault(emptyList())
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    // Never blank the list on a failed read - an empty result
+                    // would silently hide the pending deposit the user is
+                    // waiting on. Keep the last known entries instead.
+                    SecureLog.w(
+                        TAG,
+                        "Spark unclaimed deposit read failed",
+                        e,
+                        releaseMessage = "Spark deposit list failed",
+                    )
+                    if (walletId != null && _loadedWalletId.value == walletId) {
+                        _sparkState.value.unclaimedDeposits
+                    } else {
+                        emptyList()
+                    }
+                }
             val claimedDepositKeys =
                 (unclaimedDeposits + localPendingDeposits)
                     .filter { deposit ->
@@ -2360,7 +2470,7 @@ class SparkRepository(
                 }.sortedBy { it.token.ticker.lowercase(Locale.US) }
             // Seed the known-token registry from held balances so receive
             // keeps offering a token (e.g. USDT invoices) after its balance
-            // returns to zero. Cheap: one bulk write, ids only change on receipt.
+            // returns to zero. Cheap - one bulk write, ids only change on receipt.
             if (walletId != null && tokenBalances.isNotEmpty()) {
                 tokenBalances.forEach { secureStorage.rememberSparkToken(walletId, it.token) }
             }
@@ -2369,27 +2479,64 @@ class SparkRepository(
                 isInitialized = true,
                 identityPubkey = info.identityPubkey,
                 balanceSats = info.balanceSats.toLongOrNullSafe()?.coerceAtLeast(0L) ?: 0L,
+                recoverableFundsSats = info.recoverableFundsSats.toLongOrNullSafe()?.coerceAtLeast(0L) ?: 0L,
                 tokenBalances = tokenBalances,
                 payments = visiblePayments,
                 unclaimedDeposits = filteredUnclaimedDeposits,
                 lightningAddress = lightningAddress,
                 isSyncing = false,
                 lastSyncTimestamp = System.currentTimeMillis(),
-            )
+            ).let { state ->
+                // A failed wallet sync leaves every read above on the last
+                // cached data. Surface that instead of painting a fresh
+                // timestamp over a stale balance, and keep the warning across
+                // the cache-only refreshes that follow until a sync succeeds.
+                when (val outcome = syncOutcome) {
+                    is SparkSdkSyncOutcome.Failed -> state.copy(error = outcome.message)
+                    SparkSdkSyncOutcome.Succeeded ->
+                        info.lastSyncError
+                            ?.let { syncError -> state.copy(error = syncError.toUserMessage()) }
+                            ?: state
+                    // Not attempted, or attempted and still running: the reads
+                    // above may still be stale, so the warning stands until a
+                    // sync completes (`Synced` event) or one fails again.
+                    // SDK 0.28+ also reports a failed background sync on
+                    // `get_info`, which covers a fresh process that never
+                    // painted the failure this session. Never clear over a live
+                    // `lastSyncError`.
+                    else -> {
+                        val syncErrorMessage = info.lastSyncError?.toUserMessage()
+                        state.copy(
+                            error =
+                                syncErrorMessage
+                                    ?: if (clearSyncError) null else previousError,
+                        )
+                    }
+                }
+            }
             mutex.withLock {
-                // Obsolete refresh (wallet switched mid-sync): not a failure,
+                // Obsolete refresh (wallet switched mid-sync) - not a failure,
                 // don't count it against the new wallet's heartbeat.
                 if (sdk !== activeSdk || _loadedWalletId.value != walletId) return true
                 depositsRotatedForAddress = depositKeys
                 _sparkState.value = refreshedState
                 walletId?.let { secureStorage.saveSparkWalletStateCache(it, refreshedState) }
-                if (mode.syncWallet && walletId != null) {
+                // Only a sync that actually completed counts as the recovery
+                // sync - a timed-out or failed one must be retried on the next
+                // load instead of being skipped as "already synced".
+                if (mode.syncWallet &&
+                    syncOutcome == SparkSdkSyncOutcome.Succeeded &&
+                    walletId != null
+                ) {
                     recoverySyncCompletedForWalletId = walletId
                 }
             }
-            true
+            // A timed-out wait has not completed the sync either, so callers
+            // that must not price stale state (exit quotes, manual refresh)
+            // treat it as a failure; the sync itself keeps running.
+            syncOutcome == SparkSdkSyncOutcome.Succeeded || syncOutcome == SparkSdkSyncOutcome.NotRun
         } catch (e: Exception) {
-            if (e is CancellationException) throw e
+            if (e is CancellationException && e !is TimeoutCancellationException) throw e
             val failure =
                 when (e) {
                     is TimeoutCancellationException -> TimeoutException("Spark sync timed out")
@@ -2402,24 +2549,6 @@ class SparkRepository(
                     isSyncing = false,
                     error = failure.safeMessage("Spark refresh failed"),
                 )
-            }
-            if (allowReconnectOnFailure && !reconnectInProgress && walletId != null) {
-                SecureLog.w(
-                    TAG,
-                    "Spark refresh failed; attempting SDK reconnect",
-                    failure,
-                    releaseMessage = "Spark refresh failed",
-                )
-                runCatching { reconnectWallet() }
-                    .onFailure { reconnectError ->
-                        if (reconnectError is CancellationException) throw reconnectError
-                        SecureLog.w(
-                            TAG,
-                            "Spark reconnect after refresh failure failed",
-                            reconnectError,
-                            releaseMessage = "Spark reconnect failed",
-                        )
-                    }
             }
             false
         }
@@ -2482,7 +2611,7 @@ class SparkRepository(
     ): String = "deposit:$txid:$vout"
 
     /**
-     * Thrown when a `connect()` that lost a wallet-switch race finishes: the
+     * Thrown when a `connect()` that lost a wallet-switch race finishes - the
      * winner already owns the session, so the loser disconnects its SDK and
      * yields. Extends [CancellationException] so ViewModel load paths rethrow
      * without painting a spurious load failure for the superseded wallet.
@@ -2508,12 +2637,16 @@ class SparkRepository(
         val config = defaultConfig(Network.MAINNET)
         config.apiKey = BuildConfig.SPARK_API_KEY
         config.privateEnabledDefault = true
-        config.maxDepositClaimFee = MaxFee.NetworkRecommended(1u)
+        // Keep the SDK default's proportional share (0.1%) on top of the
+        // on-chain ceiling. Without it a larger deposit's provider fee can
+        // exceed the ceiling on its own and the claim is deferred, leaving the
+        // funds uncredited until the user claims manually.
+        config.maxDepositClaimFee = MaxFee(MaxOnchainFee.NetworkRecommended(1u), proportionalPpm = 1_000u)
         // Unilateral-exit data (each leaf's pre-signed tree transactions) is
         // collected as funds arrive so an exit can be built while the
         // operators are unreachable. It also runs during syncWallet, but
         // pinning this on keeps recovery possible for funds received between
-        // syncs — never turn it off to save bandwidth.
+        // syncs - never turn it off to save bandwidth.
         config.exitChainAutoFetchEnabled = true
 
         if (showConnectingStatus) {
@@ -2529,9 +2662,9 @@ class SparkRepository(
                 ),
             )
             val superseded = mutex.withLock {
-                // Lost the switch race: a newer loadWallet call landed while
+                // Lost the switch race - a newer loadWallet call landed while
                 // this connect was in flight. Never publish last-writer-wins
-                // over it — drop this session and yield to the winner.
+                // over it - drop this session and yield to the winner.
                 if (generation != null && loadGeneration.get() != generation) {
                     true
                 } else {
@@ -2572,9 +2705,14 @@ class SparkRepository(
             }
         sdk = null
         listenerId = null
+        // Never cancel this job - dropping an SDK sync mid-flight wedges the SDK
+        // (see [runSdkSync]); disconnecting the old session ends it. Drop the
+        // reference only, so the new session never joins the old one's sync.
+        sdkSyncJob = null
+        sdkSyncJobSdk = null
         preparedSend = null
         preparedSendWalletId = null
-        // Same-wallet reconnect swaps the SDK session: an unbuilt prepared
+        // Same-wallet reconnect swaps the SDK session - an unbuilt prepared
         // exit response belongs to the old session and must be re-quoted.
         // Built/persisted progress (_exitFlow InProgress + tx set) is kept.
         preparedExitQuote = null
@@ -2588,7 +2726,7 @@ class SparkRepository(
     }
 
     private suspend fun SparkSdkHandle.awaitDisconnect() {
-        withTimeoutOrNull(SPARK_DISCONNECT_TIMEOUT_MS) {
+        withTimeoutOrNull(SPARK_DISCONNECT_TIMEOUT_MS.milliseconds) {
             listenerId?.let { id ->
                 runCatching { sdk.removeEventListener(id) }
             }
@@ -2622,12 +2760,16 @@ class SparkRepository(
         }
         sdk = null
         listenerId = null
+        // Never cancel this job - dropping an SDK sync mid-flight wedges the SDK
+        // (see [runSdkSync]); disconnecting the old session ends it.
+        sdkSyncJob = null
+        sdkSyncJobSdk = null
         preparedSend = null
         preparedSendWalletId = null
-        // Wallet switch / unload: drop the in-memory exit flow so the next
+        // Wallet switch / unload - drop the in-memory exit flow so the next
         // wallet starts Idle. Per-wallet progress survives in SecureStorage
         // (keyed by wallet id) and restoreSparkExit() repaints it. Without
-        // this, wallet B would show — and could build from — wallet A's
+        // this, wallet B would show - and could build from - wallet A's
         // prepared quote.
         preparedExitQuote = null
         preparedExitUiQuote = null
@@ -2637,7 +2779,7 @@ class SparkRepository(
         depositsRotatedForAddress = emptySet()
         localPendingDeposits = emptyList()
         recoverySyncCompletedForWalletId = null
-        // Synchronous clear under the same mutex acquisition: the old async
+        // Synchronous clear under the same mutex acquisition - the old async
         // eventScope.launch could run after the new wallet's first quote,
         // wiping (or cancelling) the new wallet's cache with the old one's.
         onchainFeeQuoteCacheMutex.withLock {
@@ -2650,7 +2792,7 @@ class SparkRepository(
         _isConnecting.value = false
         _sendState.value = SparkSendState.Idle
         _receiveState.value = SparkReceiveState.Idle
-        // In-memory only: the SecureStorage pending invoice survives so the
+        // In-memory only - the SecureStorage pending invoice survives so the
         // Receive screen can repaint it when this wallet is loaded again.
         _pendingLnInvoice.value = null
         if (walletId.isNullOrBlank()) {
@@ -2664,7 +2806,7 @@ class SparkRepository(
         return handle
     }
 
-    /** Offline paint after SDK detach: last cache, not empty zeros. */
+    /** Offline paint after SDK detach - last cache, not empty zeros. */
     private fun applyDisconnectedSparkStateLocked(walletId: String) {
         _sparkTransactionLabels.value = secureStorage.getAllSparkTransactionLabels(walletId)
         _sparkAddressLabels.value = secureStorage.getAllSparkAddressLabels(walletId)
@@ -2701,7 +2843,7 @@ class SparkRepository(
         sdk ?: throw IllegalStateException(_sparkState.value.error ?: "Spark wallet is not loaded")
 
     private suspend fun registerListenerForSdk(connectedSdk: BreezSdk) {
-        // Bind the listener to the wallet it was registered for: a late event
+        // Bind the listener to the wallet it was registered for - a late event
         // from an old SDK session must never paint (or clear invoices for) the
         // wallet that is loaded now.
         val expectedWalletId = mutex.withLock { _loadedWalletId.value }
@@ -2726,13 +2868,13 @@ class SparkRepository(
                                     }
                                 }
                             }
-                            // 0.26: mempool-detected and provider-fronted
+                            // 0.26 - mempool-detected and provider-fronted
                             // deposits only materialize during a sync (the
                             // chain-side watch runs in syncWallet), so a
                             // cached read would miss exactly what these events
                             // announce. Sync once, bounded, no reconnect
-                            // cascade — the heartbeat owns dead sockets.
-                            // Transition events only: UnclaimedDeposits is a
+                            // cascade - the heartbeat owns dead sockets.
+                            // Transition events only - UnclaimedDeposits is a
                             // steady-state failure signal that re-fires every
                             // sync while a deposit stays unclaimable, so
                             // syncing on it would loop sync→event→sync
@@ -2744,7 +2886,7 @@ class SparkRepository(
                             ) {
                                 refreshState(SparkRefreshMode.ExplicitSdkSync)
                             } else {
-                                refreshFromEvent()
+                                refreshFromEvent(synced = event is SdkEvent.Synced)
                             }
                         }.onFailure { err ->
                             if (err is CancellationException) throw err
@@ -2770,7 +2912,7 @@ class SparkRepository(
     private fun handlePaymentSucceeded(payment: Payment, expectedWalletId: String) {
         if (payment.paymentType != PaymentType.RECEIVE) return
         if (payment.status != PaymentStatus.COMPLETED) return
-        // Second guard (in addition to the listener's early return): the wallet
+        // Second guard (in addition to the listener's early return) - the wallet
         // must not have switched between the event hop and this handling.
         if (_loadedWalletId.value != expectedWalletId) return
 
@@ -2799,10 +2941,10 @@ class SparkRepository(
                     SparkReceiveKind.BITCOIN_ADDRESS -> false
                 }
 
-        if (matchesOpenInvoice && openReady != null) {
+        if (matchesOpenInvoice) {
             if (openReady.kind == SparkReceiveKind.SPARK_ADDRESS) {
-                // Static reusable address: keep it on screen. Unlike invoices
-                // it needs no replacement after a payment — the toast +
+                // Static reusable address - keep it on screen. Unlike invoices
+                // it needs no replacement after a payment - the toast +
                 // notification + balance refresh below is the confirmation.
                 // (Flipping to Paid would null the Ready the QR/NFC payload
                 // derives from and strand the screen on "Generating...".)
@@ -2856,7 +2998,7 @@ class SparkRepository(
                 SparkEvent.PaymentReceived(
                     paymentId = paymentId,
                     amountSats = amountSats,
-                    kind = if (matchesOpenInvoice) openReady?.kind else paidKind,
+                    kind = if (matchesOpenInvoice) openReady.kind else paidKind,
                 ),
             )
         ) {
@@ -2893,16 +3035,68 @@ class SparkRepository(
             .removePrefix("LIGHTNING:")
             .lowercase(Locale.US)
 
-    private suspend fun BreezSdk.syncWalletCompat() {
-        runCatching { syncWallet(SyncWalletRequest) }
-            .onFailure {
-                SecureLog.w(TAG, "Spark syncWallet failed", it, releaseMessage = "Spark wallet sync failed")
-                throw it
+    /**
+     * Runs the SDK wallet sync.
+     *
+     * The sync runs in [eventScope] and only the wait for it is bounded:
+     * concurrent refreshes join the one in-flight sync instead of stacking,
+     * and a timed-out wait leaves the sync running so its `Synced` event
+     * repaints the screen when it finishes. SDK 0.28+ keeps `sync_wallet`
+     * cancellation-safe (the 0.27.x wedge this shape originally worked
+     * around is fixed upstream), but the shape is kept for the join and
+     * repaint behavior above.
+     *
+     * Since SDK 0.28 a sync that cannot refresh the balances reports that
+     * in `SyncWalletResponse.lastSyncError` instead of throwing, so the
+     * response is checked here and mapped to [SparkSdkSyncOutcome.Failed]
+     * rather than painted as a successful fresh sync.
+     */
+    private suspend fun runSdkSync(activeSdk: BreezSdk): SparkSdkSyncOutcome {
+        val syncJob =
+            mutex.withLock {
+                sdkSyncJob?.takeIf { it.isActive && sdkSyncJobSdk === activeSdk }
+                    ?: eventScope
+                        .async {
+                            runCatching {
+                                val syncError =
+                                    activeSdk.syncWallet(SyncWalletRequest).lastSyncError
+                                if (syncError != null) {
+                                    val detail =
+                                        when (syncError) {
+                                            is SyncError.Network -> syncError.message
+                                            is SyncError.Generic -> syncError.message
+                                        }
+                                    SecureLog.w(
+                                        TAG,
+                                        "Spark syncWallet could not refresh balances: $detail",
+                                        releaseMessage = SPARK_SYNC_FAILURE_MESSAGE,
+                                    )
+                                    throw SparkSyncStaleBalancesException(syncError)
+                                }
+                                Unit
+                            }
+                        }.also {
+                            sdkSyncJob = it
+                            sdkSyncJobSdk = activeSdk
+                        }
             }
+        val result =
+            withTimeoutOrNull(SPARK_REFRESH_TIMEOUT_MS.milliseconds) { syncJob.await() }
+                ?: return SparkSdkSyncOutcome.Incomplete
+        val error = result.exceptionOrNull() ?: return SparkSdkSyncOutcome.Succeeded
+        // A disconnect (wallet switch, shutdown) cancels the sync underneath
+        // this session; that is not a sync failure to paint.
+        if (error is CancellationException) return SparkSdkSyncOutcome.Incomplete
+        val message =
+            when (error) {
+                is SparkSyncStaleBalancesException -> error.syncError.toUserMessage()
+                else -> {
+                    SecureLog.w(TAG, "Spark syncWallet failed", error, releaseMessage = SPARK_SYNC_FAILURE_MESSAGE)
+                    error.safeMessage(sparkErrorLocalizer.get(R.string.spark_error_generic))
+                }
+            }
+        return SparkSdkSyncOutcome.Failed(message)
     }
-
-    private suspend fun BreezSdk.listAllBitcoinPayments(): List<Payment> =
-        listAllSparkPayments(assetFilter = AssetFilter.Bitcoin)
 
     /**
      * Full payment history across BTC and all BTKN tokens. A null
@@ -2988,7 +3182,7 @@ class SparkRepository(
         /**
          * Whether the cached prepared send still matches a withdrawal request
          * and can be reused without re-preparing. Only standard (non-LNURL)
-         * prepares match: LNURL prepares bind a different amount/fee context and
+         * prepares match - LNURL prepares bind a different amount/fee context and
          * must re-prepare. Whitespace around the request is ignored; the request
          * itself is compared verbatim (Bitcoin addresses are case-sensitive).
          *
@@ -3008,13 +3202,12 @@ class SparkRepository(
         ): Boolean {
             if (!isStandard) return false
             if (existingRequest == null || existingSpeed == null || existingFeesIncluded == null) return false
-            // Drain prepares bind the live balance at prepare time — never reuse
+            // Drain prepares bind the live balance at prepare time - never reuse
             // across review edits; always re-prepare so the fee quote is fresh.
             if (existingFeesIncluded || useAllFunds) return false
             if (existingAmountSats != amountSats) return false
             return existingRequest.trim() == paymentRequest.trim() &&
-                existingSpeed == onchainFeeSpeed &&
-                existingFeesIncluded == useAllFunds
+                existingSpeed == onchainFeeSpeed
         }
     }
 
@@ -3028,13 +3221,13 @@ class SparkRepository(
         tokenAmount: BigInteger? = null,
     ): SparkSendState.Preview {
         val activeSdk = sdkOrThrow()
-        // Token sends never touch the LNURL path: LNURL is a BTC Lightning
+        // Token sends never touch the LNURL path - LNURL is a BTC Lightning
         // flow and the SDK binds tokenIdentifier only on Spark address/invoice
         // prepares. A token id paired with an LNURL input is a caller bug.
         if (tokenIdentifier != null && tokenAmount == null && amountSats == null && !useAllFunds) {
             throw IllegalArgumentException("Amount required for token send")
         }
-        // `spark:` URIs carry amount/label outside the address — the SDK only
+        // `spark:` URIs carry amount/label outside the address - the SDK only
         // parses the bare address/invoice. History/labels keep the original.
         val sdkRequest = stripSparkPaymentRequest(paymentRequest)
         val parsed = runCatching { activeSdk.parse(sdkRequest) }.getOrNull()
@@ -3042,7 +3235,7 @@ class SparkRepository(
             when (val lnurlDetails = parsed?.lnurlPayDetails()) {
                 null -> {
                     // Max-send ("drain") needs an explicit amount for
-                    // address-type recipients: per SDK docs, pass amount =
+                    // address-type recipients - per SDK docs, pass amount =
                     // balance with FEES_INCLUDED and the wallet spends exactly
                     // that. Amount-bearing invoices keep null (SDK uses the
                     // embedded amount). Without this the SDK rejects the
@@ -3133,7 +3326,7 @@ class SparkRepository(
         if (preparedSendWalletId != null && _loadedWalletId.value != preparedSendWalletId) {
             throw IllegalStateException("Prepared Spark payment belongs to a different wallet")
         }
-        // Reuse the prepare-time idempotency key: a retry after an ambiguous
+        // Reuse the prepare-time idempotency key - a retry after an ambiguous
         // timeout must not mint a fresh key (the SDK could not dedupe it and
         // the user could double-pay). A new prepare mints a new key.
         val payment =
@@ -3174,13 +3367,13 @@ class SparkRepository(
                         response.paymentMethod.tokenIdentifierOrNull() ?: tokenIdentifier
                     // Prefer live balance metadata (real ticker/decimals) over the
                     // prepare-response fallback (truncated id) for review copy.
-                    val cachedToken = methodTokenId?.let { _sparkState.value.tokenForId(it) }
+                    val cachedToken = methodTokenId.let { _sparkState.value.tokenForId(it) }
                     val fallbackMetadata = response.paymentMethod.tokenMetadataOrNull()
                     val previewTicker = cachedToken?.ticker ?: fallbackMetadata?.ticker
                     val previewDecimals = cachedToken?.decimals ?: fallbackMetadata?.decimals
                     if (feesIncluded && tokenFee != null && tokenFee >= grossTokenAmount) {
                         // Same drain guard as BTC, in token base units.
-                        throw IllegalArgumentException("Insufficient funds: fee exceeds amount")
+                        throw IllegalArgumentException("Insufficient funds - fee exceeds amount")
                     }
                     return SparkSendState.Preview(
                         paymentRequest = paymentRequest,
@@ -3208,7 +3401,7 @@ class SparkRepository(
                     // A drain whose fee meets/exceeds the balance is uneconomical:
                     // fail loudly (maps to insufficient-funds) instead of
                     // previewing a bogus "0 sats" send.
-                    throw IllegalArgumentException("Insufficient funds: fee exceeds amount")
+                    throw IllegalArgumentException("Insufficient funds - fee exceeds amount")
                 }
                 SparkSendState.Preview(
                     paymentRequest = paymentRequest,
@@ -3222,7 +3415,7 @@ class SparkRepository(
             is PreparedSparkSend.Lnurl -> {
                 val feeSats = response.feeSats.toLongSafe()
                 if (feesIncluded && feeSats >= requestedAmountSats) {
-                    throw IllegalArgumentException("Insufficient funds: fee exceeds amount")
+                    throw IllegalArgumentException("Insufficient funds - fee exceeds amount")
                 }
                 SparkSendState.Preview(
                     paymentRequest = paymentRequest,
@@ -3315,8 +3508,8 @@ class SparkRepository(
     private fun mergeLocalPendingDeposits(sdkDeposits: List<SparkUnclaimedDeposit>): List<SparkUnclaimedDeposit> {
         val localByKey = localPendingDeposits.associateBy { "${it.txid}:${it.vout}" }
         val sdkKeys = sdkDeposits.map { "${it.txid}:${it.vout}" }.toSet()
-        // Carry the swap marker onto the SDK copy: once the SDK indexes the
-        // deposit, the local entry is dropped in favor of it — without this
+        // Carry the swap marker onto the SDK copy - once the SDK indexes the
+        // deposit, the local entry is dropped in favor of it - without this
         // the title flips back to Received until the L1 link arrives.
         val sdkWithFlags = sdkDeposits.map { sdk ->
             val local = localByKey["${sdk.txid}:${sdk.vout}"]
@@ -3420,7 +3613,7 @@ class SparkRepository(
             // log in all builds (debug logcat + release SecureLog) so a
             // wrapped fee/amount leaves a trace instead of a bogus zero.
             if (BuildConfig.DEBUG) {
-                android.util.Log.w(TAG, "toLongSafe: unparseable numeric value coerced to 0: $this")
+                android.util.Log.w(TAG, "toLongSafe - unparseable numeric value coerced to 0 - $this")
             }
             SecureLog.w(TAG, "toLongSafe coerced to 0", releaseMessage = "Spark amount parse failed")
         }
@@ -3428,14 +3621,14 @@ class SparkRepository(
     }
 
     /**
-     * Null-on-overflow ULong conversion for fee paths: a wrapped fee must
+     * Null-on-overflow ULong conversion for fee paths - a wrapped fee must
      * surface as unknown (null) rather than 0 sats. Callers treat null as
      * "fee unavailable" instead of "free".
      */
     private fun ULong.toLongOrNullSafe(): Long? =
         if (this <= Long.MAX_VALUE.toULong()) this.toLong() else null
 
-    /** Throwing ULong conversion for exit/consensus amounts: never wrap. */
+    /** Throwing ULong conversion for exit/consensus amounts - never wrap. */
     private fun ULong.toLongExact(): Long {
         if (this > Long.MAX_VALUE.toULong()) {
             throw IllegalStateException("SDK value exceeds maximum")
@@ -3465,7 +3658,7 @@ class SparkRepository(
      */
     /**
      * Resolves one token identifier to SDK metadata (authority for hand-typed
-     * ids). Null unless the local gate passes and the SDK knows the token —
+     * ids). Null unless the local gate passes and the SDK knows the token -
      * callers persist the result via [SecureStorage.rememberSparkToken].
      */
     suspend fun resolveSparkToken(rawIdentifier: String): SparkToken? =
@@ -3494,6 +3687,22 @@ class SparkRepository(
     private fun Throwable.safeMessage(fallback: String): String =
         SparkServiceErrors.mapFailure(sparkErrorLocalizer, this, fallback)
 
+    private fun SyncError.toUserMessage(): String =
+        when (this) {
+            is SyncError.Network ->
+                SparkServiceErrors.mapSyncFailure(
+                    localizer = sparkErrorLocalizer,
+                    isNetworkError = true,
+                    detail = message,
+                )
+            is SyncError.Generic ->
+                SparkServiceErrors.mapSyncFailure(
+                    localizer = sparkErrorLocalizer,
+                    isNetworkError = false,
+                    detail = message,
+                )
+        }
+
     private fun sessionExpiredMessage(): String =
         runCatching { sparkErrorLocalizer.get(R.string.spark_send_session_expired) }
             .getOrNull()
@@ -3501,6 +3710,10 @@ class SparkRepository(
             ?: "Spark payment expired. Please review again."
 
     private class NoPreparedSparkPaymentException : IllegalStateException("No prepared Spark payment")
+
+    private class SparkSyncStaleBalancesException(
+        val syncError: SyncError,
+    ) : IllegalStateException(SPARK_SYNC_FAILURE_MESSAGE)
 
     private val sparkErrorLocalizer =
         object : SparkServiceErrors.Localizer {
@@ -3511,9 +3724,12 @@ class SparkRepository(
 
     companion object {
         private const val TAG = "SparkRepository"
+        private const val SPARK_SYNC_FAILURE_MESSAGE = "Spark wallet sync failed"
         internal val SPARK_PAYMENT_HISTORY_PAGE_SIZE = 50u
         internal const val SPARK_PAYMENT_HISTORY_MAX = 1000
         private const val SPARK_INCREMENTAL_PAYMENT_OVERLAP_SECONDS = 300L
+        // How long a refresh waits for the SDK sync. It never cancels the sync
+        // itself - see [SparkRepository.runSdkSync].
         private const val SPARK_REFRESH_TIMEOUT_MS = 120_000L
         private const val SPARK_DISCONNECT_TIMEOUT_MS = 15_000L
         private const val SPARK_LIST_PAYMENTS_TIMEOUT_MS = 60_000L
@@ -3541,6 +3757,8 @@ private data class SparkRefreshTarget(
     val walletId: String?,
     val previousPayments: List<SparkPayment>,
     val previousLastSyncTimestamp: Long,
+    /** Last painted error for this wallet, kept across cache-only refreshes. */
+    val previousError: String?,
 )
 
 private data class SparkSdkHandle(
@@ -3553,6 +3771,23 @@ internal enum class SparkRefreshMode(
 ) {
     ExplicitSdkSync(syncWallet = true),
     ReadCached(syncWallet = false),
+}
+
+/**
+ * Outcome of one SDK wallet sync attempt from [SparkRepository].
+ *
+ * [Incomplete] covers both a wait that outlived its budget (the sync keeps
+ * running) and a sync torn down by a disconnect - the data may still be stale,
+ * but the session is not wedged and must not be counted as synced.
+ */
+internal sealed interface SparkSdkSyncOutcome {
+    data object NotRun : SparkSdkSyncOutcome
+
+    data object Succeeded : SparkSdkSyncOutcome
+
+    data object Incomplete : SparkSdkSyncOutcome
+
+    data class Failed(val message: String) : SparkSdkSyncOutcome
 }
 
 internal object SparkSyncPolicy {
@@ -3603,7 +3838,7 @@ internal class SparkReconnectDebouncer(
     }
 
     /**
-     * Force-path throttle: explicit reconnects (connection-lost handler,
+     * Force-path throttle - explicit reconnects (connection-lost handler,
      * foreground return, connect button) bypass the debounce tail but must
      * still respect the min interval so concurrent triggers cannot stack a
      * reconnect storm. Returns false when a reconnect ran too recently.
@@ -3712,7 +3947,7 @@ internal object SparkLnInvoicePaidMatcher {
     /**
      * Whether a cached pending BOLT11 invoice counts as settled by [payment].
      * For Lightning receives the SDK-mapped `recipient` carries the invoice, so
-     * matching is exact on the normalized invoice (case-insensitive: invoices
+     * matching is exact on the normalized invoice (case-insensitive - invoices
      * are bech32) plus a settled status. `methodDetails` is a fallback for
      * legacy cached payments that only bury the invoice in the debug dump.
      */

@@ -18,11 +18,11 @@ enum class SparkOnchainFeeSpeed {
 }
 
 /**
- * Spark native token (BTKN) registry — mirrors [LiquidAsset] on Liquid.
+ * Spark native token (BTKN) registry - mirrors [LiquidAsset] on Liquid.
  *
  * The canonical `btkn1…` identifier for USDT is resolved at runtime from
  * SDK `tokenBalances[].tokenMetadata` / `getTokensMetadata()` and is never
- * hardcoded: Breez publishes no constant for it. USDT detection keys off the
+ * hardcoded - Breez publishes no constant for it. USDT detection keys off the
  * metadata ticker (`USDT`, case-insensitive) so the UX follows the token
  * wherever its identifier rotates.
  */
@@ -81,7 +81,7 @@ fun parseSparkTokenAmountToBaseUnits(input: String, decimals: Int): BigInteger? 
 }
 
 /**
- * Formats token base units for display, Liquid-USDt style: always two
+ * Formats token base units for display, Liquid-USDt style - always two
  * decimals plus ticker ("12.50 USDT"). No fiat conversion.
  */
 fun formatSparkTokenAmount(amount: BigInteger, token: SparkToken): String {
@@ -91,7 +91,7 @@ fun formatSparkTokenAmount(amount: BigInteger, token: SparkToken): String {
 }
 
 /**
- * Input filter for the token amount field: digits with at most one dot and
+ * Input filter for the token amount field - digits with at most one dot and
  * at most [decimals] fractional digits.
  */
 fun filterSparkTokenAmountInput(value: String, decimals: Int): String {
@@ -130,6 +130,11 @@ data class SparkWalletState(
     val isInitialized: Boolean = false,
     val identityPubkey: String? = null,
     val balanceSats: Long = 0,
+    /**
+     * Funds that left the Spark balance (a leaf moved on-chain) and need an
+     * on-chain recovery to come back. Not part of [balanceSats]. Breez 0.27+.
+     */
+    val recoverableFundsSats: Long = 0,
     val tokenBalances: List<SparkTokenBalance> = emptyList(),
     val payments: List<SparkPayment> = emptyList(),
     val unclaimedDeposits: List<SparkUnclaimedDeposit> = emptyList(),
@@ -206,13 +211,13 @@ data class SparkUnclaimedDeposit(
      * True when this deposit is our own center-Swap L1→Spark peg (recorded by
      * [SparkRepository.addLocalPendingDeposit], the only producer). The linked
      * L1 funding tx is not in wallet state yet at creation time, so history
-     * titles key off this flag instead of waiting for the L1 link — otherwise
+     * titles key off this flag instead of waiting for the L1 link - otherwise
      * the row flickers Received → Swap on the next sync.
      */
     val isSwapDeposit: Boolean = false,
     /**
      * Early-claim lifecycle from the SDK (Breez 0.26+). Claimed deposits stay
-     * listed until the provider spends the output — CLAIMED means credited,
+     * listed until the provider spends the output - CLAIMED means credited,
      * not awaiting action. Local pending deposits are always NONE.
      */
     val claimStatus: SparkClaimStatus = SparkClaimStatus.NONE,
@@ -232,7 +237,7 @@ enum class SparkClaimStatus {
 
 /**
  * Outcome of a `claim_deposit` call (Breez 0.26+). A declined claim is an
- * ordinary [Deferred] outcome — not an error — and any requested ceiling
+ * ordinary [Deferred] outcome - not an error - and any requested ceiling
  * stands on the deposit for later automatic attempts.
  */
 sealed interface SparkClaimOutcome {
@@ -272,7 +277,6 @@ data class SparkDepositClaimQuote(
     val creditSats: Long,
     /** Spread fee taken from the deposit value. */
     val feeSats: Long,
-    val feeRateSatPerVb: Long,
     /** True when the fee was derived from on-chain estimates, not quoted. */
     val isEstimate: Boolean,
     /** False when priced from the standard (maturity) quote, not an early offer. */

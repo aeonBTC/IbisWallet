@@ -5,11 +5,11 @@ package github.aeonbtc.ibiswallet.data.model
  * Determines key stretching algorithm and derivation paths.
  */
 enum class SeedFormat {
-    /** Standard BIP39 mnemonic — PBKDF2 with "mnemonic" salt, BIP44/84/86 paths */
+    /** Standard BIP39 mnemonic - PBKDF2 with "mnemonic" salt, BIP44/84/86 paths */
     BIP39,
-    /** Electrum v2+ Standard — PBKDF2 with "electrum" salt, P2PKH at m/ */
+    /** Electrum v2+ Standard - PBKDF2 with "electrum" salt, P2PKH at m/ */
     ELECTRUM_STANDARD,
-    /** Electrum v2+ Segwit — PBKDF2 with "electrum" salt, P2WPKH at m/0'/ */
+    /** Electrum v2+ Segwit - PBKDF2 with "electrum" salt, P2WPKH at m/0'/ */
     ELECTRUM_SEGWIT,
 }
 
@@ -18,24 +18,41 @@ enum class SeedFormat {
  */
 enum class AddressType(
     val displayName: String,
+    // Protocol token shown as subtext; stays English in every locale.
+    val scriptName: String,
     val description: String,
     val defaultPath: String,
     val accountPath: String, // Account-level derivation path without m/ prefix (for descriptor origin)
 ) {
     LEGACY(
         displayName = "Legacy",
+        scriptName = "P2PKH",
         description = "P2PKH - Legacy addresses start with '1'",
         defaultPath = "m/44'/0'/0'/0",
         accountPath = "44'/0'/0'",
     ),
+    /**
+     * Nested SegWit (P2SH-P2WPKH, BIP49). Import/edit-only - the create-wallet
+     * flow must never offer this type - it exists so existing nested vaults can
+     * be recovered, re-derived, or migrated from Wallet Settings.
+     */
+    NESTED_SEGWIT(
+        displayName = "Nested SegWit",
+        scriptName = "P2SH-P2WPKH",
+        description = "P2SH-P2WPKH - Nested SegWit addresses start with '3'",
+        defaultPath = "m/49'/0'/0'/0",
+        accountPath = "49'/0'/0'",
+    ),
     SEGWIT(
         displayName = "SegWit",
+        scriptName = "P2WPKH",
         description = "P2WPKH - Native SegWit addresses start with 'bc1q'",
         defaultPath = "m/84'/0'/0'/0",
         accountPath = "84'/0'/0'",
     ),
     TAPROOT(
         displayName = "Taproot",
+        scriptName = "P2TR",
         description = "P2TR - Taproot addresses start with 'bc1p'",
         defaultPath = "m/86'/0'/0'/0",
         accountPath = "86'/0'/0'",
@@ -56,9 +73,22 @@ enum class WalletKind {
 
 enum class MultisigScriptType(
     val displayName: String,
+    // Protocol/format labels stay English in every locale (AGENTS.md untranslatable terms).
+    val shortDescription: String,
 ) {
-    P2WSH("P2WSH"),
-    P2SH_P2WSH("P2SH-P2WSH"),
+    P2WSH("P2WSH", "Native SegWit"),
+    P2SH_P2WSH("P2SH-P2WSH", "Nested SegWit"),
+
+    /** Legacy P2SH multisig (`sh(multi(...))`), import-only. */
+    P2SH("P2SH", "Legacy P2SH"),
+
+    /**
+     * Tapscript M-of-N (`tr(NUMS,multi_a(...))`). Single script leaf and a
+     * provably unspendable internal key, so the quorum is the only spend path.
+     * Keys stay in cosigner order - `sortedmulti_a` is not supported by the
+     * pinned Miniscript parser, and sorting xpubs is not equivalent.
+     */
+    P2TR("P2TR", "Tapscript M-of-N"),
 }
 
 data class MultisigCosigner(
@@ -124,7 +154,11 @@ data class StoredWallet(
     val multisigTotalCosigners: Int? = null,
     val multisigScriptType: MultisigScriptType? = null,
     val localCosignerFingerprint: String? = null,
+    /** All quorum cosigners whose private key this device holds (multisig). */
+    val localCosignerFingerprints: List<String> = emptyList(),
     val walletKind: WalletKind = WalletKind.BITCOIN,
+    /** Block height the wallet is known to have no history before. */
+    val birthdayHeight: Int? = null,
 ) {
     fun inputDerivationPath(
         change: Boolean,
@@ -170,7 +204,11 @@ data class StoredWallet(
 
     companion object {
         const val DEFAULT_GAP_LIMIT = 20
-        const val MAX_GAP_LIMIT = 99999
+        // Upper bound for address discovery. Every revealed address is derived,
+        // persisted, and (L1) subscribed for push notifications, and BDK's native
+        // lookahead is sized from this value - an unbounded setting can stall
+        // wallet load and connect for minutes.
+        const val MAX_GAP_LIMIT = 5000
     }
 }
 
@@ -198,6 +236,10 @@ data class WalletState(
     val currentAddress: String? = null,
     val currentAddressInfo: ReceiveAddressInfo? = null,
     val silentPaymentAddress: String? = null,
+    /** BIP-352 labeled receive addresses, sorted by label. */
+    val silentPaymentLabels: List<SilentPaymentLabel> = emptyList(),
+    /** False when the connected server rejects the labels array. */
+    val silentPaymentLabelsSupported: Boolean = true,
     val silentPaymentsSupported: Boolean? = null,
     val canReceiveSilentPayments: Boolean = false,
     val isSyncing: Boolean = false,
@@ -254,6 +296,8 @@ data class TransactionDetails(
     val canCpfp: Boolean = false,
     /** When set, this tx replaced a prior unconfirmed tx (e.g. after RBF). */
     val replacesTxid: String? = null,
+    /** True when this L1 transaction settled a BIP77 Payjoin v2 session. */
+    val isPayjoin: Boolean = false,
 ) {
     /** Ceiled vsize = ceil(weight / 4) matching Bitcoin Core / mempool.space */
     val vsize: Double?
@@ -346,6 +390,10 @@ data class WalletImportConfig(
     val gapLimit: Int = StoredWallet.DEFAULT_GAP_LIMIT,
     val multisigConfig: MultisigWalletConfig? = null,
     val localCosignerKeyMaterial: String? = null,
+    /** Block height the wallet is known to have no history before. */
+    val birthdayHeight: Int? = null,
+    /** True when the mnemonic was freshly generated in-app (no prior Ark mailbox history). */
+    val isFreshlyGenerated: Boolean = false,
 ) {
     /** Redact sensitive fields to prevent accidental logging of key material. */
     override fun toString(): String =
@@ -391,10 +439,10 @@ data class UtxoInfo(
     val isFrozen: Boolean = false,
     /**
      * True when this UTXO matches the dusting-attack heuristic
-     * (see `DustPolicy`): small, externally-funded, uneconomical to spend
+     * (see `DustPolicy`) - small, externally-funded, uneconomical to spend
      * alone. Computed at mapping time, never persisted. Flagged dust is
      * excluded from automatic coin selection (unless the user opts in)
-     * and warns on manual selection — it is NOT auto-frozen.
+     * and warns on manual selection - it is NOT auto-frozen.
      */
     val isSuspectedDust: Boolean = false,
     val assetId: String? = null,
@@ -406,6 +454,11 @@ data class UtxoInfo(
      * (e.g. Spark exit CPFP funding) and must be filtered out of them.
      */
     val isSilentPayment: Boolean = false,
+    /**
+     * True when this UTXO is reserved by an active in-progress BIP77 Payjoin
+     * session (as sender original input or receiver contributed input).
+     */
+    val isPayjoinReserved: Boolean = false,
 )
 
 /**
@@ -425,7 +478,7 @@ data class FeeEstimates(
 }
 
 /**
- * Where the fee estimates came from — affects UI labels
+ * Where the fee estimates came from - affects UI labels
  */
 enum class FeeEstimateSource {
     MEMPOOL_SPACE,
@@ -472,13 +525,26 @@ data class SilentPaymentUtxo(
     val spendTimestamp: Long? = null,
     val spendHeight: Int = 0,
     val timestamp: Long? = null,
+    /** BIP-352 label this output was found under. Null = unlabeled, 0 = change. */
+    val label: Int? = null,
 ) {
     val outpoint: String get() = "$txid:$vout"
 }
 
 /**
+ * BIP-352 labeled receive address. The label index is protocol data; [name] is
+ * the user-visible attribution and is not encoded in the address.
+ */
+data class SilentPaymentLabel(
+    val label: Int,
+    val name: String,
+    val address: String,
+    val createdAt: Long = System.currentTimeMillis(),
+)
+
+/**
  * A Frigate history item whose transaction could not be fetched yet.
- * Retried on every SP push/refresh until it scans or expires — a transient
+ * Retried on every SP push/refresh until it scans or expires - a transient
  * fetch failure must never permanently drop a receive.
  *
  * [lastSeenMs] tracks the most recent server advertisement (0 = never
@@ -530,6 +596,30 @@ data class SignedBoardFunding(
 )
 
 /**
+ * A fully-signed Layer 1 send that has NOT been broadcast yet. Built when the
+ * user checks "Sign transaction" on the review dialog; [broadcastSignedBitcoinSend]
+ * broadcasts exactly these bytes.
+ */
+data class SignedBitcoinSend(
+    val signedPsbtBase64: String,
+    val unsignedPsbtBase64: String,
+    val txid: String,
+    val feeSats: Long,
+    val recipients: List<Recipient>,
+    val walletId: String,
+)
+
+/**
+ * One wallet UTXO consumed by a transaction build, resolved for the send review.
+ * [amountSats] is null when the outpoint is not in the wallet's UTXO set (for
+ * example an externally funded input), so the row can omit the amount.
+ */
+data class ReviewInput(
+    val outpoint: String,
+    val amountSats: ULong? = null,
+)
+
+/**
  * Result of a dry-run transaction build for accurate fee estimation.
  * Built by BDK's TxBuilder without signing or broadcasting.
  */
@@ -543,6 +633,8 @@ data class DryRunResult(
     val effectiveFeeRate: Double,
     val recipientAmountSats: Long,
     val error: String? = null, // Non-null when the dry-run failed (e.g. insufficient funds)
+    /** Wallet UTXOs this build spends, in selection order. */
+    val inputs: List<ReviewInput> = emptyList(),
 ) {
     val isError: Boolean get() = error != null
 

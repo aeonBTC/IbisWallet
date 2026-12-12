@@ -127,7 +127,7 @@ class LnurlPayResolver(
             }
             val tag = json.optString("tag", "")
             if (tag != "payRequest") {
-                throw Exception("Unsupported LNURL type: $tag")
+                throw Exception("Unsupported LNURL type - $tag")
             }
             val callback = json.optString("callback", "").takeIf { it.isNotBlank() }
                 ?: throw Exception("LNURL response missing callback URL")

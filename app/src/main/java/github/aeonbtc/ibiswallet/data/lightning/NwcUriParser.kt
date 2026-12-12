@@ -2,7 +2,7 @@ package github.aeonbtc.ibiswallet.data.lightning
 
 /**
  * Parsed Nostr Wallet Connect URI (NIP-47).
- * Format: nostr+walletconnect://<pubkey>?relay=<url>&secret=<hex>[&lud16=...]
+ * Format - nostr+walletconnect://<pubkey>?relay=<url>&secret=<hex>[&lud16=...]
  */
 data class ParsedNwcUri(
     val walletPubkey: String,
@@ -122,7 +122,7 @@ object NwcUriParser {
         query.split('&').forEach { part ->
             if (part.isBlank()) return@forEach
             val key = part.substringBefore('=').urlDecode()
-            // Preserve values: protect '+' before URLDecoder turns it into space
+            // Preserve values - protect '+' before URLDecoder turns it into space
             val value = part.substringAfter('=', "").urlDecode()
             multi.getOrPut(key) { mutableListOf() }.add(value)
         }

@@ -24,6 +24,7 @@ import github.aeonbtc.ibiswallet.util.Bip329Labels
 import github.aeonbtc.ibiswallet.util.InputLimits
 import github.aeonbtc.ibiswallet.util.DefaultNetworkMonitor
 import github.aeonbtc.ibiswallet.util.readBytesWithLimit
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -57,6 +58,16 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     val isSparkConnecting = repository.isConnecting
     val exitFlow = repository.exitFlow
     val isExitBackupStale = repository.isExitBackupStale
+
+    // Which leaves the next exit quote covers. The balance screen picks it
+    // before navigating - the emergency-exit button takes everything (AUTO),
+    // the recoverable-funds banner takes only funds that left the balance.
+    private val _exitLeafScope = MutableStateFlow(SparkExitLeafScope.AUTO)
+    val exitLeafScope: StateFlow<SparkExitLeafScope> = _exitLeafScope.asStateFlow()
+
+    fun setExitLeafScope(scope: SparkExitLeafScope) {
+        _exitLeafScope.value = scope
+    }
 
     private val _isSparkLayer2Enabled = MutableStateFlow(secureStorage.isSparkLayer2Enabled())
     val isSparkLayer2Enabled: StateFlow<Boolean> = _isSparkLayer2Enabled.asStateFlow()
@@ -166,12 +177,12 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             HEARTBEAT_RETRY_INTERVAL_MS
                         }
-                    delay(interval)
+                    delay(interval.milliseconds)
                     if (!isSparkConnected.value) break
                     if (isAppInBackground && !isBackgroundKeepAliveActive()) break
 
                     val alive =
-                        withTimeoutOrNull(HEARTBEAT_PING_TIMEOUT_MS) {
+                        withTimeoutOrNull(HEARTBEAT_PING_TIMEOUT_MS.milliseconds) {
                             runCatching { repository.refreshStateForHeartbeat() }.getOrDefault(false) &&
                                 isSparkConnected.value
                         } ?: false
@@ -208,7 +219,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
         val visibleWalletId = pendingWalletLoadId ?: loadedWalletId.value
         if (visibleWalletId != null && visibleWalletId != walletId) {
-            // Don't blank Balance: loadWallet applies SecureStorage history cache next.
+            // Don't blank Balance - loadWallet applies SecureStorage history cache next.
             resetSparkUiState()
         }
 
@@ -259,11 +270,11 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun prepareForFullWipe() {
-        // Join the in-flight load (bounded) before detaching: cancelling
+        // Join the in-flight load (bounded) before detaching - cancelling
         // without joining races unload against a connect still opening the
         // SDK session (same class of race as the wallet-switch guard).
         runCatching {
-            withTimeoutOrNull(SPARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS) { walletLifecycleJob?.cancelAndJoin() }
+            withTimeoutOrNull(SPARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS.milliseconds) { walletLifecycleJob?.cancelAndJoin() }
         }
         walletLifecycleJob?.cancel()
         repository.unloadWallet()
@@ -288,7 +299,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
             reconnectJob?.cancel()
             reconnectJob =
                 viewModelScope.launch(Dispatchers.IO) {
-                    delay(SPARK_NETWORK_RECONNECT_DEBOUNCE_MS)
+                    delay(SPARK_NETWORK_RECONNECT_DEBOUNCE_MS.milliseconds)
                     if (!reconnectDebouncer.shouldRunReconnect()) return@launch
                     if (isAppInBackground && !isBackgroundKeepAliveActive()) return@launch
                     runReconnectAttempt()
@@ -298,7 +309,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         reconnectJob?.cancel()
         reconnectJob =
             viewModelScope.launch(Dispatchers.IO) {
-                // Force still honors the min-interval throttle: concurrent
+                // Force still honors the min-interval throttle - concurrent
                 // triggers (heartbeat loss + foreground + button) share one
                 // reconnect instead of stacking three.
                 if (!reconnectDebouncer.tryRecordForceReconnect()) return@launch
@@ -318,7 +329,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncWallet(walletId: String) {
         // Never pull a background wallet into the foreground SDK session (cf.
-        // Ark): a ManageWallets full-sync for a non-visible wallet must not
+        // Ark) - a ManageWallets full-sync for a non-visible wallet must not
         // detach the wallet the user is looking at. Only refresh in place.
         if (loadedWalletId.value != walletId || !isSparkConnected.value) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -464,8 +475,9 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
         amountSats: Long?,
         onchainFeeSpeed: SparkOnchainFeeSpeed = SparkOnchainFeeSpeed.FAST,
         useAllFunds: Boolean = false,
+        label: String? = null,
     ): String? =
-        repository.sendSparkWithdrawal(destinationAddress, amountSats, onchainFeeSpeed, useAllFunds)
+        repository.sendSparkWithdrawal(destinationAddress, amountSats, onchainFeeSpeed, useAllFunds, label)
 
     // ---- Unilateral exit (emergency on-chain recovery) ----
 
@@ -506,7 +518,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     fun getPersistedExitFunding(): List<SparkExitFundingUtxo> = repository.getPersistedExitFunding()
 
     /**
-     * Follow-up loop: reads the persisted exit against the chain and paints
+     * Follow-up loop - reads the persisted exit against the chain and paints
      * the result (progress / completed / rebuild-required). Call after
      * broadcasts and whenever the exit screen opens on existing progress.
      */
@@ -525,7 +537,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Claims a pending deposit at the reviewed quote's fee ceiling and returns
      * what the call did. A Deferred outcome is ordinary (the ceiling stands
-     * for automatic retries) — surface it, don't treat it as failure.
+     * for automatic retries) - surface it, don't treat it as failure.
      * Call behind spend auth.
      */
     suspend fun claimDepositNow(
@@ -548,7 +560,7 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Writes the current SDK exit-state blob to a user-chosen document (the
-     * portable copy of [exportSparkExitBackup]'s private snapshot — the one
+     * portable copy of [exportSparkExitBackup]'s private snapshot - the one
      * that can actually leave the device).
      */
     suspend fun exportExitCopyToUri(uri: Uri) {
@@ -592,14 +604,29 @@ class SparkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun resetSparkUiState() {
-        repository.resetSendState()
+        // A provider switch for the still-active wallet must not discard a prepared or
+        // in-flight send (F1). Wallet switches reset because the loaded wallet no
+        // longer matches the active one by the time this runs.
+        val preserveSend =
+            loadedWalletId.value == secureStorage.getActiveWalletId() &&
+                hasInFlightSendState(repository.sendState.value)
+        if (!preserveSend) {
+            repository.resetSendState()
+            _sendDraft.value = SendScreenDraft()
+        }
         repository.resetReceiveState()
-        _sendDraft.value = SendScreenDraft()
     }
+
+    private fun hasInFlightSendState(state: SparkSendState): Boolean =
+        state is SparkSendState.Preview ||
+            state is SparkSendState.MultiPreview ||
+            state is SparkSendState.Preparing ||
+            state is SparkSendState.Sending ||
+            state is SparkSendState.MultiSending
 
     private suspend fun Job.cancelAndJoinWithinSwitchTimeout() {
         cancel()
-        withTimeoutOrNull(SPARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS) {
+        withTimeoutOrNull(SPARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS.milliseconds) {
             join()
         }
     }

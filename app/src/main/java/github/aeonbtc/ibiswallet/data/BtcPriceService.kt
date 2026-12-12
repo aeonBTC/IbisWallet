@@ -1,11 +1,13 @@
 package github.aeonbtc.ibiswallet.data
 
+import android.util.JsonReader
 import android.util.Log
 import github.aeonbtc.ibiswallet.BuildConfig
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.util.InputLimits
 import github.aeonbtc.ibiswallet.util.PreferIpv4Dns
 import github.aeonbtc.ibiswallet.util.SocksProxyHostnameDns
+import github.aeonbtc.ibiswallet.util.readerWithLimit
 import github.aeonbtc.ibiswallet.util.stringWithLimit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,7 @@ class BtcPriceService {
         private const val YADIO_HISTORICAL_RANGE_DAYS = 365
         private const val CONNECT_TIMEOUT_SECONDS = 10L
         private const val TIMEOUT_SECONDS = 15L
+        private const val DEFAULT_HISTORICAL_POINT_CAPACITY = 1024
         private val yadioHistoricalDateFormatter =
             DateTimeFormatter.ofPattern("MM/dd/yyyy", Locale.US)
         private const val TOR_TIMEOUT_SECONDS = 30L
@@ -215,7 +218,7 @@ class BtcPriceService {
 
                 response.use {
                     if (!it.isSuccessful) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "Mempool price fetch failed: ${it.code}")
+                        if (BuildConfig.DEBUG) Log.e(TAG, "Mempool price fetch failed - ${it.code}")
                         return@withContext null
                     }
 
@@ -229,7 +232,7 @@ class BtcPriceService {
                     val price = json.optDouble(currencyCode.uppercase(Locale.US), -1.0)
 
                     if (price > 0) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Mempool price: $price $currencyCode")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Mempool price - $price $currencyCode")
                         price
                     } else {
                         if (BuildConfig.DEBUG) Log.e(TAG, "Invalid price from Mempool")
@@ -261,7 +264,7 @@ class BtcPriceService {
 
                 response.use {
                     if (!it.isSuccessful) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "Mempool onion price fetch failed: ${it.code}")
+                        if (BuildConfig.DEBUG) Log.e(TAG, "Mempool onion price fetch failed - ${it.code}")
                         return@withContext null
                     }
 
@@ -275,7 +278,7 @@ class BtcPriceService {
                     val price = json.optDouble(currencyCode.uppercase(Locale.US), -1.0)
 
                     if (price > 0) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Mempool onion price: $price $currencyCode")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Mempool onion price - $price $currencyCode")
                         price
                     } else {
                         if (BuildConfig.DEBUG) Log.e(TAG, "Invalid price from Mempool onion")
@@ -290,20 +293,28 @@ class BtcPriceService {
             }
         }
 
-    suspend fun fetchHistoricalSeriesFromMempool(currencyCode: String): List<HistoricalPricePoint> =
+    suspend fun fetchHistoricalSeriesFromMempool(
+        currencyCode: String,
+        oldestNeededTimestamp: Long? = null,
+    ): List<HistoricalPricePoint> =
         fetchHistoricalSeries(
             url = MEMPOOL_HISTORICAL_PRICE_URL,
             currencyCode = currencyCode,
             client = client,
             logLabel = "Mempool historical price",
+            oldestNeededTimestamp = oldestNeededTimestamp,
         )
 
-    suspend fun fetchHistoricalSeriesFromMempoolOnion(currencyCode: String): List<HistoricalPricePoint> =
+    suspend fun fetchHistoricalSeriesFromMempoolOnion(
+        currencyCode: String,
+        oldestNeededTimestamp: Long? = null,
+    ): List<HistoricalPricePoint> =
         fetchHistoricalSeries(
             url = MEMPOOL_ONION_HISTORICAL_PRICE_URL,
             currencyCode = currencyCode,
             client = torClient(),
             logLabel = "Mempool onion historical price",
+            oldestNeededTimestamp = oldestNeededTimestamp,
         )
 
     suspend fun fetchFromYadio(currencyCode: String): Double? =
@@ -320,7 +331,7 @@ class BtcPriceService {
 
                 response.use {
                     if (!it.isSuccessful) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "Yadio price fetch failed: ${it.code}")
+                        if (BuildConfig.DEBUG) Log.e(TAG, "Yadio price fetch failed - ${it.code}")
                         return@withContext null
                     }
 
@@ -332,7 +343,7 @@ class BtcPriceService {
 
                     val price = JSONObject(body).optDouble("rate", -1.0)
                     if (price > 0) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Yadio price: $price $normalizedCurrency")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Yadio price - $price $normalizedCurrency")
                         price
                     } else {
                         if (BuildConfig.DEBUG) Log.e(TAG, "Invalid price from Yadio")
@@ -361,7 +372,7 @@ class BtcPriceService {
 
                 response.use {
                     if (!it.isSuccessful) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "Yadio historical price fetch failed: ${it.code}")
+                        if (BuildConfig.DEBUG) Log.e(TAG, "Yadio historical price fetch failed - ${it.code}")
                         return@withContext emptyList()
                     }
 
@@ -385,7 +396,7 @@ class BtcPriceService {
                         }.sortedBy(HistoricalPricePoint::time)
 
                     if (BuildConfig.DEBUG) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Yadio historical price points loaded: ${series.size} $normalizedCurrency")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Yadio historical price points loaded - ${series.size} $normalizedCurrency")
                     }
                     series
                 }
@@ -426,7 +437,7 @@ class BtcPriceService {
 
                 response.use {
                     if (!it.isSuccessful) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "CoinGecko price fetch failed: ${it.code}")
+                        if (BuildConfig.DEBUG) Log.e(TAG, "CoinGecko price fetch failed - ${it.code}")
                         return@withContext null
                     }
 
@@ -436,13 +447,13 @@ class BtcPriceService {
                         return@withContext null
                     }
 
-                    // Response format: {"bitcoin":{"usd":12345.67}}
+                    // Response format - {"bitcoin":{"usd":12345.67}}
                     val json = JSONObject(body)
                     val bitcoin = json.optJSONObject("bitcoin")
                     val price = bitcoin?.optDouble(normalizedCurrency, -1.0) ?: -1.0
 
                     if (price > 0) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "CoinGecko price: $price $currencyCode")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "CoinGecko price - $price $currencyCode")
                         price
                     } else {
                         if (BuildConfig.DEBUG) Log.e(TAG, "Invalid price from CoinGecko")
@@ -462,6 +473,7 @@ class BtcPriceService {
         currencyCode: String,
         client: OkHttpClient,
         logLabel: String,
+        oldestNeededTimestamp: Long? = null,
     ): List<HistoricalPricePoint> =
         withContext(Dispatchers.IO) {
             try {
@@ -476,32 +488,20 @@ class BtcPriceService {
 
                 response.use {
                     if (!it.isSuccessful) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "$logLabel fetch failed: ${it.code}")
+                        if (BuildConfig.DEBUG) Log.e(TAG, "$logLabel fetch failed - ${it.code}")
                         return@withContext emptyList()
                     }
 
-                    val body = it.body.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES)
-                    if (body.isEmpty()) {
-                        if (BuildConfig.DEBUG) Log.e(TAG, "$logLabel response empty")
-                        return@withContext emptyList()
-                    }
-
-                    val json = JSONObject(body)
-                    val prices = json.optJSONArray("prices") ?: return@withContext emptyList()
+                    val body = it.body
                     val series =
-                        buildList {
-                            for (index in 0 until prices.length()) {
-                                val entry = prices.optJSONObject(index) ?: continue
-                                val time = entry.optLong("time", 0L)
-                                val price = entry.optDouble(normalizedCurrency, -1.0)
-                                if (time > 0L && price > 0.0) {
-                                    add(HistoricalPricePoint(time = time, price = price))
-                                }
-                            }
-                        }.sortedBy(HistoricalPricePoint::time)
+                        parseHistoricalPriceSeries(
+                            reader = body.byteStream().readerWithLimit(InputLimits.LARGE_JSON_BYTES),
+                            currencyCode = normalizedCurrency,
+                            stopAtOrBeforeTimestamp = oldestNeededTimestamp,
+                        )
 
                     if (BuildConfig.DEBUG) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "$logLabel points loaded: ${series.size} $normalizedCurrency")
+                        Log.d(TAG, "$logLabel points loaded - ${series.size} $normalizedCurrency")
                     }
                     series
                 }
@@ -512,4 +512,71 @@ class BtcPriceService {
                 emptyList()
             }
         }
+
+    /**
+     * Streams the `{"prices":[{"time":...,"USD":...}]}` payload instead of materialising a
+     * [JSONObject] per point. Mempool.space returns the full history (tens of thousands of
+     * points, ~900 KB) newest-first, so once we pass [stopAtOrBeforeTimestamp] every
+     * remaining point is older than the oldest transaction and can never be selected by
+     * [resolveHistoricalPrice]. Closing the reader there aborts the transfer early, which
+     * is what makes enabling historical pricing feel instant for recent wallets.
+     */
+    private fun parseHistoricalPriceSeries(
+        reader: java.io.Reader,
+        currencyCode: String,
+        stopAtOrBeforeTimestamp: Long?,
+    ): List<HistoricalPricePoint> {
+        val points = ArrayList<HistoricalPricePoint>(DEFAULT_HISTORICAL_POINT_CAPACITY)
+        var previousTime = Long.MAX_VALUE
+        var descending = true
+        var sawPoint = false
+        var done = false
+        JsonReader(reader).use { json ->
+            json.beginObject()
+            while (json.hasNext() && !done) {
+                if (json.nextName() != "prices") {
+                    json.skipValue()
+                    continue
+                }
+                json.beginArray()
+                while (json.hasNext() && !done) {
+                    val point = readHistoricalPricePoint(json, currencyCode) ?: continue
+                    if (sawPoint && point.time > previousTime) descending = false
+                    sawPoint = true
+                    previousTime = point.time
+                    points += point
+                    if (points.size > 1 &&
+                        descending &&
+                        stopAtOrBeforeTimestamp != null &&
+                        point.time <= stopAtOrBeforeTimestamp
+                    ) {
+                        done = true
+                    }
+                }
+            }
+        }
+        return points.sortedBy(HistoricalPricePoint::time)
+    }
+
+    private fun readHistoricalPricePoint(
+        json: JsonReader,
+        currencyCode: String,
+    ): HistoricalPricePoint? {
+        json.beginObject()
+        var time = 0L
+        var price = -1.0
+        while (json.hasNext()) {
+            when (json.nextName()) {
+                "time" -> time = json.nextLong()
+                currencyCode -> price = json.nextDouble()
+                else -> json.skipValue()
+            }
+        }
+        json.endObject()
+        return if (time > 0L && price > 0.0) {
+            HistoricalPricePoint(time = time, price = price)
+        } else {
+            null
+        }
+    }
 }

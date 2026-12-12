@@ -22,9 +22,10 @@ import github.aeonbtc.ibiswallet.data.model.PsbtDetails
 import github.aeonbtc.ibiswallet.data.model.PsbtSessionStatus
 import github.aeonbtc.ibiswallet.data.model.Recipient
 import github.aeonbtc.ibiswallet.data.model.SeedFormat
+import github.aeonbtc.ibiswallet.data.model.ServerConnectionTest
+import github.aeonbtc.ibiswallet.data.model.SignedBitcoinSend
 import github.aeonbtc.ibiswallet.data.model.SignedBoardFunding
 import github.aeonbtc.ibiswallet.data.model.StoredWallet
-import github.aeonbtc.ibiswallet.data.model.SwapService
 import github.aeonbtc.ibiswallet.data.model.TransactionSearchResult
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.model.WalletAddress
@@ -33,6 +34,8 @@ import github.aeonbtc.ibiswallet.data.model.WalletKind
 import github.aeonbtc.ibiswallet.data.model.WalletPolicyType
 import github.aeonbtc.ibiswallet.data.model.WalletResult
 import github.aeonbtc.ibiswallet.data.model.WalletState
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinRole
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinUiState
 import github.aeonbtc.ibiswallet.data.repository.WalletRepository
 import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.localization.AppLocale
@@ -66,6 +69,7 @@ import github.aeonbtc.ibiswallet.util.readBytesWithLimit
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel.Companion.HEARTBEAT_INTERVAL_MS
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel.Companion.HEARTBEAT_MAX_FAILURES
 import github.aeonbtc.ibiswallet.viewmodel.WalletViewModel.Companion.HEARTBEAT_RETRY_INTERVAL_MS
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +116,11 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(WalletUiState())
     val uiState: StateFlow<WalletUiState> = _uiState.asStateFlow()
 
+    private val _sendSigningState = MutableStateFlow(SendSigningState())
+    val sendSigningState: StateFlow<SendSigningState> = _sendSigningState.asStateFlow()
+    /** Invalidates late sign/broadcast completions after a clear or wallet switch. */
+    private var sendSigningRequestId = 0L
+
     private val _events = MutableSharedFlow<WalletEvent>(extraBufferCapacity = 1)
     val events: SharedFlow<WalletEvent> = _events.asSharedFlow()
 
@@ -136,15 +145,15 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     // daemon warm across rapid Tor↔clearnet server switches (cold re-bootstrap
     // is slow over VPN and sometimes wedges in STARTING). Cancelled as soon
     // as any Tor-requiring consumer appears again. Always fires within
-    // TOR_STOP_GRACE_MS — Tor is never left running indefinitely.
+    // TOR_STOP_GRACE_MS - Tor is never left running indefinitely.
     private var torStopGraceJob: Job? = null
 
     /** Bumped on each connect request so stale jobs exit after a server switch. */
     @Volatile
     private var bitcoinConnectionEpoch = 0
 
-    // Background sync loop job - runs every ~5min while connected
-    private var backgroundSyncJob: Job? = null
+    // Refresh watchdog - keeps L1 fresh when push subscriptions are unavailable
+    private var refreshWatchdogJob: Job? = null
 
     // Heartbeat loop job - pings server every ~60s to detect dead connections fast
     private var heartbeatJob: Job? = null
@@ -174,6 +183,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private var lastFeeFetchElapsedMs = 0L
     private var lastFeeFetchSource = SecureStorage.FEE_SOURCE_OFF
     private val historicalPriceSeriesCache = mutableMapOf<String, List<BtcPriceService.HistoricalPricePoint>>()
+    private val historicalPriceSeriesFetchedAt = mutableMapOf<String, Long>()
     private var appUpdateCheckJob: Job? = null
     private var lastAppUpdateCheckElapsedMs = 0L
 
@@ -193,27 +203,27 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     val serversState: StateFlow<ServersState> = _serversState.asStateFlow()
 
     // Layer 1 denomination state (BTC or SATS)
-    private val _denominationState = MutableStateFlow(repository.getLayer1Denomination())
+    private val _denominationState = MutableStateFlow(secureStorage.getLayer1Denomination())
     val denominationState: StateFlow<String> = _denominationState.asStateFlow()
 
     private val _appLocale = MutableStateFlow(repository.getAppLocale())
     val appLocale: StateFlow<AppLocale> = _appLocale.asStateFlow()
 
     // Mempool server state
-    private val _mempoolServerState = MutableStateFlow(repository.getMempoolServer())
+    private val _mempoolServerState = MutableStateFlow(secureStorage.getMempoolServer())
     val mempoolServerState: StateFlow<String> = _mempoolServerState.asStateFlow()
-    private val _mempoolUrlState = MutableStateFlow(repository.getMempoolUrl())
+    private val _mempoolUrlState = MutableStateFlow(secureStorage.getMempoolUrl())
     val mempoolUrlState: StateFlow<String> = _mempoolUrlState.asStateFlow()
 
     // Fee estimation state
-    private val _feeSourceState = MutableStateFlow(repository.getFeeSource())
+    private val _feeSourceState = MutableStateFlow(secureStorage.getFeeSource())
     val feeSourceState: StateFlow<String> = _feeSourceState.asStateFlow()
 
     private val _feeEstimationState = MutableStateFlow<FeeEstimationResult>(FeeEstimationResult.Disabled)
     val feeEstimationState: StateFlow<FeeEstimationResult> = _feeEstimationState.asStateFlow()
 
     // BTC/USD price source state
-    private val _priceSourceState = MutableStateFlow(repository.getPriceSource())
+    private val _priceSourceState = MutableStateFlow(secureStorage.getPriceSource())
     val priceSourceState: StateFlow<String> = _priceSourceState.asStateFlow()
 
     private val _priceCurrencyState = MutableStateFlow(repository.getPriceCurrency())
@@ -242,7 +252,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private val _appUpdatePrompt = MutableStateFlow<AppUpdateStatus.UpdateAvailable?>(null)
     val appUpdatePrompt: StateFlow<AppUpdateStatus.UpdateAvailable?> = _appUpdatePrompt.asStateFlow()
 
-    private val appUpdateDownloader = AppUpdateDownloader()
+    private val appUpdateDownloader = AppUpdateDownloader(appContext)
     private var appUpdateDownloadJob: Job? = null
     private var lastAppUpdateVersionName: String? = null
     private var lastAppUpdateApkUrl: String? = null
@@ -253,27 +263,27 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     val minFeeRate: StateFlow<Double> = repository.minFeeRate
 
     // Privacy mode - hides all amounts when active (persisted across sessions)
-    private val _privacyMode = MutableStateFlow(repository.getPrivacyMode())
+    private val _privacyMode = MutableStateFlow(secureStorage.getPrivacyMode())
     val privacyMode: StateFlow<Boolean> = _privacyMode.asStateFlow()
 
     // Swipe navigation mode
-    private val _swipeMode = MutableStateFlow(repository.getSwipeMode())
+    private val _swipeMode = MutableStateFlow(secureStorage.getSwipeMode())
     val swipeMode: StateFlow<String> = _swipeMode.asStateFlow()
 
-    private val _balanceDateFormatState = MutableStateFlow(repository.getBalanceDateFormat())
+    private val _balanceDateFormatState = MutableStateFlow(secureStorage.getBalanceDateFormat())
     val balanceDateFormatState: StateFlow<String> = _balanceDateFormatState.asStateFlow()
 
-    private val _themeModeState = MutableStateFlow(repository.getThemeMode())
+    private val _themeModeState = MutableStateFlow(secureStorage.getThemeMode())
     val themeModeState: StateFlow<String> = _themeModeState.asStateFlow()
 
-    private val _typefaceState = MutableStateFlow(repository.getTypeface())
+    private val _typefaceState = MutableStateFlow(secureStorage.getTypeface())
     val typefaceState: StateFlow<String> = _typefaceState.asStateFlow()
 
     // QR density for PSBT/PSET animated exports
-    private val _psbtQrDensityState = MutableStateFlow(repository.getPsbtQrDensity())
+    private val _psbtQrDensityState = MutableStateFlow(secureStorage.getPsbtQrDensity())
     val psbtQrDensityState: StateFlow<SecureStorage.QrDensity> = _psbtQrDensityState.asStateFlow()
 
-    private val _psbtQrBrightnessState = MutableStateFlow(repository.getPsbtQrBrightness())
+    private val _psbtQrBrightnessState = MutableStateFlow(secureStorage.getPsbtQrBrightness())
     val psbtQrBrightnessState: StateFlow<Float> = _psbtQrBrightnessState.asStateFlow()
 
     // Pre-selected UTXO for coin control (set from AllUtxosScreen)
@@ -298,7 +308,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val enabled: Boolean,
     )
 
-    // All UTXOs — populated asynchronously on IO to avoid BDK JNI calls on the main thread.
+    // All UTXOs - populated asynchronously on IO to avoid BDK JNI calls on the main thread.
     // Refreshed when balance or active wallet changes, and after freeze/unfreeze operations.
     private val _allUtxos = MutableStateFlow<List<UtxoInfo>>(emptyList())
     val allUtxos: StateFlow<List<UtxoInfo>> = _allUtxos.asStateFlow()
@@ -326,6 +336,8 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     // Send screen draft state (persisted while app is open/minimized)
     private val _sendScreenDraft = MutableStateFlow(SendScreenDraft())
     val sendScreenDraft: StateFlow<SendScreenDraft> = _sendScreenDraft.asStateFlow()
+
+    val payjoinState: StateFlow<PayjoinUiState> = repository.payjoinManager.uiState
 
     // Pending send input from external intent or NFC (consumed by IbisWalletApp after unlock)
     private val _pendingSendInput = MutableStateFlow<String?>(null)
@@ -381,15 +393,15 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private val _manualBroadcastState = MutableStateFlow(ManualBroadcastState())
     val manualBroadcastState: StateFlow<ManualBroadcastState> = _manualBroadcastState.asStateFlow()
 
-    // Offline PSBT signer state (cold-storage flow: import, review, sign, export — never broadcasts)
+    // Offline PSBT signer state (cold-storage flow - import, review, sign, export - never broadcasts)
     private val _signState = MutableStateFlow(SignPsbtState())
     val signState: StateFlow<SignPsbtState> = _signState.asStateFlow()
 
     // Auto-switch server on disconnect
-    private val _autoSwitchServer = MutableStateFlow(repository.isAutoSwitchServerEnabled())
+    private val _autoSwitchServer = MutableStateFlow(secureStorage.isAutoSwitchServerEnabled())
     val autoSwitchServer: StateFlow<Boolean> = _autoSwitchServer.asStateFlow()
 
-    // Duress mode state (not persisted — resets on app restart which forces re-auth via lock screen)
+    // Duress mode state (not persisted - resets on app restart which forces re-auth via lock screen)
     private val _isDuressMode = MutableStateFlow(false)
     val isDuressMode: StateFlow<Boolean> = _isDuressMode.asStateFlow()
 
@@ -410,7 +422,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 stopBtcPriceRefreshLoop()
                 // When the user has enabled the foreground keep-alive service,
                 // the process stays alive and the Electrum TCP socket must be
-                // kept active via the heartbeat ping loop — otherwise idle
+                // kept active via the heartbeat ping loop - otherwise idle
                 // servers will close the connection (many have 10–15min
                 // inactivity timeouts) and we only notice on resume.
                 if (!isBackgroundKeepAliveActive()) {
@@ -427,7 +439,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 if (!isAppSessionUnlocked) {
                     return@AppLifecycleCoordinator
                 }
-                if (repository.getPriceSource() != SecureStorage.PRICE_SOURCE_OFF) {
+                if (secureStorage.getPriceSource() != SecureStorage.PRICE_SOURCE_OFF) {
                     fetchBtcPrice(force = true)
                     startBtcPriceRefreshLoop()
                 }
@@ -459,8 +471,8 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         if (isAppSessionUnlocked && walletState.value.isInitialized) return
 
         isAppSessionUnlocked = true
-        // Reconcile duress state after process death: if the persisted active wallet
-        // is the duress wallet, the app was killed mid-duress — restore duress UI
+        // Reconcile duress state after process death - if the persisted active wallet
+        // is the duress wallet, the app was killed mid-duress - restore duress UI
         // semantics (wallet filtering, hidden security cards) for this session.
         if (isPersistedDuressSession()) {
             _isDuressMode.value = true
@@ -485,6 +497,14 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 refreshServersState()
                 refreshPricePreferences()
 
+                // A persisted "Route Payjoin over Tor" choice must bring Tor up
+                // at launch: with a clearnet server and off-chain fee/price
+                // sources nothing else starts it, leaving payjoin stalled on
+                // "Tor will start automatically" until the toggle is cycled.
+                if (isPayjoinTorRequired() && !isTorReady()) {
+                    startTor()
+                }
+
                 fetchFeeEstimates()
                 if (repository.isAppUpdateCheckEnabled()) {
                     checkForAppUpdate()
@@ -494,7 +514,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     startBtcPriceRefreshLoop()
                 }
 
-                if (repository.isWalletInitialized()) {
+                if ((secureStorage.getActiveWalletId() != null)) {
                     _uiState.value = _uiState.value.copy(isLoading = true, error = null)
                     when (val result = repository.loadWallet()) {
                         is WalletResult.Success -> {
@@ -511,7 +531,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 if (isActiveLightningNodeWallet()) {
-                    // L2 Lightning Node wallets handle L1 via the node — no Electrum.
+                    // L2 Lightning Node wallets handle L1 via the node - no Electrum.
                     disconnectBitcoinForLightningNodeWallet()
                     _initialSyncComplete.value = true
                 } else if (
@@ -548,7 +568,6 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         feeFetchJob?.cancel()
         feeFetchJob = null
         stopBtcPriceRefreshLoop()
-        stopBackgroundSync()
         stopHeartbeat()
         stopReconnectRetry()
         clearTransientSpendState()
@@ -579,6 +598,42 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
         // A persisted "Work offline" choice keeps the banner hidden across sessions
         _uiState.value = _uiState.value.copy(electrumBannerDismissed = repository.isUserDisconnected())
+
+        viewModelScope.launch {
+            repository.payjoinSettledEvents.collect { event ->
+                if (event.walletId == walletState.value.activeWallet?.id) {
+                    if (event.role == PayjoinRole.SENDER) {
+                        _events.emit(
+                            WalletEvent.PayjoinSettled(
+                                sessionId = event.sessionId,
+                                txid = event.txid,
+                                recipientAddress = event.recipientAddress,
+                                amountSats = event.amountSats,
+                                senderFeeSats = event.senderFeeSats,
+                                totalTxFeeSats = event.totalTxFeeSats,
+                                usedFallback = event.usedFallback,
+                                label = event.label,
+                            ),
+                        )
+                    }
+                    sync()
+                    refreshUtxos()
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            var seenInitial = false
+            repository.payjoinReservationVersion.collect {
+                if (!seenInitial) {
+                    seenInitial = true
+                    return@collect
+                }
+                if (walletState.value.isInitialized) {
+                    refreshUtxos()
+                }
+            }
+        }
 
         // Refresh UTXOs asynchronously when wallet sync state changes in a way that can
         // affect confirmation status, balance, or the active wallet.
@@ -690,7 +745,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     WalletRepository.ConnectionEvent.ConnectionLost -> {
                         if (!_uiState.value.isConnected) return@collect
                         // Only skip background handling when the foreground
-                        // keep-alive service is disabled — in that mode we
+                        // keep-alive service is disabled - in that mode we
                         // intentionally wait for resume to re-verify. When
                         // keep-alive is active we must act on the loss now so
                         // the retry loop / auto-switch can self-heal before
@@ -859,7 +914,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         lockTimeoutMs: Long,
         allowReconnect: Boolean = true,
     ): Boolean =
-        withTimeoutOrNull(timeoutMs) {
+        withTimeoutOrNull(timeoutMs.milliseconds) {
             withContext(Dispatchers.IO) {
                 repository.pingServer(
                     socketTimeoutMs = socketTimeoutMs,
@@ -887,7 +942,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val needsTor = config.useTor || config.isOnionAddress()
 
         if (needsTor) {
-            // Trust-but-verify like ensureTorReadyForBitcoin: a stale CONNECTED
+            // Trust-but-verify like ensureTorReadyForBitcoin - a stale CONNECTED
             // (SOCKS died while status stayed up) must re-bootstrap instead of
             // failing the server connect below.
             val warm = torManager.isReady() && torManager.awaitReady(TOR_READY_VERIFY_TIMEOUT_MS)
@@ -896,7 +951,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
                     val msg =
                         if (torState.value.status == TorStatus.ERROR) {
-                            "Tor failed to start: ${torState.value.statusMessage}"
+                            "Tor failed to start - ${torState.value.statusMessage}"
                         } else {
                             "Tor connection timed out"
                         }
@@ -904,13 +959,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     _events.emit(WalletEvent.Error(msg))
                     return
                 }
-                delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+                delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
             }
         }
 
         val timeoutMs = if (needsTor) CONNECTION_TIMEOUT_TOR_MS else CONNECTION_TIMEOUT_CLEARNET_MS
         val result =
-            withTimeoutOrNull(timeoutMs) {
+            withTimeoutOrNull(timeoutMs.milliseconds) {
                 repository.connectToElectrum(config)
             }
 
@@ -1010,7 +1065,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * cryptographically secure random number generator (getrandom on Linux/Android).
      */
     fun generateWallet(config: WalletImportConfig) {
-        importWallet(config)
+        val tip = repository.currentTipHeightForScan()
+        importWallet(
+            config.copy(
+                birthdayHeight = config.birthdayHeight ?: tip,
+                isFreshlyGenerated = true,
+            ),
+        )
     }
 
     fun importLiquidWatchOnlyWallet(name: String, ctDescriptor: String, gapLimit: Int) {
@@ -1082,7 +1143,6 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val previousJob = connectionJob
         val epoch = ++bitcoinConnectionEpoch
         updateBitcoinTorStateForServer(serverRequiresTor)
-        stopBackgroundSync()
         stopHeartbeat()
         stopReconnectRetry()
         repository.setUserDisconnected(false)
@@ -1106,7 +1166,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     // Connect with timeout
                     val timeoutMs = if (serverRequiresTor) CONNECTION_TIMEOUT_TOR_MS else CONNECTION_TIMEOUT_CLEARNET_MS
                     val result =
-                        withTimeoutOrNull(timeoutMs) {
+                        withTimeoutOrNull(timeoutMs.milliseconds) {
                             repository.connectToElectrum(config)
                         }
 
@@ -1114,7 +1174,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
                     when (result) {
                         null -> {
-                            // Update UI immediately — don't wait for disconnect IO
+                            // Update UI immediately - don't wait for disconnect IO
                             _uiState.value =
                                 _uiState.value.copy(
                                     isConnecting = false,
@@ -1141,12 +1201,12 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 }
                             _uiState.value = _uiState.value.copy(serverVersion = serverVersion)
                             // Electrum fees need a live client; HTTP sources already raced unlock.
-                            if (repository.getFeeSource() == SecureStorage.FEE_SOURCE_ELECTRUM) {
+                            if (secureStorage.getFeeSource() == SecureStorage.FEE_SOURCE_ELECTRUM) {
                                 fetchFeeEstimates(force = true)
                             }
                             startHeartbeat()
                             // Smart sync + real-time subscriptions (Sparrow-style).
-                            // Runs in the background — does NOT block the connection
+                            // Runs in the background - does NOT block the connection
                             // flow. Creates a third upstream socket for push
                             // notifications. Over Tor this takes 3-10s extra.
                             launchSubscriptions(reason = "connect")
@@ -1197,15 +1257,30 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Called eagerly before waiting on a cancelled in-flight connect.
      */
     private fun updateBitcoinTorStateForServer(serverRequiresTor: Boolean) {
-        val otherNeedsTor = isFeeSourceOnion() || isPriceSourceOnion()
+        // Payjoin-over-Tor is an external consumer: a clearnet Electrum server
+        // must not tear the daemon down while a payjoin receive still needs it
+        // (stopping mid-bootstrap destroys the native daemon under its own
+        // thread - the destroyed-mutex SIGABRT).
+        val otherNeedsTor =
+            isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired() ||
+                repository.hasTorBoundPayjoinSessions()
         if (serverRequiresTor) {
             torStopGraceJob?.cancel()
             torStopGraceJob = null
-            repository.setTorEnabled(true)
+            secureStorage.setTorEnabled(true)
         } else {
-            repository.setTorEnabled(false)
+            secureStorage.setTorEnabled(false)
             if (!shouldKeepTorRunningForBitcoin(otherNeedsTor)) {
-                scheduleTorStopAfterGrace()
+                when (torState.value.status) {
+                    TorStatus.STARTING, TorStatus.CONNECTING -> {
+                        // An abandoned bootstrap is not a warm daemon - tear it down now
+                        // instead of leaving it racing the clearnet connection.
+                        torStopGraceJob?.cancel()
+                        torStopGraceJob = null
+                        torManager.stop()
+                    }
+                    else -> scheduleTorStopAfterGrace()
+                }
             } else {
                 torStopGraceJob?.cancel()
                 torStopGraceJob = null
@@ -1219,14 +1294,14 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * on every return to Tor (slow over VPN, occasionally stuck in STARTING
      * with the indicator on standby). Routing is per-connection, so an idling
      * daemon carries no traffic while warm. The stop is only deferred, never
-     * skipped: the job fires once after TOR_STOP_GRACE_MS and stops Tor unless
+     * skipped - the job fires once after TOR_STOP_GRACE_MS and stops Tor unless
      * a Tor-requiring consumer appeared meanwhile.
      */
     private fun scheduleTorStopAfterGrace() {
         torStopGraceJob?.cancel()
         torStopGraceJob =
             viewModelScope.launch {
-                delay(TOR_STOP_GRACE_MS)
+                delay(TOR_STOP_GRACE_MS.milliseconds)
                 if (!shouldKeepTorRunning()) {
                     torManager.stop()
                 }
@@ -1251,20 +1326,20 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun ensureTorReadyForBitcoin(serverRequiresTor: Boolean, epoch: Int): Boolean {
         if (!serverRequiresTor) return epoch == bitcoinConnectionEpoch
         if (torManager.isReady()) {
-            // Trust-but-verify: CONNECTED can be stale (SOCKS died while the
+            // Trust-but-verify - CONNECTED can be stale (SOCKS died while the
             // status stayed CONNECTED). awaitReady probes the SOCKS port and
             // kicks a restart when unreachable.
             if (torManager.awaitReady(TOR_READY_VERIFY_TIMEOUT_MS)) {
                 return epoch == bitcoinConnectionEpoch
             }
-            // Probe failed — fall through to a full bootstrap below.
+            // Probe failed - fall through to a full bootstrap below.
             // TorManager already stopped/restarted on unreachable SOCKS.
         }
         torManager.start()
         if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
             val msg =
                 if (torState.value.status == TorStatus.ERROR) {
-                    "Tor failed to start: ${torState.value.statusMessage}"
+                    "Tor failed to start - ${torState.value.statusMessage}"
                 } else {
                     "Tor connection timed out"
                 }
@@ -1273,7 +1348,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             return false
         }
         if (epoch != bitcoinConnectionEpoch) return false
-        delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+        delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
         return epoch == bitcoinConnectionEpoch
     }
 
@@ -1303,7 +1378,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     _events.emit(WalletEvent.SyncCompleted)
                 }
                 is WalletResult.Error -> {
-                    // Mutex skip is not a real error — another sync is already
+                    // Mutex skip is not a real error - another sync is already
                     // running and will deliver the result. Silently ignore it.
                     if (!result.message.contains("already in progress")) {
                         _events.emit(WalletEvent.Error(result.message))
@@ -1324,7 +1399,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             val servers = _serversState.value.servers
             if (servers.size < 2) return@launch
 
-            // Build candidate list: all servers except the one that just failed
+            // Build candidate list - all servers except the one that just failed
             val candidates = servers.filter { it.id != currentId && it.id != null }
             if (candidates.isEmpty()) return@launch
 
@@ -1340,16 +1415,93 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             // All candidates failed
-            _events.emit(WalletEvent.Error("Auto-switch failed: no reachable servers"))
+            _events.emit(WalletEvent.Error("Auto-switch failed - no reachable servers"))
         }
     }
 
     /**
-     * Stop the background sync loop.
+     * Cheap freshness fallback for when push subscriptions are not live.
+     *
+     * The L1 refresh path is subscription-driven, so when the subscription
+     * socket cannot be established (common over Tor) or dies without being
+     * noticed, nothing else refreshes the wallet for the rest of the session.
+     * This watchdog keeps push updates honest: while connected it verifies
+     * that a collector is running on a live subscription socket, and if not it
+     * periodically re-establishes subscriptions (which also runs a
+     * change-detected sync) and polls in between.
+     *
+     * It holds no locks and only does network work while subscriptions are
+     * down. The healthy path is a single job-state check per interval.
      */
-    private fun stopBackgroundSync() {
-        backgroundSyncJob?.cancel()
-        backgroundSyncJob = null
+    private fun startRefreshWatchdog() {
+        if (isAppInBackground && !isBackgroundKeepAliveActive()) return
+        if (refreshWatchdogJob?.isActive == true) return
+        refreshWatchdogJob?.cancel()
+        refreshWatchdogJob =
+            viewModelScope.launch {
+                var unhealthyCycles = 0
+                while (true) {
+                    delay(REFRESH_WATCHDOG_INTERVAL_MS.milliseconds)
+                    if (!_uiState.value.isConnected) break
+                    if (_uiState.value.isConnecting || connectionJob?.isActive == true) continue
+                    if (walletState.value.isSyncing || walletState.value.isFullSyncing) continue
+                    if (fullSyncJob?.isActive == true) continue
+                    // Provider-only wallets have no L1 BDK wallet to refresh.
+                    val activeWallet = walletState.value.activeWallet
+                    if (activeWallet?.walletKind == WalletKind.LIGHTNING_NODE ||
+                        activeWallet?.derivationPath == "liquid_ct"
+                    ) {
+                        continue
+                    }
+
+                    val live =
+                        withContext(Dispatchers.IO) {
+                            repository.hasLiveSubscriptions()
+                        }
+                    if (live) {
+                        unhealthyCycles = 0
+                        continue
+                    }
+
+                    unhealthyCycles++
+                    val attemptResubscribe =
+                        unhealthyCycles == 1 ||
+                            unhealthyCycles % REFRESH_WATCHDOG_RESUBSCRIBE_CYCLES == 0
+                    when (
+                        val result =
+                            withContext(Dispatchers.IO) {
+                                if (attemptResubscribe) {
+                                    repository.startRealTimeSubscriptions()
+                                } else {
+                                    // Cheap freshness poll - the pre-check on the
+                                    // direct socket returns immediately when
+                                    // nothing changed.
+                                    repository.sync()
+                                }
+                            }
+                    ) {
+                        WalletRepository.SubscriptionResult.FAILED -> {
+                            // Push path is unusable right now - fall back to a
+                            // one-shot sync so the balance still advances.
+                            withContext(Dispatchers.IO) { repository.sync() }
+                        }
+                        is WalletResult.Error -> {
+                            if (BuildConfig.DEBUG) {
+                                android.util.Log.d(
+                                    TAG,
+                                    "Refresh watchdog poll failed - ${result.message}",
+                                )
+                            }
+                        }
+                        else -> Unit
+                    }
+                }
+            }
+    }
+
+    private fun stopRefreshWatchdog() {
+        refreshWatchdogJob?.cancel()
+        refreshWatchdogJob = null
     }
 
     /**
@@ -1357,8 +1509,8 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * direct socket. Does NOT hold the sync mutex, so it runs independently of
      * background sync.
      *
-     * Adaptive cadence: while pings succeed we sleep [HEARTBEAT_INTERVAL_MS]
-     * (60s) — cheap enough to double as a TCP keep-alive against idle-timeout
+     * Adaptive cadence - while pings succeed we sleep [HEARTBEAT_INTERVAL_MS]
+     * (60s) - cheap enough to double as a TCP keep-alive against idle-timeout
      * servers. After the first failed ping we drop to
      * [HEARTBEAT_RETRY_INTERVAL_MS] (15s) so we confirm a genuine drop quickly
      * while still requiring [HEARTBEAT_MAX_FAILURES] consecutive failures to
@@ -1367,10 +1519,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      */
     private fun startHeartbeat() {
         // In background, only keep pinging when the foreground keep-alive
-        // service is active — otherwise Android will likely suspend the
+        // service is active - otherwise Android will likely suspend the
         // process and the ping is wasted. With keep-alive on, the ping also
         // doubles as a TCP keep-alive to prevent idle-timeout disconnects.
         if (isAppInBackground && !isBackgroundKeepAliveActive()) return
+        // The watchdog shares the heartbeat lifecycle. Start it before the
+        // early return so it is never left dead while the heartbeat is running.
+        startRefreshWatchdog()
         if (heartbeatJob?.isActive == true) return
         heartbeatJob?.cancel()
         var consecutiveFailures = 0
@@ -1383,13 +1538,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                         } else {
                             HEARTBEAT_RETRY_INTERVAL_MS
                         }
-                    delay(interval)
+                    delay(interval.milliseconds)
                     if (!_uiState.value.isConnected) break
 
                     // Ping with a hard timeout so a blocking socket read
                     // can't stall detection beyond HEARTBEAT_PING_TIMEOUT_MS.
                     val alive =
-                        withTimeoutOrNull(HEARTBEAT_PING_TIMEOUT_MS) {
+                        withTimeoutOrNull(HEARTBEAT_PING_TIMEOUT_MS.milliseconds) {
                             withContext(Dispatchers.IO) {
                                 repository.pingServer()
                             }
@@ -1400,12 +1555,18 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     } else {
                         consecutiveFailures++
                         if (consecutiveFailures >= HEARTBEAT_MAX_FAILURES) {
-                            if (walletState.value.isFullSyncing) {
+                            // Mid-sync failures are expected on a slow circuit;
+                            // reset instead of tearing down the transport.
+                            if (walletState.value.isSyncing || walletState.value.isFullSyncing) {
                                 consecutiveFailures = 0
                                 continue
                             }
-                            handleConnectionLost()
-                            break
+                            // Only stop pinging when the loss was actually
+                            // handled. An early-declined loss (auto-switch
+                            // already in flight, backgrounded, etc.) must not
+                            // kill the heartbeat for the rest of the session.
+                            if (handleConnectionLost()) break
+                            consecutiveFailures = 0
                         }
                     }
                 }
@@ -1418,6 +1579,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private fun stopHeartbeat() {
         heartbeatJob?.cancel()
         heartbeatJob = null
+        stopRefreshWatchdog()
     }
 
     private fun stopReconnectRetry() {
@@ -1429,39 +1591,48 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * React to a confirmed connection loss (from subscription EOF or heartbeat).
      * Tears down the dead connection, attempts auto-switch, and falls back to
      * an exponential-backoff retry loop to the same server.
+     *
+     * @return true when the loss was handled and the transport was torn down;
+     *   false when the call declined (already reconnecting, backgrounded without
+     *   keep-alive, mid-sync) and the caller should keep its own loop alive.
      */
-    private suspend fun handleConnectionLost() {
-        if (repository.isUserDisconnected()) return
+    private suspend fun handleConnectionLost(): Boolean {
+        if (repository.isUserDisconnected()) return false
         // With the foreground keep-alive service on, self-heal in background
         // too; otherwise defer to the next foreground resume so we don't
         // burn battery retrying against a suspended process.
-        if (isAppInBackground && !isBackgroundKeepAliveActive()) return
-        if (_uiState.value.isConnecting || connectionJob?.isActive == true) return
-        if (!_uiState.value.isConnected) return
-        if (walletState.value.isSyncing || walletState.value.isFullSyncing || fullSyncJob?.isActive == true) return
+        if (isAppInBackground && !isBackgroundKeepAliveActive()) return false
+        if (_uiState.value.isConnecting || connectionJob?.isActive == true) return false
+        if (!_uiState.value.isConnected) return false
+        if (walletState.value.isSyncing || walletState.value.isFullSyncing || fullSyncJob?.isActive == true) return false
 
         stopHeartbeat()
-        stopBackgroundSync()
         stopReconnectRetry()
 
-        withContext(Dispatchers.IO) { repository.disconnect() }
-        _uiState.value = _uiState.value.copy(isConnected = false)
-        _events.emit(WalletEvent.Error("Server connection lost"))
+        // The heartbeat calls this from inside the job stopped above, so the
+        // teardown must run uncancellable - otherwise its own cancellation
+        // aborts the disconnect and leaves the state claiming it is connected.
+        withContext(NonCancellable) {
+            withContext(Dispatchers.IO) { repository.disconnect() }
+            _uiState.value = _uiState.value.copy(isConnected = false)
+            _events.emit(WalletEvent.Error("Server connection lost"))
 
-        val servers = _serversState.value.servers
-        if (_autoSwitchServer.value && servers.size >= 2) {
-            attemptAutoSwitch()
-            connectionJob?.join()
-            if (_uiState.value.isConnected) return
+            var reconnected = false
+            val servers = _serversState.value.servers
+            if (_autoSwitchServer.value && servers.size >= 2) {
+                attemptAutoSwitch()
+                connectionJob?.join()
+                reconnected = _uiState.value.isConnected
+            }
+            if (!reconnected) startReconnectRetry()
         }
-
-        startReconnectRetry()
+        return true
     }
 
     /**
-     * Exponential-backoff retry loop: reconnects to the last-used server
+     * Exponential-backoff retry loop - reconnects to the last-used server
      * after a connection loss when auto-switch is unavailable or failed.
-     * Delays: 5s, 10s, 20s, 40s, 60s, 60s, ... (capped), max 10 attempts.
+     * Delays - 5s, 10s, 20s, 40s, 60s, 60s, ... (capped), max 10 attempts.
      */
     private fun startReconnectRetry() {
         if (reconnectRetryJob?.isActive == true) return
@@ -1474,7 +1645,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 while (attempt < RECONNECT_MAX_ATTEMPTS) {
                     val delayMs = (RECONNECT_BASE_DELAY_MS shl attempt)
                         .coerceAtMost(RECONNECT_MAX_DELAY_MS)
-                    delay(delayMs)
+                    delay(delayMs.milliseconds)
 
                     if (_uiState.value.isConnected) return@launch
                     if (repository.isUserDisconnected()) return@launch
@@ -1502,17 +1673,21 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Creates a third upstream socket for Electrum push notifications.
      * Over Tor this takes 3-10s to establish the circuit, so it MUST NOT
      * block the connection flow. If subscriptions fail (e.g., Tor circuit
-     * doesn't establish), the background sync polling covers us.
+     * doesn't establish), the refresh watchdog polls as the fallback.
      *
-     * Also handles the initial sync: if needsFullSync is set (first import),
+     * Also handles the initial sync - if needsFullSync is set (first import),
      * runs full sync first. Otherwise compares subscription statuses to
      * persisted cache and only syncs if changes were detected.
      */
     private fun launchSubscriptions(reason: String = "startup") {
+        // Coming back from the background, or recovering after the push socket
+        // died, must always re-verify: pushes may have been missed while the
+        // process was suspended or the listener was down.
+        val forceStatusCheck = reason == "foreground_resume" || reason == "recovery"
         viewModelScope.launch {
             val subResult =
                 withContext(Dispatchers.IO) {
-                    repository.startRealTimeSubscriptions()
+                    repository.startRealTimeSubscriptions(force = forceStatusCheck)
                 }
             when (subResult) {
                 WalletRepository.SubscriptionResult.SYNCED,
@@ -1543,8 +1718,9 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                     // Subscription socket failed (common over Tor).
-                    // Background sync polling is already running as fallback.
-                    // Run a one-time sync so the wallet is up-to-date.
+                    // The refresh watchdog keeps polling while push updates are
+                    // unavailable; run a sync now so the wallet is current
+                    // immediately.
                     when (val syncResult = repository.sync()) {
                         is WalletResult.Success -> {
                             if (BuildConfig.DEBUG) {
@@ -1563,7 +1739,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             if (BuildConfig.DEBUG) {
                                 android.util.Log.w(
                                     "WalletViewModel",
-                                    "One-shot sync fallback failed after subscription failure ($reason): ${syncResult.message}",
+                                    "One-shot sync fallback failed after subscription failure ($reason) - ${syncResult.message}",
                                 )
                             }
                         }
@@ -1643,7 +1819,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                     _syncingWalletId.value = null
-                    if (fullSyncJob === kotlinx.coroutines.currentCoroutineContext()[Job]) {
+                    if (fullSyncJob === currentCoroutineContext()[Job]) {
                         fullSyncJob = null
                     }
                     fullSyncCancelRequested = false
@@ -1678,7 +1854,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 is WalletResult.Error -> {
                     _events.emit(
                         WalletEvent.Error(
-                            "Synced wallet, but couldn't restore the previous selection: ${restoreResult.message}",
+                            "Synced wallet, but couldn't restore the previous selection - ${restoreResult.message}",
                         ),
                     )
                 }
@@ -1692,7 +1868,6 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         fullSyncCancelRequested = true
         fullSyncJob = null
         _syncingWalletId.value = null
-        stopBackgroundSync()
         stopHeartbeat()
         _uiState.value = _uiState.value.copy(isConnecting = false, isConnected = false, serverVersion = null, error = null)
         viewModelScope.launch(Dispatchers.IO) {
@@ -1730,7 +1905,23 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     fun getSilentPaymentReceiveMode(): Boolean = repository.getSilentPaymentReceiveMode()
 
     fun setSilentPaymentReceiveMode(enabled: Boolean) {
+        if (enabled) {
+            payjoinState.value.activeReceiverSession
+                ?.takeIf { !it.status.isTerminal }
+                ?.let { session -> cancelPayjoinReceiverSession(session.sessionId) }
+        }
         repository.setSilentPaymentReceiveMode(enabled)
+        // Enabling must not wait for the next heartbeat: start the scan and
+        // resolve the server capability now so the receive screen can warn
+        // immediately when the server cannot scan Silent Payments.
+        if (enabled) {
+            viewModelScope.launch { repository.refreshSilentPaymentStateNow() }
+        }
+    }
+
+    /** Probe the connected server's Silent Payments support on demand. */
+    fun refreshSilentPaymentCapability() {
+        viewModelScope.launch { repository.refreshSilentPaymentCapability() }
     }
 
     fun hasAcknowledgedSilentPaymentScanDisclosure(): Boolean =
@@ -1745,6 +1936,41 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
     /** Best-known chain tip for defaulting the scan-start picker. */
     fun getSpScanTipHeight(): Int? = repository.currentTipHeightForScan()
+
+    fun getWalletBirthdayHeight(walletId: String): Int? = repository.getWalletBirthdayHeight(walletId)
+
+    fun getSilentPaymentLabels(): List<github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel> =
+        repository.getSilentPaymentLabels()
+
+    fun addSilentPaymentLabel(
+        name: String,
+    ): WalletResult<github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel> {
+        val result = repository.addSilentPaymentLabel(name)
+        if (result is WalletResult.Success) {
+            viewModelScope.launch { repository.refreshSilentPaymentStateNow() }
+        }
+        return result
+    }
+
+    fun renameSilentPaymentLabel(
+        label: Int,
+        name: String,
+    ): WalletResult<Unit> = repository.renameSilentPaymentLabel(label, name)
+
+    fun deleteSilentPaymentLabel(label: Int): WalletResult<Unit> {
+        val result = repository.deleteSilentPaymentLabel(label)
+        if (result is WalletResult.Success) {
+            viewModelScope.launch { repository.refreshSilentPaymentStateNow() }
+        }
+        return result
+    }
+
+    fun setWalletBirthdayHeight(
+        walletId: String,
+        height: Int?,
+    ) {
+        repository.setWalletBirthdayHeight(walletId, height)
+    }
 
     /** Stored SP scan height for the active wallet (0 when never scanned). */
     fun getSilentPaymentScanStartHeight(): Int {
@@ -1765,6 +1991,9 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
     fun canReceiveSilentPaymentsForWallet(walletId: String): Boolean =
         repository.canReceiveSilentPayments(repository.getWalletMetadata(walletId))
+
+    fun isSilentPaymentEnabledForWallet(walletId: String): Boolean =
+        repository.isSilentPaymentEnabledForWallet(walletId)
 
     fun getSilentPaymentScanStartHeightForWallet(walletId: String): Int =
         repository.getSilentPaymentScanHeightForWallet(walletId)
@@ -1925,6 +2154,10 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     fun isValidAddressForWallet(address: String): Boolean =
         repository.isValidAddressForWallet(address)
 
+    /** Sweep tool destination check, valid against the active wallet's network. */
+    fun isValidSweepDestination(address: String): Boolean =
+        repository.isValidSweepDestination(address)
+
     /** Active wallet id snapshot for Spark exit signer binding. */
     fun getActiveWalletIdForExit(): String =
         repository.getActiveWalletId()
@@ -1988,13 +2221,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             return repository.exportBip329Labels(walletId)
         }
 
-        val metadata = secureStorage.getWalletMetadata(walletId)
-        val origin = metadata?.let {
-            Bip329Labels.buildOrigin(
-                addressType = it.addressType,
-                fingerprint = it.masterFingerprint,
-            )
-        }
+        val origin = repository.bip329OriginOrNull(walletId)
         return Bip329Labels.export(
             addressLabels = repository.getAllAddressLabelsForWallet(walletId),
             transactionLabels = repository.getAllTransactionLabelsForWallet(walletId),
@@ -2119,7 +2346,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             pendingOutgoingSats = currentWalletState.pendingOutgoingSats,
             transactionCount = currentWalletState.transactions.size,
             spendUnconfirmed = repository.getSpendUnconfirmed(),
-            // Must match the repository's cache key: otherwise changing either
+            // Must match the repository's cache key - otherwise changing either
             // setting while a Send draft is alive leaves a stale dry run that the
             // actual send no longer matches (different inputs/fee/change).
             rbfEnabled = repository.getRbfEnabled(),
@@ -2176,7 +2403,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             error = result.message,
                         )
                     _events.emit(WalletEvent.Error(result.message))
-                    // Stale inputs: resync in background so retry just works.
+                    // Stale inputs - resync in background so retry just works.
                     if (repository.isStaleInputsSendError(result.message)) sync()
                 }
             }
@@ -2190,6 +2417,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         selectedUtxos: List<UtxoInfo>? = null,
         isMaxSend: Boolean = false,
         precomputedFeeSats: Long? = null,
+        label: String? = null,
     ): Pair<String, Long> {
         // Prefer the reviewed exact amount (and fee). Re-resolving max at broadcast can
         // diverge from the dry-run the user approved, especially on small balances.
@@ -2211,6 +2439,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 selectedUtxos = selectedUtxos,
                 isMaxSend = false,
                 precomputedFeeSats = precomputedFeeSats?.takeIf { it > 0L }?.toULong(),
+                label = label,
                 onProgress = {},
             )
         ) {
@@ -2297,7 +2526,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             feeRateSatPerVb = feeRate,
             selectedUtxos = selectedUtxos,
             isMaxSend = true,
-        )?.recipientAmountSats?.takeIf { it > 0 }
+        ).recipientAmountSats.takeIf { it > 0 }
             ?: throw Exception("Unable to compute max spendable Bitcoin amount")
     }
 
@@ -2327,6 +2556,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         feeRate: Double,
         selectedUtxos: List<UtxoInfo>? = null,
         isMaxSend: Boolean = false,
+        excludeSilentPaymentUtxos: Boolean = false,
     ) {
         val requestKey =
             buildSingleBitcoinSendPreparationKey(
@@ -2336,6 +2566,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 feeRateSatPerVb = feeRate,
                 selectedOutpoints = selectedUtxos?.map { it.outpoint }.orEmpty(),
                 isMaxSend = isMaxSend,
+                excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
             )
         if (_isDryRunInProgress.value && requestKey == activeDryRunRequestKey) {
             return
@@ -2363,6 +2594,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 walletState.value.activeWallet?.let { wallet ->
                                     wallet.isWatchOnly || wallet.policyType == WalletPolicyType.MULTISIG
                                 } == true,
+                            excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
                         )
                     if (requestToken == dryRunRequestToken) {
                         _dryRunResult.value = result
@@ -2471,11 +2703,330 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 is WalletResult.Error -> {
                     _uiState.value = _uiState.value.copy(isSending = false, sendStatus = null, error = result.message)
                     _events.emit(WalletEvent.Error(result.message))
-                    // Stale inputs: resync in background so retry just works.
+                    // Stale inputs - resync in background so retry just works.
                     if (repository.isStaleInputsSendError(result.message)) sync()
                 }
             }
         }
+    }
+
+    /**
+     * Sign the reviewed Layer 1 send without broadcasting it. The signed
+     * transaction is held in [sendSigningState] until the user presses Send.
+     */
+    fun signBitcoinSend(
+        recipientAddress: String,
+        amountSats: ULong,
+        feeRate: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+        precomputedFeeSats: Long? = null,
+        excludeSilentPaymentUtxos: Boolean = false,
+    ) {
+        if (_sendSigningState.value.isSigning || _uiState.value.isSending) return
+        // Flip synchronously so a rapid second tap cannot start a second signing job.
+        val requestId = ++sendSigningRequestId
+        _sendSigningState.value = SendSigningState(isSigning = true)
+        viewModelScope.launch {
+            when (
+                val result =
+                    repository.signBitcoinSend(
+                        recipientAddress = recipientAddress,
+                        amountSats = amountSats,
+                        feeRateSatPerVb = feeRate,
+                        selectedUtxos = selectedUtxos,
+                        precomputedFeeSats = precomputedFeeSats?.toULong(),
+                        excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
+                    )
+            ) {
+                is WalletResult.Success -> {
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState(signed = result.data)
+                    }
+                }
+                is WalletResult.Error -> {
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState(error = result.message)
+                    }
+                    if (repository.isStaleInputsSendError(result.message)) sync()
+                }
+            }
+        }
+    }
+
+    /** Sign a reviewed multi-recipient Layer 1 send without broadcasting it. */
+    fun signBitcoinSendMulti(
+        recipients: List<Recipient>,
+        feeRate: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+        precomputedFeeSats: Long? = null,
+    ) {
+        if (_sendSigningState.value.isSigning || _uiState.value.isSending) return
+        // Flip synchronously so a rapid second tap cannot start a second signing job.
+        val requestId = ++sendSigningRequestId
+        _sendSigningState.value = SendSigningState(isSigning = true)
+        viewModelScope.launch {
+            when (
+                val result =
+                    repository.signBitcoinSendMulti(
+                        recipients = recipients,
+                        feeRateSatPerVb = feeRate,
+                        selectedUtxos = selectedUtxos,
+                        precomputedFeeSats = precomputedFeeSats?.toULong(),
+                    )
+            ) {
+                is WalletResult.Success -> {
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState(signed = result.data)
+                    }
+                }
+                is WalletResult.Error -> {
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState(error = result.message)
+                    }
+                    if (repository.isStaleInputsSendError(result.message)) sync()
+                }
+            }
+        }
+    }
+
+    /** Build an unsigned PSBT for the review's export dialog. */
+    suspend fun buildUnsignedBitcoinSend(
+        recipientAddress: String,
+        amountSats: ULong,
+        feeRate: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+        excludeSilentPaymentUtxos: Boolean = false,
+    ): String =
+        when (
+            val result =
+                repository.buildUnsignedBitcoinSend(
+                    recipientAddress = recipientAddress,
+                    amountSats = amountSats,
+                    feeRateSatPerVb = feeRate,
+                    selectedUtxos = selectedUtxos,
+                    excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
+                )
+        ) {
+            is WalletResult.Success -> result.data
+            is WalletResult.Error -> throw Exception(result.message, result.exception)
+        }
+
+    /** Build an unsigned multi-recipient PSBT for the review's export dialog. */
+    suspend fun buildUnsignedBitcoinSendMulti(
+        recipients: List<Recipient>,
+        feeRate: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+    ): String =
+        when (
+            val result =
+                repository.buildUnsignedBitcoinSendMulti(
+                    recipients = recipients,
+                    feeRateSatPerVb = feeRate,
+                    selectedUtxos = selectedUtxos,
+                )
+        ) {
+            is WalletResult.Success -> result.data
+            is WalletResult.Error -> throw Exception(result.message, result.exception)
+        }
+
+    /** Broadcast the Layer 1 send that was signed on the review screen. */
+    fun broadcastSignedBitcoinSend(label: String? = null) {
+        val signed = _sendSigningState.value.signed ?: return
+        if (_uiState.value.isSending) return
+        val requestId = ++sendSigningRequestId
+        // Flip synchronously so a rapid second tap cannot start a second broadcast.
+        _uiState.value = _uiState.value.copy(isSending = true, sendStatus = null, error = null)
+        viewModelScope.launch {
+            when (
+                val result =
+                    repository.broadcastSignedBitcoinSend(
+                        signed = signed,
+                        label = label,
+                        onProgress = { status ->
+                            _uiState.value = _uiState.value.copy(sendStatus = status)
+                        },
+                    )
+            ) {
+                is WalletResult.Success -> {
+                    _uiState.value = _uiState.value.copy(isSending = false, sendStatus = null)
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState()
+                        clearSendScreenDraft()
+                    }
+                    _events.emit(WalletEvent.TransactionSent(result.data))
+                    sync()
+                }
+                is WalletResult.Error -> {
+                    _uiState.value = _uiState.value.copy(
+                        isSending = false,
+                        sendStatus = null,
+                        error = result.message,
+                    )
+                    // The review dialog closes on broadcast failure, so the held
+                    // signed transaction can never be reused - drop it.
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState()
+                    }
+                    _events.emit(WalletEvent.Error(result.message))
+                    if (repository.isStaleInputsSendError(result.message)) sync()
+                }
+            }
+        }
+    }
+
+    /** Discard the signed Layer 1 send (for example when the review is dismissed). */
+    fun clearSignedBitcoinSend() {
+        sendSigningRequestId++
+        _sendSigningState.value = SendSigningState()
+    }
+
+    /**
+     * Start an asynchronous BIP77 Payjoin v2 send session using the signed
+     * Original PSBT held in [sendSigningState] (instead of broadcasting it on-chain).
+     */
+    fun startPayjoinSend(
+        rawBip21Uri: String,
+        feeRate: Double,
+        label: String? = null,
+        payjoinRequired: Boolean = false,
+        onStarted: () -> Unit = {},
+    ) {
+        val signed = _sendSigningState.value.signed ?: return
+        val recipient = signed.recipients.singleOrNull() ?: return
+        if (_uiState.value.isSending) return
+        val requestId = ++sendSigningRequestId
+
+        viewModelScope.launch {
+            if (isPayjoinTorRequired() && !torManager.isReady()) {
+                torManager.start()
+                if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
+                    _events.emit(WalletEvent.Error("Tor connection timed out"))
+                    return@launch
+                }
+            }
+            val result =
+                repository.payjoinManager.startSendSession(
+                    walletId = signed.walletId,
+                    rawBip21Uri = rawBip21Uri,
+                    signedOriginalPsbtBase64 = signed.signedPsbtBase64,
+                    originalTxid = signed.txid,
+                    recipientAddress = recipient.address,
+                    amountSats = recipient.amountSats,
+                    originalFeeSats = signed.feeSats,
+                    feeRateSatPerVb = feeRate,
+                    label = label,
+                    payjoinRequired = payjoinRequired,
+                )
+            result
+                .onSuccess {
+                    if (requestId == sendSigningRequestId) {
+                        _sendSigningState.value = SendSigningState()
+                        clearSendScreenDraft()
+                    }
+                    onStarted()
+                }
+                .onFailure { err ->
+                    val message = err.message?.ifBlank { null } ?: "Payjoin failed to start"
+                    _events.emit(WalletEvent.Error(message))
+                }
+        }
+    }
+
+    fun approvePendingPayjoinProposal(sessionId: String) {
+        viewModelScope.launch {
+            repository.payjoinManager.approvePendingSenderProposal(sessionId)
+                .onFailure { err ->
+                    _events.emit(WalletEvent.Error(err.message ?: "Failed to sign Payjoin proposal"))
+                }
+        }
+    }
+
+    fun broadcastPayjoinSenderFallback(sessionId: String) {
+        viewModelScope.launch {
+            repository.payjoinManager.broadcastSenderFallback(sessionId)
+                .onFailure { err ->
+                    _events.emit(WalletEvent.Error(err.message ?: "Fallback broadcast failed"))
+                }
+        }
+    }
+
+    fun cancelPayjoinSenderSession(sessionId: String) {
+        viewModelScope.launch {
+            repository.payjoinManager.cancelSenderSessionWithoutBroadcast(sessionId)
+        }
+    }
+
+    fun startPayjoinReceiveSession(
+        amountSats: ULong?,
+        label: String? = null,
+    ) {
+        val walletId = walletState.value.activeWallet?.id ?: return
+        val address = walletState.value.currentAddress ?: return
+        val resolvedLabel =
+            label?.trim()?.ifBlank { null }
+                ?: walletState.value.currentAddressInfo?.label?.trim()?.ifBlank { null }
+        if (getSilentPaymentReceiveMode() && walletState.value.canReceiveSilentPayments) {
+            viewModelScope.launch {
+                _events.emit(WalletEvent.Error(appContext.getString(R.string.receive_payjoin_sp_conflict_hint)))
+            }
+            return
+        }
+        if (github.aeonbtc.ibiswallet.util.SilentPayment.isSilentPaymentAddress(address)) {
+            viewModelScope.launch {
+                _events.emit(WalletEvent.Error(appContext.getString(R.string.send_payjoin_sp_address_incompatible)))
+            }
+            return
+        }
+        viewModelScope.launch {
+            if (isPayjoinTorRequired() && !torManager.isReady()) {
+                torManager.start()
+                if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
+                    _events.emit(WalletEvent.Error("Tor connection timed out"))
+                    return@launch
+                }
+            }
+            repository.payjoinManager.startReceiveSession(
+                walletId = walletId,
+                receiveAddress = address,
+                amountSats = amountSats,
+                label = resolvedLabel,
+            ).onFailure { err ->
+                _events.emit(WalletEvent.Error(err.message ?: "Failed to start Payjoin receive"))
+            }
+        }
+    }
+
+    fun cancelPayjoinReceiverSession(sessionId: String) {
+        viewModelScope.launch {
+            repository.payjoinManager.cancelReceiverSession(sessionId)
+        }
+    }
+
+    /** Re-authorizes a paused Payjoin receive after spend auth and resumes it (F10). */
+    fun confirmPayjoinReceiverSpend(sessionId: String) {
+        viewModelScope.launch {
+            repository.payjoinManager.authorizeReceiverSession(sessionId)
+                .onFailure { err ->
+                    _events.emit(WalletEvent.Error(err.message ?: "Failed to confirm Payjoin spend"))
+                }
+        }
+    }
+
+    fun broadcastPayjoinReceiverFallback(sessionId: String) {
+        viewModelScope.launch {
+            repository.payjoinManager.broadcastReceiverFallback(sessionId)
+                .onFailure { err ->
+                    _events.emit(WalletEvent.Error(err.message ?: "Fallback broadcast failed"))
+                }
+        }
+    }
+
+    fun dismissPayjoinSession(role: PayjoinRole) {
+        repository.payjoinManager.dismissCompletedSession(role)
+    }
+
+    fun clearPayjoinError() {
+        repository.payjoinManager.clearLastError()
     }
 
     /** Create PSBT with multiple recipients for watch-only wallets. */
@@ -2721,7 +3272,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 _psbtState.value = _psbtState.value.copy(broadcastStatus = status)
             }
 
-            // Auto-detect format: base64 PSBT vs raw tx hex
+            // Auto-detect format - base64 PSBT vs raw tx hex
             val isHex = data.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
             val result =
                 if (isHex && data.length % 2 == 0 && data.length > 20) {
@@ -2799,7 +3350,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * Broadcast a manually provided signed transaction (raw hex or signed PSBT).
-     * Standalone — the transaction may not belong to any loaded wallet.
+     * Standalone - the transaction may not belong to any loaded wallet.
      *
      * Callers must have already populated [ManualBroadcastState.preview] for
      * exactly this input via [previewManualBroadcast]; otherwise the broadcast
@@ -2907,7 +3458,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Sign the imported PSBT with the active wallet's keys. Callers must gate
      * this behind spend authorization (same as broadcast confirmation).
-     * Offline-safe: pure descriptor crypto, no network use. Never broadcasts;
+     * Offline-safe - pure descriptor crypto, no network use. Never broadcasts;
      * the signed PSBT is exported back to the online coordinator.
      */
     fun signImportedPsbt() {
@@ -3133,7 +3684,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 is WalletResult.Success -> {
                     refreshCurrentWalletSnapshots()
                     if (result.data && _uiState.value.isConnected) {
-                        // Derivation path / address type changed: descriptors were
+                        // Derivation path / address type changed - descriptors were
                         // rebuilt and needsFullSync set. Subscriptions own the sync
                         // for regular wallets; watch-address wallets have no
                         // subscription path and sync explicitly.
@@ -3200,6 +3751,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun switchWallet(walletId: String) {
         viewModelScope.launch {
+            clearSignedBitcoinSend()
             val duressWalletId = repository.getDuressWalletId()
             if (_isDuressMode.value) {
                 // Refuse switching to any wallet that is not the decoy while in duress.
@@ -3256,7 +3808,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 )
                         }
                         _initialSyncComplete.value = true
-                        // Returning from a Lightning Node wallet: restore Electrum if needed.
+                        // Returning from a Lightning Node wallet - restore Electrum if needed.
                         if (restoreElectrum) {
                             repository.getElectrumConfig()?.let { connectToElectrum(it) }
                         }
@@ -3295,8 +3847,8 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val wasActive = repository.getActiveServerId() == serverId
         repository.deleteElectrumServer(serverId)
         if (wasActive) {
-            // Stop background sync and cancel any pending connection
-            stopBackgroundSync()
+            // Stop the heartbeat/watchdog and cancel any pending connection
+            stopHeartbeat()
             connectionJob?.cancel()
             connectionJob = null
             _uiState.value =
@@ -3312,7 +3864,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun reorderServers(orderedIds: List<String>) {
-        repository.reorderElectrumServerIds(orderedIds)
+        secureStorage.reorderElectrumServerIds(orderedIds)
         refreshServersState()
     }
 
@@ -3343,7 +3895,6 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val previousJob = connectionJob
         val epoch = ++bitcoinConnectionEpoch
         updateBitcoinTorStateForServer(serverRequiresTor)
-        stopBackgroundSync()
         stopHeartbeat()
         stopReconnectRetry()
         repository.setUserDisconnected(false)
@@ -3373,7 +3924,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     // Connect with timeout
                     val timeoutMs = if (serverRequiresTor) CONNECTION_TIMEOUT_TOR_MS else CONNECTION_TIMEOUT_CLEARNET_MS
                     val result =
-                        withTimeoutOrNull(timeoutMs) {
+                        withTimeoutOrNull(timeoutMs.milliseconds) {
                             repository.connectToServer(serverId)
                         }
 
@@ -3381,7 +3932,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
                     when (result) {
                         null -> {
-                            // Update UI immediately — don't wait for disconnect IO
+                            // Update UI immediately - don't wait for disconnect IO
                             _uiState.value =
                                 _uiState.value.copy(
                                     isConnecting = false,
@@ -3407,7 +3958,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 )
                             refreshServersState()
                             _events.emit(WalletEvent.Connected)
-                            if (repository.getFeeSource() == SecureStorage.FEE_SOURCE_ELECTRUM) {
+                            if (secureStorage.getFeeSource() == SecureStorage.FEE_SOURCE_ELECTRUM) {
                                 fetchFeeEstimates(force = true)
                             }
                             startHeartbeat()
@@ -3452,6 +4003,26 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
+     * "Test connection" from the server dialog. Does not alter the active
+     * server, connection state or heartbeat; only prepares Tor when the server
+     * needs it.
+     */
+    suspend fun testElectrumServer(config: ElectrumConfig): ServerConnectionTest =
+        withContext(Dispatchers.IO) {
+            val needsTor = config.isOnionAddress() || repository.isTorEnabled()
+            if (needsTor && !torManager.isReady()) {
+                torManager.start()
+                if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
+                    return@withContext ServerConnectionTest.Failure(
+                        detail = null,
+                        kind = ServerConnectionTest.Failure.Kind.TOR_UNAVAILABLE,
+                    )
+                }
+            }
+            repository.testServerConnection(config)
+        }
+
+    /**
      * Get the key material (mnemonic and/or extended public key) for a wallet
      */
     fun getKeyMaterial(walletId: String): WalletRepository.WalletKeyMaterial? {
@@ -3460,6 +4031,21 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun getLiquidDescriptor(walletId: String): String? = repository.getLiquidDescriptor(walletId)
+
+    fun canSignMultisigCosigner(walletId: String): Boolean =
+        isWalletVisibleInCurrentPersona(walletId) && repository.canSignMultisigCosigner(walletId)
+
+    fun deriveMultisigCosignerKey(
+        walletId: String,
+        scriptType: github.aeonbtc.ibiswallet.data.model.MultisigScriptType,
+        account: Int = 0,
+        customPath: String? = null,
+    ): WalletResult<github.aeonbtc.ibiswallet.util.MultisigWizardSupport.CosignerKey> {
+        if (!isWalletVisibleInCurrentPersona(walletId)) {
+            return WalletResult.Error(appContext.getString(R.string.multisig_error_wallet_unavailable))
+        }
+        return repository.deriveMultisigCosignerKey(walletId, scriptType, account, customPath)
+    }
 
     fun signMessage(
         walletId: String,
@@ -3472,6 +4058,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         message: String,
         signatureBase64: String,
     ): WalletResult<Boolean> = repository.verifyMessage(address, message, signatureBase64)
+
+    fun verifyMessageVariant(
+        address: String,
+        message: String,
+        signatureBase64: String,
+    ): WalletResult<github.aeonbtc.ibiswallet.util.Bip322MessageSigner.VerifyOutcome> =
+        repository.verifyMessageVariant(address, message, signatureBase64)
 
     /**
      * Get the last full sync timestamp for a wallet
@@ -3526,7 +4119,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 for (walletId in walletIds) {
                     if (!isWalletVisibleInCurrentPersona(walletId)) continue
                     val metadata = repository.getWalletMetadata(walletId) ?: continue
-                    // Per-wallet locks are a session gate: locked wallets leave
+                    // Per-wallet locks are a session gate - locked wallets leave
                     // the backup unless freshly authorized this session.
                     if (metadata.isLocked && walletId !in authorizedLockedWalletIds) continue
                     val keyMaterial = repository.getKeyMaterial(walletId)
@@ -3547,11 +4140,15 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             if (metadata.gapLimit != StoredWallet.DEFAULT_GAP_LIMIT) {
                                 put("gapLimit", metadata.gapLimit)
                             }
+                            metadata.birthdayHeight?.let { put("birthdayHeight", it) }
                             metadata.masterFingerprint?.let { put("masterFingerprint", it) }
                             metadata.multisigThreshold?.let { put("multisigThreshold", it) }
                             metadata.multisigTotalCosigners?.let { put("multisigTotalCosigners", it) }
                             metadata.multisigScriptType?.let { put("multisigScriptType", it.name) }
                             metadata.localCosignerFingerprint?.let { put("localCosignerFingerprint", it) }
+                            if (metadata.localCosignerFingerprints.isNotEmpty()) {
+                                put("localCosignerFingerprints", org.json.JSONArray(metadata.localCosignerFingerprints))
+                            }
                         })
                         put("keyMaterial", JSONObject().apply {
                             keyMaterial?.mnemonic?.let { put("mnemonic", it) }
@@ -3646,7 +4243,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                     },
                                 )
                             }
-                            // SP scan continuity: without the scan height the
+                            // SP scan continuity - without the scan height the
                             // restore rescans from genesis, and without the
                             // pending queue mempool receives awaiting fetch are
                             // lost. Markers keep known-non-SP sends RBF-able.
@@ -3676,7 +4273,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             if (knownNonSp.isNotEmpty()) {
                                 put("silentPaymentKnownNonSp", org.json.JSONArray(knownNonSp))
                             }
-                            // SP scan opt-in must survive restore: without it a
+                            // SP scan opt-in must survive restore - without it a
                             // restored receiver silently stops detecting new
                             // payments. Omit defaults to keep backups small.
                             if (repository.getSilentPaymentReceiveModeForWallet(walletId)) {
@@ -3684,6 +4281,23 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             }
                             if (repository.hasTouchedSilentPaymentReceiveModeForWallet(walletId)) {
                                 put("silentPaymentReceiveTouched", true)
+                            }
+                            val silentLabels = repository.getSilentPaymentLabelsForWallet(walletId)
+                            if (silentLabels.isNotEmpty()) {
+                                put(
+                                    "silentPaymentLabels",
+                                    org.json.JSONArray().apply {
+                                        silentLabels.forEach { label ->
+                                            put(
+                                                JSONObject()
+                                                    .put("label", label.label)
+                                                    .put("name", label.name)
+                                                    .put("address", label.address)
+                                                    .put("createdAt", label.createdAt),
+                                            )
+                                        }
+                                    },
+                                )
                             }
                             val arkFundingTxids = repository.getArkFundingTxidsForWallet(walletId)
                             if (arkFundingTxids.isNotEmpty()) {
@@ -3699,13 +4313,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
                         // Full backup intentionally excludes the local Bark DB (seed+ASP
                         // rebuild; durable copies live on the external SAF folder).
-                        // exportArkWalletDataBase64 always returns null — nothing is
+                        // exportArkWalletDataBase64 always returns null - nothing is
                         // embedded, including for legacy callers.
 
                         if (walletId in labelWalletIdSet) {
                             val addrLabels = repository.getAllAddressLabelsForWallet(walletId)
                             val txLabels = repository.getAllTransactionLabelsForWallet(walletId)
-                            val liquidMetadata = repository.getLiquidMetadataSnapshotForWallet(walletId)
+                            val liquidMetadata = secureStorage.getLiquidMetadataSnapshot(walletId)
                             val liquidAddrLabels = repository.getAllLiquidAddressLabelsForWallet(walletId)
                             val sparkAddrLabels = repository.getAllSparkAddressLabelsForWallet(walletId)
                             val sparkTxLabels = repository.getAllSparkTransactionLabelsForWallet(walletId)
@@ -3718,15 +4332,15 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             // history item ids (local-only deletions), wallet
                             // state cache (rebuilt on sync), and the unilateral
                             // exit tx set/funding (separate exportSparkExitBackup
-                            // flow — an exit in progress must be re-checked,
+                            // flow - an exit in progress must be re-checked,
                             // not restored, after a restore).
                             val sparkMetadata =
                                 SparkBackupMetadata(
                                     transactionSources = repository.getAllSparkTransactionSourcesForWallet(walletId),
                                     paymentRecipients = repository.getAllSparkPaymentRecipientsForWallet(walletId),
                                     depositAddresses = repository.getAllSparkDepositAddressesForWallet(walletId),
-                                    pendingDeposits = repository.getAllSparkPendingDepositsForWallet(walletId),
-                                    onchainDepositAddress = repository.getSparkOnchainDepositAddressForWallet(walletId),
+                                    pendingDeposits = secureStorage.getAllSparkPendingDeposits(walletId),
+                                    onchainDepositAddress = secureStorage.getSparkOnchainDepositAddress(walletId),
                                 )
                             put("labels", JSONObject().apply {
                                 put("addresses", JSONObject().apply { addrLabels.forEach { (k, v) -> put(k, v) } })
@@ -3792,35 +4406,37 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     if (includeAppSettings) {
                         put("appSettings", JSONObject().apply {
                             // Intentionally exclude Security screen settings from full app backups.
-                            put("layer1Denomination", repository.getLayer1Denomination())
+                            put("layer1Denomination", secureStorage.getLayer1Denomination())
                             put("layer2Denomination", repository.getLayer2Denomination())
                             put("appLocale", repository.getAppLocale().storageValue)
-                            put("swipeMode", repository.getSwipeMode())
-                            put("balanceDateFormat", repository.getBalanceDateFormat())
-                            put("themeMode", repository.getThemeMode())
-                            put("typeface", repository.getTypeface())
-                            put("autoSwitchServer", repository.isAutoSwitchServerEnabled())
+                            put("swipeMode", secureStorage.getSwipeMode())
+                            put("balanceDateFormat", secureStorage.getBalanceDateFormat())
+                            put("themeMode", secureStorage.getThemeMode())
+                            put("typeface", secureStorage.getTypeface())
+                            put("autoSwitchServer", secureStorage.isAutoSwitchServerEnabled())
                             put("torEnabled", repository.isTorEnabled())
                             put("spendUnconfirmed", repository.getSpendUnconfirmed())
                             put("rbfEnabled", repository.getRbfEnabled())
                             put("requireCoinControl", repository.getRequireCoinControl())
                             put("consolidateChange", repository.getConsolidateChange())
                             put("dustMaxSats", repository.getDustMaxSats())
-                            put("dustExcludeFromAutoSelect", repository.getDustExcludeFromAutoSelect())
-                            put("psbtQrDensity", repository.getPsbtQrDensity().name)
-                            put("psbtQrBrightness", repository.getPsbtQrBrightness().toDouble())
+                            put("dustProtectionEnabled", repository.getDustProtectionEnabled())
+                            put("payjoinEnabled", repository.isPayjoinEnabled())
+                            put("payjoinTorEnabled", repository.isPayjoinTorEnabled())
+                            put("psbtQrDensity", secureStorage.getPsbtQrDensity().name)
+                            put("psbtQrBrightness", secureStorage.getPsbtQrBrightness().toDouble())
                             put("nfcEnabled", repository.isNfcEnabled())
-                            put("privacyMode", repository.getPrivacyMode())
+                            put("privacyMode", secureStorage.getPrivacyMode())
                             put("privacyModeHintSeen", repository.hasSeenPrivacyModeHint())
                             put("walletNotificationsEnabled", repository.isWalletNotificationsEnabled())
                             put("foregroundConnectivityEnabled", repository.isForegroundConnectivityEnabled())
                             put("appUpdateCheckEnabled", repository.isAppUpdateCheckEnabled())
-                            repository.getSeenAppUpdateVersion()?.let { put("seenAppUpdateVersion", it) }
-                            put("mempoolServer", repository.getMempoolServer())
+                            secureStorage.getSeenAppUpdateVersion()?.let { put("seenAppUpdateVersion", it) }
+                            put("mempoolServer", secureStorage.getMempoolServer())
                             repository.getCustomMempoolUrl()?.let { put("mempoolCustomUrl", it) }
-                            put("feeSource", repository.getFeeSource())
+                            put("feeSource", secureStorage.getFeeSource())
                             repository.getCustomFeeSourceUrl()?.let { put("feeSourceCustomUrl", it) }
-                            put("priceSource", repository.getPriceSource())
+                            put("priceSource", secureStorage.getPriceSource())
                             put("priceCurrency", repository.getPriceCurrency())
                             put("historicalTxFiatEnabled", repository.isHistoricalTxFiatEnabled())
                             put("layer2Enabled", repository.isLayer2Enabled())
@@ -3841,13 +4457,15 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             put("arkServerAddress", secureStorage.getArkServerAddress())
                             put("arkEsploraAddress", secureStorage.getArkEsploraAddress())
                             put("arkCustomEsploraAddress", secureStorage.getArkCustomEsploraAddress())
+                            put("arkExplorer", secureStorage.getArkExplorer())
+                            secureStorage.getCustomArkExplorerUrl()?.takeIf { it.isNotBlank() }?.let {
+                                put("arkExplorerCustomUrl", it)
+                            }
                             put("arkAutoBoardEnabled", secureStorage.isArkAutoBoardEnabled())
                             put("arkEsploraAutoFallback", secureStorage.getArkEsploraAutoFallback())
                             put("liquidTorEnabled", repository.isLiquidTorEnabled())
-                            put("boltzApiSource", repository.getBoltzApiSource())
-                            put("sideSwapApiSource", repository.getSideSwapApiSource())
-                            put("preferredSwapService", repository.getPreferredSwapService().name)
-                            put("liquidAutoSwitch", repository.isLiquidAutoSwitchEnabled())
+                                            put("sideSwapApiSource", repository.getSideSwapApiSource())
+                                            put("liquidAutoSwitch", repository.isLiquidAutoSwitchEnabled())
                             put("electrumServerSelectedByUser", repository.hasUserSelectedElectrumServer())
                             put("liquidServerSelectedByUser", repository.hasUserSelectedLiquidServer())
                             put("liquidExplorer", repository.getLiquidExplorer())
@@ -3957,7 +4575,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             backupIdentityForKeyMaterial(material)?.let { identity -> identity to id }
                         }
                     }.toMap().toMutableMap()
-                // LN Node wallets have no key material to dedupe on — use the
+                // LN Node wallets have no key material to dedupe on - use the
                 // connection identity (type/host/port/URI) instead.
                 val existingLnWalletIdsByIdentity =
                     repository.getAllWalletIds().mapNotNull { id ->
@@ -3972,7 +4590,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     val shouldImportLabels = walletSelectionId in labelWalletIdSet
                     if (!shouldImportWallet && !shouldImportLabels) continue
 
-                    // Malformed entries must not abort the whole restore — skip them
+                    // Malformed entries must not abort the whole restore - skip them
                     // and keep importing the remaining wallets.
                     val entry = walletsArray.optJSONObject(i)
                     val walletObj = entry?.optJSONObject("wallet")
@@ -3985,7 +4603,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                     // Lightning Node wallets carry no key material (parseBackupJson
-                    // would reject them) — create directly from the connection config.
+                    // would reject them) - create directly from the connection config.
                     if (walletObj.optString("walletKind", "") == WalletKind.LIGHTNING_NODE.name) {
                         if (shouldImportWallet) {
                             try {
@@ -4017,7 +4635,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                         }
                                         is WalletResult.Error -> {
                                             if (BuildConfig.DEBUG) {
-                                                android.util.Log.w("WalletViewModel", "LN wallet import failed: ${createResult.message}")
+                                                android.util.Log.w("WalletViewModel", "LN wallet import failed - ${createResult.message}")
                                             }
                                             walletsFailed++
                                         }
@@ -4025,7 +4643,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 }
                             } catch (e: Exception) {
                                 if (BuildConfig.DEBUG) {
-                                    android.util.Log.w("WalletViewModel", "Skip LN wallet import: ${e.message}")
+                                    android.util.Log.w("WalletViewModel", "Skip LN wallet import - ${e.message}")
                                 }
                                 walletsFailed++
                             }
@@ -4038,7 +4656,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             BitcoinUtils.parseBackupJson(walletObj, keyMaterialObj)
                         } catch (e: Exception) {
                             if (BuildConfig.DEBUG) {
-                                android.util.Log.w("WalletViewModel", "Skip wallet import: ${e.message}")
+                                android.util.Log.w("WalletViewModel", "Skip wallet import - ${e.message}")
                             }
                             if (shouldImportWallet) {
                                 walletsFailed++
@@ -4053,7 +4671,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             walletsSkipped++
                         }
                         // Do NOT apply backup settings (frozen UTXOs, lock state, layer-2
-                        // config) to an existing wallet — the entry is reported as
+                        // config) to an existing wallet - the entry is reported as
                         // "skipped (already exist)", so mutating it would silently alter
                         // the wallet. Labels are restored only when explicitly selected.
                         if (shouldImportLabels) {
@@ -4071,12 +4689,14 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                     ?.let { SeedFormat.valueOf(it) }
                                     ?: SeedFormat.BIP39
 
-                            // Clamp gap limit from untrusted backup data — an unbounded
+                            // Clamp gap limit from untrusted backup data - an unbounded
                             // value would derive billions of addresses (hang/OOM) at import.
                             val gapLimit =
                                 walletObj.optInt("gapLimit", StoredWallet.DEFAULT_GAP_LIMIT)
                                     .coerceIn(1, StoredWallet.MAX_GAP_LIMIT)
                             val fingerprint = walletObj.optString("masterFingerprint", "").ifBlank { null }
+                            val birthdayHeight =
+                                walletObj.optInt("birthdayHeight", 0).takeIf { it > 0 }
                             val multisigConfig =
                                 keyMaterialObj.optJSONObject("multisigConfig")?.let {
                                     secureStorage.multisigConfigFromJson(it)
@@ -4093,13 +4713,14 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 seedFormat = seedFormat,
                                 gapLimit = gapLimit,
                                 masterFingerprint = fingerprint,
+                                birthdayHeight = birthdayHeight,
                                 multisigConfig = multisigConfig,
                                 localCosignerKeyMaterial =
                                     keyMaterialObj.optString("localCosignerKeyMaterial", "").ifBlank { null },
                             )
                             // importWallet reports validation/duplicate failures via
                             // WalletResult.Error (it does not throw) and only switches
-                            // the active wallet on success — so the result MUST be
+                            // the active wallet on success - so the result MUST be
                             // checked before applying this entry's settings/labels,
                             // otherwise they would be written onto the wrong wallet.
                             when (val importResult = repository.importWallet(config)) {
@@ -4112,7 +4733,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                         backupIdentity?.let { existingWalletIdsByIdentity[it] = newWalletId }
                                         restoreWalletSettings(newWalletId, entry)
                                         // Legacy embedded arkData is ignored (mailbox rescan
-                                        // required) — see importArkWalletDataBase64.
+                                        // required) - see importArkWalletDataBase64.
                                         restoreArkWalletData(newWalletId, entry)
                                         if (shouldImportLabels) {
                                             restoreLabelsForWallet(newWalletId, entry)
@@ -4121,14 +4742,14 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                                 }
                                 is WalletResult.Error -> {
                                     if (BuildConfig.DEBUG) {
-                                        android.util.Log.w("WalletViewModel", "Wallet import failed: ${importResult.message}")
+                                        android.util.Log.w("WalletViewModel", "Wallet import failed - ${importResult.message}")
                                     }
                                     walletsFailed++
                                 }
                             }
                         } catch (e: Exception) {
                             if (BuildConfig.DEBUG) {
-                                android.util.Log.w("WalletViewModel", "Skip wallet import: ${e.message}")
+                                android.util.Log.w("WalletViewModel", "Skip wallet import - ${e.message}")
                             }
                             walletsFailed++
                         }
@@ -4201,7 +4822,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 mnemonic != null -> "mnemonic:${mnemonic.trim()}"
                 privateKey != null -> "privateKey:${privateKey.trim()}"
                 extendedPrivateKey != null -> "extendedPrivateKey:${extendedPrivateKey.trim()}"
-                // Legacy backups stored xprv under extendedPublicKey — identity still unique.
+                // Legacy backups stored xprv under extendedPublicKey - identity still unique.
                 extendedPublicKey != null && BitcoinUtils.isExtendedPrivateKeyMaterial(extendedPublicKey) ->
                     "extendedPrivateKey:${extendedPublicKey.trim()}"
                 watchAddress != null -> "watchAddress:${watchAddress.trim()}"
@@ -4242,7 +4863,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             put("tlsCertPem", config.tlsCertPem)
             put("useTls", config.tlsEnabled)
             // Legacy flag is never restored as true without explicit consent, so
-            // never export an inferred-true value — mirror the explicit ack only.
+            // never export an inferred-true value - mirror the explicit ack only.
             put("allowInsecureTls", config.acknowledgedInsecure)
             put("acknowledgedInsecure", config.acknowledgedInsecure)
             put("preferSessionTls", config.preferSessionTls)
@@ -4261,7 +4882,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             if (hasUseTls) {
                 json.optBoolean("useTls", false)
             } else {
-                // Pre-useTls backups: TLS only when a cert was saved or allowInsecure was false.
+                // Pre-useTls backups - TLS only when a cert was saved or allowInsecure was false.
                 tlsCertPem.isNotBlank() || !json.optBoolean("allowInsecureTls", true)
             }
         val defaultPort =
@@ -4275,7 +4896,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         if (type == github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.LND_REST ||
             type == github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType.CLN_REST
         ) {
-            if (github.aeonbtc.ibiswallet.util.ServerUrlValidator.validateHostAndPort(host, port) != null) {
+            if (ServerUrlValidator.validateHostAndPort(host, port) != null) {
                 return LightningNodeConfig()
             }
         }
@@ -4289,16 +4910,16 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             useTls = useTls,
             allowInsecureTls =
                 if (json.has("acknowledgedInsecure")) {
-                    // Explicit ack present: mirror it, never trust a standalone
+                    // Explicit ack present - mirror it, never trust a standalone
                     // allowInsecureTls=true without ack in the same JSON.
                     json.optBoolean("acknowledgedInsecure", false)
                 } else {
                     // Pre-fix backups never recorded explicit consent (any true
-                    // came from silent derivation), so fail closed: force
+                    // came from silent derivation), so fail closed - force
                     // re-pin or re-acknowledgment after restore.
                     false
                 },
-            // Explicit ack is never inferred: pre-fix backups must re-pin or
+            // Explicit ack is never inferred - pre-fix backups must re-pin or
             // re-acknowledge before credentials travel over clearnet again.
             acknowledgedInsecure = json.optBoolean("acknowledgedInsecure", false),
             preferSessionTls = false,
@@ -4351,32 +4972,34 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             put(
                 "blockExplorer",
                 JSONObject().apply {
-                    put("source", repository.getMempoolServer())
+                    put("source", secureStorage.getMempoolServer())
                     repository.getCustomMempoolUrl()?.takeIf { it.isNotBlank() }?.let { put("customUrl", it) }
                 },
             )
             put(
                 "feeSource",
                 JSONObject().apply {
-                    put("source", repository.getFeeSource())
+                    put("source", secureStorage.getFeeSource())
                     repository.getCustomFeeSourceUrl()?.takeIf { it.isNotBlank() }?.let { put("customUrl", it) }
                 },
             )
-            put("priceSource", repository.getPriceSource())
+            put("priceSource", secureStorage.getPriceSource())
             put("priceCurrency", repository.getPriceCurrency())
             put("historicalTxFiatEnabled", repository.isHistoricalTxFiatEnabled())
             put("liquidExplorer", repository.getLiquidExplorer())
             repository.getCustomLiquidExplorerUrl()?.takeIf { it.isNotBlank() }?.let {
                 put("liquidExplorerCustomUrl", it)
             }
+            put("arkExplorer", secureStorage.getArkExplorer())
+            secureStorage.getCustomArkExplorerUrl()?.takeIf { it.isNotBlank() }?.let {
+                put("arkExplorerCustomUrl", it)
+            }
             put("liquidTorEnabled", repository.isLiquidTorEnabled())
             put("liquidAutoSwitch", repository.isLiquidAutoSwitchEnabled())
             put("electrumServerSelectedByUser", repository.hasUserSelectedElectrumServer())
             put("liquidServerSelectedByUser", repository.hasUserSelectedLiquidServer())
-            put("autoSwitchServer", repository.isAutoSwitchServerEnabled())
-            put("boltzApiSource", repository.getBoltzApiSource())
+            put("autoSwitchServer", secureStorage.isAutoSwitchServerEnabled())
             put("sideSwapApiSource", repository.getSideSwapApiSource())
-            put("preferredSwapService", repository.getPreferredSwapService().name)
         }
     }
 
@@ -4387,7 +5010,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     if (error is CancellationException) throw error
                     SecureLog.w(
                         TAG,
-                        "Ark data restore failed: ${error.message}",
+                        "Ark data restore failed - ${error.message}",
                         releaseMessage = "Ark DB restore failed",
                     )
                     viewModelScope.launch {
@@ -4416,7 +5039,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val lnNodeLabels = labelsObj?.optJSONObject("lnNodeLabels")
         val lnNodeOnchainLabels = labelsObj?.optJSONObject("lnNodeOnchainLabels")
 
-        // Labels come from an untrusted backup file — sanitize control characters
+        // Labels come from an untrusted backup file - sanitize control characters
         // so a crafted label can't inject line breaks into the UI.
         val restoredAddressLabels = mutableMapOf<String, String>()
         addrLabels?.keys()?.forEach { addr ->
@@ -4522,7 +5145,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             val useSsl = obj.optBoolean("useSsl", true)
             val useTor = obj.optBoolean("useTor", false)
 
-            // Reject malformed hosts/ports — a backup is not a trusted source.
+            // Reject malformed hosts/ports - a backup is not a trusted source.
             // Plaintext/clearnet Liquid Electrum is allowed (same as UI server entry):
             // the user must still TOFU-verify the SSL cert on first connect when SSL is on.
             if (ServerUrlValidator.validateHostAndPort(url, port) != null) {
@@ -4561,7 +5184,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     private fun restoreAppSettings(settings: JSONObject) {
         // Security screen settings are intentionally not restored from full app backups.
         settings.optString("layer1Denomination", "").takeIf { it.isNotBlank() }
-            ?.let { repository.setLayer1Denomination(it) }
+            ?.let { secureStorage.setLayer1Denomination(it) }
         settings.optString("layer2Denomination", "").takeIf { it.isNotBlank() }
             ?.let { repository.setLayer2Denomination(it) }
         settings.optString("appLocale", "").takeIf { it.isNotBlank() }
@@ -4574,7 +5197,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             ?.let { repository.setThemeMode(it) }
         settings.optString("typeface", "").takeIf { it.isNotBlank() }
             ?.let { repository.setTypeface(it) }
-        if (settings.has("torEnabled")) repository.setTorEnabled(settings.getBoolean("torEnabled"))
+        if (settings.has("torEnabled")) secureStorage.setTorEnabled(settings.getBoolean("torEnabled"))
         if (settings.has("spendUnconfirmed")) repository.setSpendUnconfirmed(settings.getBoolean("spendUnconfirmed"))
         if (settings.has("rbfEnabled")) repository.setRbfEnabled(settings.getBoolean("rbfEnabled"))
         if (settings.has("requireCoinControl")) {
@@ -4586,9 +5209,17 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         if (settings.has("dustMaxSats")) {
             repository.setDustMaxSats(settings.optLong("dustMaxSats", DustPolicy.DEFAULT_MAX_DUST_SATS))
         }
-        if (settings.has("dustExcludeFromAutoSelect")) {
-            repository.setDustExcludeFromAutoSelect(settings.getBoolean("dustExcludeFromAutoSelect"))
+        if (settings.has("dustProtectionEnabled")) {
+            repository.setDustProtectionEnabled(settings.getBoolean("dustProtectionEnabled"))
         }
+        if (settings.has("payjoinEnabled")) {
+            repository.setPayjoinEnabled(settings.getBoolean("payjoinEnabled"))
+        }
+        if (settings.has("payjoinTorEnabled")) {
+            repository.setPayjoinTorEnabled(settings.getBoolean("payjoinTorEnabled"))
+        }
+        // Custom Payjoin directory/relay overrides were removed; fixed public
+        // directories and independent OHTTP relays are used instead.
         settings.optString("psbtQrDensity", "").takeIf { it.isNotBlank() }?.let { name ->
             try { repository.setPsbtQrDensity(SecureStorage.QrDensity.valueOf(name)) } catch (_: Exception) {}
         }
@@ -4596,7 +5227,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             repository.setPsbtQrBrightness(settings.getDouble("psbtQrBrightness").toFloat())
         }
         if (settings.has("nfcEnabled")) repository.setNfcEnabled(settings.getBoolean("nfcEnabled"))
-        if (settings.has("privacyMode")) repository.setPrivacyMode(settings.getBoolean("privacyMode"))
+        if (settings.has("privacyMode")) secureStorage.setPrivacyMode(settings.getBoolean("privacyMode"))
         if (settings.has("privacyModeHintSeen")) {
             repository.setHasSeenPrivacyModeHint(settings.getBoolean("privacyModeHintSeen"))
         }
@@ -4608,7 +5239,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             repository.setAppUpdateCheckEnabled(settings.getBoolean("appUpdateCheckEnabled"))
         }
         if (settings.has("seenAppUpdateVersion")) {
-            repository.setSeenAppUpdateVersion(
+            secureStorage.setSeenAppUpdateVersion(
                 settings.optString("seenAppUpdateVersion", "").ifBlank { null },
             )
         }
@@ -4633,7 +5264,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         if (settings.has("arkEsploraAutoFallback")) {
             secureStorage.setArkEsploraAutoFallback(settings.getBoolean("arkEsploraAutoFallback"))
         }
-        // SAF tree URI is device-local — never restore onto another install.
+        // SAF tree URI is device-local - never restore onto another install.
         // An enabled-with-no-folder state would silently no-op every backup:
         // reset to disabled so the user re-picks a folder explicitly.
         if (secureStorage.isArkAutoDbBackupEnabled() &&
@@ -4644,7 +5275,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         if (settings.has("lightningNodeLayer2Enabled")) {
             secureStorage.setLightningNodeLayer2Enabled(settings.getBoolean("lightningNodeLayer2Enabled"))
         }
-        // Collect first, apply both-or-neither: a testnet ASP paired with a mainnet
+        // Collect first, apply both-or-neither - a testnet ASP paired with a mainnet
         // Esplora passes per-URL validation but can never open (Bark is mainnet-only),
         // so restoring half the pair would strand the wallet on a cryptic error.
         var restoredArkAsp: String? = null
@@ -4652,13 +5283,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         restoreValidatedArkEndpoint(
             value = settings.optString("arkServerAddress", ""),
             onValid = { restoredArkAsp = it },
-            debugMessage = "Skipping Ark server URL from backup: failed validation",
+            debugMessage = "Skipping Ark server URL from backup - failed validation",
             releaseMessage = "Backup contained an invalid Ark server URL",
         )
         restoreValidatedArkEndpoint(
             value = settings.optString("arkEsploraAddress", ""),
             onValid = { restoredArkEsplora = it },
-            debugMessage = "Skipping Ark Esplora URL from backup: failed validation",
+            debugMessage = "Skipping Ark Esplora URL from backup - failed validation",
             releaseMessage = "Backup contained an invalid Ark Esplora URL",
         )
         val aspCandidate = restoredArkAsp
@@ -4671,7 +5302,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         ) {
             SecureLog.w(
                 TAG,
-                "Skipping Ark endpoints from backup: ASP and Esplora look like different networks",
+                "Skipping Ark endpoints from backup - ASP and Esplora look like different networks",
                 releaseMessage = "Backup Ark endpoints look like different networks",
             )
         } else {
@@ -4681,22 +5312,22 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         restoreValidatedArkEndpoint(
             value = settings.optString("arkCustomEsploraAddress", ""),
             onValid = { secureStorage.setArkCustomEsploraAddress(it) },
-            debugMessage = "Skipping custom Ark Esplora URL from backup: failed validation",
+            debugMessage = "Skipping custom Ark Esplora URL from backup - failed validation",
             releaseMessage = "Backup contained an invalid custom Ark Esplora URL",
         )
 
         // These keys are exported into appSettings but were historically only
-        // applied by restoreServerSettings — a user importing app settings
+        // applied by restoreServerSettings - a user importing app settings
         // without servers would silently lose them. Restore them here too.
         if (settings.has("autoSwitchServer")) {
-            repository.setAutoSwitchServerEnabled(settings.getBoolean("autoSwitchServer"))
+            secureStorage.setAutoSwitchServerEnabled(settings.getBoolean("autoSwitchServer"))
         }
         settings.optString("mempoolServer", "").takeIf { it.isNotBlank() }
             ?.let { repository.setMempoolServer(it) }
         restoreValidatedUrl(
             value = settings.optString("mempoolCustomUrl", ""),
             onValid = repository::setCustomMempoolUrl,
-            debugMessage = "Skipping custom mempool URL from backup: failed validation",
+            debugMessage = "Skipping custom mempool URL from backup - failed validation",
             releaseMessage = "Backup contained an invalid block explorer URL",
         )
         settings.optString("feeSource", "").takeIf {
@@ -4705,7 +5336,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         restoreValidatedUrl(
             value = settings.optString("feeSourceCustomUrl", ""),
             onValid = repository::setCustomFeeSourceUrl,
-            debugMessage = "Skipping custom fee source URL from backup: failed validation",
+            debugMessage = "Skipping custom fee source URL from backup - failed validation",
             releaseMessage = "Backup contained an invalid fee source URL",
         )
         settings.optString("priceSource", "").takeIf { it.isNotBlank() }
@@ -4718,13 +5349,8 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         if (settings.has("liquidTorEnabled")) {
             repository.setLiquidTorEnabled(settings.getBoolean("liquidTorEnabled"))
         }
-        settings.optString("boltzApiSource", "").takeIf { it.isNotBlank() }
-            ?.let { repository.setBoltzApiSource(it) }
         settings.optString("sideSwapApiSource", "").takeIf { it.isNotBlank() }
             ?.let { repository.setSideSwapApiSource(it) }
-        settings.optString("preferredSwapService", "").takeIf { it.isNotBlank() }?.let { name ->
-            try { repository.setPreferredSwapService(SwapService.valueOf(name)) } catch (_: Exception) {}
-        }
         if (settings.has("liquidAutoSwitch")) {
             repository.setLiquidAutoSwitchEnabled(settings.getBoolean("liquidAutoSwitch"))
         }
@@ -4747,8 +5373,16 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         restoreValidatedUrl(
             value = settings.optString("liquidExplorerCustomUrl", ""),
             onValid = repository::setCustomLiquidExplorerUrl,
-            debugMessage = "Skipping custom Liquid explorer URL from backup: failed validation",
+            debugMessage = "Skipping custom Liquid explorer URL from backup - failed validation",
             releaseMessage = "Backup contained an invalid Liquid explorer URL",
+        )
+        settings.optString("arkExplorer", "").takeIf { it.isNotBlank() }
+            ?.let { secureStorage.setArkExplorer(it) }
+        restoreValidatedUrl(
+            value = settings.optString("arkExplorerCustomUrl", ""),
+            onValid = { secureStorage.setCustomArkExplorerUrl(it) },
+            debugMessage = "Skipping custom Ark explorer URL from backup - failed validation",
+            releaseMessage = "Backup contained an invalid Ark explorer URL",
         )
     }
 
@@ -4771,7 +5405,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         restoreLightningNodeWalletExtras(walletId, walletEntry)
 
         val walletObj = walletEntry.optJSONObject("wallet")
-        // Wallet lock requires app security to unlock — never strand a restored
+        // Wallet lock requires app security to unlock - never strand a restored
         // wallet behind a lock the user cannot open on a security-NONE install.
         if (walletObj != null && walletObj.optBoolean("isLocked", false) &&
             secureStorage.getSecurityMethod() != SecureStorage.SecurityMethod.NONE
@@ -4890,7 +5524,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             if (utxos.isNotEmpty()) {
-                // Merge — never overwrite: restoring onto a live walletId with
+                // Merge - never overwrite - restoring onto a live walletId with
                 // newer UTXOs must not clobber them (a clobbered receive older
                 // than the height-100 rescan window would stay invisible until
                 // manual rescan). Union by outpoint, preferring confirmed and
@@ -4921,7 +5555,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 repository.saveSilentPaymentUtxosForWallet(walletId, merged.values.toList())
             }
         }
-        // SP scan continuity: restore height/pending/markers when present.
+        // SP scan continuity - restore height/pending/markers when present.
         // Height only moves forward; pending merges by txHash keeping the
         // earliest firstSeen so TTL isn't extended by the restore; markers
         // never overwrite existing records.
@@ -4979,6 +5613,28 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 settingsObj.optBoolean("silentPaymentReceiveMode", false),
                 settingsObj.optBoolean("silentPaymentReceiveTouched", false),
             )
+        }
+        settingsObj.optJSONArray("silentPaymentLabels")?.let { arr ->
+            val restored =
+                (0 until arr.length()).mapNotNull { i ->
+                    val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val label = obj.optInt("label", 0)
+                    val name = obj.optString("name", "").trim()
+                    val address = obj.optString("address", "").trim()
+                    if (label <= 0 || name.isBlank() || address.isBlank()) {
+                        null
+                    } else {
+                        github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel(
+                            label = label,
+                            name = name,
+                            address = address,
+                            createdAt = obj.optLong("createdAt", 0L),
+                        )
+                    }
+                }
+            if (restored.isNotEmpty()) {
+                repository.saveSilentPaymentLabelsForWallet(walletId, restored)
+            }
         }
     }
 
@@ -5040,7 +5696,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     val useTor = rawUseTor || cleaned.endsWith(".onion", ignoreCase = true)
                     val key = "$cleaned:$port"
 
-                    // Reject malformed hosts/ports — backups are not trusted input.
+                    // Reject malformed hosts/ports - backups are not trusted input.
                     if (ServerUrlValidator.validateHostAndPort(url, port) != null) {
                         SecureLog.w(
                             TAG,
@@ -5088,7 +5744,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             val restoredLiquidActiveId =
                 restoreLiquidServers(serverSettingsObj.optJSONArray("liquidServers"))
             if (serverSettingsObj.has("autoSwitchServer")) {
-                repository.setAutoSwitchServerEnabled(serverSettingsObj.getBoolean("autoSwitchServer"))
+                secureStorage.setAutoSwitchServerEnabled(serverSettingsObj.getBoolean("autoSwitchServer"))
             }
             serverSettingsObj.optString("priceSource", "").takeIf { it.isNotBlank() }
                 ?.let { repository.setPriceSource(it) }
@@ -5127,16 +5783,19 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             restoreValidatedUrl(
                 value = serverSettingsObj.optString("liquidExplorerCustomUrl", ""),
                 onValid = repository::setCustomLiquidExplorerUrl,
-                debugMessage = "Skipping custom Liquid explorer URL from backup: failed validation",
+                debugMessage = "Skipping custom Liquid explorer URL from backup - failed validation",
                 releaseMessage = "Backup contained an invalid Liquid explorer URL",
             )
-            serverSettingsObj.optString("boltzApiSource", "").takeIf { it.isNotBlank() }
-                ?.let { repository.setBoltzApiSource(it) }
+            serverSettingsObj.optString("arkExplorer", "").takeIf { it.isNotBlank() }
+                ?.let { secureStorage.setArkExplorer(it) }
+            restoreValidatedUrl(
+                value = serverSettingsObj.optString("arkExplorerCustomUrl", ""),
+                onValid = { secureStorage.setCustomArkExplorerUrl(it) },
+                debugMessage = "Skipping custom Ark explorer URL from backup - failed validation",
+                releaseMessage = "Backup contained an invalid Ark explorer URL",
+            )
             serverSettingsObj.optString("sideSwapApiSource", "").takeIf { it.isNotBlank() }
                 ?.let { repository.setSideSwapApiSource(it) }
-            serverSettingsObj.optString("preferredSwapService", "").takeIf { it.isNotBlank() }?.let { name ->
-                try { repository.setPreferredSwapService(SwapService.valueOf(name)) } catch (_: Exception) {}
-            }
 
             val explorerObj = serverSettingsObj.optJSONObject("blockExplorer")
             if (explorerObj != null) {
@@ -5145,7 +5804,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 restoreValidatedUrl(
                     value = explorerObj.optString("customUrl", ""),
                     onValid = repository::setCustomMempoolUrl,
-                    debugMessage = "Skipping custom mempool URL from backup: failed validation",
+                    debugMessage = "Skipping custom mempool URL from backup - failed validation",
                     releaseMessage = "Backup contained an invalid block explorer URL",
                 )
             }
@@ -5158,13 +5817,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 restoreValidatedUrl(
                     value = feeObj.optString("customUrl", ""),
                     onValid = repository::setCustomFeeSourceUrl,
-                    debugMessage = "Skipping custom fee source URL from backup: failed validation",
+                    debugMessage = "Skipping custom fee source URL from backup - failed validation",
                     releaseMessage = "Backup contained an invalid fee source URL",
                 )
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                android.util.Log.w("WalletViewModel", "Failed to restore server settings: ${e.message}")
+                android.util.Log.w("WalletViewModel", "Failed to restore server settings - ${e.message}")
             }
         }
     }
@@ -5245,7 +5904,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Set auto-switch server on disconnect
      */
     fun setAutoSwitchServer(enabled: Boolean) {
-        repository.setAutoSwitchServerEnabled(enabled)
+        secureStorage.setAutoSwitchServerEnabled(enabled)
         _autoSwitchServer.value = enabled
     }
 
@@ -5260,11 +5919,11 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Set Tor enabled state
      */
     fun setTorEnabled(enabled: Boolean) {
-        repository.setTorEnabled(enabled)
+        secureStorage.setTorEnabled(enabled)
         if (enabled) {
             startTor()
         } else {
-            // Disabling Tor: disconnect from server since the connection
+            // Disabling Tor - disconnect from server since the connection
             // is now broken (Tor proxy is gone). The user can reconnect
             // if the server is reachable without Tor.
             if (_uiState.value.isConnected || _uiState.value.isConnecting) {
@@ -5358,7 +6017,6 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             cancelConnection()
             return
         }
-        stopBackgroundSync()
         stopHeartbeat()
         stopReconnectRetry()
         _uiState.value = _uiState.value.copy(isConnected = false, serverVersion = null)
@@ -5372,18 +6030,23 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Cancel an in-progress connection attempt
      */
     fun cancelConnection() {
-        ++bitcoinConnectionEpoch
-        stopBackgroundSync()
+        val cancelEpoch = ++bitcoinConnectionEpoch
         stopHeartbeat()
         stopReconnectRetry()
         val jobToCancel = connectionJob
         connectionJob = null
         _uiState.value = _uiState.value.copy(isConnecting = false, isConnected = false, serverVersion = null, error = null)
         viewModelScope.launch(Dispatchers.IO) {
-            repository.setUserDisconnected(true)
-            repository.abortActiveElectrumConnection()
+            // A newer connection attempt owns the transport now - tear down only the
+            // cancelled job and never abort/disconnect the replacement connection.
+            if (bitcoinConnectionEpoch == cancelEpoch) {
+                repository.setUserDisconnected(true)
+                repository.abortActiveElectrumConnection()
+            }
             jobToCancel?.cancelAndJoin()
-            repository.disconnect()
+            if (bitcoinConnectionEpoch == cancelEpoch) {
+                repository.disconnect()
+            }
         }
     }
 
@@ -5395,14 +6058,14 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     fun togglePrivacyMode() {
         val newValue = !_privacyMode.value
         _privacyMode.value = newValue
-        repository.setPrivacyMode(newValue)
+        secureStorage.setPrivacyMode(newValue)
     }
 
     /**
      * Set the Layer 1 denomination preference
      */
     fun setDenomination(denomination: String) {
-        repository.setLayer1Denomination(denomination)
+        secureStorage.setLayer1Denomination(denomination)
         _denominationState.value = denomination
     }
 
@@ -5436,7 +6099,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     /**
      * Get the current mempool server setting
      */
-    fun getMempoolServer(): String = repository.getMempoolServer()
+    fun getMempoolServer(): String = secureStorage.getMempoolServer()
 
     /**
      * Set the mempool server preference
@@ -5444,13 +6107,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     fun setMempoolServer(server: String) {
         repository.setMempoolServer(server)
         _mempoolServerState.value = server
-        _mempoolUrlState.value = repository.getMempoolUrl()
+        _mempoolUrlState.value = secureStorage.getMempoolUrl()
     }
 
     /**
      * Get the full mempool URL for block explorer
      */
-    fun getMempoolUrl(): String = repository.getMempoolUrl()
+    fun getMempoolUrl(): String = secureStorage.getMempoolUrl()
 
     /**
      * Get the custom mempool URL
@@ -5464,7 +6127,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      */
     fun setCustomMempoolUrl(url: String) {
         repository.setCustomMempoolUrl(url)
-        _mempoolUrlState.value = repository.getMempoolUrl()
+        _mempoolUrlState.value = secureStorage.getMempoolUrl()
     }
 
     /**
@@ -5479,7 +6142,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Returns false if fee source is off, Electrum, or a clearnet URL.
      */
     fun isFeeSourceOnion(): Boolean {
-        return repository.getFeeSourceUrl()?.let { url ->
+        return secureStorage.getFeeSourceUrl()?.let { url ->
             try {
                 java.net.URI(url).host?.endsWith(".onion") == true
             } catch (_: Exception) {
@@ -5492,7 +6155,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Check if the currently active price source is a .onion address.
      */
     fun isPriceSourceOnion(): Boolean {
-        return repository.getPriceSource() == SecureStorage.PRICE_SOURCE_MEMPOOL_ONION
+        return secureStorage.getPriceSource() == SecureStorage.PRICE_SOURCE_MEMPOOL_ONION
     }
 
     /**
@@ -5542,20 +6205,59 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         refreshUtxos()
     }
 
-    fun getDustExcludeFromAutoSelect(): Boolean = repository.getDustExcludeFromAutoSelect()
+    fun getDustProtectionEnabled(): Boolean = repository.getDustProtectionEnabled()
 
-    fun setDustExcludeFromAutoSelect(enabled: Boolean) {
-        repository.setDustExcludeFromAutoSelect(enabled)
+    fun setDustProtectionEnabled(enabled: Boolean) {
+        repository.setDustProtectionEnabled(enabled)
+        refreshUtxos()
     }
 
-    fun getPsbtQrDensity(): SecureStorage.QrDensity = repository.getPsbtQrDensity()
+    fun isPayjoinEnabled(): Boolean = repository.isPayjoinEnabled()
+
+    fun setPayjoinEnabled(enabled: Boolean) {
+        repository.setPayjoinEnabled(enabled)
+        syncForegroundConnectivityPolicy()
+        if (enabled && isPayjoinTorRequired() && !isTorReady()) {
+            startTor()
+        } else if (!enabled) {
+            stopTorIfUnused()
+        }
+        refreshUtxos()
+    }
+
+    private fun stopTorIfUnused() {
+        if (!shouldKeepTorRunningForBitcoin(
+                isBitcoinElectrumTorRequired() || isFeeSourceOnion() || isPriceSourceOnion() ||
+                    repository.hasTorBoundPayjoinSessions(),
+            )
+        ) {
+            stopTor()
+        }
+    }
+
+    fun isPayjoinTorEnabled(): Boolean = repository.isPayjoinTorEnabled()
+
+    fun setPayjoinTorEnabled(enabled: Boolean) {
+        repository.setPayjoinTorEnabled(enabled)
+        syncForegroundConnectivityPolicy()
+        if (enabled && isPayjoinEnabled() && !isTorReady()) {
+            startTor()
+        } else if (!enabled) {
+            stopTorIfUnused()
+        }
+    }
+
+    fun isPayjoinTorRequired(): Boolean =
+        repository.isPayjoinEnabled() && repository.isPayjoinTorEnabled()
+
+    fun getPsbtQrDensity(): SecureStorage.QrDensity = secureStorage.getPsbtQrDensity()
 
     fun setPsbtQrDensity(density: SecureStorage.QrDensity) {
         repository.setPsbtQrDensity(density)
         _psbtQrDensityState.value = density
     }
 
-    fun getPsbtQrBrightness(): Float = repository.getPsbtQrBrightness()
+    fun getPsbtQrBrightness(): Float = secureStorage.getPsbtQrBrightness()
 
     fun setPsbtQrBrightness(brightness: Float) {
         val clampedBrightness = brightness.coerceIn(SecureStorage.MIN_PSBT_QR_BRIGHTNESS, 1f)
@@ -5631,7 +6333,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Uses precise endpoint only if the connected Electrum server supports sub-sat fees
      */
     fun fetchFeeEstimates(force: Boolean = false) {
-        val feeSource = repository.getFeeSource()
+        val feeSource = secureStorage.getFeeSource()
 
         if (feeSource == SecureStorage.FEE_SOURCE_OFF) {
             _feeEstimationState.value = FeeEstimationResult.Disabled
@@ -5677,7 +6379,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 val feeSourceUrl =
-                    repository.getFeeSourceUrl() ?: run {
+                    secureStorage.getFeeSourceUrl() ?: run {
                         _feeEstimationState.value = FeeEstimationResult.Disabled
                         return@launch
                     }
@@ -5702,7 +6404,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             _feeEstimationState.value = FeeEstimationResult.Error(msg)
                             return@launch
                         }
-                        delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+                        delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
                     }
                 }
 
@@ -5746,7 +6448,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setPriceCurrency(currencyCode: String) {
-        val source = repository.getPriceSource()
+        val source = secureStorage.getPriceSource()
         val sanitizedCurrency = BtcPriceService.sanitizeFiatCurrency(source, currencyCode)
         repository.setPriceCurrency(sanitizedCurrency)
         _priceCurrencyState.value = sanitizedCurrency
@@ -5773,20 +6475,20 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun reloadRestoredAppSettings() {
-        _denominationState.value = repository.getLayer1Denomination()
+        _denominationState.value = secureStorage.getLayer1Denomination()
         _appLocale.value = repository.getAppLocale()
-        _mempoolServerState.value = repository.getMempoolServer()
-        _mempoolUrlState.value = repository.getMempoolUrl()
-        _feeSourceState.value = repository.getFeeSource()
+        _mempoolServerState.value = secureStorage.getMempoolServer()
+        _mempoolUrlState.value = secureStorage.getMempoolUrl()
+        _feeSourceState.value = secureStorage.getFeeSource()
         refreshPricePreferences()
-        _privacyMode.value = repository.getPrivacyMode()
-        _swipeMode.value = repository.getSwipeMode()
-        _balanceDateFormatState.value = repository.getBalanceDateFormat()
-        _themeModeState.value = repository.getThemeMode()
-        _typefaceState.value = repository.getTypeface()
-        _psbtQrDensityState.value = repository.getPsbtQrDensity()
-        _psbtQrBrightnessState.value = repository.getPsbtQrBrightness()
-        _autoSwitchServer.value = repository.isAutoSwitchServerEnabled()
+        _privacyMode.value = secureStorage.getPrivacyMode()
+        _swipeMode.value = secureStorage.getSwipeMode()
+        _balanceDateFormatState.value = secureStorage.getBalanceDateFormat()
+        _themeModeState.value = secureStorage.getThemeMode()
+        _typefaceState.value = secureStorage.getTypeface()
+        _psbtQrDensityState.value = secureStorage.getPsbtQrDensity()
+        _psbtQrBrightnessState.value = secureStorage.getPsbtQrBrightness()
+        _autoSwitchServer.value = secureStorage.isAutoSwitchServerEnabled()
         _serversState.value = ServersState(
             servers = repository.getAllElectrumServers(),
             activeServerId = repository.getActiveServerId(),
@@ -5822,7 +6524,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      * Fetch BTC/fiat price from the configured source.
      */
     fun fetchBtcPrice(force: Boolean = false) {
-        val source = repository.getPriceSource()
+        val source = secureStorage.getPriceSource()
         val currencyCode = BtcPriceService.sanitizeFiatCurrency(source, repository.getPriceCurrency())
 
         if (source == SecureStorage.PRICE_SOURCE_OFF) {
@@ -5855,7 +6557,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                         }
                         return@launch
                     }
-                    delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+                    delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
                 }
 
                 val price =
@@ -5868,7 +6570,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     }
 
                 if (
-                    repository.getPriceSource() == source &&
+                    secureStorage.getPriceSource() == source &&
                     repository.getPriceCurrency() == currencyCode
                 ) {
                     _btcPriceState.value = price
@@ -5958,12 +6660,12 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                     _appUpdateDownload.value = AppUpdateDownloadState.Ready(destFile)
                     return@launch
                 }
-                // Keep a shorter-than-expected file: it is a partial download and
+                // Keep a shorter-than-expected file - it is a partial download and
                 // the downloader resumes it with a Range request.
                 val existingBytes = if (destFile.isFile) destFile.length() else 0L
                 val resumable =
                     existingBytes > 0L &&
-                        (prompt.apkSizeBytes <= 0L || existingBytes < prompt.apkSizeBytes)
+                        (prompt.apkSizeBytes <= 0L || existingBytes in 1L until prompt.apkSizeBytes)
                 if (!resumable) {
                     destFile.delete()
                 }
@@ -6008,7 +6710,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    /** Called when a downloaded APK fails package/signer/version verification: drop it and surface the reason. */
+    /** Called when a downloaded APK fails package/signer/version verification - drop it and surface the reason. */
     fun markAppUpdateApkInvalid(reason: AppUpdateInstaller.VerifyResult) {
         val current = _appUpdateDownload.value
         if (current is AppUpdateDownloadState.Ready) {
@@ -6076,7 +6778,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun refreshPricePreferences() {
-        val source = repository.getPriceSource()
+        val source = secureStorage.getPriceSource()
         _priceSourceState.value = source
 
         val sanitizedCurrency = BtcPriceService.sanitizeFiatCurrency(source, repository.getPriceCurrency())
@@ -6114,25 +6816,96 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                 _historicalTxBtcPriceState.value = emptyMap()
                 return
             }
-            delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+            delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
         }
 
         val cacheKey = "${request.priceSource}:${request.fiatCurrency}"
-        val series =
-            historicalPriceSeriesCache[cacheKey]
-                ?: when (request.priceSource) {
+        val cacheFile = historicalSeriesCacheFile(cacheKey)
+        val oldestNeededTimestamp = timestampedTransactions.mapNotNull { it.timestamp }.minOrNull()
+        val newestNeededTimestamp = timestampedTransactions.mapNotNull { it.timestamp }.maxOrNull()
+
+        var cached = historicalPriceSeriesCache[cacheKey]
+        if (cached == null) {
+            cached = withContext(Dispatchers.IO) { loadHistoricalSeriesFromDisk(cacheFile) }
+            cached?.let {
+                historicalPriceSeriesCache[cacheKey] = it
+                historicalPriceSeriesFetchedAt[cacheKey] = cacheFile.lastModified()
+            }
+        }
+        val cachedSeries = cached
+
+        val cachedOldest = cachedSeries?.firstOrNull()?.time
+        val cachedNewest = cachedSeries?.lastOrNull()?.time
+        val cacheFresh =
+            cachedSeries != null &&
+                System.currentTimeMillis() - (historicalPriceSeriesFetchedAt[cacheKey] ?: 0L) <=
+                HISTORICAL_PRICE_CACHE_TTL_MS
+        // Mempool lets us bound the fetch, so its cache must be revalidated against the needed
+        // range. Yadio returns a fixed rolling 365-day window, so it is reused only while fresh.
+        val boundedFetchSource =
+            request.priceSource == SecureStorage.PRICE_SOURCE_MEMPOOL ||
+                request.priceSource == SecureStorage.PRICE_SOURCE_MEMPOOL_ONION
+        val cacheCoversOldest =
+            cachedSeries != null &&
+                if (boundedFetchSource) {
+                    oldestNeededTimestamp != null &&
+                        cachedOldest != null &&
+                        cachedOldest <= oldestNeededTimestamp
+                } else {
+                    cacheFresh
+                }
+        val cacheCoversNewest =
+            cachedSeries != null &&
+                if (boundedFetchSource) {
+                    newestNeededTimestamp != null &&
+                        cachedNewest != null &&
+                        cachedNewest >= newestNeededTimestamp
+                } else {
+                    cacheFresh &&
+                        newestNeededTimestamp != null &&
+                        cachedNewest != null &&
+                        cachedNewest >= newestNeededTimestamp
+                }
+
+        // Mempool.space returns its whole ~27k-point history newest-first, which is what made
+        // enabling this feature slow. Only pull what the cache does not already cover: the
+        // points added since its newest entry, or down to the oldest transaction.
+        val fetchDownTo = if (cacheCoversOldest) cachedNewest else oldestNeededTimestamp
+        val fetchedSeries =
+            if (cacheCoversOldest && cacheCoversNewest) {
+                emptyList()
+            } else {
+                when (request.priceSource) {
                     SecureStorage.PRICE_SOURCE_MEMPOOL ->
-                        btcPriceService.fetchHistoricalSeriesFromMempool(request.fiatCurrency)
+                        btcPriceService.fetchHistoricalSeriesFromMempool(
+                            request.fiatCurrency,
+                            oldestNeededTimestamp = fetchDownTo,
+                        )
                     SecureStorage.PRICE_SOURCE_MEMPOOL_ONION ->
-                        btcPriceService.fetchHistoricalSeriesFromMempoolOnion(request.fiatCurrency)
+                        btcPriceService.fetchHistoricalSeriesFromMempoolOnion(
+                            request.fiatCurrency,
+                            oldestNeededTimestamp = fetchDownTo,
+                        )
                     SecureStorage.PRICE_SOURCE_YADIO ->
                         btcPriceService.fetchHistoricalSeriesFromYadio(request.fiatCurrency)
                     else -> emptyList()
-                }.also { loadedSeries ->
-                    if (loadedSeries.isNotEmpty()) {
-                        historicalPriceSeriesCache[cacheKey] = loadedSeries
-                    }
                 }
+            }
+
+        val series: List<BtcPriceService.HistoricalPricePoint> =
+            if (cachedSeries == null) {
+                fetchedSeries
+            } else if (fetchedSeries.isEmpty()) {
+                cachedSeries
+            } else {
+                (cachedSeries + fetchedSeries).distinctBy { it.time }.sortedBy { it.time }
+            }
+
+        if (fetchedSeries.isNotEmpty()) {
+            historicalPriceSeriesCache[cacheKey] = series
+            historicalPriceSeriesFetchedAt[cacheKey] = System.currentTimeMillis()
+            withContext(Dispatchers.IO) { persistHistoricalSeries(cacheFile, series) }
+        }
 
         if (series.isEmpty()) {
             _historicalTxBtcPriceState.value = emptyMap()
@@ -6149,16 +6922,67 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             }
     }
 
+    /**
+     * Cache file for a parsed price series. Lives in `cacheDir` because it is public market
+     * data with no wallet linkage, and the OS may evict it safely.
+     */
+    private fun historicalSeriesCacheFile(cacheKey: String): File {
+        val safeKey = cacheKey.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val directory = File(appContext.cacheDir, "price-history")
+        return File(directory, "$safeKey.csv")
+    }
+
+    private fun loadHistoricalSeriesFromDisk(file: File): List<BtcPriceService.HistoricalPricePoint>? {
+        if (!file.isFile || file.length() == 0L || file.length() > InputLimits.LARGE_JSON_BYTES) return null
+        val points =
+            runCatching {
+                file.bufferedReader().useLines { lines ->
+                    lines.mapNotNull { line ->
+                        val separator = line.indexOf(',')
+                        if (separator <= 0) return@mapNotNull null
+                        val time = line.substring(0, separator).toLongOrNull() ?: return@mapNotNull null
+                        val price = line.substring(separator + 1).toDoubleOrNull() ?: return@mapNotNull null
+                        if (time > 0L && price > 0.0) {
+                            BtcPriceService.HistoricalPricePoint(time = time, price = price)
+                        } else {
+                            null
+                        }
+                    }.toList()
+                }
+            }.getOrNull() ?: return null
+        return points.sortedBy { it.time }.takeIf { it.isNotEmpty() }
+    }
+
+    private fun persistHistoricalSeries(
+        file: File,
+        points: List<BtcPriceService.HistoricalPricePoint>,
+    ) {
+        runCatching {
+            file.parentFile?.mkdirs()
+            val temp = File(file.parentFile, "${file.name}.tmp")
+            temp.bufferedWriter().use { writer ->
+                points.forEach { point ->
+                    writer.write("${point.time},${point.price}")
+                    writer.write("\n")
+                }
+            }
+            if (!temp.renameTo(file)) {
+                temp.copyTo(file, overwrite = true)
+                temp.delete()
+            }
+        }
+    }
+
     private fun startBtcPriceRefreshLoop() {
         if (!isAppSessionUnlocked) return
-        if (repository.getPriceSource() == SecureStorage.PRICE_SOURCE_OFF) return
+        if (secureStorage.getPriceSource() == SecureStorage.PRICE_SOURCE_OFF) return
         if (btcPriceRefreshJob?.isActive == true) return
 
         btcPriceRefreshJob =
             viewModelScope.launch {
                 while (true) {
-                    delay(PRICE_REFRESH_INTERVAL_MS)
-                    if (repository.getPriceSource() == SecureStorage.PRICE_SOURCE_OFF) {
+                    delay(PRICE_REFRESH_INTERVAL_MS.milliseconds)
+                    if (secureStorage.getPriceSource() == SecureStorage.PRICE_SOURCE_OFF) {
                         break
                     }
                     fetchBtcPrice()
@@ -6289,29 +7113,35 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Disable duress mode: delete the decoy wallet and clear all duress data
+     * Disable duress mode - delete the decoy wallet and clear all duress data
      */
     /**
-     * Disable duress: delete decoy wallet + L2 dirs (Ark/Spark/Liquid/LN) so forensic
+     * Disable duress - delete decoy wallet + L2 dirs (Ark/Spark/Liquid/LN) so forensic
      * residue of the hidden wallet is not left on disk.
      */
+    suspend fun disableDuressSuspend(
+        onDeleteL2Data: (suspend (walletId: String) -> Unit)? = null,
+    ): Boolean {
+        _isDuressMode.value = false
+        val duressId = repository.getDuressWalletId()
+        if (duressId != null && onDeleteL2Data != null) {
+            runCatching { onDeleteL2Data(duressId) }
+        }
+        return repository.deleteDuressWallet() is WalletResult.Success
+    }
+
     fun disableDuress(
         onComplete: () -> Unit = {},
         onDeleteL2Data: (suspend (walletId: String) -> Unit)? = null,
     ) {
         viewModelScope.launch {
-            _isDuressMode.value = false
-            val duressId = repository.getDuressWalletId()
-            if (duressId != null && onDeleteL2Data != null) {
-                runCatching { onDeleteL2Data(duressId) }
-            }
-            repository.deleteDuressWallet()
+            disableDuressSuspend(onDeleteL2Data)
             onComplete()
         }
     }
 
     /**
-     * Enter duress mode: switch to the decoy wallet and clear residual real-wallet UI state.
+     * Enter duress mode - switch to the decoy wallet and clear residual real-wallet UI state.
      * Suspends until the decoy is active so callers can gate unlock until safe.
      * Returns false if the decoy is missing (stale config is cleaned up).
      */
@@ -6339,7 +7169,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             is WalletResult.Error -> {
                 _isDuressMode.value = false
                 _uiState.value = _uiState.value.copy(isLoading = false)
-                // Only treat as "decoy missing" when its metadata is truly gone —
+                // Only treat as "decoy missing" when its metadata is truly gone -
                 // a transient load error (e.g. locked spend session) must never
                 // delete the decoy wallet.
                 val duressWalletId = repository.getDuressWalletId()
@@ -6355,13 +7185,13 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     /**
-     * Exit duress mode: switch back to the real wallet.
+     * Exit duress mode - switch back to the real wallet.
      * Also runs when the persisted active wallet is the duress wallet (process death).
      * Suspends until the real wallet is active so unlock does not flash decoy UI.
      */
     suspend fun exitDuressMode() {
         // Also exit when the persisted active wallet is the duress wallet (app was
-        // killed mid-duress) even though the in-memory flag reset on cold start —
+        // killed mid-duress) even though the in-memory flag reset on cold start -
         // a real-PIN unlock must always land on the real wallet.
         if (!_isDuressMode.value && !isPersistedDuressSession()) return
 
@@ -6396,6 +7226,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     /** Drop drafts/inputs that could bridge real → decoy sessions. */
     private fun clearTransientSpendState() {
         _pendingSendInput.value = null
+        clearSignedBitcoinSend()
         clearSendScreenDraft()
         _preSelectedUtxo.value = null
         _manualBroadcastState.value = ManualBroadcastState()
@@ -6443,6 +7274,24 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         repository.setSpendPinEnabled(enabled)
     }
 
+    fun isBiometricSpendConfirmEnabled(): Boolean = repository.isBiometricSpendConfirmEnabled()
+
+    fun setBiometricSpendConfirmEnabled(enabled: Boolean) {
+        repository.setBiometricSpendConfirmEnabled(enabled)
+    }
+
+    fun hasPinCode(): Boolean = repository.hasPinCode()
+
+    fun hasBiometricEnrollment(): Boolean = repository.hasBiometricEnrollment()
+
+    fun disablePinLock() {
+        repository.disablePinLock()
+    }
+
+    fun disableBiometricLock() {
+        repository.disableBiometricLock()
+    }
+
     // ==================== Cloak Mode ====================
 
     fun isCloakModeEnabled(): Boolean = repository.isCloakModeEnabled()
@@ -6465,7 +7314,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
      *
      * Runs the repository wipe twice if the first pass reports residue, then
      * hands the final [WalletRepository.WipeResult] to [onComplete]. The caller
-     * is responsible for what to do on partial failure (typically: log and
+     * is responsible for what to do on partial failure (typically - log and
      * still kill the process so a half-functional wallet is not reachable).
      */
     fun wipeAllData(onComplete: (WalletRepository.WipeResult) -> Unit = {}) {
@@ -6493,7 +7342,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             } catch (_: Exception) {
             }
 
-            // First pass: best-effort destructive wipe + verification.
+            // First pass - best-effort destructive wipe + verification.
             var result = repository.wipeAllData()
             if (!result.success) {
                 // Retry once. Some filesystems or Keystore aliases need a second
@@ -6510,13 +7359,26 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _sweepState = MutableStateFlow(SweepState())
     val sweepState: StateFlow<SweepState> = _sweepState.asStateFlow()
+    private var sweepQuoteJob: Job? = null
 
-    fun scanWifBalances(wif: String) {
+    fun scanWifBalances(
+        wif: String,
+        destination: String,
+        feeRate: Double,
+    ) {
         viewModelScope.launch {
-            _sweepState.value = SweepState(isScanning = true, scanProgress = null)
+            // Keep the previous balances on screen while a re-check runs; they are
+            // replaced on success and dropped if the check fails, so a stale list
+            // can never be reviewed against a different key.
+            _sweepState.value =
+                _sweepState.value.copy(
+                    isScanning = true,
+                    scanProgress = null,
+                    error = null,
+                )
             when (
                 val result =
-                    repository.scanWifBalances(wif) { progress ->
+                    repository.scanWifBalances(wif, destination, feeRate) { progress ->
                         _sweepState.value = _sweepState.value.copy(scanProgress = progress)
                     }
             ) {
@@ -6526,18 +7388,59 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                             isScanning = false,
                             scanResults = result.data,
                             scanProgress = null,
+                            quotedDestination = destination.trim(),
+                            quotedFeeRate = feeRate,
                         )
                 }
                 is WalletResult.Error -> {
                     _sweepState.value =
                         _sweepState.value.copy(
                             isScanning = false,
-                            error = result.message,
+                            scanResults = emptyList(),
                             scanProgress = null,
+                            error = result.message,
+                            quotedDestination = null,
+                            quotedFeeRate = null,
                         )
                 }
             }
         }
+    }
+
+    /**
+     * Refresh the per-address-type fee quote without clearing the scan results,
+     * used when the review opens after the destination or fee rate changed.
+     */
+    fun quoteSweepFees(
+        wif: String,
+        destination: String,
+        feeRate: Double,
+    ) {
+        // One quote at a time: every pass recreates the shared sweep temp dir,
+        // so overlapping jobs would delete each other's in-flight databases.
+        if (sweepQuoteJob?.isActive == true) return
+        sweepQuoteJob =
+            viewModelScope.launch {
+                _sweepState.value = _sweepState.value.copy(isQuoting = true)
+                when (val result = repository.scanWifBalances(wif, destination, feeRate)) {
+                    is WalletResult.Success -> {
+                        _sweepState.value =
+                            _sweepState.value.copy(
+                                isQuoting = false,
+                                scanResults = result.data,
+                                quotedDestination = destination.trim(),
+                                quotedFeeRate = feeRate,
+                            )
+                    }
+                    is WalletResult.Error -> {
+                        _sweepState.value =
+                            _sweepState.value.copy(
+                                isQuoting = false,
+                                error = result.message,
+                            )
+                    }
+                }
+            }
     }
 
     fun sweepPrivateKey(
@@ -6579,6 +7482,8 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun resetSweepState() {
+        sweepQuoteJob?.cancel()
+        sweepQuoteJob = null
         _sweepState.value = SweepState()
     }
 
@@ -6594,7 +7499,6 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun disconnectBitcoinForLightningNodeWallet() {
-        stopBackgroundSync()
         stopHeartbeat()
         stopReconnectRetry()
         connectionJob?.cancel()
@@ -6611,7 +7515,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             context = appContext,
             connected = false,
             electrumUsesTor = false,
-            externalTorRequired = isFeeSourceOnion() || isPriceSourceOnion(),
+            externalTorRequired = isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired(),
         )
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { repository.disconnect() }
@@ -6628,7 +7532,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             context = appContext,
             connected = !lightningOnly && _uiState.value.isConnected,
             electrumUsesTor = !lightningOnly && isBitcoinElectrumTorRequired(),
-            externalTorRequired = isFeeSourceOnion() || isPriceSourceOnion(),
+            externalTorRequired = isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired(),
         )
     }
 
@@ -6670,11 +7574,17 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         private const val HEARTBEAT_PING_LOCK_TIMEOUT_MS = 3_000L
         private const val HEARTBEAT_PING_TIMEOUT_MS = 10_000L
         private const val HEARTBEAT_MAX_FAILURES = 3
+        // Push-subscription watchdog. Healthy path is one job-state check per
+        // interval; re-subscribe attempts back off to every Nth unhealthy cycle
+        // with a cheap sync poll in between.
+        private const val REFRESH_WATCHDOG_INTERVAL_MS = 60_000L
+        private const val REFRESH_WATCHDOG_RESUBSCRIBE_CYCLES = 5
         private const val FOREGROUND_RESUME_PING_SOCKET_TIMEOUT_MS = 2_500
         private const val FOREGROUND_RESUME_PING_LOCK_TIMEOUT_MS = 750L
         private const val FOREGROUND_RESUME_PING_TIMEOUT_MS = 3_500L
         private const val PRICE_REFRESH_INTERVAL_MS = 300_000L
         private const val PRICE_FETCH_DEDUP_WINDOW_MS = 60_000L
+        private const val HISTORICAL_PRICE_CACHE_TTL_MS = 12 * 60 * 60 * 1000L
         private const val APP_UPDATE_CHECK_TTL_MS = 3_600_000L
         private const val RECONNECT_BASE_DELAY_MS = 5_000L
         private const val RECONNECT_MAX_DELAY_MS = 60_000L
@@ -6695,6 +7605,16 @@ data class WalletUiState(
     val isSending: Boolean = false,
     val sendStatus: String? = null,
     val serverVersion: String? = null,
+    val error: String? = null,
+)
+
+/**
+ * Two-stage send review state. [signed] holds the transaction produced when the
+ * user checks "Sign transaction"; the Send button broadcasts it.
+ */
+data class SendSigningState(
+    val isSigning: Boolean = false,
+    val signed: SignedBitcoinSend? = null,
     val error: String? = null,
 )
 
@@ -6758,6 +7678,17 @@ sealed class WalletEvent {
 
     data class TransactionSent(val txid: String) : WalletEvent()
 
+    data class PayjoinSettled(
+        val sessionId: String,
+        val txid: String,
+        val recipientAddress: String,
+        val amountSats: ULong,
+        val senderFeeSats: Long,
+        val totalTxFeeSats: Long?,
+        val usedFallback: Boolean,
+        val label: String?,
+    ) : WalletEvent()
+
     data class FeeBumped(val newTxid: String) : WalletEvent()
 
     data class CpfpCreated(val childTxid: String) : WalletEvent()
@@ -6783,15 +7714,31 @@ sealed class WalletEvent {
 data class SweepState(
     val isScanning: Boolean = false,
     val isSweeping: Boolean = false,
+    val isQuoting: Boolean = false,
     val scanResults: List<WalletRepository.SweepScanResult> = emptyList(),
     val sweepTxids: List<String> = emptyList(),
     val scanProgress: String? = null,
     val sweepProgress: String? = null,
     val error: String? = null,
+    /** Destination the current [scanResults] fees were quoted against. */
+    val quotedDestination: String? = null,
+    /** Fee rate the current [scanResults] fees were quoted at. */
+    val quotedFeeRate: Double? = null,
 ) {
     val totalBalanceSats: ULong get() = scanResults.sumOf { it.balanceSats.toLong() }.toULong()
+    val totalFeeSats: ULong get() = scanResults.sumOf { it.feeSats.toLong() }.toULong()
+    val totalVBytes: Double get() = scanResults.sumOf { it.vsizeBytes }
+    val netReceiveSats: ULong
+        get() = if (totalFeeSats >= totalBalanceSats) 0UL else totalBalanceSats - totalFeeSats
     val hasBalance: Boolean get() = scanResults.isNotEmpty()
+    val hasFeeQuote: Boolean get() = scanResults.any { it.feeSats > 0UL }
     val isComplete: Boolean get() = sweepTxids.isNotEmpty()
+
+    /** True when the fees on screen were quoted for a different destination or rate. */
+    fun isQuoteStale(
+        destination: String,
+        feeRate: Double,
+    ): Boolean = quotedDestination != destination.trim() || quotedFeeRate != feeRate
 }
 
 /**
@@ -6815,6 +7762,8 @@ data class SendScreenDraft(
     val isMaxSend: Boolean = false,
     val selectedUtxoOutpoints: List<String> = emptyList(),
     val assetId: String? = null,
+    val payjoinUri: String? = null,
+    val payjoinRequired: Boolean = false,
 )
 
 /**

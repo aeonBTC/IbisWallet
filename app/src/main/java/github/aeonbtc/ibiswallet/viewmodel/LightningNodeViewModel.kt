@@ -15,6 +15,7 @@ import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.repository.LightningNodeRepository
 import github.aeonbtc.ibiswallet.service.ConnectivityKeepAlivePolicy
 import github.aeonbtc.ibiswallet.util.DefaultNetworkMonitor
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +49,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
     val loadedWalletId = repository.loadedWalletId
     val isConnected = repository.isConnected
     val isConnecting = repository.isConnecting
-    /** Min relay sat/vB from node bitcoind — use for LN L1 fee floor when connected. */
+    /** Min relay sat/vB from node bitcoind - use for LN L1 fee floor when connected. */
     val onchainMinFeeRate = repository.onchainMinFeeRate
 
     private var invoiceWatchJob: Job? = null
@@ -197,7 +198,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
                         } else {
                             HEARTBEAT_RETRY_INTERVAL_MS
                         }
-                    delay(interval)
+                    delay(interval.milliseconds)
                     if (!isConnected.value) break
                     if (isAppInBackground && !isBackgroundKeepAliveActive()) break
 
@@ -207,12 +208,12 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
                             consecutiveHeartbeats % FULL_REFRESH_EVERY_HEARTBEATS == 0
                     val alive =
                         if (shouldFullRefresh) {
-                            withTimeoutOrNull(HEARTBEAT_REFRESH_TIMEOUT_MS) {
+                            withTimeoutOrNull(HEARTBEAT_REFRESH_TIMEOUT_MS.milliseconds) {
                                 runCatching { repository.refreshState() }.isSuccess &&
                                     isConnected.value
                             } ?: runCatching { repository.pingConnection() }.getOrDefault(false)
                         } else {
-                            withTimeoutOrNull(HEARTBEAT_REFRESH_TIMEOUT_MS) {
+                            withTimeoutOrNull(HEARTBEAT_REFRESH_TIMEOUT_MS.milliseconds) {
                                 runCatching { repository.pingConnection() }.getOrDefault(false) &&
                                     isConnected.value
                             } ?: false
@@ -245,7 +246,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
 
     fun loadLightningWallet(walletId: String) {
         if (pendingWalletLoadId == walletId && walletLifecycleJob?.isActive == true) return
-        // Already fully loaded and live — just refresh (avoid disconnect/reconnect churn).
+        // Already fully loaded and live - just refresh (avoid disconnect/reconnect churn).
         if (
             pendingWalletLoadId == null &&
             loadedWalletId.value == walletId &&
@@ -311,7 +312,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
             viewModelScope.launch(Dispatchers.IO) {
                 try {
                     previousLifecycleJob?.cancelAndJoinWithinSwitchTimeout()
-                    // A newer load superseded this unload — leave that load alone.
+                    // A newer load superseded this unload - leave that load alone.
                     if (serial != lifecycleSerial) return@launch
                     repository.unloadWallet()
                 } finally {
@@ -321,7 +322,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
     }
 
     /**
-     * User-facing disconnect / cancel: stop the session but keep saved node config
+     * User-facing disconnect / cancel - stop the session but keep saved node config
      * so Connect can re-establish without reconfiguration.
      */
     fun disconnectLightningWallet() {
@@ -503,7 +504,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
         reconnectJob?.cancel()
         reconnectJob =
             viewModelScope.launch(Dispatchers.IO) {
-                if (!force) delay(1_500L)
+                if (!force) delay(1_500L.milliseconds)
                 if (serialAtSchedule != lifecycleSerial) return@launch
                 if (loadedWalletId.value != walletId) return@launch
                 if (pendingWalletLoadId != null && pendingWalletLoadId != walletId) return@launch
@@ -601,7 +602,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
                 while (receiveState.value is LightningNodeReceiveState.Ready) {
                     runCatching { repository.pollOpenInvoicePayment() }
                     if (receiveState.value !is LightningNodeReceiveState.Ready) break
-                    delay(OPEN_INVOICE_POLL_INTERVAL_MS)
+                    delay(OPEN_INVOICE_POLL_INTERVAL_MS.milliseconds)
                 }
             }
     }
@@ -799,7 +800,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
         cancel()
         // Tor+REST teardown can exceed 2s; allow enough time so the next switch doesn't
         // start while a previous unload still holds the repository mutex.
-        withTimeoutOrNull(WALLET_SWITCH_CANCEL_TIMEOUT_MS) { join() }
+        withTimeoutOrNull(WALLET_SWITCH_CANCEL_TIMEOUT_MS.milliseconds) { join() }
     }
 
     override fun onCleared() {
@@ -816,7 +817,7 @@ class LightningNodeViewModel(application: Application) : AndroidViewModel(applic
     }
 
     companion object {
-        /** Poll cadence while healthy — pulls balance/history so incoming L1/L2 land in UI. */
+        /** Poll cadence while healthy - pulls balance/history so incoming L1/L2 land in UI. */
         private const val HEARTBEAT_INTERVAL_MS = 30_000L
         private const val HEARTBEAT_RETRY_INTERVAL_MS = 15_000L
         /** Full refresh includes balance + payments + on-chain lists (Tor nodes need headroom). */

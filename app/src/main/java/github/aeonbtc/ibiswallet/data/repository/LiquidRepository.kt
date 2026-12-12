@@ -2,42 +2,15 @@ package github.aeonbtc.ibiswallet.data.repository
 
 import android.content.Context
 import android.util.Log
-import fr.acinq.lightning.wire.OfferTypes
 import github.aeonbtc.ibiswallet.BuildConfig
-import github.aeonbtc.ibiswallet.data.boltz.BoltzActivityMode
-import github.aeonbtc.ibiswallet.data.boltz.BoltzChainSwapWorkflow
-import github.aeonbtc.ibiswallet.data.boltz.BoltzLwkLogBridge
-import github.aeonbtc.ibiswallet.data.boltz.BoltzProviderPort
-import github.aeonbtc.ibiswallet.data.boltz.BoltzRuntime
-import github.aeonbtc.ibiswallet.data.boltz.BoltzSwapStatusService
-import github.aeonbtc.ibiswallet.data.boltz.BoltzTraceContext
-import github.aeonbtc.ibiswallet.data.boltz.BoltzTraceLevel
-import github.aeonbtc.ibiswallet.data.boltz.BullBoltzBehavior
-import github.aeonbtc.ibiswallet.data.boltz.HybridBoltzProvider
-import github.aeonbtc.ibiswallet.data.boltz.boltzElapsedMs
-import github.aeonbtc.ibiswallet.data.boltz.boltzTraceStart
-import github.aeonbtc.ibiswallet.data.boltz.buildBoltzQuoteFromPair
-import github.aeonbtc.ibiswallet.data.boltz.logBoltzTrace
+import github.aeonbtc.ibiswallet.R
 import github.aeonbtc.ibiswallet.data.local.ElectrumCache
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
-import github.aeonbtc.ibiswallet.data.model.BoltzChainFundingPreview
-import github.aeonbtc.ibiswallet.data.model.BoltzChainSwapDraft
-import github.aeonbtc.ibiswallet.data.model.BoltzChainSwapDraftState
-import github.aeonbtc.ibiswallet.data.model.BoltzChainSwapOrder
-import github.aeonbtc.ibiswallet.data.model.BoltzPairInfo
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundKeySource
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundState
-import github.aeonbtc.ibiswallet.data.model.BoltzSwapUpdate
-import github.aeonbtc.ibiswallet.data.model.DirectLightningPayment
-import github.aeonbtc.ibiswallet.data.model.EstimatedSwapTerms
 import github.aeonbtc.ibiswallet.data.model.KeychainType
-import github.aeonbtc.ibiswallet.data.model.LightningInvoiceCreation
-import github.aeonbtc.ibiswallet.data.model.LightningInvoiceLimits
-import github.aeonbtc.ibiswallet.data.model.LightningPaymentBackend
-import github.aeonbtc.ibiswallet.data.model.LightningPaymentExecutionPlan
 import github.aeonbtc.ibiswallet.data.model.LiquidAsset
 import github.aeonbtc.ibiswallet.data.model.LiquidAssetBalance
 import github.aeonbtc.ibiswallet.data.model.LiquidElectrumConfig
+import github.aeonbtc.ibiswallet.data.model.LiquidInputInfo
 import github.aeonbtc.ibiswallet.data.model.LiquidPsetDetails
 import github.aeonbtc.ibiswallet.data.model.LiquidSendKind
 import github.aeonbtc.ibiswallet.data.model.LiquidSendPreview
@@ -47,14 +20,10 @@ import github.aeonbtc.ibiswallet.data.model.LiquidTransaction
 import github.aeonbtc.ibiswallet.data.model.LiquidTxSource
 import github.aeonbtc.ibiswallet.data.model.LiquidTxType
 import github.aeonbtc.ibiswallet.data.model.LiquidWalletState
-import github.aeonbtc.ibiswallet.data.model.PendingLightningInvoice
-import github.aeonbtc.ibiswallet.data.model.PendingLightningInvoiceSession
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentPhase
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentSession
-import github.aeonbtc.ibiswallet.data.model.PendingLightningReceive
-import github.aeonbtc.ibiswallet.data.model.PendingSwapPhase
 import github.aeonbtc.ibiswallet.data.model.PendingSwapSession
+import github.aeonbtc.ibiswallet.data.model.PreparedLiquidSend
 import github.aeonbtc.ibiswallet.data.model.Recipient
+import github.aeonbtc.ibiswallet.data.model.ServerConnectionTest
 import github.aeonbtc.ibiswallet.data.model.StoredWallet
 import github.aeonbtc.ibiswallet.data.model.SwapDirection
 import github.aeonbtc.ibiswallet.data.model.SwapLimits
@@ -66,12 +35,9 @@ import github.aeonbtc.ibiswallet.data.model.TransactionSearchLayer
 import github.aeonbtc.ibiswallet.data.model.TransactionSearchResult
 import github.aeonbtc.ibiswallet.data.model.UtxoInfo
 import github.aeonbtc.ibiswallet.data.model.WalletAddress
-import github.aeonbtc.ibiswallet.data.remote.Bip353Resolver
-import github.aeonbtc.ibiswallet.data.remote.Bolt12OfferVerifier
-import github.aeonbtc.ibiswallet.data.remote.BoltzApiClient
-import github.aeonbtc.ibiswallet.data.remote.LnurlPayResolver
+import github.aeonbtc.ibiswallet.data.remote.ElectrumServerProbe
 import github.aeonbtc.ibiswallet.data.remote.SideSwapApiClient
-import github.aeonbtc.ibiswallet.tor.BoltzTorRelay
+import github.aeonbtc.ibiswallet.localization.AppLocale
 import github.aeonbtc.ibiswallet.tor.CachingElectrumProxy
 import github.aeonbtc.ibiswallet.tor.ElectrumNotification
 import github.aeonbtc.ibiswallet.tor.TorManager
@@ -81,11 +47,13 @@ import github.aeonbtc.ibiswallet.util.ElectrumSeedUtil
 import github.aeonbtc.ibiswallet.util.ElementsPsetSigner
 import github.aeonbtc.ibiswallet.util.LabelUtils
 import github.aeonbtc.ibiswallet.util.SecureLog
+import github.aeonbtc.ibiswallet.util.ServerConnectError
 import github.aeonbtc.ibiswallet.util.TofuTrustManager
-import github.aeonbtc.ibiswallet.util.bolt11InvoiceExpiresAtMs
+import github.aeonbtc.ibiswallet.util.UpstreamDial
 import github.aeonbtc.ibiswallet.util.buildLiquidTransactionSearchDocument
 import github.aeonbtc.ibiswallet.util.findMaxExactSendAmount
 import github.aeonbtc.ibiswallet.util.isTransactionInsufficientFundsError
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,36 +76,17 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import lwk.Address
-import lwk.AnyClient
-import lwk.BitcoinAddress
-import lwk.BoltzSession
-import lwk.BoltzSessionBuilder
 import lwk.Chain
 import lwk.ElectrumClient
-import lwk.InvoiceResponse
-import lwk.LightningPayment
-import lwk.LockupResponse
 import lwk.LwkException
 import lwk.Mnemonic
 import lwk.Network
-import lwk.Payment
-import lwk.PaymentKind
-import lwk.PaymentState
-import lwk.PreparePayResponse
 import lwk.Pset
 import lwk.Signer
-import lwk.SwapAsset
 import lwk.Wollet
 import lwk.WolletDescriptor
 import okhttp3.OkHttpClient
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
-import java.math.BigDecimal
-import java.net.SocketTimeoutException
-import java.net.URLDecoder
-import java.security.MessageDigest
-import java.util.Locale
 
 internal fun findEarliestUnusedLiquidExternalIndex(occupiedIndices: Set<UInt>): UInt {
     var index = 0u
@@ -151,17 +100,15 @@ internal fun findEarliestUnusedLiquidExternalIndex(occupiedIndices: Set<UInt>): 
  * Repository for all Liquid Network wallet operations.
  *
  * Manages:
- * - LWK Wollet (watch-only wallet) lifecycle: init, load, sync, unload
+ * - LWK Wollet (watch-only wallet) lifecycle - init, load, sync, unload
  * - LWK Signer for transaction signing
  * - LWK ElectrumClient for blockchain data
- * - LWK BoltzSession for built-in Lightning swaps
- * - Boltz API integration for Lightning swaps (fallback)
  * - SideSwap API integration for BTC<>L-BTC pegs
  *
  * Architecture follows LWK's Signer/Wollet/Client pattern:
- * - Signer: holds mnemonic, signs PSETs (in-memory only, never persisted)
- * - Wollet: watch-only wallet from CT descriptor, tracks balance/txs
- * - Client: Electrum connection for blockchain sync
+ * - Signer - holds mnemonic, signs PSETs (in-memory only, never persisted)
+ * - Wollet - watch-only wallet from CT descriptor, tracks balance/txs
+ * - Client - Electrum connection for blockchain sync
  *
  * The CT descriptor uses SLIP-77 blinding + wpkh (Liquid native segwit)
  * with coin type 1776 (Liquid mainnet per SLIP-0044).
@@ -231,7 +178,7 @@ class LiquidRepository(
 
     companion object {
         private const val TAG = "LiquidRepository"
-        private const val BOLTZ_LOG_TAG = "BoltzDebug"
+        private const val MAX_CONNECT_ERROR_DETAIL_CHARS = 160
         private const val LWK_DB_DIR = "lwk"
         private const val ADDRESS_PEEK_AHEAD = 60
         private const val ADDRESS_INTERNAL_PEEK_AHEAD = 60
@@ -245,36 +192,6 @@ class LiquidRepository(
         private const val SIDESWAP_PEG_IN_LIQUID_TX_VSIZE = 2860
         private const val DEFAULT_LIQUID_SWAP_FEE_RATE = 0.1
         private const val MAX_SIDESWAP_LIQUID_FEE_RATE = 25.0
-        private const val BOLTZ_METADATA_CACHE_MS = 30_000L
-        private const val BOLTZ_LIGHTNING_RESOLUTION_CACHE_MS = 120_000L
-        private const val BOLTZ_OPERATION_LOCK_LOG_THRESHOLD_MS = 250L
-        // LWK chain create can hang until this timeout even when the session is warm
-        // and the provider later succeeds immediately on retry. Keep this aggressive
-        // so exact-order review fails over quickly instead of blocking the UI for 45s+.
-        private const val BOLTZ_SESSION_TIMEOUT_CLEARNET_SECS = 12u
-        private const val BOLTZ_SESSION_TIMEOUT_TOR_SECS = 35u
-        private const val BOLTZ_SESSION_KEEP_ALIVE_MS = 10 * 60_000L
-        // boltz-rust starts the WS loop asynchronously; reverse invoice creation
-        // immediately calls subscribe_swap. Over Tor the first subscribe often races
-        // the still-connecting socket, then reconnect() maps a dropped oneshot into
-        // "Failed to send restart signal". Give the WS a short warm-up window first.
-        private const val BOLTZ_WS_WARMUP_TOR_MS = 2_500L
-        // Clearnet also goes through the local TLS relay now; give the first
-        // platform TLS + WS subscribe a moment before invoice() races it.
-        private const val BOLTZ_WS_WARMUP_CLEARNET_MS = 1_000L
-        private const val BOLTZ_SESSION_REBUILD_MAX_ATTEMPTS = 2
-
-        /**
-         * Placeholder loopback port used when no Bitcoin Electrum server is
-         * configured. Keeps LWK off its hardcoded `ssl://` fallback, which would
-         * fail on the missing rustls CryptoProvider. Discard port, nothing listens.
-         */
-        private const val BOLTZ_BITCOIN_ELECTRUM_UNUSED_PORT = 9
-        private const val BOLTZ_NEXT_INDEX_COLLISION_MAX_RETRIES = 3
-        private const val BOLTZ_RESCUE_MNEMONIC_WORD_COUNT = 12u
-        private const val BOLTZ_RESCUE_MNEMONIC_BIP85_INDEX = 26_589u
-        private const val BOLTZ_RESCUE_SUBMARINE_KEY_PATH_PREFIX = "m/44/0/0/0/"
-        private const val LEGACY_REST_REFUND_KEY_SCAN_LIMIT = 10_000
 
         // Default Liquid Electrum servers
         val DEFAULT_SERVERS = listOf(
@@ -302,20 +219,7 @@ class LiquidRepository(
     private var lwkSigner: Signer? = null
     private var lwkWollet: Wollet? = null
     private var lwkClient: ElectrumClient? = null
-    private var lwkBoltzSession: BoltzSession? = null
-    private var lwkBoltzAnyClient: AnyClient? = null
     private var liquidElectrumProxy: CachingElectrumProxy? = null
-
-    /**
-     * Loopback plaintext proxy for the Bitcoin Electrum client that LWK's
-     * BoltzSession builds internally. See [boltzBitcoinElectrumUrl].
-     */
-    private var boltzBitcoinElectrumProxy: CachingElectrumProxy? = null
-    private var boltzTorRelay: BoltzTorRelay? = null
-    private val invoiceResponses = mutableMapOf<String, InvoiceResponse>()
-    private val preparePayResponses = mutableMapOf<String, PreparePayResponse>()
-    private val lockupResponses = mutableMapOf<String, LockupResponse>()
-    private val boltzChainSwapDrafts = mutableMapOf<String, BoltzChainSwapDraft>()
 
     private val _liquidState = MutableStateFlow(LiquidWalletState())
     val liquidState: StateFlow<LiquidWalletState> = _liquidState
@@ -331,12 +235,8 @@ class LiquidRepository(
 
     private val connectionMutex = Mutex()
     private val syncMutex = Mutex()
-    private val boltzSessionMutex = Mutex()
-    private val boltzOperationMutex = Mutex()
     private val electrumCache = ElectrumCache(context)
     private val repositoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var boltzSessionKeepAliveUntilMs = 0L
-    private var boltzSessionKeepAliveExpiryJob: Job? = null
     private var currentWalletId: String? = null
     private data class UnsignedPsetSession(val walletId: String, val generation: Long)
     private var unsignedPsetSession: UnsignedPsetSession? = null
@@ -347,12 +247,6 @@ class LiquidRepository(
     private var liquidSearchIndexJob: Job? = null
     private val subscribedScriptHashes = mutableSetOf<String>()
     private val scriptHashStatusCache = mutableMapOf<String, String?>()
-    private val lightningResolutionCache = mutableMapOf<String, CachedLightningResolution>()
-    // Addresses handed out for internal use (e.g. a swap/Lightning refund) before
-    // the pending session that reserves them is persisted. Keeps concurrent
-    // address requests from reusing the same index/address.
-    private val transientReservedLiquidExternalAddresses =
-        java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     // Cached address strings keyed by derivation index, per keychain. LWK derives addresses
     // through a JNI call (external) or manual blech32/SLIP-77 derivation (internal) that adds
@@ -381,64 +275,16 @@ class LiquidRepository(
     private fun getConfiguredLiquidGapLimit(walletId: String? = currentWalletId): Int =
         walletId
             ?.let(secureStorage::getLiquidGapLimit)
+            ?.coerceIn(1, StoredWallet.MAX_GAP_LIMIT)
             ?: StoredWallet.DEFAULT_GAP_LIMIT
 
-    // API clients — initialized lazily (fallback for custom Boltz REST + SideSwap)
+    // API clients - initialized lazily (SideSwap)
     private val okHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .build()
     }
-
-    val boltzClient: BoltzApiClient by lazy {
-        BoltzApiClient(
-            baseHttpClient = okHttpClient,
-            useTor = { requireBoltzTorWhenSelected() },
-        )
-    }
-    private val bip353Resolver: Bip353Resolver by lazy {
-        Bip353Resolver(
-            baseHttpClient = okHttpClient,
-            useTor = { requireBoltzTorWhenSelected() },
-        )
-    }
-    private val lnurlPayResolver: LnurlPayResolver by lazy {
-        LnurlPayResolver(
-            baseHttpClient = okHttpClient,
-            useTor = { requireBoltzTorWhenSelected() },
-        )
-    }
-    private val bolt12OfferVerifier = Bolt12OfferVerifier()
-
-    private val boltzRuntime: BoltzRuntime by lazy {
-        BoltzRuntime(
-            metadataTtlMs = BOLTZ_METADATA_CACHE_MS,
-            ensureTorReady = { ensureBoltzTorReadyIfNeeded() },
-            ensureSession = { ensureBoltzSession() },
-            fetchReversePairInfo = { boltzClient.getReversePairInfo("BTC", "L-BTC") },
-            fetchSubmarinePairInfo = { boltzClient.getSubmarinePairInfo("L-BTC", "BTC") },
-            fetchChainPairInfo = { direction ->
-                when (direction) {
-                    SwapDirection.BTC_TO_LBTC -> boltzClient.getChainPairInfo("BTC", "L-BTC")
-                    SwapDirection.LBTC_TO_BTC -> boltzClient.getChainPairInfo("L-BTC", "BTC")
-                }
-            },
-        )
-    }
-
-    private val boltzStatusService: BoltzSwapStatusService by lazy {
-        BoltzSwapStatusService(boltzClient)
-    }
-    private val boltzProvider: BoltzProviderPort by lazy {
-        HybridBoltzProvider(
-            runtime = boltzRuntime,
-            client = boltzClient,
-            statusService = boltzStatusService,
-        )
-    }
-
-    private val boltzChainWorkflow = BoltzChainSwapWorkflow()
 
     val sideSwapClient: SideSwapApiClient by lazy {
         SideSwapApiClient(
@@ -448,27 +294,12 @@ class LiquidRepository(
     }
 
     /**
-     * Returns true if Boltz traffic should be routed through Tor.
+     * Returns true if SideSwap traffic should be routed through Tor.
      *
-     * Fails closed: when the user has selected the Tor variant for Boltz but the
-     * Tor daemon is not bootstrapped, this throws instead of silently falling
-     * back to clearnet. Callers see an [IOException] and surface the error to
-     * the user instead of leaking swap intent and lockup addresses over the
-     * regular network path.
-     */
-    private fun requireBoltzTorWhenSelected(): Boolean {
-        val source = secureStorage.getBoltzApiSource()
-        if (source != SecureStorage.BOLTZ_API_TOR) return false
-        if (torManager.isReady()) return true
-        throw java.io.IOException(
-            "Tor is required for Boltz but is not ready. Wait for Tor to bootstrap or change the Boltz API source.",
-        )
-    }
-
-    /**
-     * Same fail-closed contract as [requireBoltzTorWhenSelected] but for the
-     * SideSwap WebSocket. Without this guard, SideSwap peg traffic could go
-     * over clearnet whenever Tor died between operations.
+     * Fails closed - when the user has selected the Tor variant for SideSwap but
+     * the Tor daemon is not bootstrapped, this throws instead of silently falling
+     * back to clearnet. Without this guard, SideSwap peg traffic could go over
+     * clearnet whenever Tor died between operations.
      */
     private fun requireSideSwapTorWhenSelected(): Boolean {
         val source = secureStorage.getSideSwapApiSource()
@@ -478,17 +309,6 @@ class LiquidRepository(
             "Tor is required for SideSwap but is not ready. Wait for Tor to bootstrap or change the SideSwap API source.",
         )
     }
-
-    fun getBoltzApiSource(): String = secureStorage.getBoltzApiSource()
-
-    fun setBoltzApiSource(source: String) {
-        secureStorage.setBoltzApiSource(source)
-        repositoryScope.launch {
-            boltzRuntime.invalidate()
-        }
-    }
-
-    fun isBoltzEnabled(): Boolean = secureStorage.getBoltzApiSource() != SecureStorage.BOLTZ_API_DISABLED
 
     private fun getLiquidMetadata(walletId: String): SecureStorage.LiquidMetadataSnapshot {
         if (metadataSnapshotWalletId == walletId && cachedMetadataSnapshot != null) {
@@ -524,27 +344,7 @@ class LiquidRepository(
         secureStorage.setSideSwapApiSource(source)
     }
 
-    fun getPreferredSwapService(): SwapService = secureStorage.getPreferredSwapService()
-
-    fun setPreferredSwapService(service: SwapService) {
-        secureStorage.setPreferredSwapService(service)
-    }
-
-    fun getBoltzRescueMnemonic(): String? {
-        return runCatching {
-            val signer = ensureSigner()
-            val rescueMnemonic = deriveBoltzRescueMnemonic(signer).toString()
-            val sessionRescueMnemonic =
-                runCatching { lwkBoltzSession?.rescueFile() }
-                    .getOrNull()
-                    ?.let(::extractBoltzRescueMnemonic)
-            sessionRescueMnemonic ?: rescueMnemonic
-        }.getOrNull()
-    }
-
     fun isSideSwapEnabled(): Boolean = secureStorage.getSideSwapApiSource() != SecureStorage.SIDESWAP_API_DISABLED
-
-    fun canPrewarmBoltzSession(): Boolean = getBitcoinElectrumUrl() != null
 
     // ════════════════════════════════════════════
     // Wallet Lifecycle
@@ -635,7 +435,6 @@ class LiquidRepository(
             val dbPath = getLwkDbPath(walletId)
             val wollet = Wollet(network, descriptor, dbPath)
             lwkWollet = wollet
-            clearBoltzChainSwapDraftCache()
             invalidateMetadataCache()
             currentWalletId = walletId
             _loadedWalletId.value = walletId
@@ -655,10 +454,10 @@ class LiquidRepository(
             SecureLog.d(TAG, "Liquid wallet initialized successfully")
         } catch (e: LwkException) {
             logError("LWK error initializing Liquid wallet", e)
-            _liquidState.value = _liquidState.value.copy(error = "Failed to init Liquid wallet: ${e.message}")
+            _liquidState.value = _liquidState.value.copy(error = "Failed to init Liquid wallet - ${e.message}")
         } catch (e: Exception) {
             logError("Failed to initialize Liquid wallet", e)
-            _liquidState.value = _liquidState.value.copy(error = "Failed to init Liquid wallet: ${e.message}")
+            _liquidState.value = _liquidState.value.copy(error = "Failed to init Liquid wallet - ${e.message}")
         }
     }
 
@@ -681,7 +480,7 @@ class LiquidRepository(
                 )
             }
         } catch (e: Exception) {
-            SecureLog.w(TAG, "Could not derive Liquid descriptor for verification: ${e.message}")
+            SecureLog.w(TAG, "Could not derive Liquid descriptor for verification - ${e.message}")
             null
         }
 
@@ -742,7 +541,6 @@ class LiquidRepository(
             val wollet = Wollet(network, descriptor, dbPath)
             lwkWollet = wollet
 
-            clearBoltzChainSwapDraftCache()
             invalidateMetadataCache()
             currentWalletId = walletId
             _loadedWalletId.value = walletId
@@ -761,10 +559,10 @@ class LiquidRepository(
             SecureLog.d(TAG, "Liquid wallet loaded from descriptor")
         } catch (e: LwkException) {
             logError("LWK error loading Liquid wallet", e)
-            _liquidState.value = _liquidState.value.copy(error = "Failed to load: ${e.message}")
+            _liquidState.value = _liquidState.value.copy(error = "Failed to load - ${e.message}")
         } catch (e: Exception) {
             logError("Failed to load Liquid wallet", e)
-            _liquidState.value = _liquidState.value.copy(error = "Failed to load: ${e.message}")
+            _liquidState.value = _liquidState.value.copy(error = "Failed to load - ${e.message}")
         }
     }
 
@@ -777,9 +575,7 @@ class LiquidRepository(
         scriptHashStatusCache.clear()
         liquidExternalAddressCache.clear()
         liquidInternalAddressCache.clear()
-        transientReservedLiquidExternalAddresses.clear()
         unsignedPsetSession = null
-        lightningResolutionCache.clear()
         liquidUsedIndexSummaryCache = LiquidUsedIndexSummary()
         _loadedWalletId.value = null
         _liquidState.value = LiquidWalletState()
@@ -797,13 +593,8 @@ class LiquidRepository(
         scriptHashStatusCache.clear()
         liquidExternalAddressCache.clear()
         liquidInternalAddressCache.clear()
-        transientReservedLiquidExternalAddresses.clear()
         unsignedPsetSession = null
-        lightningResolutionCache.clear()
         liquidUsedIndexSummaryCache = LiquidUsedIndexSummary()
-        withBoltzOperationLock(operation = "unloadWallet") {
-            resetBoltzSessionStateLocked()
-        }
         try {
             lwkWollet?.destroy()
         } catch (_: Exception) {}
@@ -814,8 +605,6 @@ class LiquidRepository(
             lwkNetwork?.destroy()
         } catch (_: Exception) {}
 
-        lwkBoltzSession = null
-        clearBoltzChainSwapDraftCache()
         lwkWollet = null
         lwkSigner = null
         lwkNetwork = null
@@ -869,7 +658,7 @@ class LiquidRepository(
      * touch [connectionMutex] or any shared wallet/connection state, so it can
      * run while a previous connection or sync is still finishing.
      *
-     * The state published here is a lightweight snapshot — no labels, sources,
+     * The state published here is a lightweight snapshot - no labels, sources,
      * swap details, or unblinded URLs. [switchWallet] fills those in once it
      * acquires the mutex and calls [refreshLiquidWalletState].
      */
@@ -938,7 +727,7 @@ class LiquidRepository(
             )
             return true
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Preload cached Liquid state failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Preload cached Liquid state failed - ${e.message}")
             return false
         } finally {
             try { tempWollet?.destroy() } catch (_: Exception) {}
@@ -966,128 +755,6 @@ class LiquidRepository(
         secureStorage.deletePendingSwap(walletId, swapId)
     }
 
-    fun getBoltzChainSwapDraftByRequestKey(requestKey: String): BoltzChainSwapDraft? {
-        return synchronized(boltzChainSwapDrafts) {
-            boltzChainSwapDrafts.values.firstOrNull { it.requestKey == requestKey }
-        }
-    }
-
-    fun getBoltzChainSwapDraftBySwapId(swapId: String): BoltzChainSwapDraft? {
-        return synchronized(boltzChainSwapDrafts) {
-            boltzChainSwapDrafts.values.firstOrNull { it.swapId == swapId }
-        }
-    }
-
-    fun saveBoltzChainSwapDraft(draft: BoltzChainSwapDraft) {
-        synchronized(boltzChainSwapDrafts) {
-            boltzChainSwapDrafts[draft.draftId] = draft
-        }
-    }
-
-    fun deleteBoltzChainSwapDraft(draftId: String) {
-        synchronized(boltzChainSwapDrafts) {
-            boltzChainSwapDrafts.remove(draftId)
-        }
-    }
-
-    fun deleteBoltzChainSwapDraftBySwapId(swapId: String?) {
-        if (swapId.isNullOrBlank()) return
-        getBoltzChainSwapDraftBySwapId(swapId)?.let { deleteBoltzChainSwapDraft(it.draftId) }
-    }
-
-    private fun clearBoltzChainSwapDraftCache() {
-        synchronized(boltzChainSwapDrafts) {
-            boltzChainSwapDrafts.clear()
-        }
-    }
-
-    fun getPendingLightningInvoiceSession(): PendingLightningInvoiceSession? {
-        val walletId = currentWalletId ?: return null
-        return secureStorage.getPendingLightningInvoiceSession(walletId)
-    }
-
-    fun getPendingLightningInvoiceSession(swapId: String): PendingLightningInvoiceSession? {
-        val walletId = currentWalletId ?: return null
-        return secureStorage.getPendingLightningInvoiceSession(walletId, swapId)
-    }
-
-    fun getPendingLightningInvoiceSessions(): List<PendingLightningInvoiceSession> {
-        val walletId = currentWalletId ?: return emptyList()
-        return secureStorage.getPendingLightningInvoiceSessions(walletId)
-    }
-
-    fun getPendingLightningInvoices(): List<PendingLightningInvoice> {
-        val walletId = currentWalletId ?: return emptyList()
-        return secureStorage.getPendingLightningInvoiceSessions(walletId).map { session ->
-            val pendingReceive = secureStorage.getPendingLightningReceive(walletId, session.swapId)
-            val expiresAtMs =
-                session.expiresAtMs
-                    ?: bolt11InvoiceExpiresAtMs(session.invoice)?.also { resolved ->
-                        // Backfill older sessions that predate expiresAtMs persistence.
-                        runCatching {
-                            secureStorage.savePendingLightningInvoiceSession(
-                                walletId,
-                                session.copy(expiresAtMs = resolved),
-                            )
-                        }
-                    }
-            PendingLightningInvoice(
-                swapId = session.swapId,
-                invoice = session.invoice,
-                amountSats = session.amountSats,
-                createdAt = session.createdAt,
-                claimAddress = pendingReceive?.claimAddress.orEmpty(),
-                label = pendingReceive?.label.orEmpty(),
-                expiresAtMs = expiresAtMs,
-            )
-        }
-    }
-
-    suspend fun restorePendingLightningInvoice(swapId: String? = null): LightningInvoiceCreation? = withContext(Dispatchers.IO) {
-        val walletId = currentWalletId ?: return@withContext null
-        val session =
-            if (swapId != null) {
-                secureStorage.getPendingLightningInvoiceSession(walletId, swapId)
-            } else {
-                getPendingLightningInvoiceSession()
-            } ?: return@withContext null
-        val pendingReceive = secureStorage.getPendingLightningReceive(walletId, session.swapId)
-        val response = ensureLightningInvoiceResponse(session.swapId)
-        val invoice = session.invoice.ifBlank { response.bolt11Invoice().toString() }
-        val expiresAtMs =
-            session.expiresAtMs
-                ?: bolt11InvoiceExpiresAtMs(invoice)?.also { resolved ->
-                    runCatching {
-                        secureStorage.savePendingLightningInvoiceSession(
-                            walletId,
-                            session.copy(invoice = invoice, expiresAtMs = resolved),
-                        )
-                    }
-                }
-        LightningInvoiceCreation(
-            swapId = session.swapId,
-            invoice = invoice,
-            claimAddress = pendingReceive?.claimAddress.orEmpty(),
-            amountSats = session.amountSats,
-            expiresAtMs = expiresAtMs,
-            label = pendingReceive?.label?.takeIf { it.isNotBlank() },
-        )
-    }
-
-    fun getPendingLightningPaymentSession(): PendingLightningPaymentSession? {
-        val walletId = currentWalletId ?: return null
-        return secureStorage.getPendingLightningPaymentSession(walletId)
-    }
-
-    fun savePendingLightningPaymentSession(session: PendingLightningPaymentSession) {
-        val walletId = currentWalletId ?: return
-        secureStorage.savePendingLightningPaymentSession(walletId, session)
-    }
-
-    fun deletePendingLightningPaymentSession() {
-        val walletId = currentWalletId ?: return
-        secureStorage.deletePendingLightningPaymentSession(walletId)
-    }
 
     fun isUserDisconnected(): Boolean = secureStorage.isLiquidUserDisconnected()
 
@@ -1118,7 +785,7 @@ class LiquidRepository(
         // A wallet switch mid-send must never sign the old wallet's PSET with the
         // new wallet's key.
         if (expectedWalletId != null && walletId != expectedWalletId) {
-            throw Exception("Wallet changed during send — aborted before signing")
+            throw Exception("Wallet changed during send - aborted before signing")
         }
         val passphrase = secureStorage.getPassphrase(walletId)
 
@@ -1140,13 +807,30 @@ class LiquidRepository(
     // ════════════════════════════════════════════
 
     /**
+     * Probe a Liquid server without touching the active connection ("Test
+     * connection" in the server dialog). Never changes connection state and
+     * never persists anything.
+     */
+    suspend fun testServerConnection(config: LiquidElectrumConfig): ServerConnectionTest =
+        withContext(Dispatchers.IO) {
+            val host = config.cleanUrl()
+            ElectrumServerProbe.test(
+                host = host,
+                port = config.port,
+                useSsl = config.useSsl,
+                useTor = shouldUseLiquidTor() || config.isOnionAddress() || config.useTor,
+                storedFingerprint = secureStorage.getServerCertFingerprint(host, config.port),
+            )
+        }
+
+    /**
      * Connect to a Liquid Electrum server.
      * If the server is .onion, starts Tor first.
      */
     suspend fun connectToElectrum(config: LiquidElectrumConfig) = withContext(Dispatchers.IO) {
         connectionMutex.withLock {
             try {
-                SecureLog.d(TAG, "Connecting to Liquid Electrum: ${config.displayName()}")
+                SecureLog.d(TAG, "Connecting to Liquid Electrum - ${config.displayName()}")
                 stopNotificationCollector()
                 subscribedScriptHashes.clear()
                 scriptHashStatusCache.clear()
@@ -1155,11 +839,12 @@ class LiquidRepository(
                 if (useTor && !torManager.isReady()) {
                     torManager.start()
                     torManager.awaitReady(60_000)
-                    delay(500)
+                    delay(500.milliseconds)
                 }
 
                 val maxAttempts = if (useTor) 2 else 1
                 var lastError: Exception? = null
+                var upstreamDetail: String? = null
                 val cleanHost = config.cleanUrl()
 
                 repeat(maxAttempts) { attempt ->
@@ -1192,6 +877,13 @@ class LiquidRepository(
                                 it.setPreConnectedSocket(preConnectedSocket)
                             }
                         } else {
+                            val upstreamSocket =
+                                UpstreamDial.open(
+                                    cleanHost,
+                                    config.port,
+                                    useTor = useTor,
+                                    timeoutMs = if (useTor) 30_000 else 15_000,
+                                )
                             CachingElectrumProxy(
                                 targetHost = cleanHost,
                                 targetPort = config.port,
@@ -1201,7 +893,9 @@ class LiquidRepository(
                                 connectionTimeoutMs = if (useTor) 30_000 else 15_000,
                                 soTimeoutMs = if (useTor) 30_000 else 15_000,
                                 cache = electrumCache,
-                            )
+                            ).also {
+                                it.setPreConnectedSocket(upstreamSocket)
+                            }
                         }
                         val localPort = newProxy.start()
                         if (BuildConfig.DEBUG) {
@@ -1240,6 +934,7 @@ class LiquidRepository(
                         throw e
                     } catch (e: Exception) {
                         lastError = e
+                        upstreamDetail = newProxy?.lastUpstreamError()
                         if (lwkClient === newClient) {
                             try {
                                 lwkClient?.destroy()
@@ -1250,12 +945,25 @@ class LiquidRepository(
                         newProxy?.stop()
                         _isConnected.value = false
                         if (useTor && attempt < maxAttempts - 1) {
-                            delay(1_500)
+                            delay(1_500.milliseconds)
                         }
                     }
                 }
 
-                throw lastError ?: Exception("Liquid Electrum connection failed")
+                // Carry the proxy's upstream dial failure (or a dial exception thrown
+                // by the preflight) so the card can show the real cause. Without one,
+                // keep the original exception (and its type) so existing error mapping
+                // and TOFU approval still work.
+                val failure = lastError ?: Exception("Liquid Electrum connection failed")
+                val dialDetail =
+                    upstreamDetail
+                        ?: failure.message?.takeIf {
+                            failure is java.net.SocketException ||
+                                failure is java.net.SocketTimeoutException ||
+                                failure is java.net.UnknownHostException
+                        }?.take(MAX_CONNECT_ERROR_DETAIL_CHARS)
+                if (dialDetail.isNullOrBlank()) throw failure
+                throw Exception(ServerConnectError.withDetail(dialDetail), failure)
             } catch (e: LwkException) {
                 logError("LWK error connecting to Liquid Electrum", e)
                 _isConnected.value = false
@@ -1286,7 +994,7 @@ class LiquidRepository(
                     java.net.Proxy.Type.SOCKS,
                     java.net.InetSocketAddress(
                         "127.0.0.1",
-                        github.aeonbtc.ibiswallet.tor.TorManager.socksPort(),
+                        TorManager.socksPort(),
                     ),
                 )
                 java.net.Socket(proxy).also {
@@ -1337,13 +1045,9 @@ class LiquidRepository(
                 lastKnownBlockHeight = null
                 liquidElectrumProxy?.stop()
                 liquidElectrumProxy = null
-                withBoltzOperationLock(operation = "disconnect") {
-                    resetBoltzSessionStateLocked()
-                }
                 try {
                     lwkClient?.destroy()
                 } catch (_: Exception) {}
-                lwkBoltzSession = null
                 lwkClient = null
                 _isConnected.value = false
             }
@@ -1359,7 +1063,7 @@ class LiquidRepository(
             try {
                 client.tip().height()
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Failed to query Liquid tip height: ${e.message}", e)
+                SecureLog.w(TAG, "Failed to query Liquid tip height - ${e.message}", e)
                 null
             }
         }
@@ -1535,9 +1239,6 @@ class LiquidRepository(
         val txSwapDetails = metadata?.txSwapDetails?.toMutableMap() ?: mutableMapOf()
         val txRecipients = metadata?.txRecipients ?: emptyMap()
         val txFeeDetails = metadata?.txFeeDetails ?: emptyMap()
-        val pendingLightningReceivesByAddress =
-            metadata?.pendingLightningReceives?.associateBy(PendingLightningReceive::claimAddress)?.toMutableMap()
-                ?: mutableMapOf()
 
         val txAddressSummaries = mutableMapOf<String, LiquidTxAddressSummary>()
         try {
@@ -1589,30 +1290,6 @@ class LiquidRepository(
                         } ?: walletTx.timestamp()?.toLong()
                     }
                     val addressSummary = txAddressSummaries[txid]
-                    val existingSource = txSources[txid]
-                    val pendingLightningReceive = addressSummary?.walletAddress?.let { pendingLightningReceivesByAddress[it] }
-
-                    if (walletId != null && pendingLightningReceive != null) {
-                        if (existingSource == null) {
-                            secureStorage.saveLiquidTransactionSource(walletId, txid, LiquidTxSource.LIGHTNING_RECEIVE_SWAP)
-                            txSources[txid] = LiquidTxSource.LIGHTNING_RECEIVE_SWAP
-                        }
-                        secureStorage.getPendingLightningInvoiceSession(walletId, pendingLightningReceive.swapId)
-                            ?.let { secureStorage.deletePendingLightningInvoiceSession(walletId, pendingLightningReceive.swapId) }
-                        pendingLightningReceive.label
-                            .takeIf { it.isNotBlank() }
-                            ?.let { label ->
-                                secureStorage.saveLiquidAddressLabel(
-                                    walletId,
-                                    pendingLightningReceive.claimAddress,
-                                    label,
-                                )
-                                secureStorage.saveLiquidTransactionLabel(walletId, txid, label)
-                                txLabels[txid] = label
-                            }
-                        secureStorage.deletePendingLightningReceivesByClaimAddress(walletId, pendingLightningReceive.claimAddress)
-                        pendingLightningReceivesByAddress.remove(pendingLightningReceive.claimAddress)
-                    }
 
                     val txType = walletTx.type()
                     val source = txSources[txid] ?: LiquidTxSource.NATIVE
@@ -1742,7 +1419,6 @@ class LiquidRepository(
     fun searchLiquidTransactionTxids(
         query: String,
         includeSwap: Boolean,
-        includeLightning: Boolean,
         includeNative: Boolean,
         includeUsdt: Boolean,
         limit: Int,
@@ -1757,7 +1433,7 @@ class LiquidRepository(
             filters =
                 TransactionSearchFilters(
                     includeSwap = includeSwap,
-                    includeLightning = includeLightning,
+                    includeLightning = false,
                     includeNative = includeNative,
                     includeUsdt = includeUsdt,
                 ),
@@ -1790,16 +1466,7 @@ class LiquidRepository(
         refundAddress: String? = null,
         sendAmountSats: Long = 0L,
         expectedReceiveAmountSats: Long = 0L,
-        paymentInput: String? = null,
-        resolvedPaymentInput: String? = null,
-        invoice: String? = null,
         status: String? = null,
-        failureReason: String? = null,
-        timeoutBlockHeight: Int? = null,
-        refundPublicKey: String? = null,
-        claimPublicKey: String? = null,
-        swapTree: String? = null,
-        blindingKey: String? = null,
     ): LiquidSwapDetails {
         return LiquidSwapDetails(
             service = service,
@@ -1811,343 +1478,8 @@ class LiquidRepository(
             refundAddress = refundAddress,
             sendAmountSats = sendAmountSats,
             expectedReceiveAmountSats = expectedReceiveAmountSats,
-            paymentInput = paymentInput,
-            resolvedPaymentInput = resolvedPaymentInput,
-            invoice = invoice,
             status = status,
-            failureReason = failureReason,
-            timeoutBlockHeight = timeoutBlockHeight,
-            refundPublicKey = refundPublicKey,
-            claimPublicKey = claimPublicKey,
-            swapTree = swapTree,
-            blindingKey = blindingKey,
         )
-    }
-
-    fun finalizeLightningReceiveTransaction(
-        swapId: String,
-        txid: String,
-    ) {
-        val walletId = currentWalletId ?: return
-        val pendingReceive = secureStorage.getPendingLightningReceive(walletId, swapId)
-        val invoiceSession = secureStorage.getPendingLightningInvoiceSession(walletId, swapId)
-        secureStorage.saveLiquidTransactionSource(walletId, txid, LiquidTxSource.LIGHTNING_RECEIVE_SWAP)
-        pendingReceive?.let { receive ->
-            saveLiquidSwapDetails(
-                txid = txid,
-                details = buildLightningReceiveSwapDetails(receive, invoiceSession),
-            )
-        }
-        pendingReceive?.label
-            ?.takeIf { it.isNotBlank() }
-            ?.let {
-                secureStorage.saveLiquidAddressLabel(walletId, pendingReceive.claimAddress, it)
-                secureStorage.saveLiquidTransactionLabel(walletId, txid, it)
-                electrumCache.updateTransactionSearchLabel(
-                    walletId = walletId,
-                    layer = TransactionSearchLayer.LIQUID,
-                    txid = txid,
-                    label = it,
-                )
-            }
-        secureStorage.deletePendingLightningReceive(walletId, swapId)
-        if (invoiceSession != null) {
-            secureStorage.deletePendingLightningInvoiceSession(walletId, swapId)
-        }
-        invalidateMetadataCache()
-    }
-
-    fun persistLightningSendSwapDetails(
-        txid: String,
-        swapId: String,
-    ) {
-        if (txid.isBlank()) return
-        val session = getPendingLightningPaymentSession()?.takeIf { it.swapId == swapId } ?: return
-        saveLiquidSwapDetails(
-            txid = txid,
-            details = buildLightningSendSwapDetails(session),
-        )
-    }
-
-    private fun buildLightningSendSwapDetails(session: PendingLightningPaymentSession): LiquidSwapDetails {
-        val markFailed =
-            session.phase == PendingLightningPaymentPhase.FAILED ||
-                session.refundState == BoltzSubmarineRefundState.FAILED ||
-                session.status.contains("fail", ignoreCase = true)
-        val failure =
-            session.refundError?.takeIf { it.isNotBlank() }
-                ?: session.status.takeIf { markFailed && it.isNotBlank() }
-        return buildLiquidSwapDetails(
-            service = SwapService.BOLTZ,
-            direction = SwapDirection.LBTC_TO_BTC,
-            swapId = session.swapId,
-            role = LiquidSwapTxRole.FUNDING,
-            depositAddress = session.lockupAddress,
-            refundAddress = session.refundAddress,
-            sendAmountSats = session.lockupAmountSats,
-            expectedReceiveAmountSats = session.paymentAmountSats,
-            paymentInput = session.paymentInput,
-            resolvedPaymentInput = session.resolvedPaymentInput,
-            invoice = session.fetchedInvoice,
-            status = session.status,
-            failureReason = failure,
-            timeoutBlockHeight = session.timeoutBlockHeight,
-            refundPublicKey = session.refundPublicKey,
-            claimPublicKey = session.boltzClaimPublicKey,
-            swapTree = session.swapTree,
-            blindingKey = session.blindingKey,
-        )
-    }
-
-    private fun buildLightningReceiveSwapDetails(
-        pendingReceive: PendingLightningReceive,
-        invoiceSession: PendingLightningInvoiceSession?,
-    ): LiquidSwapDetails {
-        return buildLiquidSwapDetails(
-            service = SwapService.BOLTZ,
-            direction = SwapDirection.BTC_TO_LBTC,
-            swapId = pendingReceive.swapId,
-            role = LiquidSwapTxRole.SETTLEMENT,
-            depositAddress = pendingReceive.claimAddress,
-            receiveAddress = pendingReceive.claimAddress,
-            expectedReceiveAmountSats = invoiceSession?.amountSats ?: 0L,
-            paymentInput = invoiceSession?.invoice,
-            invoice = invoiceSession?.invoice,
-            status = "Invoice paid",
-        )
-    }
-
-    // ════════════════════════════════════════════
-    // BoltzSession (LWK built-in swap support)
-    // ════════════════════════════════════════════
-
-    /**
-     * Initialize the LWK BoltzSession for built-in Boltz swap operations.
-     * Requires: network, client, and optionally mnemonic (for signing swaps).
-     */
-    private suspend fun ensureBoltzSession(): BoltzSession = boltzSessionMutex.withLock {
-        ensureBoltzEnabled()
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        val boltzSource = secureStorage.getBoltzApiSource()
-        val usesTor = boltzSource == SecureStorage.BOLTZ_API_TOR
-        val sessionTimeoutSecs = if (usesTor) BOLTZ_SESSION_TIMEOUT_TOR_SECS else BOLTZ_SESSION_TIMEOUT_CLEARNET_SECS
-        val walletId = currentWalletId ?: throw Exception("Wallet not loaded")
-        val cachedNextIndex = secureStorage.getBoltzSessionNextIndex(walletId)?.toUInt()
-        val trace =
-            BoltzTraceContext(
-                operation = "ensureBoltzSession",
-                viaTor = usesTor,
-                session = "shared",
-            )
-        lwkBoltzSession?.let {
-            armBoltzSessionKeepAlive()
-            logBoltzTrace(
-                "reuse",
-                trace.copy(session = "warm"),
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "timeoutSeconds" to sessionTimeoutSecs,
-            )
-            logDebug("ensureBoltzSession reuse existing elapsedMs=${System.currentTimeMillis() - startedAt}")
-            return@withLock it
-        }
-
-        val network = lwkNetwork ?: throw Exception("Liquid network not initialized")
-        val client = lwkClient ?: throw Exception("Liquid server not connected")
-        val signer = ensureSigner()
-        val boltzMnemonic = deriveBoltzRescueMnemonic(signer)
-        logBoltzTrace(
-            "start",
-            trace.copy(session = "cold"),
-            "timeoutSeconds" to sessionTimeoutSecs,
-            "cachedNextIndex" to cachedNextIndex,
-        )
-
-        try {
-            if (usesTor) {
-                ensureBoltzTorReadyIfNeeded()
-            }
-            lwkBoltzAnyClient?.let { staleAnyClient ->
-                runCatching { staleAnyClient.destroy() }
-                lwkBoltzAnyClient = null
-            }
-            val anyClient = AnyClient.fromElectrum(client)
-            lwkBoltzAnyClient = anyClient
-            val builder = BoltzSessionBuilder(
-                network = network,
-                client = anyClient,
-                mnemonic = boltzMnemonic,
-                nextIndexToUse = cachedNextIndex,
-                timeout = sessionTimeoutSecs.toULong(),
-                apiUrl = boltzSessionApiUrl(usesTor),
-                // Debug-only, opt-in via `setprop log.tag.BoltzLwk VERBOSE`.
-                // Exposes boltz-rust's Boltz WebSocket lifecycle, which is otherwise
-                // invisible when a reverse swap is created but no status push arrives.
-                logging = BoltzLwkLogBridge.createIfEnabled(),
-                // LWK always runs its native Boltz WebSocket. polling=true only
-                // makes advance() drain queued updates without blocking while
-                // boltzOperationMutex is held; blocking here would serialize all
-                // swap/invoice operations for up to timeoutAdvance.
-                polling = true,
-                // Always plain tcp:// on loopback — LWK's pinned boltz-client never
-                // installs a rustls CryptoProvider, so any ssl:// URL (including the
-                // hardcoded default it uses when this is null) fails session init.
-                bitcoinElectrumClientUrl = boltzBitcoinElectrumUrl(),
-            )
-
-            BoltzSession.fromBuilder(builder).also {
-                lwkBoltzSession = it
-                armBoltzSessionKeepAlive()
-                persistBoltzSessionNextIndex(walletId, it)
-                // LWK spawns boltz-rust's WS loop asynchronously. Invoice/prepare/lockup
-                // immediately call subscribe_swap; if the loop isn't connected yet the
-                // first try times out and reconnect() can fail with "Failed to send
-                // restart signal" when the oneshot was never installed.
-                val warmupMs = if (usesTor) BOLTZ_WS_WARMUP_TOR_MS else BOLTZ_WS_WARMUP_CLEARNET_MS
-                if (warmupMs > 0L) {
-                    delay(warmupMs)
-                }
-                logBoltzTrace(
-                    "success",
-                    trace.copy(session = "cold"),
-                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                    "timeoutSeconds" to sessionTimeoutSecs,
-                    "warmupMs" to warmupMs,
-                    "nextIndex" to secureStorage.getBoltzSessionNextIndex(walletId),
-                )
-                SecureLog.d(
-                    TAG,
-                    "BoltzSession initialized timeoutSeconds=$sessionTimeoutSecs usesTor=$usesTor " +
-                        "warmupMs=$warmupMs elapsedMs=${System.currentTimeMillis() - startedAt}",
-                )
-            }
-        } catch (e: LwkException) {
-            lwkBoltzSession = null
-            lwkBoltzAnyClient?.let { anyClient ->
-                runCatching { anyClient.destroy() }
-            }
-            lwkBoltzAnyClient = null
-            stopBoltzTorRelay()
-            stopBoltzBitcoinElectrumProxy()
-            val sessionError = normalizeBoltzSessionInitFailure(e)
-            logBoltzTrace(
-                "failed",
-                trace.copy(session = "cold"),
-                level = BoltzTraceLevel.WARN,
-                throwable = sessionError,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "timeoutSeconds" to sessionTimeoutSecs,
-                "cachedNextIndex" to cachedNextIndex,
-                "errorCategory" to boltzSessionInitFailureCategory(sessionError),
-                "transient" to sessionError.isTransient,
-            )
-            throw sessionError
-        } catch (e: Exception) {
-            lwkBoltzSession = null
-            lwkBoltzAnyClient?.let { anyClient ->
-                runCatching { anyClient.destroy() }
-            }
-            lwkBoltzAnyClient = null
-            stopBoltzTorRelay()
-            stopBoltzBitcoinElectrumProxy()
-            val sessionError = normalizeBoltzSessionInitFailure(e)
-            logBoltzTrace(
-                "failed",
-                trace.copy(session = "cold"),
-                level = BoltzTraceLevel.WARN,
-                throwable = sessionError,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "timeoutSeconds" to sessionTimeoutSecs,
-                "cachedNextIndex" to cachedNextIndex,
-                "errorCategory" to boltzSessionInitFailureCategory(sessionError),
-                "transient" to sessionError.isTransient,
-            )
-            throw sessionError
-        }
-    }
-
-    private class BoltzSessionInitializationException(
-        message: String,
-        cause: Throwable,
-        val isTransient: Boolean,
-    ) : Exception(message, cause)
-
-    private fun normalizeBoltzSessionInitFailure(error: Throwable): BoltzSessionInitializationException {
-        val detail =
-            generateSequence(error) { it.cause }
-                .mapNotNull { throwable -> throwable.message?.trim()?.takeIf { it.isNotEmpty() } }
-                .firstOrNull()
-                .orEmpty()
-        val isConnectionReset = detail.contains("Connection reset by peer", ignoreCase = true)
-        val allAttemptsErrored = detail.contains("AllAttemptsErrored", ignoreCase = true)
-        val timedOut =
-            detail.contains("timed out", ignoreCase = true) ||
-                detail.contains("Timeout(", ignoreCase = true)
-        val isTransient = isConnectionReset || allAttemptsErrored || timedOut
-        val normalizedMessage =
-            when {
-                isConnectionReset -> "Boltz session initialization failed due to a transient network reset"
-                timedOut -> "Boltz session initialization timed out"
-                allAttemptsErrored -> "Boltz session initialization failed after all connection attempts"
-                detail.isNotBlank() -> "Boltz session initialization failed: $detail"
-                else -> "Boltz session initialization failed"
-            }
-        return BoltzSessionInitializationException(
-            message = normalizedMessage,
-            cause = error,
-            isTransient = isTransient,
-        )
-    }
-
-    private fun boltzSessionInitFailureCategory(error: BoltzSessionInitializationException): String {
-        val message = error.message.orEmpty()
-        return when {
-            message.contains("network reset", ignoreCase = true) -> "network_reset"
-            message.contains("timed out", ignoreCase = true) -> "timeout"
-            message.contains("all connection attempts", ignoreCase = true) -> "all_attempts_failed"
-            else -> "generic"
-        }
-    }
-
-    private suspend fun ensureBoltzTorReadyIfNeeded() {
-        if (secureStorage.getBoltzApiSource() != SecureStorage.BOLTZ_API_TOR) return
-        val trace = BoltzTraceContext(operation = "ensureBoltzTorReady", viaTor = true, source = "tor")
-        val startedAt = boltzTraceStart()
-        if (torManager.isReady()) {
-            logBoltzTrace("already_ready", trace, "elapsedMs" to boltzElapsedMs(startedAt))
-            return
-        }
-        logBoltzTrace("start", trace, "timeoutMs" to 60_000)
-        torManager.start()
-        if (!torManager.awaitReady(60_000)) {
-            logBoltzTrace(
-                "failed",
-                trace,
-                level = BoltzTraceLevel.WARN,
-                "elapsedMs" to boltzElapsedMs(startedAt),
-            )
-            throw Exception("Tor failed to start for Boltz")
-        }
-        logBoltzTrace("success", trace, "elapsedMs" to boltzElapsedMs(startedAt))
-    }
-
-    private fun boltzSessionApiUrl(usesTor: Boolean): String {
-        // LWK/boltz-rust native HTTP+WS (rustls/tungstenite) fails reverse-invoice
-        // subscribe on Android clearnet and Tor alike — REST create may work, then
-        // WS subscribe dies with Generic("Failed to send restart signal"). Route
-        // all LWK Boltz traffic through a localhost relay that uses the platform
-        // TLS stack (clearnet) or Tor SOCKS (onion).
-        val mode = if (usesTor) BoltzTorRelay.Mode.TOR else BoltzTorRelay.Mode.CLEARNET
-        val existing = boltzTorRelay
-        if (existing != null && existing.mode != mode) {
-            stopBoltzTorRelay()
-        }
-        return (boltzTorRelay ?: BoltzTorRelay(mode = mode).also { boltzTorRelay = it }).start()
-    }
-
-    private fun stopBoltzTorRelay() {
-        runCatching { boltzTorRelay?.stop() }
-        boltzTorRelay = null
     }
 
     // ════════════════════════════════════════════
@@ -2219,41 +1551,19 @@ class LiquidRepository(
                 ?.let(reservedAddresses::add)
         }
 
-        secureStorage.getAllPendingLightningReceives(walletId).forEach { pendingReceive ->
-            addLiquidOnly(pendingReceive.claimAddress)
-        }
-
-        secureStorage.getPendingLightningPaymentSession(walletId)
-            ?.refundAddress
-            ?.let(::addLiquidOnly)
-
         secureStorage.getPendingSwaps(walletId).forEach { pendingSwap ->
-            // Swap sessions store both sides: Liquid claim/refund and Bitcoin payouts.
+            // Swap sessions store both sides - Liquid claim/refund and Bitcoin payouts.
             // Only Liquid addresses may occupy the LWK external gap; BTC bc1… values
             // parse-fail in lwk.Address (Base58 InvalidCharacterError on '0').
             when (pendingSwap.direction) {
                 SwapDirection.BTC_TO_LBTC -> {
                     addLiquidOnly(pendingSwap.receiveAddress)
-                    if (pendingSwap.service != SwapService.BOLTZ && pendingSwap.service != SwapService.SIDESWAP) {
-                        addLiquidOnly(pendingSwap.refundAddress)
-                    } else {
-                        // Peg/chain receive is Liquid; refund on peg-in is typically BTC.
-                        addLiquidOnly(pendingSwap.refundAddress)
-                    }
+                    // Peg/chain receive is Liquid; refund on peg-in is typically BTC.
+                    addLiquidOnly(pendingSwap.refundAddress)
                 }
                 SwapDirection.LBTC_TO_BTC -> {
                     // Receive/payout is Bitcoin; refund is Liquid.
                     addLiquidOnly(pendingSwap.refundAddress)
-                }
-            }
-        }
-
-        synchronized(boltzChainSwapDrafts) {
-            boltzChainSwapDrafts.values.forEach { draft ->
-                addLiquidOnly(draft.liquidAddress)
-                when (draft.direction) {
-                    SwapDirection.BTC_TO_LBTC -> addLiquidOnly(draft.receiveAddress)
-                    SwapDirection.LBTC_TO_BTC -> addLiquidOnly(draft.refundAddress)
                 }
             }
         }
@@ -2264,17 +1574,13 @@ class LiquidRepository(
             }
         }
 
-        synchronized(transientReservedLiquidExternalAddresses) {
-            reservedAddresses.addAll(transientReservedLiquidExternalAddresses)
-        }
-
         return reservedAddresses
     }
 
     /**
      * Cheap prefilter before constructing lwk.Address.
      * Rejects Bitcoin bech32 (bc1/tb1). Accepts Liquid/Elements bech32 and Base58
-     * confidential addresses (Base58 alphabet excludes 0/O/I/l — so '0' is a hard reject).
+     * confidential addresses (Base58 alphabet excludes 0/O/I/l - so '0' is a hard reject).
      */
     private fun isLikelyLiquidAddress(address: String): Boolean {
         val trimmed = address.trim()
@@ -2298,7 +1604,7 @@ class LiquidRepository(
             return true
         }
         // Confidential Base58 Liquid addresses cannot contain Base58-invalid chars.
-        // InvalidCharacterError { invalid: 48 } is ASCII '0' — common in bc1 leftovers.
+        // InvalidCharacterError { invalid - 48 } is ASCII '0': common in bc1 leftovers.
         return trimmed.none { c -> c == '0' || c == 'O' || c == 'I' || c == 'l' }
     }
 
@@ -2361,7 +1667,7 @@ class LiquidRepository(
         wollet: Wollet,
         liquidGapLimit: Int,
         showFullSyncProgress: Boolean,
-    ): Boolean = withTimeout(LIQUID_SYNC_TIMEOUT_MS) {
+    ): Boolean = withTimeout(LIQUID_SYNC_TIMEOUT_MS.milliseconds) {
         val stopGap = liquidGapLimit.coerceAtLeast(1)
         var targetIndex = stopGap - 1
         var hadChanges = false
@@ -2497,11 +1803,11 @@ class LiquidRepository(
     ): Boolean {
         val syncGeneration = walletSwitchGeneration
         val wollet = lwkWollet ?: run {
-            SecureLog.w(TAG, "Cannot sync: wallet not loaded")
+            SecureLog.w(TAG, "Cannot sync - wallet not loaded")
             return false
         }
         val client = lwkClient ?: run {
-            SecureLog.w(TAG, "Cannot sync: not connected")
+            SecureLog.w(TAG, "Cannot sync - not connected")
             return false
         }
 
@@ -2533,7 +1839,7 @@ class LiquidRepository(
                 forceFullScan || subscribedScriptHashes.isEmpty() || hasUntrackedScriptHashes
 
             // An empty status cache means there is no baseline of what LWK has
-            // already processed — the pre-check must be bypassed so a scan runs.
+            // already processed - the pre-check must be bypassed so a scan runs.
             // Callers deliberately clear the cache to force exactly this.
             val canUseCachedStatuses =
                 !forceFullScan &&
@@ -2572,8 +1878,8 @@ class LiquidRepository(
                 )
             } catch (e: Exception) {
                 if (isTransientLwkSyncError(e)) {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "Transient Liquid sync error, retrying: ${e.message}")
-                    delay(1_000)
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Transient Liquid sync error, retrying - ${e.message}")
+                    delay(1_000.milliseconds)
                     runFullScanWithTimeout(
                         client = client,
                         wollet = wollet,
@@ -2631,7 +1937,7 @@ class LiquidRepository(
 
             SecureLog.d(
                 TAG,
-                "Liquid sync complete: balance=${_liquidState.value.balanceSats} sats, ${_liquidState.value.transactions.size} txs",
+                "Liquid sync complete - balance=${_liquidState.value.balanceSats} sats, ${_liquidState.value.transactions.size} txs",
             )
             true
         } catch (e: LwkException) {
@@ -2639,7 +1945,7 @@ class LiquidRepository(
             if (syncGeneration == walletSwitchGeneration) {
                 _liquidState.value = _liquidState.value.copy(
                     isSyncing = false,
-                    error = "Sync failed: ${e.message}",
+                    error = "Sync failed - ${e.message}",
                 )
             }
             false
@@ -2668,7 +1974,7 @@ class LiquidRepository(
             if (syncGeneration == walletSwitchGeneration) {
                 _liquidState.value = _liquidState.value.copy(
                     isSyncing = false,
-                    error = "Sync failed: ${e.message}",
+                    error = "Sync failed - ${e.message}",
                 )
             }
             false
@@ -2735,7 +2041,7 @@ class LiquidRepository(
                 )
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Liquid tx history warmup failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Liquid tx history warmup failed - ${e.message}")
         }
     }
 
@@ -2749,13 +2055,13 @@ class LiquidRepository(
 
             val allScriptHashes = getAllRevealedLiquidScriptHashes(wollet)
             if (allScriptHashes.isEmpty()) {
-                logWarn("Failed to start Liquid subscriptions: no revealed script hashes", Exception("No addresses"))
+                logWarn("Failed to start Liquid subscriptions - no revealed script hashes", Exception("No addresses"))
                 return@withContext SubscriptionResult.FAILED
             }
 
             val currentStatuses = proxy.startSubscriptions(allScriptHashes)
             if (currentStatuses.isEmpty()) {
-                SecureLog.w(TAG, "Failed to start Liquid subscriptions: proxy returned empty status set")
+                SecureLog.w(TAG, "Failed to start Liquid subscriptions - proxy returned empty status set")
                 return@withContext SubscriptionResult.FAILED
             }
 
@@ -2780,7 +2086,7 @@ class LiquidRepository(
                         saveLiquidScriptHashStatusSnapshot(walletId, scriptHashStatusCache.toMap())
                         SubscriptionResult.SYNCED
                     } else {
-                        // Sync failed — do NOT persist the server's statuses. Keeping the
+                        // Sync failed - do NOT persist the server's statuses. Keeping the
                         // stale persisted snapshot forces change detection (and a scan)
                         // on the next launch instead of hiding the unprocessed changes.
                         SubscriptionResult.FAILED
@@ -2810,7 +2116,7 @@ class LiquidRepository(
                     notificationDebounceJob?.cancel()
                     notificationDebounceJob =
                         launch {
-                            delay(NOTIFICATION_DEBOUNCE_MS)
+                            delay(NOTIFICATION_DEBOUNCE_MS.milliseconds)
                             if (collectorGeneration != walletSwitchGeneration) return@launch
                             notificationSyncJob?.join()
                             if (collectorGeneration != walletSwitchGeneration) return@launch
@@ -2835,7 +2141,7 @@ class LiquidRepository(
                 }
 
                 proxy.notifications.collect { notification ->
-                    if (!isActive || collectorGeneration != walletSwitchGeneration) return@collect
+                    if (!currentCoroutineContext().isActive || collectorGeneration != walletSwitchGeneration) return@collect
                     if (notification is ElectrumNotification.ConnectionLost) {
                         SecureLog.w(TAG, "Liquid subscription socket reported connection lost")
                         _connectionEvents.tryEmit(ConnectionEvent.ConnectionLost)
@@ -3003,30 +2309,6 @@ class LiquidRepository(
         }
     }
 
-    /**
-     * Derive a fresh external address for internal use (swap/Lightning refund)
-     * without exposing it as the current receive address. The address is
-     * immediately reserved so concurrent callers cannot reuse it before the
-     * pending session is persisted.
-     */
-    fun generateInternalLiquidAddress(): String? {
-        val wollet = lwkWollet ?: return null
-        return try {
-            val addressResult = resolveFreshLiquidExternalAddress(
-                wollet = wollet,
-                walletId = currentWalletId,
-            )
-            transientReservedLiquidExternalAddresses.add(addressResult.address)
-            addressResult.address
-        } catch (e: LwkException) {
-            logError("LWK error generating internal Liquid address", e)
-            null
-        } catch (e: Exception) {
-            logError("Failed to generate internal Liquid address", e)
-            null
-        }
-    }
-
     /** Explicit "New" requests should advance past the currently shown receive address. */
     fun generateFreshAddress(): String? {
         val wollet = lwkWollet ?: return null
@@ -3056,7 +2338,7 @@ class LiquidRepository(
 
     /**
      * Memoised external-address derivation. `wollet.address(i)` crosses a JNI boundary and
-     * is called hundreds–thousands of times on large wallets when rebuilding the address book.
+     * is called hundreds to thousands of times on large wallets when rebuilding the address book.
      *
      * Returns null if [wollet] was destroyed mid-switch (L2 provider toggle race).
      */
@@ -3074,7 +2356,7 @@ class LiquidRepository(
         } catch (e: Exception) {
             // "object has already been destroyed" when unload races address-book refresh.
             if (BuildConfig.DEBUG) {
-                Log.w(TAG, "liquidExternalAddressAt failed at $index: ${e.message}")
+                Log.w(TAG, "liquidExternalAddressAt failed at $index - ${e.message}")
             }
             null
         }
@@ -3082,7 +2364,7 @@ class LiquidRepository(
 
     /**
      * Memoised internal (change) address derivation. Each derivation runs SLIP-77 blinding
-     * key derivation + blech32 confidential encoding in Kotlin — cheap per call, but the
+     * key derivation + blech32 confidential encoding in Kotlin - cheap per call, but the
      * peek-ahead range can produce dozens of derivations per [getAllAddresses] invocation.
      */
     private fun liquidInternalAddressAt(
@@ -3120,7 +2402,6 @@ class LiquidRepository(
         if (wollet !== lwkWollet) return Triple(emptyList(), emptyList(), emptyList())
         val labels = secureStorage.getAllLiquidAddressLabels(walletId)
         val balanceByAddress = HashMap<String, ULong>()
-        val addressesWithUtxos = HashSet<String>()
         val externalTxCountByIndex = HashMap<UInt, Int>()
         val internalTxCountByIndex = HashMap<UInt, Int>()
 
@@ -3129,7 +2410,6 @@ class LiquidRepository(
             wollet.utxos().forEach { utxo ->
                 if (wollet !== lwkWollet) return Triple(emptyList(), emptyList(), emptyList())
                 val address = utxo.address().toString()
-                addressesWithUtxos.add(address)
                 val secrets = utxo.unblinded()
                 if (secrets.asset() == policyAsset) {
                     balanceByAddress[address] = (balanceByAddress[address] ?: 0UL) + secrets.value()
@@ -3237,13 +2517,9 @@ class LiquidRepository(
             if (BuildConfig.DEBUG) Log.e(TAG, "Error deriving Liquid address preview", e)
         }
 
-        // Used tab is display-only privacy: hide empty historical addresses, keep any with UTXOs.
+        // Used tab lists every address with on-chain activity, funded or spent.
         // Do not reclassify empty used into Receive/Change (LWK indices still occupy for next receive).
-        val displayUsed =
-            usedAddresses.filter {
-                it.balanceSats > 0UL || it.address in addressesWithUtxos
-            }
-        return Triple(receiveAddresses, changeAddresses, displayUsed)
+        return Triple(receiveAddresses, changeAddresses, usedAddresses)
     }
 
     fun getAllAddresses(): Triple<List<WalletAddress>, List<WalletAddress>, List<WalletAddress>> {
@@ -3445,13 +2721,9 @@ class LiquidRepository(
             }
         }
 
-        // Used tab is display-only privacy: hide empty historical addresses, keep any with UTXOs.
+        // Used tab lists every address with on-chain activity, funded or spent.
         // Do not reclassify empty used into Receive/Change (LWK indices still occupy for next receive).
-        val displayUsed =
-            usedAddresses.filter {
-                it.balanceSats > 0UL || it.address in addressesWithUtxos
-            }
-        return Triple(receiveAddresses, changeAddresses, displayUsed)
+        return Triple(receiveAddresses, changeAddresses, usedAddresses)
     }
 
     fun getAllUtxos(): List<UtxoInfo> {
@@ -3566,6 +2838,118 @@ class LiquidRepository(
         )
     }
 
+    /**
+     * Sign and finalize the exact PSET the user reviewed, without broadcasting.
+     * The result is held by the review dialog until the user presses Send.
+     *
+     * The PSET comes from the preview ([LiquidSendPreview.unsignedPsetBase64]),
+     * so the signed transaction cannot drift from the reviewed inputs, change
+     * address, or fee.
+     */
+    suspend fun signReviewedLiquidSend(preview: LiquidSendPreview): PreparedLiquidSend =
+        withContext(Dispatchers.IO) {
+            val unsignedBase64 = preview.unsignedPsetBase64
+                ?: throw Exception(localizedString(R.string.send_error_requires_external_signing))
+            val sendWalletId = currentWalletId ?: throw Exception("Wallet not loaded")
+            val sendGeneration = walletSwitchGeneration
+            val wollet = lwkWollet ?: throw Exception("Wallet not loaded")
+
+            try {
+                val pset = Pset(unsignedBase64)
+                val signedPset = signPset(pset, expectedWalletId = sendWalletId)
+                if (sendGeneration != walletSwitchGeneration || currentWalletId != sendWalletId) {
+                    throw Exception(localizedString(R.string.send_error_wallet_changed))
+                }
+                val feeDetails = extractLiquidTxFeeDetails(wollet, pset, preview.feeRate)
+                val finalizedPset = wollet.finalize(signedPset)
+                val tx = finalizedPset.extractTx()
+                val txidStr = tx.txid().toString()
+                if (BuildConfig.DEBUG) Log.d(TAG, "Reviewed Liquid PSET signed - $txidStr")
+
+                PreparedLiquidSend(
+                    finalizedPsetBase64 = finalizedPset.toString(),
+                    txid = txidStr,
+                    walletId = sendWalletId,
+                    walletGeneration = sendGeneration,
+                    recipientAddress = preview.recipients.singleOrNull()?.address,
+                    saveRecipientLabel = preview.recipients.size == 1,
+                    feeRate = feeDetails?.feeRate ?: 0.0,
+                    vsize = feeDetails?.vsize ?: 0.0,
+                )
+            } catch (e: LwkException) {
+                logError("LWK error signing Liquid send", e)
+                val shortfall = extractMissingSats(e.message)
+                if (shortfall != null) {
+                    throw Exception(
+                        "Insufficient L-BTC for the send amount plus Liquid fee. Reduce the amount by at least $shortfall sats.",
+                    )
+                }
+                throw Exception(
+                    localizedString(R.string.sign_error_signing_failed_format, e.message ?: "unknown"),
+                )
+            } catch (e: Exception) {
+                logError("Failed to sign Liquid send", e)
+                throw Exception(
+                    localizedString(R.string.sign_error_signing_failed_format, e.message ?: "unknown"),
+                )
+            }
+        }
+
+    /**
+     * Broadcast a Liquid PSET previously signed by [signReviewedLiquidSend].
+     * Refuses if the wallet changed after signing and verifies the txid matches
+     * the reviewed transaction.
+     */
+    suspend fun broadcastPreparedLiquidSend(
+        prepared: PreparedLiquidSend,
+        label: String? = null,
+    ): String = withContext(Dispatchers.IO) {
+        val client = lwkClient ?: throw Exception("Not connected to Electrum")
+        if (currentWalletId != prepared.walletId || walletSwitchGeneration != prepared.walletGeneration) {
+            throw Exception("Wallet changed during send - aborted before broadcast")
+        }
+
+        try {
+            val pset = Pset(prepared.finalizedPsetBase64)
+            val tx = pset.extractTx()
+            require(tx.txid().toString().equals(prepared.txid, ignoreCase = true)) {
+                localizedString(R.string.send_error_signed_tx_changed)
+            }
+            val txid = client.broadcast(tx)
+            val txidStr = txid.toString()
+
+            if (BuildConfig.DEBUG) Log.d(TAG, "Prepared Liquid send broadcast - $txidStr")
+
+            val feeDetails =
+                if (prepared.feeRate > 0.0 && prepared.vsize > 0.0) {
+                    SecureStorage.LiquidTxFeeDetails(
+                        feeRate = prepared.feeRate,
+                        vsize = prepared.vsize,
+                    )
+                } else {
+                    null
+                }
+            persistLiquidSendLabel(
+                txid = txidStr,
+                label = label,
+                recipientAddress = prepared.recipientAddress,
+                feeDetails = feeDetails,
+                saveRecipientLabel = prepared.saveRecipientLabel,
+            )
+
+            runCatching { sync() }
+                .onFailure { error ->
+                    val syncError = (error as? Exception) ?: Exception(error.message ?: "Post-send sync failed")
+                    logWarn("Post-send sync failed after Liquid broadcast", syncError)
+                }
+
+            txidStr
+        } catch (e: Exception) {
+            logError("Failed to broadcast prepared Liquid send", e)
+            throw Exception("Send failed - ${e.message}")
+        }
+    }
+
     suspend fun sendLBTC(
         address: String,
         amountSats: Long,
@@ -3637,7 +3021,7 @@ class LiquidRepository(
 
             val signedPset: Pset = signPset(pset, expectedWalletId = sendWalletId)
             if (sendGeneration != walletSwitchGeneration || currentWalletId != sendWalletId) {
-                throw Exception("Wallet changed during send — aborted before broadcast")
+                throw Exception("Wallet changed during send - aborted before broadcast")
             }
 
             val finalizedPset: Pset = wollet.finalize(signedPset)
@@ -3649,7 +3033,7 @@ class LiquidRepository(
             val txid = client.broadcast(tx)
             val txidStr = txid.toString()
 
-            if (BuildConfig.DEBUG) Log.d(TAG, "L-BTC sent successfully: $txidStr")
+            if (BuildConfig.DEBUG) Log.d(TAG, "L-BTC sent successfully - $txidStr")
 
             persistLiquidSendLabel(
                 txid = txidStr,
@@ -3675,10 +3059,10 @@ class LiquidRepository(
                     "Insufficient L-BTC for the send amount plus Liquid fee. Reduce the amount by at least $shortfall sats.",
                 )
             }
-            throw Exception("Send failed: ${e.message}")
+            throw Exception("Send failed - ${e.message}")
         } catch (e: Exception) {
             logError("Failed to send L-BTC", e)
-            throw Exception("Send failed: ${e.message}")
+            throw Exception("Send failed - ${e.message}")
         }
     }
 
@@ -3733,6 +3117,8 @@ class LiquidRepository(
                 isMaxSend = isMaxSend,
                 selectedUtxoCount = selectedUtxos?.size ?: 0,
                 txVBytes = txVBytes,
+                inputs = extractLiquidPreviewInputs(wollet, pset, selectedUtxos),
+                unsignedPsetBase64 = pset.toString(),
             )
         } finally {
             balance.destroy()
@@ -3741,7 +3127,7 @@ class LiquidRepository(
     }
 
     /**
-     * Build a drain PSET and return a preview. One PSET build — no binary search.
+     * Build a drain PSET and return a preview. One PSET build - no binary search.
      * The drain recipient amount is read back from the PSET outputs.
      */
     private suspend fun previewDrainTransfer(
@@ -3791,6 +3177,8 @@ class LiquidRepository(
                 isMaxSend = true,
                 selectedUtxoCount = selectedUtxos?.size ?: 0,
                 txVBytes = txVBytes,
+                inputs = extractLiquidPreviewInputs(wollet, pset, selectedUtxos),
+                unsignedPsetBase64 = pset.toString(),
             )
         } finally {
             balance.destroy()
@@ -3825,14 +3213,14 @@ class LiquidRepository(
             val feeDetails = extractLiquidTxFeeDetails(wollet, pset, feeRateSatPerVb)
             val signedPset: Pset = signPset(pset, expectedWalletId = sendWalletId)
             if (sendGeneration != walletSwitchGeneration || currentWalletId != sendWalletId) {
-                throw Exception("Wallet changed during send — aborted before broadcast")
+                throw Exception("Wallet changed during send - aborted before broadcast")
             }
             val finalizedPset: Pset = wollet.finalize(signedPset)
             val tx = finalizedPset.extractTx()
             val txid = client.broadcast(tx)
             val txidStr = txid.toString()
 
-            if (BuildConfig.DEBUG) Log.d(TAG, "L-BTC drain sent successfully: $txidStr")
+            if (BuildConfig.DEBUG) Log.d(TAG, "L-BTC drain sent successfully - $txidStr")
 
             persistLiquidSendLabel(
                 txid = txidStr,
@@ -3857,10 +3245,10 @@ class LiquidRepository(
                     "Insufficient L-BTC for the send amount plus Liquid fee. Reduce the amount by at least $shortfall sats.",
                 )
             }
-            throw Exception("Send failed: ${e.message}")
+            throw Exception("Send failed - ${e.message}")
         } catch (e: Exception) {
             logError("Failed to drain L-BTC", e)
-            throw Exception("Send failed: ${e.message}")
+            throw Exception("Send failed - ${e.message}")
         }
     }
 
@@ -3910,6 +3298,8 @@ class LiquidRepository(
                 label = label?.trim()?.takeIf { it.isNotBlank() },
                 selectedUtxoCount = selectedUtxos?.size ?: 0,
                 txVBytes = txVBytes,
+                inputs = extractLiquidPreviewInputs(wollet, pset, selectedUtxos),
+                unsignedPsetBase64 = pset.toString(),
             )
         } finally {
             balance.destroy()
@@ -3946,14 +3336,14 @@ class LiquidRepository(
             val feeDetails = extractLiquidTxFeeDetails(wollet, pset, feeRateSatPerVb)
             val signedPset: Pset = signPset(pset, expectedWalletId = sendWalletId)
             if (sendGeneration != walletSwitchGeneration || currentWalletId != sendWalletId) {
-                throw Exception("Wallet changed during send — aborted before broadcast")
+                throw Exception("Wallet changed during send - aborted before broadcast")
             }
             val finalizedPset: Pset = wollet.finalize(signedPset)
             val tx = finalizedPset.extractTx()
             val txid = client.broadcast(tx)
             val txidStr = txid.toString()
 
-            if (BuildConfig.DEBUG) Log.d(TAG, "$ticker sent successfully: $txidStr")
+            if (BuildConfig.DEBUG) Log.d(TAG, "$ticker sent successfully - $txidStr")
 
             persistLiquidSendLabel(
                 txid = txidStr,
@@ -3978,10 +3368,10 @@ class LiquidRepository(
                     "Insufficient L-BTC for the Liquid network fee. You need at least $shortfall more sats of L-BTC.",
                 )
             }
-            throw Exception("Send failed: ${e.message}")
+            throw Exception("Send failed - ${e.message}")
         } catch (e: Exception) {
             logError("Failed to send $ticker", e)
-            throw Exception("Send failed: ${e.message}")
+            throw Exception("Send failed - ${e.message}")
         }
     }
 
@@ -4021,23 +3411,13 @@ class LiquidRepository(
 
     /**
      * Fetch min/max swap limits for a service + direction.
-     * Lightweight call — suitable for firing on tab selection.
+     * Lightweight call - suitable for firing on tab selection.
      */
     suspend fun getSwapLimits(
         direction: SwapDirection,
         service: SwapService,
     ): SwapLimits = withContext(Dispatchers.IO) {
         when (service) {
-            SwapService.BOLTZ -> {
-                val pair = getBoltzChainPairInfo(direction)
-                SwapLimits(
-                    service = service,
-                    direction = direction,
-                    minAmount = pair.limits.minimal,
-                    maxAmount = pair.limits.maximal,
-                    serviceFeePercent = pair.fees.percentage,
-                )
-            }
             SwapService.SIDESWAP -> {
                 check(isSideSwapEnabled()) { "SideSwap is disabled in settings" }
                 ensureSideSwapTorReadyIfNeeded()
@@ -4063,48 +3443,6 @@ class LiquidRepository(
         }
     }
 
-    suspend fun prewarmBoltzChainSwapContext(direction: SwapDirection) = withContext(Dispatchers.IO) {
-        boltzRuntime.prewarmChainContext(direction)
-    }
-
-    suspend fun prewarmBoltzLightningContext() = withContext(Dispatchers.IO) {
-        boltzRuntime.prewarmLightningContext()
-    }
-
-    suspend fun getLightningInvoiceLimits(): LightningInvoiceLimits = withContext(Dispatchers.IO) {
-        ensureBoltzEnabled()
-        val trace = BoltzTraceContext(operation = "getLightningInvoiceLimits", viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR)
-        val traceStartedAt = boltzTraceStart()
-        logBoltzTrace("start", trace)
-        try {
-            val pair = getBoltzReversePairInfo()
-            logBoltzTrace(
-                "success",
-                trace,
-                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                    "minimumSats" to pair.limits.minimal,
-                    "maximumSats" to pair.limits.maximal,
-            )
-            LightningInvoiceLimits(
-                minimumSats = pair.limits.minimal,
-                maximumSats = pair.limits.maximal,
-            )
-        } catch (error: Exception) {
-            logBoltzTrace(
-                "failed",
-                trace,
-                level = BoltzTraceLevel.WARN,
-                throwable = error,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-            )
-            throw error
-        }
-    }
-
-    /**
-     * Fetch a swap quote from the specified service.
-     * Tries LWK BoltzSession first for Boltz quotes, falls back to REST API.
-     */
     suspend fun getSwapQuote(
         direction: SwapDirection,
         amountSats: Long,
@@ -4113,131 +3451,11 @@ class LiquidRepository(
         val startedAt = System.currentTimeMillis()
         try {
             when (service) {
-                SwapService.BOLTZ -> getBoltzQuote(direction, amountSats)
                 SwapService.SIDESWAP -> getSideSwapQuote(direction, amountSats)
             }
         } finally {
             logTiming("getSwapQuote[$service/$direction]", startedAt)
         }
-    }
-
-    /**
-     * Try to get a quote using LWK's built-in BoltzSession.
-     * Returns null if BoltzSession is not available.
-     */
-    private suspend fun tryLwkBoltzQuote(direction: SwapDirection, amountSats: Long): SwapQuote? {
-        val session = lwkBoltzSession ?: return null
-        return try {
-            val (sendAsset, receiveAsset) = when (direction) {
-                SwapDirection.BTC_TO_LBTC -> SwapAsset.ONCHAIN to SwapAsset.LIQUID
-                SwapDirection.LBTC_TO_BTC -> SwapAsset.LIQUID to SwapAsset.ONCHAIN
-            }
-
-            val quoteBuilder = session.quote(amountSats.toULong())
-            quoteBuilder.send(sendAsset)
-            quoteBuilder.receive(receiveAsset)
-            val quote = quoteBuilder.build()
-
-            val estimatedTime = when (direction) {
-                SwapDirection.BTC_TO_LBTC -> "~20 min (2 BTC confirmations)"
-                SwapDirection.LBTC_TO_BTC -> "~20 min (2 BTC confirmations)"
-            }
-
-            // LWK BoltzSession gives a single networkFee; split by direction
-            val totalNetFee = quote.networkFee.toLong()
-            val (btcFee, liqFee) = when (direction) {
-                SwapDirection.BTC_TO_LBTC -> totalNetFee * 2 / 3 to totalNetFee / 3
-                SwapDirection.LBTC_TO_BTC -> totalNetFee / 3 to totalNetFee * 2 / 3
-            }
-            val pair = runCatching { getBoltzChainPairInfo(direction) }.getOrNull()
-            pair?.let {
-                buildBoltzQuoteFromPair(
-                    direction = direction,
-                    amountSats = quote.sendAmount.toLong(),
-                    pair = it,
-                    estimatedTime = estimatedTime,
-                    typicalBtcTxVsize = TYPICAL_BTC_TX_VSIZE,
-                    defaultLiquidSwapFeeRate = DEFAULT_LIQUID_SWAP_FEE_RATE,
-                    receiveAmountOverride = quote.receiveAmount.toLong(),
-                    serviceFeeOverride = quote.boltzFee.toLong(),
-                )
-            } ?: SwapQuote(
-                service = SwapService.BOLTZ,
-                direction = direction,
-                sendAmount = quote.sendAmount.toLong(),
-                receiveAmount = quote.receiveAmount.toLong(),
-                serviceFee = quote.boltzFee.toLong(),
-                btcNetworkFee = btcFee,
-                liquidNetworkFee = liqFee,
-                providerMinerFee = 0L,
-                estimatedTime = estimatedTime,
-            )
-        } catch (e: Exception) {
-            SecureLog.w(TAG, "LWK BoltzSession quote failed, falling back to REST: ${e.message}", e)
-            null
-        }
-    }
-
-    private suspend fun getBoltzQuote(
-        direction: SwapDirection,
-        amountSats: Long,
-    ): SwapQuote {
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        val trace =
-            BoltzTraceContext(
-                operation = "getBoltzQuote",
-                viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-            )
-        tryLwkBoltzQuote(direction, amountSats)?.let { quote ->
-            logBoltzTrace(
-                "warm_session",
-                trace.copy(session = "warm", source = "lwk"),
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "direction" to direction,
-                "amountSats" to amountSats,
-                "receiveSats" to quote.receiveAmount,
-                "feeSats" to quote.serviceFee + quote.totalNetworkFee,
-            )
-            logDebug(
-                "getBoltzQuote using warm session direction=$direction amount=$amountSats " +
-                    "receive=${quote.receiveAmount} fee=${quote.serviceFee + quote.totalNetworkFee}",
-            )
-            logTiming("getBoltzQuote[lwk/$direction]", startedAt)
-            return quote
-        }
-        val pair = getBoltzChainPairInfo(direction)
-        // Chain swap fee structure from GET /v2/swap/chain:
-        //   serverMinerFee = Boltz's lockup+claim cost (deducted from amount)
-        //   userLockupFee  = estimate for YOUR tx on sending chain
-        //   userClaimFee   = estimate for YOUR tx on receiving chain
-        //
-        // Per docs: percentageFee = ceil(userLockAmount * percentage)
-        //           serverLockAmount = floor(userLockAmount - percentageFee - serverMinerFee)
-        val quote =
-            buildBoltzQuoteFromPair(
-                direction = direction,
-                amountSats = amountSats,
-                pair = pair,
-                estimatedTime = "~20 min (2 BTC confirmations)",
-                typicalBtcTxVsize = TYPICAL_BTC_TX_VSIZE,
-                defaultLiquidSwapFeeRate = DEFAULT_LIQUID_SWAP_FEE_RATE,
-            )
-        logDebug(
-            "getBoltzQuote using REST pair info direction=$direction amount=$amountSats " +
-                "receive=${quote.receiveAmount} fee=${quote.serviceFee + quote.totalNetworkFee}",
-        )
-        logBoltzTrace(
-            "rest_fallback",
-            trace.copy(session = "cold", source = "rest"),
-            "elapsedMs" to boltzElapsedMs(traceStartedAt),
-            "direction" to direction,
-            "amountSats" to amountSats,
-            "receiveSats" to quote.receiveAmount,
-            "feeSats" to quote.serviceFee + quote.totalNetworkFee,
-        )
-        logTiming("getBoltzQuote[rest/$direction]", startedAt)
-        return quote
     }
 
     private suspend fun getSideSwapQuote(
@@ -4256,9 +3474,9 @@ class LiquidRepository(
         val liquidFeeRate = normalizeSideSwapLiquidFeeRate(status.elementsFeeRate)
 
         // Estimated time based on hot wallet balance from subscribe_value API:
-        // Peg-in:  amount <= pegInWalletBalance  → 2 BTC conf (~20 min)
+        // Peg-in -  amount <= pegInWalletBalance  → 2 BTC conf (~20 min)
         //          amount >  pegInWalletBalance  → 102 BTC conf (~17 hrs)
-        // Peg-out: amount <= pegOutWalletBalance → 2 Liquid conf (~2 min)
+        // Peg-out - amount <= pegOutWalletBalance → 2 Liquid conf (~2 min)
         //          amount >  pegOutWalletBalance → ~20-30 min
         val estimatedTime = if (isPegIn) {
             if (walletInfo.pegInWalletBalance > 0 && amountSats <= walletInfo.pegInWalletBalance) {
@@ -4266,7 +3484,7 @@ class LiquidRepository(
             } else if (walletInfo.pegInWalletBalance > 0) {
                 "~17 hrs (102 BTC confirmations)"
             } else {
-                "~20 min (2 BTC confirmations)" // No wallet info yet — show optimistic
+                "~20 min (2 BTC confirmations)" // No wallet info yet - show optimistic
             }
         } else {
             if (walletInfo.pegOutWalletBalance > 0 && amountSats <= walletInfo.pegOutWalletBalance) {
@@ -4329,53 +3547,12 @@ class LiquidRepository(
         return candidate.coerceIn(DEFAULT_LIQUID_SWAP_FEE_RATE, MAX_SIDESWAP_LIQUID_FEE_RATE)
     }
 
-    // ════════════════════════════════════════════
-    // Preimage / Key Utilities (for Boltz swaps)
-    // ════════════════════════════════════════════
-
-    /** SHA-256 hash of a preimage */
-    fun sha256(data: ByteArray): ByteArray {
-        return MessageDigest.getInstance("SHA-256").digest(data)
-    }
 
     // ── Helpers ──
-
-    private fun formatSatsForDisplay(amountSats: Long): String = "%,d sats".format(Locale.US, amountSats)
 
     private data class LiquidPreviewChangeOutput(
         val address: String? = null,
         val amountSats: Long? = null,
-    )
-
-    private data class LightningPaymentReviewContext(
-        val requestKey: String,
-        val normalizedPaymentInput: String,
-        val resolvedPaymentInput: String,
-        val fetchedInvoice: String?,
-        val requestedAmountSats: Long?,
-        val paymentAmountSats: Long,
-        val previewFundingAddress: String,
-        val estimatedSwapFeeSats: Long,
-        val estimatedLockupAmountSats: Long,
-    )
-
-    private data class ResolvedLightningPaymentInput(
-        val paymentInput: String,
-        val requestedAmountSats: Long?,
-        val fetchedInvoice: String? = null,
-    )
-
-    private data class CachedLightningResolution(
-        val cachedAt: Long,
-        val resolution: ResolvedLightningPaymentInput,
-    )
-
-    private data class BoltzSubmarineRefundDetails(
-        val refundAddress: String,
-        val refundPublicKey: String,
-        val keySource: BoltzSubmarineRefundKeySource,
-        val keyPath: String?,
-        val keyIndex: Int?,
     )
 
     private fun extractLiquidPreviewChangeOutput(
@@ -4428,6 +3605,44 @@ class LiquidRepository(
         }
     }
 
+    /**
+     * Resolve the wallet UTXOs a preview PSET spends, in PSET input order, so
+     * the send review can list them with the amount taken from each.
+     */
+    private fun extractLiquidPreviewInputs(
+        wollet: Wollet,
+        pset: Pset,
+        selectedUtxos: List<UtxoInfo>?,
+    ): List<LiquidInputInfo> {
+        val psetInputs = pset.inputs()
+        if (psetInputs.isEmpty()) return emptyList()
+        val known = HashMap<String, Pair<Long, String?>>()
+        try {
+            wollet.utxos().forEach { utxo ->
+                try {
+                    val outpoint = utxo.outpoint()
+                    val secrets = utxo.unblinded()
+                    known["${outpoint.txid()}:${outpoint.vout()}"] = secrets.value().toLong() to secrets.asset()
+                } catch (_: Exception) {
+                    // Unresolvable UTXOs fall back to the selected-UTXO snapshot below.
+                }
+            }
+        } catch (_: Exception) {
+            // Wallet UTXO lookup is best-effort; outpoints are listed without amounts.
+        }
+        selectedUtxos?.forEach { utxo ->
+            known.putIfAbsent(
+                utxo.outpoint,
+                utxo.amountSats.toLong() to (utxo.assetId ?: LiquidAsset.LBTC_ASSET_ID),
+            )
+        }
+        return psetInputs.map { input ->
+            val outpoint = "${input.previousTxid()}:${input.previousVout()}"
+            val match = known[outpoint]
+            LiquidInputInfo(outpoint = outpoint, amount = match?.first, assetId = match?.second)
+        }
+    }
+
     private fun extractLiquidPreviewRecipientAmount(
         pset: Pset,
         recipientAddress: String,
@@ -4443,200 +3658,6 @@ class LiquidRepository(
         }
     }
 
-    private fun buildLightningPaymentRequestKey(
-        paymentInput: String,
-        requestedAmountSats: Long?,
-    ): String {
-        val digest =
-            MessageDigest.getInstance("SHA-256")
-                .digest("$paymentInput|${requestedAmountSats ?: -1L}".toByteArray())
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-
-    private fun lightningResolutionCacheKey(paymentInput: String, requestedAmountSats: Long?): String {
-        return buildLightningPaymentRequestKey(normalizeLightningPaymentInput(paymentInput), requestedAmountSats)
-    }
-
-    private fun getCachedLightningPaymentResolution(
-        paymentInput: String,
-        requestedAmountSats: Long?,
-    ): ResolvedLightningPaymentInput? {
-        val key = lightningResolutionCacheKey(paymentInput, requestedAmountSats)
-        val cached = lightningResolutionCache[key] ?: return null
-        if (System.currentTimeMillis() - cached.cachedAt > BOLTZ_LIGHTNING_RESOLUTION_CACHE_MS) {
-            lightningResolutionCache.remove(key)
-            return null
-        }
-        return cached.resolution
-    }
-
-    private fun cacheLightningPaymentResolution(
-        paymentInput: String,
-        requestedAmountSats: Long?,
-        resolution: ResolvedLightningPaymentInput,
-    ) {
-        val normalizedPaymentInput = normalizeLightningPaymentInput(paymentInput)
-        val cached = CachedLightningResolution(System.currentTimeMillis(), resolution)
-        linkedSetOf(
-            lightningResolutionCacheKey(normalizedPaymentInput, requestedAmountSats),
-            lightningResolutionCacheKey(normalizedPaymentInput, resolution.requestedAmountSats),
-        ).forEach { key ->
-            lightningResolutionCache[key] = cached
-        }
-    }
-
-    private fun getLightningPreviewFundingAddress(): String {
-        _liquidState.value.currentAddress?.takeIf { it.isNotBlank() }?.let { return it }
-        return getNewAddress() ?: throw Exception("No Liquid address available for Lightning preview")
-    }
-
-    private fun estimateBoltzSubmarineSwapFee(
-        paymentAmountSats: Long,
-        pair: BoltzPairInfo,
-    ): Long {
-        val percentageFee = kotlin.math.ceil(paymentAmountSats * pair.fees.percentage / 100.0).toLong()
-        return safeAddSats(percentageFee, pair.fees.serverMinerFee)
-    }
-
-    private suspend fun buildLightningPaymentReviewContext(
-        paymentInput: String,
-        requestedAmountSats: Long?,
-    ): LightningPaymentReviewContext {
-        val startedAt = System.currentTimeMillis()
-        try {
-            val normalizedPaymentInput = normalizeLightningPaymentInput(paymentInput)
-            val resolvedPayment =
-                try {
-                    resolveBoltzLightningPaymentInput(normalizedPaymentInput, requestedAmountSats)
-                } catch (e: Exception) {
-                    throw normalizeLightningPaymentError(e, normalizedPaymentInput, requestedAmountSats)
-                }
-            val effectiveRequestedAmountSats = resolvedPayment.requestedAmountSats
-            val paymentAmountSats = effectiveRequestedAmountSats ?: extractLightningPaymentAmountSats(resolvedPayment.paymentInput)
-                ?: throw normalizeLightningPaymentError(
-                    Exception("Amount missing"),
-                    normalizedPaymentInput,
-                    requestedAmountSats,
-                )
-            val submarinePair = getBoltzSubmarinePairInfo()
-            validateBoltzLightningAmountLimits(paymentAmountSats, submarinePair.limits)
-            val estimatedSwapFeeSats = estimateBoltzSubmarineSwapFee(paymentAmountSats, submarinePair)
-            return LightningPaymentReviewContext(
-                requestKey = buildLightningPaymentRequestKey(normalizedPaymentInput, effectiveRequestedAmountSats),
-                normalizedPaymentInput = normalizedPaymentInput,
-                resolvedPaymentInput = resolvedPayment.paymentInput,
-                fetchedInvoice = resolvedPayment.fetchedInvoice,
-                requestedAmountSats = effectiveRequestedAmountSats,
-                paymentAmountSats = paymentAmountSats,
-                previewFundingAddress = getLightningPreviewFundingAddress(),
-                estimatedSwapFeeSats = estimatedSwapFeeSats,
-                estimatedLockupAmountSats = safeAddSats(paymentAmountSats, estimatedSwapFeeSats),
-            )
-        } finally {
-            logTiming("buildLightningPaymentReviewContext", startedAt)
-        }
-    }
-
-    private fun normalizeLightningInvoiceError(error: Exception): Exception {
-        val message = error.message ?: return error
-        val maxMatch = Regex("""(\d+)\s+exceeds maximal of\s+(\d+)""").find(message)
-        if (maxMatch != null) {
-            val maxAmount = maxMatch.groupValues[2].toLongOrNull()
-            if (maxAmount != null) {
-                return Exception("Amount exceeds Boltz maximum of ${formatSatsForDisplay(maxAmount)}.")
-            }
-        }
-        return error
-    }
-
-    private fun isNoBoltzUpdate(error: LwkException): Boolean {
-        return error.javaClass.simpleName == "NoBoltzUpdate" ||
-            error.javaClass.name == "lwk.LwkException" + "$" + "NoBoltzUpdate"
-    }
-
-    private fun isBoltzTransientProgressError(error: LwkException): Boolean {
-        if (isNoBoltzUpdate(error)) {
-            return true
-        }
-        return error.message?.contains("RetryBroadcastFailed", ignoreCase = true) == true
-    }
-
-    /**
-     * Extends the warm-session window and (re)schedules a single idle-expiry
-     * cleanup so an unused session does not linger forever.
-     * Called on every session creation/reuse (sliding keep-alive).
-     */
-    private fun armBoltzSessionKeepAlive() {
-        boltzSessionKeepAliveUntilMs = System.currentTimeMillis() + BOLTZ_SESSION_KEEP_ALIVE_MS
-        boltzSessionKeepAliveExpiryJob?.cancel()
-        var expiryJob: Job? = null
-        expiryJob = repositoryScope.launch {
-            delay(BOLTZ_SESSION_KEEP_ALIVE_MS)
-            // Clear own reference (if still current) so destroyBoltzSession() does
-            // not self-cancel; a newer arm call may have replaced it already.
-            if (boltzSessionKeepAliveExpiryJob === expiryJob) {
-                boltzSessionKeepAliveExpiryJob = null
-            }
-            // destroyBoltzSessionIfIdle re-checks boltzSessionKeepAliveUntilMs, so a
-            // stale job firing after a re-arm keeps the session warm anyway.
-            destroyBoltzSessionIfIdle("keep_alive_expired")
-        }
-        boltzSessionKeepAliveExpiryJob = expiryJob
-    }
-
-    private suspend fun destroyBoltzSession(persistNextIndex: Boolean = true) = boltzSessionMutex.withLock {
-        if (persistNextIndex) {
-            currentWalletId?.let { walletId ->
-                lwkBoltzSession?.let { session ->
-                    persistBoltzSessionNextIndex(walletId, session)
-                }
-            }
-        }
-        try {
-            lwkBoltzSession?.destroy()
-        } catch (_: Exception) {}
-        lwkBoltzSession = null
-        try {
-            lwkBoltzAnyClient?.destroy()
-        } catch (_: Exception) {}
-        lwkBoltzAnyClient = null
-        stopBoltzTorRelay()
-        stopBoltzBitcoinElectrumProxy()
-        boltzSessionKeepAliveExpiryJob?.cancel()
-        boltzSessionKeepAliveExpiryJob = null
-        boltzSessionKeepAliveUntilMs = 0L
-    }
-
-    suspend fun invalidateBoltzSessionState() = withContext(Dispatchers.IO) {
-        withBoltzOperationLock(operation = "invalidateBoltzSessionState") {
-            resetBoltzSessionStateLocked()
-        }
-    }
-
-    suspend fun discardPreparedBoltzChainSwap(swapId: String?) = withContext(Dispatchers.IO) {
-        swapId?.let {
-            cleanupLockupResponse(it)
-            getBoltzChainSwapDraftBySwapId(it)?.let { draft ->
-                deleteBoltzChainSwapDraft(draft.draftId)
-            }
-            destroyBoltzSessionIfIdle("chain_review_discarded")
-        }
-    }
-
-    private suspend fun getBoltzChainPairInfo(direction: SwapDirection): BoltzPairInfo {
-        ensureBoltzEnabled()
-        return boltzProvider.getChainPairInfo(direction)
-    }
-
-    private suspend fun getBoltzSubmarinePairInfo(): BoltzPairInfo {
-        ensureBoltzEnabled()
-        return boltzProvider.getSubmarinePairInfo()
-    }
-
-    private suspend fun getBoltzReversePairInfo(): BoltzPairInfo {
-        ensureBoltzEnabled()
-        return boltzRuntime.getReversePairInfo()
-    }
 
     private suspend fun ensureSideSwapTorReadyIfNeeded() {
         if (secureStorage.getSideSwapApiSource() != SecureStorage.SIDESWAP_API_TOR) return
@@ -4645,2358 +3666,10 @@ class LiquidRepository(
             if (!torManager.awaitReady(30_000L)) {
                 throw Exception("Tor connection timed out")
             }
-            delay(500)
+            delay(500.milliseconds)
         }
     }
 
-    private fun ensureBoltzEnabled() {
-        if (!isBoltzEnabled()) {
-            throw Exception("Boltz API is disabled. Lightning swaps are unavailable.")
-        }
-    }
-
-    private fun shouldRetryLightningInvoiceCreation(error: Exception): Boolean {
-        if (error !is LwkException) return false
-        val details = boltzErrorDetails(error)
-        return details.contains("Invoice failed: Timeout(", ignoreCase = true) ||
-            isBoltzWsRecoverableError(details) ||
-            isBoltzNextIndexCollision(error)
-    }
-
-    private fun shouldRetryBoltzChainSwapCreation(error: Exception): Boolean {
-        if (error !is LwkException) return false
-        val details = boltzErrorDetails(error)
-        return details.contains("Timeout(", ignoreCase = true) ||
-            isBoltzWsRecoverableError(details) ||
-            isBoltzNextIndexCollision(error)
-    }
-
-    private fun shouldRetryLightningPaymentPreparation(error: Exception): Boolean {
-        if (error !is LwkException) return false
-        val details = boltzErrorDetails(error)
-        return details.contains("Timeout(", ignoreCase = true) ||
-            isBoltzWsRecoverableError(details) ||
-            isBoltzNextIndexCollision(error)
-    }
-
-    private fun isBoltzWsRecoverableError(details: String): Boolean =
-        isBoltzWsRecoverableErrorMessage(details)
-
-    private fun isBoltzNextIndexCollision(error: Exception): Boolean {
-        return error is LwkException &&
-            boltzErrorDetails(error).contains("preimage hash exists already", ignoreCase = true)
-    }
-
-    private fun boltzErrorDetails(error: Throwable): String {
-        return generateSequence(error) { it.cause }
-            .mapNotNull { throwable -> throwable.message?.trim()?.takeIf { it.isNotEmpty() } }
-            .joinToString(separator = " | ")
-    }
-
-    private fun hasActiveBoltzResponses(): Boolean {
-        return invoiceResponses.isNotEmpty() || preparePayResponses.isNotEmpty() || lockupResponses.isNotEmpty()
-    }
-
-    /**
-     * Tear down the shared LWK BoltzSession and recreate it, rebinding any live
-     * InvoiceResponse / PreparePayResponse / LockupResponse objects from their
-     * snapshots so other in-flight swaps survive the rebuild.
-     *
-     * Used when boltz-rust's WS actor is dead ("Failed to send restart signal")
-     * or create/subscribe timed out — cases that used to skip retry whenever any
-     * other response was still held.
-     */
-    private suspend fun rebuildBoltzSessionMigratingResponses(reason: String) {
-        val invoiceSnapshots =
-            invoiceResponses.mapNotNull { (swapId, response) ->
-                runCatching { response.serialize() }.getOrNull()?.let { swapId to it }
-            }
-        val preparePaySnapshots =
-            preparePayResponses.mapNotNull { (swapId, response) ->
-                runCatching { response.serialize() }.getOrNull()?.let { swapId to it }
-            }
-        val lockupSnapshots =
-            lockupResponses.mapNotNull { (swapId, response) ->
-                runCatching { response.serialize() }.getOrNull()?.let { swapId to it }
-            }
-        logBoltzTrace(
-            "session_rebuild",
-            BoltzTraceContext(
-                operation = "rebuildBoltzSessionMigratingResponses",
-                viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-                source = "lwk",
-            ),
-            level = BoltzTraceLevel.WARN,
-            "reason" to reason,
-            "invoices" to invoiceSnapshots.size,
-            "preparePays" to preparePaySnapshots.size,
-            "lockups" to lockupSnapshots.size,
-        )
-        invoiceResponses.keys.toList().forEach(::cleanupInvoiceResponse)
-        preparePayResponses.keys.toList().forEach(::cleanupPreparePayResponse)
-        lockupResponses.keys.toList().forEach(::cleanupLockupResponse)
-        destroyBoltzSession()
-        val session = ensureBoltzSession()
-        invoiceSnapshots.forEach { (swapId, snapshot) ->
-            runCatching { session.restoreInvoice(snapshot) }
-                .onSuccess { invoiceResponses[swapId] = it }
-                .onFailure { error ->
-                    logWarn("Failed to restore invoice after Boltz session rebuild swapId=$swapId", Exception(error))
-                }
-        }
-        preparePaySnapshots.forEach { (swapId, snapshot) ->
-            runCatching { session.restorePreparePay(snapshot) }
-                .onSuccess { preparePayResponses[swapId] = it }
-                .onFailure { error ->
-                    logWarn(
-                        "Failed to restore preparePay after Boltz session rebuild swapId=$swapId",
-                        Exception(error),
-                    )
-                }
-        }
-        lockupSnapshots.forEach { (swapId, snapshot) ->
-            runCatching { session.restoreLockup(snapshot) }
-                .onSuccess { lockupResponses[swapId] = it }
-                .onFailure { error ->
-                    logWarn("Failed to restore lockup after Boltz session rebuild swapId=$swapId", Exception(error))
-                }
-        }
-    }
-
-    private fun advanceBoltzPaymentState(
-        operation: String,
-        advance: () -> PaymentState,
-    ): PaymentState {
-        return try {
-            advance()
-        } catch (error: LwkException) {
-            if (isBoltzTransientProgressError(error)) {
-                if (BuildConfig.DEBUG && !isNoBoltzUpdate(error)) {
-                    Log.d(TAG, "$operation: transient progress error: ${error.message}")
-                }
-                PaymentState.CONTINUE
-            } else {
-                throw error
-            }
-        }
-    }
-
-    private suspend fun resetBoltzSessionStateLocked() {
-        invoiceResponses.keys.toList().forEach(::cleanupInvoiceResponse)
-        preparePayResponses.keys.toList().forEach(::cleanupPreparePayResponse)
-        lockupResponses.keys.toList().forEach(::cleanupLockupResponse)
-        lightningResolutionCache.clear()
-        boltzRuntime.invalidate()
-        destroyBoltzSession()
-    }
-
-    private fun persistBoltzSessionNextIndex(walletId: String, session: BoltzSession) {
-        val nextIndex = runCatching { session.nextIndexToUse().toInt() }.getOrNull()
-        secureStorage.setBoltzSessionNextIndex(walletId, nextIndex)
-    }
-
-    /**
-     * Advances the live session's preimage/key derivation index after a
-     * "preimage hash exists already" collision, then persists the new index.
-     * This recovers without tearing down the session (which is expensive and
-     * was the previous, heavier collision handling).
-     */
-    private fun bumpBoltzNextIndex(walletId: String, session: BoltzSession) {
-        val bumped = session.nextIndexToUse() + 1u
-        session.setNextIndexToUse(bumped)
-        secureStorage.setBoltzSessionNextIndex(walletId, bumped.toInt())
-        logWarn(
-            "Boltz next-index collision detected, bumped derivation index to $bumped",
-            Exception("preimage hash collision"),
-        )
-    }
-
-    private fun deriveBoltzRescueMnemonic(signer: Signer): Mnemonic {
-        return signer.deriveBip85Mnemonic(
-            index = BOLTZ_RESCUE_MNEMONIC_BIP85_INDEX,
-            wordCount = BOLTZ_RESCUE_MNEMONIC_WORD_COUNT,
-        )
-    }
-
-    private suspend fun <T> withBoltzOperationLock(
-        operation: String,
-        swapId: String? = null,
-        block: suspend () -> T,
-    ): T {
-        val startedAt = boltzTraceStart()
-        return boltzOperationMutex.withLock {
-            val waitedMs = boltzElapsedMs(startedAt)
-            if (waitedMs >= BOLTZ_OPERATION_LOCK_LOG_THRESHOLD_MS) {
-                logBoltzTrace(
-                    "lock_wait",
-                    BoltzTraceContext(
-                        operation = operation,
-                        swapId = swapId,
-                        viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-                        source = "lwk",
-                    ),
-                    "waitedMs" to waitedMs,
-                )
-            }
-            block()
-        }
-    }
-
-    private fun persistLightningInvoiceSession(session: PendingLightningInvoiceSession) {
-        val walletId = currentWalletId ?: return
-        secureStorage.savePendingLightningInvoiceSession(walletId, session)
-    }
-
-    private fun clearPendingLightningInvoiceSession(swapId: String? = null) {
-        val walletId = currentWalletId ?: return
-        secureStorage.deletePendingLightningInvoiceSession(walletId, swapId)
-    }
-
-    private suspend fun ensureLightningInvoiceResponse(swapId: String): InvoiceResponse {
-        invoiceResponses[swapId]?.let { return it }
-        val session = getPendingLightningInvoiceSession(swapId)
-            ?: throw Exception("Invoice swap not found")
-        return ensureBoltzSession().restoreInvoice(session.snapshot).also {
-            invoiceResponses[swapId] = it
-        }
-    }
-
-    private fun persistPreparedLightningPaymentSession(session: PendingLightningPaymentSession) {
-        val walletId = currentWalletId ?: return
-        secureStorage.savePendingLightningPaymentSession(walletId, session)
-    }
-
-    private fun clearPendingPreparedLightningPaymentSession() {
-        val walletId = currentWalletId ?: return
-        secureStorage.deletePendingLightningPaymentSession(walletId)
-    }
-
-    private suspend fun ensurePreparedLightningPaymentResponse(swapId: String): PreparePayResponse {
-        preparePayResponses[swapId]?.let { return it }
-        val session = getPendingLightningPaymentSession()
-            ?.takeIf { it.swapId == swapId }
-            ?: throw Exception("Lightning payment swap not found")
-        val snapshot = session.snapshot
-            ?: throw Exception("Prepared Lightning payment snapshot is unavailable for this swap backend")
-        return ensureBoltzSession().restorePreparePay(snapshot).also {
-            preparePayResponses[swapId] = it
-        }
-    }
-
-    suspend fun createLightningInvoice(
-        amountSats: Long,
-        localLabel: String?,
-        embeddedLabel: String?,
-    ): LightningInvoiceCreation = withContext(Dispatchers.IO) {
-        require(amountSats > 0) { "Amount must be greater than zero" }
-        val walletId = currentWalletId ?: throw Exception("Wallet not loaded")
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        val trace =
-            BoltzTraceContext(
-                operation = "createLightningInvoice",
-                viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-                source = "lwk",
-            )
-
-        logBoltzTrace("start", trace, "amountSats" to amountSats)
-
-        try {
-            val claimAddress = generateFreshAddress() ?: throw Exception("No Liquid address available")
-            val trimmedLocalLabel = localLabel?.trim().orEmpty()
-            val trimmedEmbeddedLabel = embeddedLabel?.trim()?.takeIf { it.isNotEmpty() }
-            val response = createBoltzLightningInvoiceResponse(amountSats, claimAddress, trimmedEmbeddedLabel)
-            val swapId = response.swapId()
-            val snapshot = response.serialize()
-            val bolt11 = response.bolt11Invoice()
-            val invoice = bolt11.toString()
-            val expiresAtMs =
-                runCatching {
-                    val timestampSec = bolt11.timestamp().toLong()
-                    val expirySec = bolt11.expiryTime().toLong()
-                    if (timestampSec > 0L && expirySec >= 0L) {
-                        (timestampSec + expirySec) * 1000L
-                    } else {
-                        null
-                    }
-                }.getOrNull() ?: bolt11InvoiceExpiresAtMs(invoice)
-            invoiceResponses[swapId] = response
-            secureStorage.savePendingLightningReceive(
-                walletId = walletId,
-                swapId = swapId,
-                claimAddress = claimAddress,
-                label = trimmedLocalLabel,
-            )
-            persistLightningInvoiceSession(
-                PendingLightningInvoiceSession(
-                    swapId = swapId,
-                    snapshot = snapshot,
-                    invoice = invoice,
-                    amountSats = amountSats,
-                    expiresAtMs = expiresAtMs,
-                ),
-            )
-            LightningInvoiceCreation(
-                swapId = swapId,
-                invoice = invoice,
-                claimAddress = claimAddress,
-                amountSats = amountSats,
-                expiresAtMs = expiresAtMs,
-                label = trimmedLocalLabel.takeIf { it.isNotEmpty() },
-            )
-        } catch (e: Exception) {
-            logBoltzTrace(
-                "failed",
-                trace,
-                level = BoltzTraceLevel.WARN,
-                throwable = e,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "amountSats" to amountSats,
-            )
-            throw normalizeLightningInvoiceError(e)
-        } finally {
-            logBoltzTrace("finished", trace, "elapsedMs" to boltzElapsedMs(traceStartedAt), "amountSats" to amountSats)
-            logTiming("createLightningInvoice", startedAt)
-        }
-    }
-
-    private suspend fun createBoltzLightningInvoiceResponse(
-        invoiceAmountSats: Long,
-        claimAddress: String,
-        embeddedLabel: String?,
-    ): InvoiceResponse {
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        val address = Address(claimAddress)
-        val trace =
-            BoltzTraceContext(
-                operation = "createBoltzLightningInvoiceResponse",
-                viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-                source = "lwk",
-            )
-        logBoltzTrace("start", trace.copy(attempt = 1), "invoiceAmountSats" to invoiceAmountSats, "claimAddress" to summarizeValue(claimAddress))
-        return withBoltzOperationLock(operation = "createBoltzLightningInvoiceResponse") {
-            val walletId = currentWalletId ?: throw Exception("Wallet not loaded")
-            fun createInvoiceWithSession(session: BoltzSession, attempt: Int): InvoiceResponse {
-                return session.invoice(
-                    invoiceAmountSats.toULong(),
-                    embeddedLabel,
-                    address,
-                    null,
-                ).also {
-                    persistBoltzSessionNextIndex(walletId, session)
-                    logBoltzTrace(
-                        "success",
-                        trace.copy(attempt = attempt),
-                        "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                        "invoiceAmountSats" to invoiceAmountSats,
-                        "swapId" to it.swapId(),
-                    )
-                }
-            }
-            try {
-                var attempt = 1
-                var collisionRetries = 0
-                var result: InvoiceResponse? = null
-                while (result == null) {
-                    val session = ensureBoltzSession()
-                    result =
-                        try {
-                            createInvoiceWithSession(session, attempt = attempt)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            when {
-                                // Collision: bump the derivation index on the live session and
-                                // retry in place — no session teardown needed. Safe even with
-                                // other active swap responses since the session survives.
-                                isBoltzNextIndexCollision(e) &&
-                                    collisionRetries < BOLTZ_NEXT_INDEX_COLLISION_MAX_RETRIES -> {
-                                    collisionRetries++
-                                    logBoltzTrace(
-                                        "retrying",
-                                        trace.copy(attempt = attempt + 1),
-                                        level = BoltzTraceLevel.WARN,
-                                        throwable = e,
-                                        "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                        "invoiceAmountSats" to invoiceAmountSats,
-                                        "reason" to "next_index_collision",
-                                        "collisionRetries" to collisionRetries,
-                                    )
-                                    bumpBoltzNextIndex(walletId, session)
-                                    attempt++
-                                    null
-                                }
-                                // Timeout / dead WS actor: rebuild the shared session (migrating
-                                // any live responses) and retry. boltz-rust maps a failed WS
-                                // reconnect oneshot to "Failed to send restart signal".
-                                shouldRetryLightningInvoiceCreation(e) &&
-                                    !isBoltzNextIndexCollision(e) &&
-                                    attempt <= BOLTZ_SESSION_REBUILD_MAX_ATTEMPTS -> {
-                                    val nextAttempt = attempt + 1
-                                    val reason =
-                                        if (isBoltzSessionDeadSignalError(boltzErrorDetails(e))) {
-                                            "ws_restart_signal"
-                                        } else {
-                                            "timeout"
-                                        }
-                                    logBoltzTrace(
-                                        "retrying",
-                                        trace.copy(attempt = nextAttempt),
-                                        level = BoltzTraceLevel.WARN,
-                                        throwable = e,
-                                        "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                        "invoiceAmountSats" to invoiceAmountSats,
-                                        "reason" to reason,
-                                    )
-                                    logWarn(
-                                        "Boltz invoice creation failed ($reason), retrying with rebuilt session",
-                                        e,
-                                    )
-                                    rebuildBoltzSessionMigratingResponses(reason)
-                                    attempt = nextAttempt
-                                    null
-                                }
-                                else -> {
-                                    logBoltzTrace(
-                                        "failed",
-                                        trace.copy(attempt = attempt),
-                                        level = BoltzTraceLevel.WARN,
-                                        throwable = e,
-                                        "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                        "invoiceAmountSats" to invoiceAmountSats,
-                                    )
-                                    throw e
-                                }
-                            }
-                        }
-                }
-                result
-            } finally {
-                logTiming("createBoltzLightningInvoiceResponse", startedAt)
-            }
-        }
-    }
-
-    suspend fun advanceLightningInvoice(swapId: String): PaymentState = withContext(Dispatchers.IO) {
-        val (state, snapshot) =
-            withBoltzOperationLock(operation = "advanceLightningInvoice", swapId = swapId) {
-                var response = ensureLightningInvoiceResponse(swapId)
-                val state =
-                    try {
-                        advanceBoltzPaymentState("advanceLightningInvoice") {
-                            response.advance()
-                        }
-                    } catch (error: Exception) {
-                        if (!isBoltzObjectConsumed(error)) throw error
-                        logDebug("advanceLightningInvoice restoring consumed response swapId=$swapId")
-                        response = restoreConsumedInvoiceResponse(swapId)
-                        advanceBoltzPaymentState("advanceLightningInvoiceRestored") {
-                            response.advance()
-                        }
-                    }
-                state to response.serialize()
-            }
-        getPendingLightningInvoiceSession(swapId)
-            ?.let { persistLightningInvoiceSession(it.copy(snapshot = snapshot)) }
-        state
-    }
-
-    suspend fun finishLightningInvoice(swapId: String): String? = withContext(Dispatchers.IO) {
-        val result =
-            withBoltzOperationLock(operation = "finishLightningInvoice", swapId = swapId) {
-                var response = ensureLightningInvoiceResponse(swapId)
-                val snapshot =
-                    runCatching { response.serialize() }.getOrElse { error ->
-                        if (!isBoltzObjectConsumed(error)) throw error
-                        logDebug("finishLightningInvoice restoring consumed response before serialize swapId=$swapId")
-                        response = restoreConsumedInvoiceResponse(swapId)
-                        response.serialize()
-                    }
-                try {
-                    completeLightningInvoiceResponse(swapId, response, snapshot)
-                } catch (error: Exception) {
-                    if (isBoltzObjectConsumed(error)) {
-                        logDebug("finishLightningInvoice restoring consumed response before complete swapId=$swapId")
-                        response = restoreConsumedInvoiceResponse(swapId)
-                        return@withBoltzOperationLock runCatching {
-                            completeLightningInvoiceResponse(swapId, response, snapshot)
-                        }.getOrElse { retryError ->
-                            if (isBoltzObjectConsumed(retryError)) {
-                                logDebug("finishLightningInvoice restored response was consumed again swapId=$swapId")
-                                cleanupInvoiceResponse(swapId)
-                                invoiceResponses[swapId] = ensureBoltzSession().restoreInvoice(snapshot)
-                                return@withBoltzOperationLock null
-                            }
-                            if (retryError is LwkException && isBoltzTransientProgressError(retryError)) {
-                                if (BuildConfig.DEBUG) {
-                                    Log.d(TAG, "finishLightningInvoice: waiting for more Boltz activity after restore")
-                                }
-                                val latestSnapshot = runCatching { response.serialize() }.getOrDefault(snapshot)
-                                getPendingLightningInvoiceSession(swapId)
-                                    ?.let { persistLightningInvoiceSession(it.copy(snapshot = latestSnapshot)) }
-                                runCatching { response.destroy() }
-                                invoiceResponses[swapId] = ensureBoltzSession().restoreInvoice(latestSnapshot)
-                                return@withBoltzOperationLock null
-                            }
-                            throw retryError
-                        }
-                    }
-                    if (error !is LwkException) throw error
-                    if (!isBoltzTransientProgressError(error)) {
-                        throw error
-                    }
-                    if (BuildConfig.DEBUG) Log.d(TAG, "finishLightningInvoice: waiting for more Boltz activity")
-                    val latestSnapshot = runCatching { response.serialize() }.getOrDefault(snapshot)
-                    getPendingLightningInvoiceSession(swapId)
-                        ?.let { persistLightningInvoiceSession(it.copy(snapshot = latestSnapshot)) }
-                    runCatching { response.destroy() }
-                    invoiceResponses[swapId] = ensureBoltzSession().restoreInvoice(latestSnapshot)
-                    null
-                }
-            }
-        if (result == null) {
-            return@withContext null
-        }
-        finalizeLightningReceiveTransaction(swapId, result)
-        cleanupInvoiceResponse(swapId)
-        clearPendingLightningInvoiceSession(swapId)
-        destroyBoltzSessionIfIdle("lightning_invoice_completed")
-        result
-    }
-
-    private fun completeLightningInvoiceResponse(
-        swapId: String,
-        response: InvoiceResponse,
-        fallbackSnapshot: String,
-    ): String? {
-        val completed = response.completePay()
-        if (!completed) {
-            persistUpdatedLightningInvoiceSnapshot(swapId, response, fallbackSnapshot)
-            return null
-        }
-        return response.claimTxid()
-            .orEmpty()
-            .takeIf { it.isNotBlank() }
-            ?: run {
-                persistUpdatedLightningInvoiceSnapshot(swapId, response, fallbackSnapshot)
-                null
-            }
-    }
-
-    private fun persistUpdatedLightningInvoiceSnapshot(
-        swapId: String,
-        response: InvoiceResponse,
-        fallbackSnapshot: String,
-    ) {
-        getPendingLightningInvoiceSession(swapId)
-            ?.let {
-                val latestSnapshot = runCatching { response.serialize() }.getOrDefault(fallbackSnapshot)
-                persistLightningInvoiceSession(it.copy(snapshot = latestSnapshot))
-            }
-    }
-
-    suspend fun finalizeLightningInvoiceClaimed(
-        swapId: String,
-        txid: String? = null,
-    ) = withContext(Dispatchers.IO) {
-        cleanupInvoiceResponse(swapId)
-        txid
-            ?.takeIf { it.isNotBlank() }
-            ?.let { finalizeLightningReceiveTransaction(swapId, it) }
-        destroyBoltzSessionIfIdle("lightning_invoice_claimed_shortcut")
-    }
-
-    suspend fun failLightningInvoice(
-        swapId: String,
-        clearPendingMetadata: Boolean = true,
-    ) = withContext(Dispatchers.IO) {
-        cleanupInvoiceResponse(swapId)
-        if (clearPendingMetadata) {
-            clearPendingLightningInvoiceSession(swapId)
-            currentWalletId?.let { walletId ->
-                secureStorage.deletePendingLightningReceive(walletId, swapId)
-            }
-        }
-        destroyBoltzSessionIfIdle(
-            if (clearPendingMetadata) {
-                "lightning_invoice_cleared"
-            } else {
-                "lightning_invoice_failed"
-            },
-        )
-    }
-
-    suspend fun deletePendingLightningInvoice(swapId: String) = withContext(Dispatchers.IO) {
-        cleanupInvoiceResponse(swapId)
-        clearPendingLightningInvoiceSession(swapId)
-        currentWalletId?.let { walletId ->
-            secureStorage.deletePendingLightningReceive(walletId, swapId)
-        }
-        invalidateMetadataCache()
-        destroyBoltzSessionIfIdle("lightning_invoice_deleted")
-    }
-
-    suspend fun awaitBoltzSwapActivity(
-        swapId: String,
-        timeoutMs: Long = 5_000L,
-        previousUpdate: BoltzSwapUpdate? = null,
-    ): BoltzSwapUpdate? = withContext(Dispatchers.IO) {
-        ensureBoltzEnabled()
-        ensureBoltzTorReadyIfNeeded()
-        boltzProvider.awaitSwapActivity(
-            swapId = swapId,
-            timeoutMs = timeoutMs,
-            mode = BoltzActivityMode.FALLBACK_STATUS,
-            previousUpdate = previousUpdate,
-        ) {
-            boltzClient.getSwapUpdate(swapId)
-        }
-    }
-
-    suspend fun prepareLightningPaymentForConfirmation(
-        executionPlan: LightningPaymentExecutionPlan,
-    ): LightningPaymentExecutionPlan = withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
-        try {
-            when (executionPlan) {
-                is LightningPaymentExecutionPlan.BoltzQuote -> prepareLightningPaymentExecutionPlan(executionPlan)
-                else -> executionPlan
-            }
-        } finally {
-            logTiming("prepareLightningPaymentForConfirmation", startedAt)
-        }
-    }
-
-    private suspend fun prepareLightningPaymentExecutionPlan(
-        executionPlan: LightningPaymentExecutionPlan.BoltzQuote,
-    ): LightningPaymentExecutionPlan = withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        val requestKey = buildLightningPaymentRequestKey(executionPlan.paymentInput, executionPlan.requestedAmountSats)
-        val trace =
-            BoltzTraceContext(
-                operation = "prepareLightningPaymentExecutionPlan",
-                requestKey = requestKey,
-                viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-            )
-        logBoltzTrace(
-            "start",
-            trace,
-            "amountSats" to executionPlan.paymentAmountSats,
-            "requestedAmountSats" to executionPlan.requestedAmountSats,
-        )
-        findReusablePreparedLightningPaymentSession(requestKey)?.let {
-            if (it.backend == LightningPaymentBackend.LWK_PREPARE_PAY) {
-                withBoltzOperationLock(operation = "prepareLightningPaymentExecutionPlan", swapId = it.swapId) {
-                    ensurePreparedLightningPaymentResponse(it.swapId)
-                }
-            }
-            logBoltzTrace(
-                "reuse",
-                trace.copy(swapId = it.swapId, backend = it.backend.name, session = "warm"),
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-            )
-            logDebug(
-                "prepareLightningPaymentExecutionPlan reuse prepared session requestKey=$requestKey swapId=${it.swapId}",
-            )
-            logTiming("prepareLightningPaymentExecutionPlan[reused]", startedAt)
-            return@withContext buildPreparedLightningExecutionPlan(it)
-        }
-        discardPreparedLightningPaymentReview()
-        val resolvedPayment =
-            getCachedLightningPaymentResolution(executionPlan.paymentInput, executionPlan.requestedAmountSats)
-                ?: resolveBoltzLightningPaymentInput(executionPlan.paymentInput, executionPlan.requestedAmountSats)
-        try {
-            val lwkPaymentInput = resolvedPayment.fetchedInvoice ?: executionPlan.resolvedPaymentInput
-            // Keep the refund address off the receive screen and reserve it
-            // before the pending session is persisted.
-            val refundAddress =
-                generateInternalLiquidAddress()
-                    ?: throw Exception("No Liquid refund address available")
-            val payment = createLightningPayment(lwkPaymentInput)
-            logBoltzTrace(
-                "prepare_lwk",
-                trace.copy(backend = LightningPaymentBackend.LWK_PREPARE_PAY.name, source = "lwk"),
-                "refundAddress" to summarizeValue(refundAddress),
-                "payment" to summarizeValue(lwkPaymentInput),
-                "hasFetchedInvoice" to (resolvedPayment.fetchedInvoice != null),
-            )
-            return@withContext withBoltzOperationLock(operation = "prepareLightningPaymentExecutionPlan") {
-                val walletId = currentWalletId ?: throw Exception("Wallet not loaded")
-                var attempt = 1
-                var collisionRetries = 0
-                var preparedResponse: PreparePayResponse? = null
-                while (preparedResponse == null) {
-                    val boltzSession = ensureBoltzSession()
-                    preparedResponse =
-                        try {
-                            boltzSession.preparePay(payment, Address(refundAddress), null).also {
-                                persistBoltzSessionNextIndex(walletId, boltzSession)
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            if (
-                                isBoltzNextIndexCollision(e) &&
-                                collisionRetries < BOLTZ_NEXT_INDEX_COLLISION_MAX_RETRIES
-                            ) {
-                                collisionRetries++
-                                logBoltzTrace(
-                                    "retrying",
-                                    trace.copy(
-                                        backend = LightningPaymentBackend.LWK_PREPARE_PAY.name,
-                                        source = "lwk",
-                                        attempt = attempt + 1,
-                                    ),
-                                    level = BoltzTraceLevel.WARN,
-                                    throwable = e,
-                                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                    "reason" to "next_index_collision",
-                                    "collisionRetries" to collisionRetries,
-                                )
-                                bumpBoltzNextIndex(walletId, boltzSession)
-                                attempt++
-                                null
-                            } else if (
-                                shouldRetryLightningPaymentPreparation(e) &&
-                                !isBoltzNextIndexCollision(e) &&
-                                attempt <= BOLTZ_SESSION_REBUILD_MAX_ATTEMPTS
-                            ) {
-                                val nextAttempt = attempt + 1
-                                val reason =
-                                    if (isBoltzSessionDeadSignalError(boltzErrorDetails(e))) {
-                                        "ws_restart_signal"
-                                    } else {
-                                        "timeout"
-                                    }
-                                logBoltzTrace(
-                                    "retrying",
-                                    trace.copy(
-                                        backend = LightningPaymentBackend.LWK_PREPARE_PAY.name,
-                                        source = "lwk",
-                                        attempt = nextAttempt,
-                                    ),
-                                    level = BoltzTraceLevel.WARN,
-                                    throwable = e,
-                                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                    "reason" to reason,
-                                )
-                                logWarn(
-                                    "Boltz Lightning payment preparation failed ($reason), retrying with rebuilt session",
-                                    e,
-                                )
-                                rebuildBoltzSessionMigratingResponses(reason)
-                                attempt = nextAttempt
-                                null
-                            } else {
-                                throw e
-                            }
-                        }
-                }
-                val response = preparedResponse ?: throw Exception("Boltz Lightning payment preparation did not return a response")
-                val swapId = response.swapId()
-                val snapshot = response.serialize()
-                val quotedLockupAmountSats = response.uriAmount().toLong()
-                val swapFeeSats = response.fee()?.toLong() ?: executionPlan.swapFeeSats
-                val inferredPaymentAmountSats = (quotedLockupAmountSats - swapFeeSats).coerceAtLeast(0L)
-                val paymentAmountSats = executionPlan.paymentAmountSats.takeIf { it > 0L } ?: inferredPaymentAmountSats
-                val requiredLockupAmountSats = safeAddSats(paymentAmountSats, swapFeeSats)
-                val lockupAmountSats = maxOf(quotedLockupAmountSats, requiredLockupAmountSats)
-                val effectiveSwapFeeSats = (lockupAmountSats - paymentAmountSats).coerceAtLeast(0L)
-                preparePayResponses[swapId] = response
-                val session =
-                    PendingLightningPaymentSession(
-                        swapId = swapId,
-                        backend = LightningPaymentBackend.LWK_PREPARE_PAY,
-                        requestKey = requestKey,
-                        paymentInput = executionPlan.paymentInput,
-                        lockupAddress = response.uriAddress().toString(),
-                        lockupAmountSats = lockupAmountSats,
-                        refundAddress = refundAddress,
-                        snapshot = snapshot,
-                        requestedAmountSats = executionPlan.requestedAmountSats,
-                        resolvedPaymentInput = executionPlan.resolvedPaymentInput,
-                        fetchedInvoice = resolvedPayment.fetchedInvoice,
-                        paymentAmountSats = paymentAmountSats,
-                        swapFeeSats = effectiveSwapFeeSats,
-                        phase = PendingLightningPaymentPhase.PREPARED,
-                        status = "Prepared Lightning payment. Awaiting funding.",
-                    )
-                persistPreparedLightningPaymentSession(session)
-                logBoltzTrace(
-                    "prepared",
-                    trace.copy(
-                        swapId = swapId,
-                        backend = LightningPaymentBackend.LWK_PREPARE_PAY.name,
-                        source = "lwk",
-                    ),
-                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                    "lockupAmountSats" to lockupAmountSats,
-                    "paymentAmountSats" to paymentAmountSats,
-                    "swapFeeSats" to effectiveSwapFeeSats,
-                    "hasFetchedInvoice" to (resolvedPayment.fetchedInvoice != null),
-                )
-                LightningPaymentExecutionPlan.BoltzSwap(
-                    paymentInput = executionPlan.paymentInput,
-                    backend = LightningPaymentBackend.LWK_PREPARE_PAY,
-                    requestKey = requestKey,
-                    resolvedPaymentInput = executionPlan.resolvedPaymentInput,
-                    requestedAmountSats = executionPlan.requestedAmountSats,
-                    swapId = swapId,
-                    lockupAddress = response.uriAddress().toString(),
-                    lockupAmountSats = lockupAmountSats,
-                    refundAddress = refundAddress,
-                    fetchedInvoice = resolvedPayment.fetchedInvoice,
-                    refundPublicKey = null,
-                    paymentAmountSats = paymentAmountSats,
-                    swapFeeSats = effectiveSwapFeeSats,
-                )
-            }
-        } catch (e: LwkException.MagicRoutingHint) {
-            val direct = parseMagicRoutingHintPayment(e)
-            val invoiceAmountSats = executionPlan.paymentAmountSats
-            if (direct.amountSats != invoiceAmountSats) {
-                throw Exception(
-                    "Boltz magic routing hint amount does not match the invoice amount",
-                    e,
-                )
-            }
-            logBoltzTrace(
-                "direct_liquid_fallback",
-                trace.copy(source = "magic_routing_hint"),
-                level = BoltzTraceLevel.INFO,
-                throwable = e,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "mrhHintedAmountSats" to direct.amountSats,
-                "invoiceAmountSats" to invoiceAmountSats,
-            )
-            LightningPaymentExecutionPlan.DirectLiquid(
-                paymentInput = executionPlan.paymentInput,
-                address = direct.address,
-                amountSats = invoiceAmountSats,
-            )
-        } catch (e: Exception) {
-            logBoltzTrace(
-                "failed",
-                trace,
-                level = BoltzTraceLevel.WARN,
-                throwable = e,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-            )
-            throw normalizeLightningPaymentError(e, executionPlan.paymentInput, executionPlan.requestedAmountSats)
-        } finally {
-            logTiming("prepareLightningPaymentExecutionPlan[fromPreview]", startedAt)
-        }
-    }
-
-    suspend fun resolveLightningPaymentPreview(
-        paymentInput: String,
-        requestedAmountSats: Long?,
-        kind: LiquidSendKind,
-        feeRateSatPerVb: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ): LiquidSendPreview = withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
-        val context = buildLightningPaymentReviewContext(paymentInput, requestedAmountSats)
-        val reusableSession = findReusablePreparedLightningPaymentSession(context.requestKey)
-        val executionPlan =
-            reusableSession?.let(::buildPreparedLightningExecutionPlan)
-                ?: LightningPaymentExecutionPlan.BoltzQuote(
-                    paymentInput = context.normalizedPaymentInput,
-                    resolvedPaymentInput = context.resolvedPaymentInput,
-                    requestedAmountSats = context.requestedAmountSats,
-                    previewFundingAddress = context.previewFundingAddress,
-                    estimatedLockupAmountSats = context.estimatedLockupAmountSats,
-                    paymentAmountSats = context.paymentAmountSats,
-                    swapFeeSats = context.estimatedSwapFeeSats,
-                    refundAddress = _liquidState.value.currentAddress,
-                )
-        val preview =
-            buildLightningPreviewFromExecutionPlan(
-                recipientDisplay = context.normalizedPaymentInput,
-                executionPlan = executionPlan,
-                kind = kind,
-                feeRateSatPerVb = feeRateSatPerVb,
-                selectedUtxos = selectedUtxos,
-                label = label,
-            )
-        logTiming("resolveLightningPaymentPreview", startedAt)
-        preview
-    }
-
-    suspend fun resolveLightningPaymentPreview(
-        executionPlan: LightningPaymentExecutionPlan,
-        kind: LiquidSendKind,
-        feeRateSatPerVb: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ): LiquidSendPreview = withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
-        try {
-            buildLightningPreviewFromExecutionPlan(
-                recipientDisplay = executionPlan.paymentInput,
-                executionPlan = executionPlan,
-                kind = kind,
-                feeRateSatPerVb = feeRateSatPerVb,
-                selectedUtxos = selectedUtxos,
-                label = label,
-            )
-        } finally {
-            logTiming("resolveLightningPaymentPreview[fromPlan]", startedAt)
-        }
-    }
-
-    private suspend fun buildLightningPreviewFromExecutionPlan(
-        recipientDisplay: String,
-        executionPlan: LightningPaymentExecutionPlan,
-        kind: LiquidSendKind,
-        feeRateSatPerVb: Double,
-        selectedUtxos: List<UtxoInfo>?,
-        label: String?,
-    ): LiquidSendPreview {
-        return if (executionPlan is LightningPaymentExecutionPlan.DirectLiquid) {
-            val fundingPreview =
-                previewLbtcSend(
-                    address = executionPlan.address,
-                    amountSats = executionPlan.amountSats,
-                    feeRateSatPerVb = feeRateSatPerVb,
-                    selectedUtxos = selectedUtxos,
-                    label = label,
-                )
-            LiquidSendPreview(
-                kind = kind,
-                recipientDisplay = recipientDisplay,
-                totalRecipientSats = executionPlan.amountSats,
-                feeSats = fundingPreview.feeSats,
-                feeRate = feeRateSatPerVb,
-                availableSats = fundingPreview.availableSats,
-                remainingSats = fundingPreview.remainingSats,
-                label = label?.trim()?.takeIf { it.isNotBlank() },
-                note = "Direct Liquid payment to ${executionPlan.address}. Verify this address before sending; it was supplied by the Lightning provider.",
-                selectedUtxoCount = fundingPreview.selectedUtxoCount,
-                txVBytes = fundingPreview.txVBytes,
-                executionPlan = executionPlan,
-            )
-        } else {
-            var fundingAddress: String
-            var fundingAmount: Long
-            var paymentAmountSats: Long
-            var swapFeeSats: Long
-            var adjustedPlan: LightningPaymentExecutionPlan = executionPlan
-            when (executionPlan) {
-                is LightningPaymentExecutionPlan.BoltzQuote -> {
-                    fundingAddress = executionPlan.previewFundingAddress
-                    fundingAmount = executionPlan.estimatedLockupAmountSats
-                    paymentAmountSats = executionPlan.paymentAmountSats
-                    swapFeeSats = executionPlan.swapFeeSats
-                }
-                is LightningPaymentExecutionPlan.BoltzSwap -> {
-                    fundingAddress = executionPlan.lockupAddress
-                    fundingAmount = executionPlan.lockupAmountSats
-                    paymentAmountSats = executionPlan.paymentAmountSats
-                    swapFeeSats = executionPlan.swapFeeSats
-                }
-                is LightningPaymentExecutionPlan.DirectLiquid -> {
-                    throw IllegalStateException("Direct Liquid execution plan already handled")
-                }
-            }
-
-            val availableBalance =
-                selectedUtxos
-                    ?.takeIf { it.isNotEmpty() }
-                    ?.sumOf { it.amountSats.toLong() }
-                    ?: _liquidState.value.balanceSats.coerceAtLeast(0L)
-            if (availableBalance in 1L until fundingAmount) {
-                val maxLockup = getMaxSpendableLbtc(fundingAddress, feeRateSatPerVb, selectedUtxos)
-                if (maxLockup > 0L) {
-                    val pair = getBoltzSubmarinePairInfo()
-                    val minerFee = pair.fees.serverMinerFee
-                    val pct = pair.fees.percentage
-                    val adjusted =
-                        kotlin.math.floor((maxLockup - minerFee) * 100.0 / (100.0 + pct))
-                            .toLong()
-                            .coerceAtLeast(0L)
-                    val verifyFee = estimateBoltzSubmarineSwapFee(adjusted, pair)
-                    val verifyLockup = safeAddSats(adjusted, verifyFee)
-                    paymentAmountSats = if (verifyLockup > maxLockup) (adjusted - 1).coerceAtLeast(0L) else adjusted
-                    swapFeeSats = estimateBoltzSubmarineSwapFee(paymentAmountSats, pair)
-                    fundingAmount = safeAddSats(paymentAmountSats, swapFeeSats)
-                    if (executionPlan is LightningPaymentExecutionPlan.BoltzQuote) {
-                        adjustedPlan = executionPlan.copy(
-                            paymentAmountSats = paymentAmountSats,
-                            swapFeeSats = swapFeeSats,
-                            estimatedLockupAmountSats = fundingAmount,
-                        )
-                    }
-                }
-            }
-
-            val fundingPreview =
-                previewLbtcSend(
-                    address = fundingAddress,
-                    amountSats = fundingAmount,
-                    feeRateSatPerVb = feeRateSatPerVb,
-                    selectedUtxos = selectedUtxos,
-                    label = label,
-                )
-            val fundingFeeSats = fundingPreview.feeSats ?: 0L
-            val totalFeeSats = swapFeeSats + fundingFeeSats
-            LiquidSendPreview(
-                kind = kind,
-                recipientDisplay = recipientDisplay,
-                totalRecipientSats = paymentAmountSats,
-                feeSats = totalFeeSats,
-                feeRate = feeRateSatPerVb,
-                availableSats = fundingPreview.availableSats,
-                remainingSats = fundingPreview.remainingSats,
-                label = label?.trim()?.takeIf { it.isNotBlank() },
-                note =
-                    if (adjustedPlan is LightningPaymentExecutionPlan.BoltzQuote) {
-                        "Boltz will pay this lightning invoice using L-BTC->LN swap service."
-                    } else {
-                        "Boltz will pay this using L-BTC."
-                    },
-                selectedUtxoCount = fundingPreview.selectedUtxoCount,
-                txVBytes = fundingPreview.txVBytes,
-                executionPlan = adjustedPlan,
-            )
-        }
-    }
-
-    suspend fun discardPreparedLightningPaymentReview() = withContext(Dispatchers.IO) {
-        val session = getPendingLightningPaymentSession() ?: return@withContext
-        if (session.phase == PendingLightningPaymentPhase.PREPARED) {
-            failPreparedLightningPayment(session.swapId)
-        }
-    }
-
-    private suspend fun findReusablePreparedLightningPaymentSession(
-        requestKey: String,
-    ): PendingLightningPaymentSession? {
-        val session = getPendingLightningPaymentSession() ?: return null
-        if (BullBoltzBehavior.shouldReusePreparedLightningPayment(session, requestKey)) {
-            return session
-        }
-        if (BullBoltzBehavior.shouldDiscardPreparedLightningPayment(session, requestKey)) {
-            failPreparedLightningPayment(session.swapId)
-        }
-        return null
-    }
-
-    private fun buildPreparedLightningExecutionPlan(
-        session: PendingLightningPaymentSession,
-    ): LightningPaymentExecutionPlan.BoltzSwap {
-        return LightningPaymentExecutionPlan.BoltzSwap(
-            paymentInput = session.paymentInput,
-            backend = session.backend,
-            requestKey = session.requestKey,
-            resolvedPaymentInput = session.resolvedPaymentInput ?: session.paymentInput,
-            requestedAmountSats = session.requestedAmountSats,
-            swapId = session.swapId,
-            lockupAddress = session.lockupAddress,
-            lockupAmountSats = session.lockupAmountSats,
-            refundAddress = session.refundAddress,
-            fetchedInvoice = session.fetchedInvoice,
-            refundPublicKey = session.refundPublicKey,
-            paymentAmountSats = session.paymentAmountSats,
-            swapFeeSats = session.swapFeeSats,
-        )
-    }
-
-    private fun validateBoltzLightningAmountLimits(
-        amountSats: Long,
-        limits: github.aeonbtc.ibiswallet.data.model.BoltzLimits,
-    ) {
-        if (amountSats < limits.minimal) {
-            throw Exception("Amount is below Boltz minimum of ${formatSatsForDisplay(limits.minimal)}.")
-        }
-        if (limits.maximal > 0 && amountSats !in limits.minimal..limits.maximal) {
-            throw Exception("Amount exceeds Boltz maximum of ${formatSatsForDisplay(limits.maximal)}.")
-        }
-    }
-
-    private suspend fun resolveBoltzLightningPaymentInput(
-        paymentInput: String,
-        requestedAmountSats: Long?,
-    ): ResolvedLightningPaymentInput {
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        val trace =
-            BoltzTraceContext(
-                operation = "resolveBoltzLightningPaymentInput",
-                viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-            )
-        logBoltzTrace(
-            "start",
-            trace,
-            "input" to summarizeValue(paymentInput),
-            "requestedAmountSats" to requestedAmountSats,
-        )
-        getCachedLightningPaymentResolution(paymentInput, requestedAmountSats)?.let { cached ->
-            logBoltzTrace(
-                "cache_hit",
-                trace.copy(cache = "hit"),
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "input" to summarizeValue(paymentInput),
-                "requestedAmountSats" to requestedAmountSats,
-            )
-            logDebug(
-                "resolveBoltzLightningPaymentInput cache hit amount=${requestedAmountSats ?: -1L} " +
-                    "input=${summarizeValue(paymentInput)}",
-            )
-            logTiming("resolveBoltzLightningPaymentInput[cached]", startedAt)
-            return cached
-        }
-        val isLnurlUrl = paymentInput.startsWith("http://", ignoreCase = true) ||
-            paymentInput.startsWith("https://", ignoreCase = true)
-        val parsedPayment = runCatching { Payment(paymentInput) }.getOrNull()
-        val bip353Address = parsedPayment?.bip353()?.takeIf { it.isNotBlank() } ?: normalizedBip353Address(paymentInput)
-        val lightningInput =
-            when {
-                isLnurlUrl -> {
-                    resolveLnurlPayInput(
-                        lnurlUrl = paymentInput,
-                        requestedAmountSats = requestedAmountSats,
-                        trace = trace,
-                    )
-                }
-                parsedPayment?.kind() == PaymentKind.BIP353 || bip353Address != null -> {
-                    val address = bip353Address ?: paymentInput
-                    ensureBoltzTorReadyIfNeeded()
-                    val bip353StartedAt = System.currentTimeMillis()
-                    val bip353TraceStartedAt = boltzTraceStart()
-                    logBoltzTrace(
-                        "resolve_bip353_start",
-                        trace.copy(source = "bip353"),
-                        "address" to summarizeValue(address),
-                    )
-                    try {
-                        val resolution = bip353Resolver.resolve(address)
-                        logBoltzTrace(
-                            "resolve_bip353_success",
-                            trace.copy(source = "bip353"),
-                            "elapsedMs" to boltzElapsedMs(bip353TraceStartedAt),
-                            "resolvedUri" to summarizeValue(resolution.bitcoinUri),
-                        )
-                        logTiming("resolveBoltzLightningPaymentInput[bip353]", bip353StartedAt)
-                        resolveBip353LightningPaymentInput(
-                            bitcoinUri = resolution.bitcoinUri,
-                            requestedAmountSats = requestedAmountSats,
-                        )
-                    } catch (bip353Error: Exception) {
-                        if (isLightningAddress(address)) {
-                            logBoltzTrace(
-                                "bip353_failed_fallback_lnurl",
-                                trace.copy(source = "lnurl"),
-                                "bip353Error" to (bip353Error.message ?: "unknown"),
-                                "address" to summarizeValue(address),
-                            )
-                            resolveLightningAddressInput(
-                                address = address,
-                                requestedAmountSats = requestedAmountSats,
-                                trace = trace,
-                            )
-                        } else {
-                            throw bip353Error
-                        }
-                    }
-                }
-                else -> ResolvedLightningPaymentInput(paymentInput = paymentInput, requestedAmountSats = requestedAmountSats)
-            }
-        val resolvedPayment = runCatching { Payment(lightningInput.paymentInput) }.getOrNull()
-        val isBolt12Offer =
-            resolvedPayment?.kind() == PaymentKind.LIGHTNING_OFFER ||
-                lightningInput.paymentInput.startsWith("lno", ignoreCase = true)
-        if (!isBolt12Offer || lightningInput.requestedAmountSats == null) {
-            cacheLightningPaymentResolution(paymentInput, requestedAmountSats, lightningInput)
-            logBoltzTrace(
-                "resolved_without_fetch",
-                trace,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "source" to if (bip353Address != null) "bip353" else "direct",
-                "resolvedInput" to summarizeValue(lightningInput.paymentInput),
-                "requestedAmountSats" to lightningInput.requestedAmountSats,
-            )
-            logTiming("resolveBoltzLightningPaymentInput", startedAt)
-            return lightningInput
-        }
-        // Prefer handing the raw offer to LWK preparePay so Boltz can return Magic Routing
-        // Hints (direct Liquid) for destinations like aqua.net / breez.fun. REST bolt12/fetch
-        // is only required when the active provider cannot execute native BOLT12 offers.
-        if (boltzProvider.capabilities.supportsNativeBolt12Offers) {
-            cacheLightningPaymentResolution(paymentInput, requestedAmountSats, lightningInput)
-            logBoltzTrace(
-                "resolved_native_bolt12_offer",
-                trace.copy(source = if (bip353Address != null) "bip353" else "offer"),
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "amountSats" to lightningInput.requestedAmountSats,
-                "input" to summarizeValue(lightningInput.paymentInput),
-            )
-            logTiming("resolveBoltzLightningPaymentInput[native_offer]", startedAt)
-            return lightningInput
-        }
-        ensureBoltzTorReadyIfNeeded()
-        logBoltzTrace(
-            "fetch_bolt12_start",
-            trace.copy(source = if (bip353Address != null) "bip353" else "offer"),
-            "amountSats" to lightningInput.requestedAmountSats,
-            "input" to summarizeValue(lightningInput.paymentInput),
-        )
-        try {
-            val fetchedInvoice =
-                boltzProvider.fetchBolt12Invoice(
-                    offer = lightningInput.paymentInput,
-                    amountSats = lightningInput.requestedAmountSats,
-                )
-            bolt12OfferVerifier.verifyFetchedInvoice(
-                offerString = lightningInput.paymentInput,
-                invoiceString = fetchedInvoice,
-                expectedAmountSats = lightningInput.requestedAmountSats,
-            )
-            logBoltzTrace(
-                "fetch_bolt12_success",
-                trace.copy(source = if (bip353Address != null) "bip353" else "offer"),
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "invoice" to summarizeValue(fetchedInvoice),
-            )
-            val resolvedInput = lightningInput.copy(
-                requestedAmountSats = lightningInput.requestedAmountSats,
-                fetchedInvoice = fetchedInvoice,
-            )
-            cacheLightningPaymentResolution(paymentInput, requestedAmountSats, resolvedInput)
-            logTiming("resolveBoltzLightningPaymentInput", startedAt)
-            return resolvedInput
-        } catch (e: Exception) {
-            logBoltzTrace(
-                "fetch_bolt12_failed",
-                trace.copy(source = if (bip353Address != null) "bip353" else "offer"),
-                level = BoltzTraceLevel.WARN,
-                throwable = e,
-                "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                "requestedAmountSats" to lightningInput.requestedAmountSats,
-            )
-            logWarn(
-                "resolveBoltzLightningPaymentInput failed elapsedMs=${System.currentTimeMillis() - startedAt} " +
-                    "source=${if (bip353Address != null) "BIP353" else "offer"} amount=${lightningInput.requestedAmountSats}",
-                e,
-            )
-            // Last resort for providers that cannot run native offers: LUD-16 LNURL-pay
-            // for lightning-address-shaped inputs.
-            val lightningAddress =
-                bip353Address?.takeIf { isLightningAddress(it) }
-                    ?: paymentInput.takeIf { isLightningAddress(it) }
-            if (lightningAddress != null) {
-                logBoltzTrace(
-                    "bolt12_failed_fallback_lnurl",
-                    trace.copy(source = "lnurl"),
-                    level = BoltzTraceLevel.WARN,
-                    throwable = e,
-                    "address" to summarizeValue(lightningAddress),
-                    "bolt12Error" to (e.message ?: "unknown"),
-                )
-                val lnurlResolved =
-                    resolveLightningAddressInput(
-                        address = lightningAddress,
-                        requestedAmountSats = requestedAmountSats,
-                        trace = trace,
-                    )
-                cacheLightningPaymentResolution(paymentInput, requestedAmountSats, lnurlResolved)
-                logTiming("resolveBoltzLightningPaymentInput[lnurl_after_bolt12]", startedAt)
-                return lnurlResolved
-            }
-            throw e
-        }
-    }
-
-    private fun resolveBip353LightningPaymentInput(
-        bitcoinUri: String,
-        requestedAmountSats: Long?,
-    ): ResolvedLightningPaymentInput {
-        val parsedPayment = runCatching { Payment(bitcoinUri) }.getOrNull()
-        val queryParams = parseOpaqueUriQueryParameters(bitcoinUri)
-        val resolvedAmountSats =
-            requestedAmountSats
-                ?: parsedPayment?.bip21()?.amount()?.toLong()
-                ?: parseBitcoinAmountSats(queryParams["amount"])
-        val offer =
-            queryParams["lno"]?.takeIf { it.isNotBlank() }
-                ?: queryParams["offer"]?.takeIf { it.isNotBlank() }
-                ?: parsedPayment?.bip21()?.offer()?.takeIf { it.isNotBlank() }
-                ?: parsedPayment?.lightningOffer()?.takeIf { it.isNotBlank() }
-        if (offer != null) {
-            return ResolvedLightningPaymentInput(
-                paymentInput = offer,
-                requestedAmountSats = resolvedAmountSats ?: extractBolt12OfferAmountSats(offer),
-            )
-        }
-
-        val invoice =
-            parsedPayment?.bip21()?.lightning()?.toString()
-                ?: parsedPayment?.lightningInvoice()?.toString()
-        if (invoice != null) {
-            return ResolvedLightningPaymentInput(
-                paymentInput = invoice,
-                requestedAmountSats = resolvedAmountSats ?: extractLightningPaymentAmountSats(invoice),
-            )
-        }
-
-        throw Exception("BIP-353 recipient did not resolve to a Lightning payment")
-    }
-
-    private suspend fun resolveLnurlPayInput(
-        lnurlUrl: String,
-        requestedAmountSats: Long?,
-        trace: BoltzTraceContext,
-    ): ResolvedLightningPaymentInput {
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        ensureBoltzTorReadyIfNeeded()
-        logBoltzTrace(
-            "resolve_lnurl_start",
-            trace.copy(source = "lnurl"),
-            "url" to summarizeValue(lnurlUrl),
-            "requestedAmountSats" to requestedAmountSats,
-        )
-        val metadata = lnurlPayResolver.resolveUrl(lnurlUrl)
-        val amountSats = resolveAndValidateLnurlAmount(metadata, requestedAmountSats)
-        val invoice = lnurlPayResolver.fetchInvoice(metadata, amountSats * 1000L)
-        logBoltzTrace(
-            "resolve_lnurl_success",
-            trace.copy(source = "lnurl"),
-            "elapsedMs" to boltzElapsedMs(traceStartedAt),
-            "amountSats" to amountSats,
-            "invoice" to summarizeValue(invoice.bolt11),
-        )
-        logTiming("resolveLnurlPayInput", startedAt)
-        return ResolvedLightningPaymentInput(
-            paymentInput = invoice.bolt11,
-            requestedAmountSats = amountSats,
-        )
-    }
-
-    private suspend fun resolveLightningAddressInput(
-        address: String,
-        requestedAmountSats: Long?,
-        trace: BoltzTraceContext,
-    ): ResolvedLightningPaymentInput {
-        val startedAt = System.currentTimeMillis()
-        val traceStartedAt = boltzTraceStart()
-        ensureBoltzTorReadyIfNeeded()
-        logBoltzTrace(
-            "resolve_lnaddr_start",
-            trace.copy(source = "lnaddr"),
-            "address" to summarizeValue(address),
-            "requestedAmountSats" to requestedAmountSats,
-        )
-        val metadata = lnurlPayResolver.resolveAddress(address)
-        val amountSats = resolveAndValidateLnurlAmount(metadata, requestedAmountSats)
-        val invoice = lnurlPayResolver.fetchInvoice(metadata, amountSats * 1000L)
-        logBoltzTrace(
-            "resolve_lnaddr_success",
-            trace.copy(source = "lnaddr"),
-            "elapsedMs" to boltzElapsedMs(traceStartedAt),
-            "amountSats" to amountSats,
-            "invoice" to summarizeValue(invoice.bolt11),
-        )
-        logTiming("resolveLightningAddressInput", startedAt)
-        return ResolvedLightningPaymentInput(
-            paymentInput = invoice.bolt11,
-            requestedAmountSats = amountSats,
-        )
-    }
-
-    private fun resolveAndValidateLnurlAmount(
-        metadata: github.aeonbtc.ibiswallet.data.remote.LnurlPayMetadata,
-        requestedAmountSats: Long?,
-    ): Long {
-        if (metadata.isFixedAmount) {
-            return metadata.minSendableSats
-        }
-        val amountSats = requestedAmountSats
-            ?: throw Exception("Enter an amount between ${formatSatsForDisplay(metadata.minSendableSats)} and ${formatSatsForDisplay(metadata.maxSendableSats)}.")
-        if (amountSats < metadata.minSendableSats) {
-            throw Exception("Amount is below the minimum of ${formatSatsForDisplay(metadata.minSendableSats)}.")
-        }
-        if (amountSats > metadata.maxSendableSats) {
-            throw Exception("Amount exceeds the maximum of ${formatSatsForDisplay(metadata.maxSendableSats)}.")
-        }
-        return amountSats
-    }
-
-    private fun isLightningAddress(input: String): Boolean {
-        val trimmed = input.trim()
-        if (trimmed.contains("://") || trimmed.contains(":")) return false
-        val parts = trimmed.split("@", limit = 3)
-        return parts.size == 2 && parts[0].isNotBlank() && parts[1].contains(".")
-    }
-
-    private fun createLightningPayment(paymentInput: String): LightningPayment {
-        return runCatching { LightningPayment(paymentInput) }
-            .recoverCatching {
-                Payment(paymentInput).lightningPayment()
-                    ?: throw Exception("Unsupported Lightning payment")
-            }
-            .getOrThrow()
-    }
-
-    private fun extractLightningPaymentAmountSats(paymentInput: String): Long? {
-        val payment = runCatching { Payment(paymentInput) }.getOrNull() ?: return null
-        return payment.lightningInvoice()?.amountMilliSatoshis()?.let { msats ->
-            (msats.toLong() + 999L) / 1000L
-        }
-    }
-
-    private fun extractBolt12OfferAmountSats(offer: String): Long? {
-        return runCatching {
-            OfferTypes.Offer.decode(offer).get().amount?.let { msats ->
-                (msats.toLong() + 999L) / 1000L
-            }
-        }.getOrNull()
-    }
-
-    private fun normalizeLightningPaymentInput(input: String): String {
-        return input
-            .trim()
-            .removePrefix("lightning:")
-            .removePrefix("LIGHTNING:")
-    }
-
-    private fun normalizeLightningPaymentError(
-        error: Exception,
-        paymentInput: String,
-        requestedAmountSats: Long?,
-    ): Exception {
-        val message = error.message.orEmpty()
-        val parsedPayment = runCatching { Payment(paymentInput) }.getOrNull()
-        val isBip353 = parsedPayment?.kind() == PaymentKind.BIP353 || normalizedBip353Address(paymentInput) != null
-        val isBolt12Offer =
-            parsedPayment?.kind() == PaymentKind.LIGHTNING_OFFER ||
-                paymentInput.startsWith("lno", ignoreCase = true)
-        val isBolt12Like = isBolt12Offer || isBip353
-        if (isBolt12Like && requestedAmountSats == null && message.contains("amount", ignoreCase = true)) {
-            return Exception("This BOLT12 offer requires an amount. Enter the amount, then review again.")
-        }
-        if (
-            isBolt12Like &&
-            (
-                error.hasCause<SocketTimeoutException>() ||
-                    message.contains("Boltz API error 500: Timeout waiting for response", ignoreCase = true)
-            )
-        ) {
-            return Exception(
-                "Boltz did not receive an invoice response from this BOLT12 offer in time. " +
-                    "The offer may be stale, the recipient may be offline, or the upstream onion-message fetch failed.",
-                error,
-            )
-        }
-        if (
-            isBolt12Like &&
-            (
-                message.contains("does not belong to the requested offer", ignoreCase = true) ||
-                    message.contains("invalid signature", ignoreCase = true)
-            )
-        ) {
-            return Exception("Boltz returned a BOLT12 invoice that does not match the requested offer.", error)
-        }
-        if (isBolt12Like && message.contains("Bolt12Unsupported", ignoreCase = true)) {
-            return Exception(
-                "BOLT12 execution is not supported by the current Liquid swap backend on this build. " +
-                    "The offer can be fetched and previewed, but the actual Boltz payment step is rejected upstream.",
-                error,
-            )
-        }
-        return if (message.isNotBlank()) {
-            Exception(message, error)
-        } else {
-            Exception("Failed to prepare Lightning payment", error)
-        }
-    }
-
-    private inline fun <reified T : Throwable> Throwable.hasCause(): Boolean {
-        var current: Throwable? = this
-        val visited = mutableSetOf<Throwable>()
-        while (current != null && visited.add(current)) {
-            if (current is T) return true
-            current = current.cause
-        }
-        return false
-    }
-
-    private fun parseBitcoinAmountSats(amount: String?): Long? {
-        if (amount.isNullOrBlank()) return null
-        return runCatching {
-            BigDecimal(amount.trim())
-                .multiply(BigDecimal(100_000_000L))
-                .setScale(0, java.math.RoundingMode.DOWN)
-                .longValueExact()
-        }.getOrNull()
-    }
-
-    private fun normalizedBip353Address(input: String): String? {
-        val trimmed = input.trim().removePrefix("₿")
-        if (trimmed.isBlank() || trimmed.contains("://") || trimmed.contains(":")) {
-            return null
-        }
-        val parts = trimmed.split("@", limit = 3)
-        return if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-            trimmed
-        } else {
-            null
-        }
-    }
-
-    private fun parseMagicRoutingHintPayment(error: LwkException.MagicRoutingHint): DirectLightningPayment {
-        val message = error.message
-        val uri = message.substringAfter("uri=", "").trim()
-        val hintedAddress = message.substringAfter("address=", "").substringBefore(",").trim()
-        val hintedAmountSats = message.substringAfter("amount=", "").substringBefore(",").trim().toLongOrNull()
-        if (uri.isBlank()) {
-            throw Exception("Boltz returned a magic routing hint without a Liquid URI")
-        }
-        if (!uri.startsWith("liquidnetwork:", ignoreCase = true) && !uri.startsWith("liquid:", ignoreCase = true)) {
-            throw Exception("Boltz returned an unsupported magic routing hint URI")
-        }
-        val address = uri.substringAfter(':').substringBefore('?').trim()
-        if (address.isBlank()) {
-            throw Exception("Boltz returned a magic routing hint without a Liquid address")
-        }
-        if (hintedAddress.isNotBlank() && !hintedAddress.equals(address, ignoreCase = true)) {
-            throw Exception("Boltz returned inconsistent magic routing hint address data")
-        }
-        val queryParams = parseOpaqueUriQueryParameters(uri)
-        val amountText = queryParams["amount"]
-            ?: throw Exception("Boltz returned a magic routing hint without an amount")
-        val amountSats = parseLiquidAmountToSats(amountText)
-        if (hintedAmountSats != null && hintedAmountSats != amountSats) {
-            throw Exception("Boltz returned inconsistent magic routing hint amount data")
-        }
-        val expectedAssetId = (lwkNetwork ?: Network.mainnet()).policyAsset()
-        val assetId = queryParams["assetid"]
-            ?: throw Exception("Boltz returned a magic routing hint without an asset id")
-        if (!assetId.equals(expectedAssetId, ignoreCase = true)) {
-            throw Exception("Boltz returned a magic routing hint for a different Liquid asset")
-        }
-        return DirectLightningPayment(
-            address = address,
-            amountSats = amountSats,
-            uri = uri,
-        )
-    }
-
-    private fun parseLiquidAmountToSats(amountText: String): Long {
-        return BigDecimal(amountText)
-            .movePointRight(8)
-            .longValueExact()
-    }
-
-    private suspend fun allocateBoltzSubmarineRefundDetails(): BoltzSubmarineRefundDetails {
-        val walletId = currentWalletId ?: throw Exception("Wallet not loaded")
-        val wollet = lwkWollet ?: throw Exception("Liquid wallet not loaded")
-        val refundAddressResult = resolveEarliestUnusedLiquidExternalAddress(
-            wollet = wollet,
-            walletId = walletId,
-        )
-        val refundAddress = refundAddressResult.address
-        val boltzSession = ensureBoltzSession()
-        val refundIndex = boltzSession.nextIndexToUse().toInt()
-        val signer = ensureSigner()
-        val rescueMnemonic = deriveBoltzRescueMnemonic(signer).toString()
-        val keyPath = refundIndex?.let { BOLTZ_RESCUE_SUBMARINE_KEY_PATH_PREFIX + it }
-            ?: throw Exception("Boltz refund key index unavailable")
-        val rescueSeed = ElectrumSeedUtil.bip39MnemonicToSeed(rescueMnemonic)
-        val refundPublicKey = ElectrumSeedUtil.deriveCompressedPublicKeyHex(
-            seed = rescueSeed,
-            path = keyPath,
-        )
-        boltzSession.setNextIndexToUse((refundIndex + 1).toUInt())
-        persistBoltzSessionNextIndex(walletId, boltzSession)
-        return BoltzSubmarineRefundDetails(
-            refundAddress = refundAddress,
-            refundPublicKey = refundPublicKey,
-            keySource = BoltzSubmarineRefundKeySource.BOLTZ_RESCUE_MNEMONIC,
-            keyPath = keyPath,
-            keyIndex = refundIndex,
-        )
-    }
-
-    private fun backfillLegacyRestSubmarineRefundKey(
-        session: PendingLightningPaymentSession,
-        maxScanIndex: Int = LEGACY_REST_REFUND_KEY_SCAN_LIMIT,
-    ): PendingLightningPaymentSession {
-        if (session.backend != LightningPaymentBackend.BOLTZ_REST_SUBMARINE) return session
-        if (session.refundKeySource != BoltzSubmarineRefundKeySource.WALLET_SEED) return session
-        if (!session.refundKeyPath.isNullOrBlank() && session.refundKeyIndex != null) return session
-        val refundPublicKey = session.refundPublicKey?.takeIf { it.isNotBlank() } ?: return session
-        val walletId = currentWalletId ?: return session
-        val mnemonic = secureStorage.getMnemonic(walletId) ?: return session
-        val passphrase = secureStorage.getPassphrase(walletId)
-        val seed = ElectrumSeedUtil.bip39MnemonicToSeed(mnemonic, passphrase)
-        for (index in 0..maxScanIndex) {
-            val path = "m/84'/1776'/0'/0/$index"
-            val derivedPublicKey =
-                runCatching {
-                    ElectrumSeedUtil.deriveCompressedPublicKeyHex(seed = seed, path = path)
-                }.getOrNull() ?: continue
-            if (derivedPublicKey.equals(refundPublicKey, ignoreCase = true)) {
-                return session.copy(
-                    refundKeyPath = path,
-                    refundKeyIndex = index,
-                )
-            }
-        }
-        return session
-    }
-
-    private fun safeAddSats(left: Long, right: Long): Long {
-        if (left <= 0L) return right.coerceAtLeast(0L)
-        if (right <= 0L) return left.coerceAtLeast(0L)
-        return if (Long.MAX_VALUE - left < right) Long.MAX_VALUE else left + right
-    }
-
-    private fun parseOpaqueUriQueryParameters(input: String): Map<String, String> {
-        val queryIndex = input.indexOf('?')
-        if (queryIndex == -1 || queryIndex == input.lastIndex) {
-            return emptyMap()
-        }
-
-        return input.substring(queryIndex + 1)
-            .split("&")
-            .mapNotNull { entry ->
-                if (entry.isBlank()) {
-                    return@mapNotNull null
-                }
-                val keyValue = entry.split("=", limit = 2)
-                val key = keyValue[0].lowercase(Locale.US)
-                val value = keyValue.getOrElse(1) { "" }
-                key to URLDecoder.decode(value, "UTF-8")
-            }
-            .toMap()
-    }
-
-    suspend fun advancePreparedLightningPayment(swapId: String): PaymentState = withContext(Dispatchers.IO) {
-        getPendingLightningPaymentSession()
-            ?.takeIf { it.swapId == swapId && it.backend != LightningPaymentBackend.LWK_PREPARE_PAY }
-            ?.let { throw Exception("This prepared Lightning payment is monitored directly via Boltz status") }
-        val (state, snapshot) =
-            withBoltzOperationLock(operation = "advancePreparedLightningPayment", swapId = swapId) {
-                val response = ensurePreparedLightningPaymentResponse(swapId)
-                advanceBoltzPaymentState("advancePreparedLightningPayment") {
-                    response.advance()
-                } to response.serialize()
-            }
-        getPendingLightningPaymentSession()
-            ?.takeIf { it.swapId == swapId }
-            ?.let { persistPreparedLightningPaymentSession(it.copy(snapshot = snapshot)) }
-        state
-    }
-
-    suspend fun processRestSubmarineRefund(
-        swapId: String,
-        latestUpdate: BoltzSwapUpdate? = null,
-    ): PendingLightningPaymentSession = withContext(Dispatchers.IO) {
-        val current = getPendingLightningPaymentSession()
-            ?.takeIf { it.swapId == swapId && it.backend == LightningPaymentBackend.BOLTZ_REST_SUBMARINE }
-            ?: throw Exception("REST Lightning payment swap not found")
-        var session = backfillLegacyRestSubmarineRefundKey(current)
-            .withBoltzLockupUpdate(latestUpdate)
-            .copy(
-                phase = PendingLightningPaymentPhase.REFUNDING,
-                refundLastAttemptAt = System.currentTimeMillis(),
-            )
-        if (session.refundKeySource != BoltzSubmarineRefundKeySource.BOLTZ_RESCUE_MNEMONIC) {
-            session = session.copy(
-                refundState = BoltzSubmarineRefundState.FAILED,
-                refundError = "Manual support required for this legacy REST swap.",
-                status = "Manual refund support required.",
-            )
-            persistPreparedLightningPaymentSession(session)
-            return@withContext session
-        }
-
-        session = session.copy(
-            refundState = if (session.snapshot.isNullOrBlank()) {
-                BoltzSubmarineRefundState.RESTORING
-            } else {
-                BoltzSubmarineRefundState.COOPERATIVE_REFUNDING
-            },
-            refundError = null,
-            status = if (session.snapshot.isNullOrBlank()) {
-                "Preparing refund..."
-            } else {
-                "Requesting cooperative refund..."
-            },
-        )
-        persistPreparedLightningPaymentSession(session)
-
-        val response =
-            withBoltzOperationLock(operation = "processRestSubmarineRefund", swapId = swapId) {
-                restoreRestSubmarinePreparePayResponse(session)
-            }
-        val (state, snapshot) =
-            withBoltzOperationLock(operation = "advanceRestSubmarineRefund", swapId = swapId) {
-                advanceBoltzPaymentState("advanceRestSubmarineRefund") {
-                    response.advance()
-                } to response.serialize()
-            }
-
-        val refundTxid = latestUpdate?.transactionId?.takeIf { it.isNotBlank() }
-        val nextRefundState =
-            when (state) {
-                PaymentState.SUCCESS -> BoltzSubmarineRefundState.BROADCAST
-                PaymentState.FAILED -> BoltzSubmarineRefundState.WAITING_FOR_TIMELOCK
-                PaymentState.CONTINUE -> BoltzSubmarineRefundState.COOPERATIVE_REFUNDING
-            }
-        val nextStatus =
-            when (nextRefundState) {
-                BoltzSubmarineRefundState.BROADCAST -> "Refund broadcast. Waiting for wallet sync..."
-                BoltzSubmarineRefundState.WAITING_FOR_TIMELOCK -> "Waiting for timelock. Refund will broadcast automatically."
-                else -> "Requesting cooperative refund..."
-            }
-        session = session.copy(
-            snapshot = snapshot,
-            refundState = nextRefundState,
-            refundTxid = refundTxid ?: session.refundTxid,
-            refundError = null,
-            status = nextStatus,
-        )
-        persistPreparedLightningPaymentSession(session)
-        session
-    }
-
-    private fun PendingLightningPaymentSession.withBoltzLockupUpdate(
-        update: BoltzSwapUpdate?,
-    ): PendingLightningPaymentSession {
-        if (update == null) return this
-        return copy(
-            lockupTxid = update.transactionId?.takeIf { it.isNotBlank() } ?: lockupTxid,
-            lockupTransactionHex = update.transactionHex?.takeIf { it.isNotBlank() } ?: lockupTransactionHex,
-        )
-    }
-
-    private suspend fun restoreRestSubmarinePreparePayResponse(
-        session: PendingLightningPaymentSession,
-    ): PreparePayResponse {
-        preparePayResponses[session.swapId]?.let { return it }
-        val boltzSession = ensureBoltzSession()
-        session.snapshot?.takeIf { it.isNotBlank() }?.let { snapshot ->
-            return boltzSession.restorePreparePay(snapshot).also {
-                preparePayResponses[session.swapId] = it
-            }
-        }
-        val restorableSwaps = boltzSession.restorableSubmarineSwaps(
-            boltzSession.swapRestore(),
-            Address(session.refundAddress),
-        )
-        val restored =
-            restorableSwaps.firstNotNullOfOrNull { serialized ->
-                runCatching { boltzSession.restorePreparePay(serialized) }
-                    .getOrNull()
-                    ?.takeIf { it.swapId() == session.swapId }
-            }
-                ?: throw Exception("REST submarine swap could not be restored from the Boltz rescue key")
-        preparePayResponses[session.swapId] = restored
-        return restored
-    }
-
-    suspend fun finishPreparedLightningPayment(swapId: String): Boolean? = withContext(Dispatchers.IO) {
-        val session = getPendingLightningPaymentSession()?.takeIf { it.swapId == swapId }
-        getPendingLightningPaymentSession()
-            ?.takeIf { it.swapId == swapId && it.backend != LightningPaymentBackend.LWK_PREPARE_PAY }
-            ?.let { throw Exception("This prepared Lightning payment does not expose an LWK completion snapshot") }
-        val completed =
-            withBoltzOperationLock(operation = "finishPreparedLightningPayment", swapId = swapId) {
-                val response = ensurePreparedLightningPaymentResponse(swapId)
-                val snapshot = response.serialize()
-                try {
-                    response.completePay()
-                } catch (error: LwkException) {
-                    if (!isBoltzTransientProgressError(error)) {
-                        throw error
-                    }
-                    if (BuildConfig.DEBUG) Log.d(TAG, "finishPreparedLightningPayment: waiting for more Boltz activity")
-                    runCatching { response.destroy() }
-                    preparePayResponses[swapId] = ensureBoltzSession().restorePreparePay(snapshot)
-                    null
-                }
-            }
-        if (completed == null) {
-            return@withContext null
-        }
-        session?.fundingTxid
-            ?.takeIf { it.isNotBlank() }
-            ?.let { persistLightningSendSwapDetails(it, swapId) }
-        cleanupPreparePayResponse(swapId)
-        clearPendingPreparedLightningPaymentSession()
-        destroyBoltzSessionIfIdle("lightning_payment_completed")
-        completed
-    }
-
-    suspend fun failPreparedLightningPayment(swapId: String) = withContext(Dispatchers.IO) {
-        cleanupPreparePayResponse(swapId)
-        clearPendingPreparedLightningPaymentSession()
-        destroyBoltzSessionIfIdle("lightning_payment_failed")
-    }
-
-    suspend fun clearPreparedLightningPaymentSession(swapId: String) = withContext(Dispatchers.IO) {
-        cleanupPreparePayResponse(swapId)
-        clearPendingPreparedLightningPaymentSession()
-        destroyBoltzSessionIfIdle("lightning_payment_cleared")
-    }
-
-    suspend fun createBoltzChainSwapDraft(
-        requestKey: String,
-        direction: SwapDirection,
-        amountSats: Long,
-        usesMaxAmount: Boolean,
-        selectedFundingOutpoints: List<String>,
-        estimatedTerms: EstimatedSwapTerms,
-        fundingLiquidFeeRate: Double,
-        bitcoinAddress: String,
-        liquidReceiveAddressOverride: String? = null,
-    ): BoltzChainSwapDraft = withContext(Dispatchers.IO) {
-        ensureBoltzEnabled()
-        val existingDraft = getBoltzChainSwapDraftByRequestKey(requestKey)
-        val reusableDraft =
-            existingDraft?.takeIf { candidate ->
-                boltzChainWorkflow.canReuseDraft(candidate) &&
-                    candidate.direction == direction &&
-                    candidate.sendAmount == amountSats &&
-                    candidate.orderAmountSats == amountSats &&
-                    candidate.usesMaxAmount == usesMaxAmount &&
-                    candidate.selectedFundingOutpoints == selectedFundingOutpoints &&
-                    candidate.bitcoinAddress == bitcoinAddress &&
-                    candidate.liquidAddress == liquidReceiveAddressOverride &&
-                    kotlin.math.abs(candidate.fundingLiquidFeeRate - fundingLiquidFeeRate) < 0.000_001
-            }
-        if (reusableDraft != null) {
-            logDebug(
-                "createBoltzChainSwapDraft reusing requestKey=$requestKey swapId=${reusableDraft.swapId} " +
-                    "state=${reusableDraft.state}",
-            )
-            return@withContext reusableDraft.copy(estimatedTerms = estimatedTerms)
-        }
-        existingDraft?.let {
-            logDebug(
-                "createBoltzChainSwapDraft discarding non-reusable draft requestKey=$requestKey " +
-                    "swapId=${it.swapId} state=${it.state}",
-            )
-            deleteBoltzChainSwapDraft(it.draftId)
-        }
-        ensureBoltzTorReadyIfNeeded()
-        logDebug(
-            "createBoltzChainSwapDraft start requestKey=$requestKey direction=$direction amount=$amountSats usesMax=$usesMaxAmount " +
-                "selectedOutpoints=${selectedFundingOutpoints.size} existing=${existingDraft?.state?.name ?: "none"} " +
-                "existingSwapId=${existingDraft?.swapId}",
-        )
-        val creatingDraft =
-            BoltzChainSwapDraft(
-                draftId = requestKey,
-                requestKey = requestKey,
-                direction = direction,
-                sendAmount = amountSats,
-                orderAmountSats = amountSats,
-                usesMaxAmount = usesMaxAmount,
-                selectedFundingOutpoints = selectedFundingOutpoints,
-                estimatedTerms = estimatedTerms,
-                fundingLiquidFeeRate = fundingLiquidFeeRate,
-                bitcoinAddress = bitcoinAddress,
-                liquidAddress = liquidReceiveAddressOverride,
-            )
-
-        try {
-            // Warm session before order create so cold BIP85/session build is not
-            // paid under the createBoltzChainSwapOrder operation lock.
-            runCatching { ensureBoltzSession() }
-            val result =
-                boltzChainWorkflow.createOrRecoverDraft(
-                existingDraft = null,
-                creatingDraft = creatingDraft,
-                createOrder = {
-                    createBoltzChainSwapOrder(
-                        direction = direction,
-                        amountSats = amountSats,
-                        bitcoinReceiveAddress = bitcoinAddress,
-                        liquidReceiveAddressOverride = liquidReceiveAddressOverride,
-                    )
-                },
-                saveDraft = { saveBoltzChainSwapDraft(it) },
-                resetSession = { invalidateBoltzSessionState() },
-                classifyFailure = { boltzChainWorkflow.classifyCreateFailure(it) },
-            )
-            logDebug(
-                "createBoltzChainSwapDraft complete requestKey=$requestKey usedExisting=${result.usedExistingDraft} " +
-                    "swapId=${result.draft.swapId} state=${result.draft.state} " +
-                    "lockup=${summarizeValue(result.draft.depositAddress)}",
-            )
-            result.draft
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            val timeoutKind = boltzChainWorkflow.classifyCreateFailure(e)
-            if (timeoutKind != BoltzChainSwapWorkflow.CreateFailureKind.OTHER) {
-                logWarn(
-                    "Boltz chain swap creation timed out requestKey=$requestKey direction=$direction amount=$amountSats " +
-                        "timeoutKind=$timeoutKind",
-                    Exception("Timeout preparing chain swap", e),
-                )
-                throw Exception(
-                    "Boltz took too long to prepare the swap review. Retry when you're ready.",
-                )
-            }
-            logWarn(
-                "Boltz chain swap creation failed requestKey=$requestKey direction=$direction amount=$amountSats",
-                Exception("Boltz create order failed", e),
-            )
-            throw Exception(e.message ?: "Boltz failed to prepare the swap review", e)
-        }
-    }
-
-    private suspend fun createBoltzChainSwapOrder(
-        direction: SwapDirection,
-        amountSats: Long,
-        bitcoinReceiveAddress: String,
-        liquidReceiveAddressOverride: String? = null,
-    ): BoltzChainSwapOrder = withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
-        logDebug(
-            "createBoltzChainSwapOrder start direction=$direction amount=$amountSats " +
-                "btcAddress=${summarizeValue(bitcoinReceiveAddress)} liquidOverride=${summarizeValue(liquidReceiveAddressOverride)}",
-        )
-        fun createOrder(session: BoltzSession): Triple<LockupResponse, String, String> {
-            return when (direction) {
-                SwapDirection.BTC_TO_LBTC -> {
-                    val claimAddress =
-                        liquidReceiveAddressOverride?.takeIf { it.isNotBlank() }
-                            ?: generateInternalLiquidAddress()
-                            ?: throw Exception("No Liquid claim address available")
-                    Triple(
-                        session.btcToLbtc(
-                            amountSats.toULong(),
-                            BitcoinAddress(bitcoinReceiveAddress),
-                            Address(claimAddress),
-                            null,
-                        ),
-                        claimAddress,
-                        bitcoinReceiveAddress,
-                    )
-                }
-                SwapDirection.LBTC_TO_BTC -> {
-                    val liquidRefundAddress =
-                        generateInternalLiquidAddress()
-                            ?: throw Exception("No Liquid refund address available")
-                    Triple(
-                        session.lbtcToBtc(
-                            amountSats.toULong(),
-                            Address(liquidRefundAddress),
-                            BitcoinAddress(bitcoinReceiveAddress),
-                            null,
-                        ),
-                        bitcoinReceiveAddress,
-                        liquidRefundAddress,
-                    )
-                }
-            }
-        }
-
-        withBoltzOperationLock(operation = "createBoltzChainSwapOrder") {
-            val traceStartedAt = boltzTraceStart()
-            val trace =
-                BoltzTraceContext(
-                    operation = "createBoltzChainSwapOrder",
-                    viaTor = secureStorage.getBoltzApiSource() == SecureStorage.BOLTZ_API_TOR,
-                    source = "lwk",
-                )
-            // Note: this path previously destroyed a warm session before every
-            // LBTC->BTC creation to dodge "preimage hash exists already" errors.
-            // Collisions are now handled in-place via bumpBoltzNextIndex, so the
-            // warm session is reused for all directions.
-            val walletId = currentWalletId ?: throw Exception("Wallet not loaded")
-            if (getBitcoinElectrumUrl() == null) {
-                throw Exception("Chain swap requires a configured Bitcoin Electrum server. Set one in Settings before swapping.")
-            }
-
-            fun createOrderWithSession(
-                session: BoltzSession,
-                sessionElapsedMs: Long,
-                attempt: Int,
-            ): Triple<LockupResponse, String, String> {
-                logDebug(
-                    "createBoltzChainSwapOrder session ready direction=$direction amount=$amountSats " +
-                        "elapsedMs=$sessionElapsedMs attempt=$attempt",
-                )
-                val orderStartedAt = System.currentTimeMillis()
-                return try {
-                    createOrder(session).also {
-                        persistBoltzSessionNextIndex(walletId, session)
-                        logBoltzTrace(
-                            "success",
-                            trace.copy(attempt = attempt),
-                            "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                            "direction" to direction.name,
-                            "amountSats" to amountSats,
-                        )
-                    }
-                } catch (e: Exception) {
-                    logWarn(
-                        "createBoltzChainSwapOrder failed direction=$direction amount=$amountSats " +
-                            "sessionElapsedMs=$sessionElapsedMs providerElapsedMs=${System.currentTimeMillis() - orderStartedAt} " +
-                            "attempt=$attempt",
-                        e,
-                    )
-                    throw e
-                }
-            }
-
-            val sessionStartedAt = System.currentTimeMillis()
-            var attempt = 1
-            var collisionRetries = 0
-            var order: Triple<LockupResponse, String, String>? = null
-            while (order == null) {
-                val session = ensureBoltzSession()
-                val sessionElapsedMs = System.currentTimeMillis() - sessionStartedAt
-                order =
-                    try {
-                        createOrderWithSession(session, sessionElapsedMs, attempt = attempt)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        when {
-                            // Collision: bump the derivation index on the live session and
-                            // retry in place — no session teardown needed.
-                            isBoltzNextIndexCollision(e) &&
-                                collisionRetries < BOLTZ_NEXT_INDEX_COLLISION_MAX_RETRIES -> {
-                                collisionRetries++
-                                logBoltzTrace(
-                                    "retrying",
-                                    trace.copy(attempt = attempt + 1),
-                                    level = BoltzTraceLevel.WARN,
-                                    throwable = e,
-                                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                    "direction" to direction.name,
-                                    "amountSats" to amountSats,
-                                    "reason" to "next_index_collision",
-                                    "collisionRetries" to collisionRetries,
-                                )
-                                bumpBoltzNextIndex(walletId, session)
-                                attempt++
-                                null
-                            }
-                            // Timeout / dead WS actor: rebuild shared session (migrating live
-                            // responses) and retry, matching Lightning invoice / preparePay.
-                            shouldRetryBoltzChainSwapCreation(e) &&
-                                !isBoltzNextIndexCollision(e) &&
-                                attempt <= BOLTZ_SESSION_REBUILD_MAX_ATTEMPTS -> {
-                                val nextAttempt = attempt + 1
-                                val reason =
-                                    if (isBoltzSessionDeadSignalError(boltzErrorDetails(e))) {
-                                        "ws_restart_signal"
-                                    } else {
-                                        "timeout"
-                                    }
-                                logBoltzTrace(
-                                    "retrying",
-                                    trace.copy(attempt = nextAttempt),
-                                    level = BoltzTraceLevel.WARN,
-                                    throwable = e,
-                                    "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                    "direction" to direction.name,
-                                    "amountSats" to amountSats,
-                                    "reason" to reason,
-                                )
-                                logWarn(
-                                    "Boltz chain swap creation failed ($reason), retrying with rebuilt session",
-                                    e,
-                                )
-                                rebuildBoltzSessionMigratingResponses(reason)
-                                attempt = nextAttempt
-                                null
-                            }
-                            else -> {
-                                if (shouldRetryBoltzChainSwapCreation(e) && !isBoltzNextIndexCollision(e)) {
-                                    logBoltzTrace(
-                                        "reset_after_failure",
-                                        trace.copy(attempt = attempt),
-                                        level = BoltzTraceLevel.WARN,
-                                        throwable = e,
-                                        "elapsedMs" to boltzElapsedMs(traceStartedAt),
-                                        "direction" to direction.name,
-                                        "amountSats" to amountSats,
-                                        "reason" to "ws_or_timeout",
-                                    )
-                                    logWarn(
-                                        "Boltz chain swap creation failed after retry; waiting for user retry on a fresh session",
-                                        e,
-                                    )
-                                    rebuildBoltzSessionMigratingResponses("reset_after_failure")
-                                }
-                                throw e
-                            }
-                        }
-                    }
-            }
-            val (response, receiveAddress, refundAddress) = order
-
-            val swapId = response.swapId()
-            logDebug(
-                "createBoltzChainSwapOrder success direction=$direction swapId=$swapId " +
-                    "lockup=${summarizeValue(response.lockupAddress())} receive=${summarizeValue(receiveAddress)} " +
-                    "refund=${summarizeValue(refundAddress)}",
-            )
-            lockupResponses[swapId] = response
-            val snapshot = response.serialize()
-            BoltzChainSwapOrder(
-                swapId = swapId,
-                lockupAddress = response.lockupAddress(),
-                receiveAddress = receiveAddress,
-                refundAddress = refundAddress,
-                snapshot = snapshot,
-            )
-                .also { logTiming("createBoltzChainSwap", startedAt) }
-        }
-    }
-
-    fun finalizeBoltzChainSwapReviewDraft(
-        draft: BoltzChainSwapDraft,
-        fundingPreview: BoltzChainFundingPreview?,
-        reviewExpiresAt: Long,
-    ): BoltzChainSwapDraft {
-        logDebug(
-            "finalizeBoltzChainSwapReviewDraft requestKey=${draft.requestKey} swapId=${draft.swapId} " +
-                "fundingFee=${fundingPreview?.feeSats} fundingVBytes=${fundingPreview?.txVBytes} reviewExpiresAt=$reviewExpiresAt",
-        )
-        return boltzChainWorkflow.markReviewReady(draft, fundingPreview, reviewExpiresAt)
-    }
-
-    suspend fun releasePreparedBoltzChainSwapRuntime(
-        swapId: String?,
-        reason: String,
-    ) = withContext(Dispatchers.IO) {
-        if (swapId.isNullOrBlank()) return@withContext
-        logDebug("releasePreparedBoltzChainSwapRuntime swapId=$swapId reason=$reason")
-        cleanupLockupResponse(swapId)
-        destroyBoltzSessionIfIdle(reason)
-    }
-
-    fun failBoltzChainSwapDraft(
-        swapId: String,
-        error: String?,
-        refundable: Boolean = false,
-    ): BoltzChainSwapDraft? {
-        val draft = getBoltzChainSwapDraftBySwapId(swapId) ?: return null
-        logWarn(
-            "failBoltzChainSwapDraft swapId=$swapId refundable=$refundable error=$error",
-            Exception(error ?: "Boltz chain swap failed"),
-        )
-        val updated = boltzChainWorkflow.markFailed(draft, error, refundable)
-        saveBoltzChainSwapDraft(updated)
-        return updated
-    }
-
-    fun boltzChainSwapDraftToPendingSession(draft: BoltzChainSwapDraft): PendingSwapSession {
-        return boltzChainWorkflow.toPendingSwapSession(draft)
-    }
-
-    fun syncBoltzChainSwapDraftFromPendingSwap(
-        pendingSwap: PendingSwapSession,
-        state: BoltzChainSwapDraftState? = null,
-        error: String? = null,
-        refundable: Boolean = false,
-    ): BoltzChainSwapDraft {
-        val draft = getBoltzChainSwapDraftBySwapId(pendingSwap.swapId) ?: pendingSwapToBoltzChainDraft(pendingSwap)
-        logDebug(
-            "syncBoltzChainSwapDraftFromPendingSwap swapId=${pendingSwap.swapId} " +
-                "phase=${pendingSwap.phase} requestedState=${state?.name ?: "none"} fundingTxid=${summarizeValue(pendingSwap.fundingTxid)} " +
-                "settlementTxid=${summarizeValue(pendingSwap.settlementTxid)}",
-        )
-        val synced =
-            draft.copy(
-                sendAmount = pendingSwap.sendAmount,
-                estimatedTerms = pendingSwap.estimatedTerms,
-                fundingLiquidFeeRate = pendingSwap.fundingLiquidFeeRate,
-                receiveAddress = pendingSwap.receiveAddress,
-                refundAddress = pendingSwap.refundAddress,
-                fundingTxid = pendingSwap.fundingTxid,
-                settlementTxid = pendingSwap.settlementTxid,
-                reviewExpiresAt = pendingSwap.reviewExpiresAt,
-                snapshot = pendingSwap.boltzSnapshot ?: draft.snapshot,
-                fundingPreview =
-                    draft.fundingPreview?.copy(
-                        feeSats = pendingSwap.actualFundingFeeSats ?: draft.fundingPreview.feeSats,
-                        txVBytes = pendingSwap.actualFundingTxVBytes ?: draft.fundingPreview.txVBytes,
-                    ),
-                updatedAt = System.currentTimeMillis(),
-            )
-        val updated =
-            when (state) {
-                null -> synced
-                BoltzChainSwapDraftState.FUNDING_BROADCAST ->
-                    boltzChainWorkflow.markFundingBroadcast(synced, pendingSwap.fundingTxid.orEmpty())
-                BoltzChainSwapDraftState.IN_PROGRESS -> boltzChainWorkflow.markInProgress(synced, pendingSwap.fundingTxid)
-                BoltzChainSwapDraftState.COMPLETED ->
-                    boltzChainWorkflow.markCompleted(synced, pendingSwap.settlementTxid)
-                BoltzChainSwapDraftState.REFUNDABLE ->
-                    boltzChainWorkflow.markFailed(synced, error, refundable = true)
-                BoltzChainSwapDraftState.FAILED ->
-                    boltzChainWorkflow.markFailed(synced, error, refundable = refundable)
-                else -> synced.copy(state = state)
-            }
-        saveBoltzChainSwapDraft(updated)
-        return updated
-    }
-
-    private fun pendingSwapToBoltzChainDraft(pendingSwap: PendingSwapSession): BoltzChainSwapDraft {
-        val bitcoinAddress =
-            when (pendingSwap.direction) {
-                SwapDirection.BTC_TO_LBTC -> pendingSwap.refundAddress.orEmpty()
-                SwapDirection.LBTC_TO_BTC -> pendingSwap.receiveAddress.orEmpty()
-            }
-        val liquidAddress =
-            when (pendingSwap.direction) {
-                SwapDirection.BTC_TO_LBTC -> pendingSwap.receiveAddress
-                SwapDirection.LBTC_TO_BTC -> pendingSwap.refundAddress
-            }
-        return BoltzChainSwapDraft(
-            draftId = pendingSwap.requestKey ?: pendingSwap.swapId,
-            requestKey = pendingSwap.requestKey ?: pendingSwap.swapId,
-            direction = pendingSwap.direction,
-            sendAmount = pendingSwap.sendAmount,
-            orderAmountSats = pendingSwap.boltzOrderAmountSats ?: pendingSwap.sendAmount,
-            maxOrderAmountVerified = pendingSwap.boltzMaxOrderAmountVerified,
-            usesMaxAmount = pendingSwap.usesMaxAmount,
-            selectedFundingOutpoints = pendingSwap.selectedFundingOutpoints,
-            estimatedTerms = pendingSwap.estimatedTerms,
-            fundingLiquidFeeRate = pendingSwap.fundingLiquidFeeRate,
-            bitcoinAddress = bitcoinAddress,
-            liquidAddress = liquidAddress,
-            swapId = pendingSwap.swapId,
-            depositAddress = pendingSwap.depositAddress,
-            receiveAddress = pendingSwap.receiveAddress,
-            refundAddress = pendingSwap.refundAddress,
-            state =
-                when (pendingSwap.phase) {
-                    PendingSwapPhase.REVIEW -> BoltzChainSwapDraftState.REVIEW_READY
-                    PendingSwapPhase.FUNDING -> BoltzChainSwapDraftState.FUNDING_BROADCAST
-                    PendingSwapPhase.IN_PROGRESS -> BoltzChainSwapDraftState.IN_PROGRESS
-                    PendingSwapPhase.FAILED -> BoltzChainSwapDraftState.FAILED
-                },
-            fundingPreview =
-                pendingSwap.actualFundingFeeSats?.let { feeSats ->
-                    BoltzChainFundingPreview(
-                        feeSats = feeSats,
-                        txVBytes = pendingSwap.actualFundingTxVBytes ?: 0.0,
-                        effectiveFeeRate = pendingSwap.fundingLiquidFeeRate,
-                        verifiedRecipientAmountSats =
-                            pendingSwap.boltzVerifiedRecipientAmountSats ?: pendingSwap.sendAmount,
-                    )
-                },
-            fundingTxid = pendingSwap.fundingTxid,
-            settlementTxid = pendingSwap.settlementTxid,
-            createdAt = pendingSwap.createdAt,
-            updatedAt = System.currentTimeMillis(),
-            reviewExpiresAt = pendingSwap.reviewExpiresAt,
-            snapshot = pendingSwap.boltzSnapshot,
-        )
-    }
-
-    suspend fun restoreBoltzChainSwap(
-        swapId: String,
-        snapshot: String,
-    ) = withContext(Dispatchers.IO) {
-        if (lockupResponses.containsKey(swapId)) {
-            logDebug("restoreBoltzChainSwap skipped swapId=$swapId alreadyLoaded=true")
-            return@withContext
-        }
-        logDebug("restoreBoltzChainSwap swapId=$swapId snapshotLength=${snapshot.length}")
-        withBoltzOperationLock(operation = "restoreBoltzChainSwap", swapId = swapId) {
-            lockupResponses[swapId] = ensureBoltzSession().restoreLockup(snapshot)
-        }
-    }
-
-    suspend fun getBoltzChainSwapSnapshot(swapId: String): String? = withContext(Dispatchers.IO) {
-        runCatching { lockupResponses[swapId]?.serialize() }.getOrNull()
-            ?: getPendingSwapSession(swapId)?.boltzSnapshot
-            ?: getBoltzChainSwapDraftBySwapId(swapId)?.snapshot
-    }
-
-    suspend fun advanceBoltzChainSwap(swapId: String): PaymentState = withContext(Dispatchers.IO) {
-        withBoltzOperationLock(operation = "advanceBoltzChainSwap", swapId = swapId) {
-            val response = ensureLockupResponseForChainSwap(swapId)
-            try {
-                advanceBoltzPaymentState("advanceBoltzChainSwap") {
-                    response.advance()
-                }
-            } catch (error: Exception) {
-                if (!isBoltzObjectConsumed(error)) throw error
-                logDebug("advanceBoltzChainSwap restoring consumed response swapId=$swapId")
-                val restored = restoreConsumedLockupResponse(swapId)
-                advanceBoltzPaymentState("advanceBoltzChainSwapRestored") {
-                    restored.advance()
-                }
-            }
-        }
-    }
-
-    suspend fun finishBoltzChainSwap(swapId: String): Boolean? = withContext(Dispatchers.IO) {
-        val completed =
-            withBoltzOperationLock(operation = "finishBoltzChainSwap", swapId = swapId) {
-                var response = ensureLockupResponseForChainSwap(swapId)
-                val snapshot =
-                    runCatching { response.serialize() }.getOrElse { error ->
-                        if (!isBoltzObjectConsumed(error)) throw error
-                        logDebug("finishBoltzChainSwap restoring consumed response before serialize swapId=$swapId")
-                        response = restoreConsumedLockupResponse(swapId)
-                        response.serialize()
-                    }
-                try {
-                    response.complete()
-                } catch (error: Exception) {
-                    if (isBoltzObjectConsumed(error)) {
-                        logDebug("finishBoltzChainSwap restoring consumed response before complete swapId=$swapId")
-                        response = restoreConsumedLockupResponse(swapId)
-                        return@withBoltzOperationLock runCatching { response.complete() }
-                            .getOrElse { retryError ->
-                                if (retryError is LwkException && isBoltzTransientProgressError(retryError)) {
-                                    if (BuildConfig.DEBUG) {
-                                        Log.d(TAG, "finishBoltzChainSwap: waiting for more Boltz activity after restore")
-                                    }
-                                    runCatching { response.destroy() }
-                                    lockupResponses[swapId] = ensureBoltzSession().restoreLockup(snapshot)
-                                    return@withBoltzOperationLock null
-                                }
-                                throw retryError
-                            }
-                    }
-                    if (error !is LwkException) throw error
-                    if (!isBoltzTransientProgressError(error)) {
-                        throw error
-                    }
-                    if (BuildConfig.DEBUG) Log.d(TAG, "finishBoltzChainSwap: waiting for more Boltz activity")
-                    runCatching { response.destroy() }
-                    lockupResponses[swapId] = ensureBoltzSession().restoreLockup(snapshot)
-                    null
-                }
-            }
-        if (completed == null) {
-            return@withContext null
-        }
-        cleanupLockupResponse(swapId)
-        completed
-    }
-
-    suspend fun failBoltzChainSwap(swapId: String) = withContext(Dispatchers.IO) {
-        cleanupLockupResponse(swapId)
-    }
-
-    suspend fun clearBoltzChainSwapRuntime(
-        swapId: String,
-        reason: String,
-    ) = withContext(Dispatchers.IO) {
-        logDebug("clearBoltzChainSwapRuntime swapId=$swapId reason=$reason")
-        cleanupLockupResponse(swapId)
-        destroyBoltzSessionIfIdle(reason)
-    }
 
     suspend fun estimateLbtcSendFee(
         address: String,
@@ -7092,7 +3765,7 @@ class LiquidRepository(
             // Fail closed instead of silently raising a user-reviewed fee:
             // a below-minimum rate must be re-confirmed, not coerced.
             require(feeRateSatPerVb in DEFAULT_LIQUID_SWAP_FEE_RATE..MAX_SIDESWAP_LIQUID_FEE_RATE) {
-                "Fee rate ${feeRateSatPerVb}sat/vB outside $DEFAULT_LIQUID_SWAP_FEE_RATE..$MAX_SIDESWAP_LIQUID_FEE_RATE — review again"
+                "Fee rate ${feeRateSatPerVb}sat/vB outside $DEFAULT_LIQUID_SWAP_FEE_RATE..$MAX_SIDESWAP_LIQUID_FEE_RATE - review again"
             }
             txBuilder.feeRate((feeRateSatPerVb * 1000.0).toFloat())
             txBuilder.finish(wollet)
@@ -7114,13 +3787,13 @@ class LiquidRepository(
         require(BitcoinUtils.isLiquidMainnetAddress(address)) {
             BitcoinUtils.UNSUPPORTED_NON_MAINNET_LIQUID_MESSAGE
         }
-        // Drain intentionally is not change-only — spend the full balance.
+        // Drain intentionally is not change-only - spend the full balance.
         val txBuilder = network.txBuilder()
         applyUtxoSelection(txBuilder, wollet, selectedUtxos, preferChangeOnly = false)
         txBuilder.drainLbtcWallet()
         txBuilder.drainLbtcTo(Address(address))
         require(feeRateSatPerVb in DEFAULT_LIQUID_SWAP_FEE_RATE..MAX_SIDESWAP_LIQUID_FEE_RATE) {
-            "Fee rate ${feeRateSatPerVb}sat/vB outside $DEFAULT_LIQUID_SWAP_FEE_RATE..$MAX_SIDESWAP_LIQUID_FEE_RATE — review again"
+            "Fee rate ${feeRateSatPerVb}sat/vB outside $DEFAULT_LIQUID_SWAP_FEE_RATE..$MAX_SIDESWAP_LIQUID_FEE_RATE - review again"
         }
         txBuilder.feeRate((feeRateSatPerVb * 1000.0).toFloat())
         return txBuilder.finish(wollet)
@@ -7135,14 +3808,14 @@ class LiquidRepository(
         selectedUtxos
             ?.takeIf { it.isNotEmpty() }
             ?.let { requestedUtxos ->
-                // Fail closed: manual coin control must not bypass the frozen
+                // Fail closed - manual coin control must not bypass the frozen
                 // do-not-spend flag. The automatic path below filters frozen;
                 // the manual path returns early so check explicitly here.
                 val frozenOutpoints = currentWalletId?.let { secureStorage.getFrozenUtxos(it) }.orEmpty()
                 if (frozenOutpoints.isNotEmpty()) {
                     val frozenSelected = requestedUtxos.map { it.outpoint }.filter { it in frozenOutpoints }
                     require(frozenSelected.isEmpty()) {
-                        "Cannot send using frozen UTXOs — unfreeze coins or change selection"
+                        "Cannot send using frozen UTXOs - unfreeze coins or change selection"
                     }
                 }
                 val selectedOutpoints = requestedUtxos.map { it.outpoint }.toSet()
@@ -7158,7 +3831,7 @@ class LiquidRepository(
                 return
             }
 
-        // No manual selection: exclude frozen UTXOs from automatic coin selection.
+        // No manual selection - exclude frozen UTXOs from automatic coin selection.
         // Frozen status is an app-level do-not-spend flag that LWK knows nothing about.
         // When consolidate-change is on, prefer INTERNAL (change) outs first.
         val frozenOutpoints = currentWalletId?.let { secureStorage.getFrozenUtxos(it) }.orEmpty()
@@ -7198,7 +3871,7 @@ class LiquidRepository(
                 }
             }
         } catch (_: Exception) {
-            // Best-effort: still try lookahead below.
+            // Best-effort - still try lookahead below.
         }
         // Lookahead so fresh unused change outs still count as INTERNAL.
         var i = 0u
@@ -7407,7 +4080,7 @@ class LiquidRepository(
         }
 
         if (sendGeneration != walletSwitchGeneration || currentWalletId != sendWalletId) {
-            throw Exception("Wallet changed during send — aborted before broadcast")
+            throw Exception("Wallet changed during send - aborted before broadcast")
         }
 
         onProgress("Finalizing PSET...")
@@ -7415,7 +4088,7 @@ class LiquidRepository(
         val finalizedPset = try {
             wollet.finalize(combined)
         } catch (e: Exception) {
-            throw Exception("Finalize failed: ${e.message}", e)
+            throw Exception("Finalize failed - ${e.message}", e)
         }
 
         onProgress("Broadcasting...")
@@ -7423,7 +4096,7 @@ class LiquidRepository(
         val txid = client.broadcast(tx)
         val txidStr = txid.toString()
 
-        if (BuildConfig.DEBUG) Log.d(TAG, "Signed PSET broadcast: $txidStr")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Signed PSET broadcast - $txidStr")
         // One unsigned session may be broadcast once; a replayed signed PSET
         // must be re-created and reviewed for the current wallet.
         unsignedPsetSession = null
@@ -7507,6 +4180,14 @@ class LiquidRepository(
     )
 
 
+    private fun localizedString(
+        id: Int,
+        vararg formatArgs: Any,
+    ): String =
+        AppLocale
+            .createLocalizedContext(context.applicationContext, secureStorage.getAppLocale())
+            .getString(id, *formatArgs)
+
     private fun persistLiquidSendLabel(
         txid: String,
         label: String?,
@@ -7587,168 +4268,7 @@ class LiquidRepository(
         return match.groupValues.getOrNull(1)?.toLongOrNull()
     }
 
-    private fun cleanupInvoiceResponse(swapId: String) {
-        val response = invoiceResponses.remove(swapId) ?: return
-        try {
-            response.destroy()
-        } catch (_: Exception) {}
-    }
 
-    private fun cleanupPreparePayResponse(swapId: String) {
-        val response = preparePayResponses.remove(swapId) ?: return
-        try {
-            response.destroy()
-        } catch (_: Exception) {}
-    }
-
-    private fun cleanupLockupResponse(swapId: String) {
-        val response = lockupResponses.remove(swapId) ?: return
-        try {
-            response.destroy()
-        } catch (_: Exception) {}
-    }
-
-    private suspend fun ensureLockupResponseForChainSwap(swapId: String): LockupResponse {
-        lockupResponses[swapId]?.let { return it }
-        val snapshot =
-            getPendingSwapSession(swapId)?.boltzSnapshot
-                ?: getBoltzChainSwapDraftBySwapId(swapId)?.snapshot
-                ?: throw Exception("Boltz chain swap not found")
-        return ensureBoltzSession().restoreLockup(snapshot).also {
-            lockupResponses[swapId] = it
-        }
-    }
-
-    private suspend fun restoreConsumedLockupResponse(swapId: String): LockupResponse {
-        cleanupLockupResponse(swapId)
-        val snapshot =
-            getPendingSwapSession(swapId)?.boltzSnapshot
-                ?: getBoltzChainSwapDraftBySwapId(swapId)?.snapshot
-                ?: throw Exception("Boltz chain swap snapshot unavailable")
-        return ensureBoltzSession().restoreLockup(snapshot).also {
-            lockupResponses[swapId] = it
-        }
-    }
-
-    private suspend fun restoreConsumedInvoiceResponse(swapId: String): InvoiceResponse {
-        cleanupInvoiceResponse(swapId)
-        val snapshot =
-            getPendingLightningInvoiceSession(swapId)
-                ?.snapshot
-                ?: throw Exception("Lightning invoice snapshot unavailable")
-        return ensureBoltzSession().restoreInvoice(snapshot).also {
-            invoiceResponses[swapId] = it
-        }
-    }
-
-    private fun isBoltzObjectConsumed(error: Throwable): Boolean {
-        return error.javaClass.simpleName == "ObjectConsumed" ||
-            error.message?.contains("ObjectConsumed", ignoreCase = true) == true
-    }
-
-    private suspend fun destroyBoltzSessionIfIdle(reason: String) {
-        if (invoiceResponses.isNotEmpty() || preparePayResponses.isNotEmpty() || lockupResponses.isNotEmpty()) {
-            logDebug(
-                "destroyBoltzSessionIfIdle skipped reason=$reason invoices=${invoiceResponses.size} " +
-                    "preparePays=${preparePayResponses.size} lockups=${lockupResponses.size}",
-            )
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (lwkBoltzSession != null && now < boltzSessionKeepAliveUntilMs) {
-            logDebug(
-                "destroyBoltzSessionIfIdle keeping warm session reason=$reason keepAliveMs=${boltzSessionKeepAliveUntilMs - now}",
-            )
-            return
-        }
-        logDebug("destroyBoltzSessionIfIdle destroying shared session reason=$reason")
-        destroyBoltzSession()
-    }
-
-    private fun getBitcoinElectrumUrl(): String? {
-        val config = secureStorage.getActiveElectrumServer() ?: return null
-        val protocol = if (config.useSsl) "ssl" else "tcp"
-        return "$protocol://${config.cleanUrl()}:${config.port}"
-    }
-
-    /**
-     * Bitcoin Electrum URL handed to LWK's BoltzSession, always plain `tcp://` on
-     * loopback.
-     *
-     * LWK 0.18.x pins boltz-client at a revision predating its
-     * "Install default crypto provider" fix, so boltz-client never calls
-     * `rustls::crypto::ring::default_provider().install_default()`. LWK does call it
-     * in `lwk_boltz`, but each crate links its own rustls instance and the provider
-     * is a per-instance OnceCell, so boltz-client's copy stays uninitialized. Any
-     * `ssl://` Electrum URL then fails with:
-     *   "Could not automatically determine the process-level CryptoProvider"
-     *
-     * Passing null does NOT avoid this: LWK falls back to
-     * `ElectrumBitcoinClient::default(...)`, which is a hardcoded `ssl://` server.
-     *
-     * boltz-client only takes the rustls path for `ElectrumUrl::Tls`; `tcp://` uses a
-     * plain socket. So we terminate TLS/Tor ourselves in [CachingElectrumProxy] and
-     * give LWK a cleartext loopback endpoint.
-     */
-    private fun boltzBitcoinElectrumUrl(): String? {
-        boltzBitcoinElectrumProxy?.let { existing ->
-            existing.currentPort()?.let { return "tcp://127.0.0.1:$it" }
-            runCatching { existing.stop() }
-            boltzBitcoinElectrumProxy = null
-        }
-        val config =
-            secureStorage.getActiveElectrumServer()
-                ?: run {
-                    // No configured Bitcoin server. Returning null would make LWK fall
-                    // back to its hardcoded ssl:// Electrum default and hit the missing
-                    // rustls provider, so point it at a dead loopback port instead:
-                    // Liquid Lightning never uses this client, and BTC chain swaps
-                    // already require a configured server before they run.
-                    logDebug("boltzBitcoinElectrumUrl no active Bitcoin server; using unroutable loopback")
-                    return "tcp://127.0.0.1:$BOLTZ_BITCOIN_ELECTRUM_UNUSED_PORT"
-                }
-        val host = config.cleanUrl()
-        val isOnion = config.isOnionAddress()
-        val useTor = config.useTor || isOnion
-        val trustManager =
-            if (config.useSsl) {
-                TofuTrustManager(
-                    host,
-                    config.port,
-                    secureStorage.getServerCertFingerprint(host, config.port),
-                    isOnionHost = isOnion,
-                )
-            } else {
-                null
-            }
-        val proxy =
-            CachingElectrumProxy(
-                targetHost = host,
-                targetPort = config.port,
-                proxyOwner = "boltz-bitcoin",
-                useSsl = config.useSsl,
-                useTorProxy = useTor,
-                sslTrustManager = trustManager,
-            )
-        val port =
-            runCatching { proxy.start() }
-                .onFailure {
-                    runCatching { proxy.stop() }
-                    logWarn("Failed to start Boltz Bitcoin Electrum proxy", Exception(it))
-                }
-                .getOrNull()
-        if (port == null) {
-            // Never fall through to null; see the placeholder-port note above.
-            return "tcp://127.0.0.1:$BOLTZ_BITCOIN_ELECTRUM_UNUSED_PORT"
-        }
-        boltzBitcoinElectrumProxy = proxy
-        return "tcp://127.0.0.1:$port"
-    }
-
-    private fun stopBoltzBitcoinElectrumProxy() {
-        runCatching { boltzBitcoinElectrumProxy?.stop() }
-        boltzBitcoinElectrumProxy = null
-    }
 
 
 
@@ -7788,24 +4308,15 @@ class LiquidRepository(
 
     fun close() {
         stopNotificationCollector()
-        runCatching { boltzProvider.close() }
-        runCatching { stopBoltzTorRelay() }
-        runCatching { stopBoltzBitcoinElectrumProxy() }
         repositoryScope.cancel()
     }
 
     private fun logError(message: String, error: Exception) {
-        SecureLog.e(BOLTZ_LOG_TAG, message, error)
+        SecureLog.e(TAG, message, error)
     }
 
     private fun logWarn(message: String, error: Exception) {
-        SecureLog.w(BOLTZ_LOG_TAG, message, error)
-    }
-
-    private fun logDebug(message: String) {
-        if (BuildConfig.DEBUG) {
-            Log.d(BOLTZ_LOG_TAG, message)
-        }
+        SecureLog.w(TAG, message, error)
     }
 
     private fun logTiming(operation: String, startedAt: Long) {
@@ -7829,67 +4340,4 @@ class LiquidRepository(
     }
 }
 
-internal fun extractBoltzRescueMnemonic(rescueFileJson: String): String? {
-    val trimmed = rescueFileJson.trim()
-    if (looksLikeBoltzRescueMnemonic(trimmed)) {
-        return normalizeBoltzMnemonic(trimmed)
-    }
-    val root = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
-    return findBoltzMnemonicValue(root)
-}
 
-private fun findBoltzMnemonicValue(node: Any?): String? {
-    return when (node) {
-        is JSONObject -> {
-            val keys = node.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                val mnemonic = findBoltzMnemonicValue(node.opt(key))
-                if (mnemonic != null) {
-                    return mnemonic
-                }
-            }
-            null
-        }
-
-        is JSONArray -> {
-            for (index in 0 until node.length()) {
-                val mnemonic = findBoltzMnemonicValue(node.opt(index))
-                if (mnemonic != null) {
-                    return mnemonic
-                }
-            }
-            null
-        }
-
-        is String -> normalizeBoltzMnemonic(node).takeIf(::looksLikeBoltzRescueMnemonic)
-        else -> null
-    }
-}
-
-/**
- * boltz-rust emits this when [BoltzWsApi::reconnect] finds the oneshot
- * restart_sender already closed/taken (WS loop still connecting or already
- * exited after a failed subscribe). Session rebuild is the recovery path.
- */
-internal fun isBoltzSessionDeadSignalError(details: String): Boolean {
-    return details.contains("Failed to send restart signal", ignoreCase = true)
-}
-
-internal fun isBoltzWsRecoverableErrorMessage(details: String): Boolean {
-    return isBoltzSessionDeadSignalError(details) ||
-        details.contains("Subscription timeout", ignoreCase = true) ||
-        details.contains("Failed to send request to channel", ignoreCase = true) ||
-        details.contains("Not connected", ignoreCase = true)
-}
-
-internal fun looksLikeBoltzRescueMnemonic(value: String): Boolean {
-    val normalized = normalizeBoltzMnemonic(value)
-    val words = normalized.split(' ')
-    if (words.size != 12 && words.size != 24) {
-        return false
-    }
-    return words.all { word -> word.matches(Regex("[a-z]+")) }
-}
-
-private fun normalizeBoltzMnemonic(value: String): String = value.trim().replace(Regex("\\s+"), " ")

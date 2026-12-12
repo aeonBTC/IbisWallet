@@ -108,7 +108,7 @@ object NfcPsbtExchange {
     )
 
     /**
-     * Raw NDEF message bytes from a tag: platform-cached NDEF first, live NDEF
+     * Raw NDEF message bytes from a tag - platform-cached NDEF first, live NDEF
      * read second, Type 4 IsoDep read last (HCE phone-to-phone share). Null
      * when nothing usable is present.
      */

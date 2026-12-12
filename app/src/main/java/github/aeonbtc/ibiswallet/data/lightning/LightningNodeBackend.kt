@@ -15,9 +15,9 @@ import kotlin.math.ceil
 
 /**
  * Provider-agnostic Lightning node backend (LND REST, NWC, CLN clnrest).
- * LND: REST + macaroon (UI label "LND").
- * CLN: HTTP/HTTPS clnrest + Rune header.
- * NWC: NIP-47 over Nostr relays (L2 only).
+ * LND - REST + macaroon (UI label "LND").
+ * CLN - HTTP/HTTPS clnrest + Rune header.
+ * NWC - NIP-47 over Nostr relays (L2 only).
  */
 interface LightningNodeBackend {
     suspend fun connect(config: LightningNodeConfig): LightningNodeInfo
@@ -29,11 +29,11 @@ interface LightningNodeBackend {
 
     suspend fun listPayments(limit: Int = 50): List<LightningNodePayment>
 
-    /** Open channels for the connected node. Default: empty (e.g. NWC has no channels API). */
+    /** Open channels for the connected node. Default - empty (e.g. NWC has no channels API). */
     suspend fun listChannels(): List<LightningNodeChannel> = emptyList()
 
     /**
-     * Full channel control — default unsupported (NWC has no channel management).
+     * Full channel control - default unsupported (NWC has no channel management).
      * LND + CLN override these.
      */
     suspend fun listPeers(): List<github.aeonbtc.ibiswallet.data.model.LightningNodePeer> =
@@ -57,7 +57,7 @@ interface LightningNodeBackend {
         pushSats: Long = 0L,
         closeAddress: String? = null,
         /**
-         * Optional `host:port` (or `pubkey@host:port`) — when provided the
+         * Optional `host:port` (or `pubkey@host:port`) - when provided the
          * backend connects to the peer first (best-effort) so opens work
          * against not-yet-connected peers.
          */
@@ -95,8 +95,8 @@ interface LightningNodeBackend {
 
     /**
      * Chain backend minimum relay fee in sat/vB (may be fractional).
-     * LND: WalletKit EstimateFee → min_relay_fee_sat_per_kw.
-     * CLN: feerates perkw floor / min_acceptable.
+     * LND - WalletKit EstimateFee → min_relay_fee_sat_per_kw.
+     * CLN - feerates perkw floor / min_acceptable.
      * Default null when unsupported (NWC) or unavailable.
      */
     suspend fun getOnchainMinRelayFeeSatPerVb(): Double? = null
@@ -104,7 +104,7 @@ interface LightningNodeBackend {
     suspend fun sendOnchain(
         address: String,
         amountSats: Long? = null,
-        /** sat/vB — may be fractional (e.g. 0.5); backends map to native precision. */
+        /** sat/vB - may be fractional (e.g. 0.5); backends map to native precision. */
         satPerVbyte: Double? = null,
         sendAll: Boolean = false,
         label: String? = null,
@@ -122,7 +122,7 @@ interface LightningNodeBackend {
     ): String
 
     /**
-     * WalletKit BumpFee — RBF or CPFP via LND sweeper (`POST /v2/wallet/bumpfee`).
+     * WalletKit BumpFee - RBF or CPFP via LND sweeper (`POST /v2/wallet/bumpfee`).
      * Requires a wallet-controlled [outpoint] of the unconfirmed parent.
      */
     suspend fun bumpOnchainFee(
@@ -147,7 +147,7 @@ interface LightningNodeBackend {
 
     /**
      * Fetch a BOLT12 invoice from an offer and return it ready for [payInvoice].
-     * Default: unsupported (only CLN implements this).
+     * Default - unsupported (only CLN implements this).
      */
     suspend fun fetchBolt12Invoice(
         offer: String,

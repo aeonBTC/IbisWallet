@@ -27,16 +27,16 @@ import java.io.File
  * Stores immutable data that does not need to be re-fetched from the server
  * on every app launch:
  *
- * - **Raw transaction hex** (`tx_raw`): keyed by txid. Once confirmed, tx hex
+ * - **Raw transaction hex** (`tx_raw`) - keyed by txid. Once confirmed, tx hex
  *   never changes. Eliminates BDK's cold tx_cache penalty on startup.
  *
- * - **Verbose transaction JSON** (`tx_verbose`): keyed by txid. Contains
+ * - **Verbose transaction JSON** (`tx_verbose`) - keyed by txid. Contains
  *   size/vsize/weight fields used by fetchTransactionVsizeFromElectrum.
  *   Only permanently cached for confirmed txs; unconfirmed entries are pruned
  *   after 1 hour.
  *
- * The cache is shared across all wallets — transaction data is wallet-agnostic.
- * Database file: `<databases>/electrum_cache.db`
+ * The cache is shared across all wallets - transaction data is wallet-agnostic.
+ * Database file - `<databases>/electrum_cache.db`
  */
 class ElectrumCache(context: Context) : SQLiteOpenHelper(
     context,
@@ -53,30 +53,30 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
         private const val SQLITE_IN_CHUNK_SIZE = 900
         private const val SQLITE_DELETE_CHUNK_SIZE = 500
 
-        // Table: raw transaction hex (blockchain.transaction.get non-verbose)
+        // Table - raw transaction hex (blockchain.transaction.get non-verbose)
         private const val TABLE_TX_RAW = "tx_raw"
         private const val COL_TXID = "txid"
         private const val COL_HEX = "hex"
         private const val COL_CACHED_AT = "cached_at"
 
-        // Table: verbose transaction JSON (blockchain.transaction.get verbose=true)
+        // Table - verbose transaction JSON (blockchain.transaction.get verbose=true)
         private const val TABLE_TX_VERBOSE = "tx_verbose"
         private const val COL_JSON = "json"
         private const val COL_CONFIRMED = "confirmed"
 
-        // Table: persisted script hash statuses for smartSync on app relaunch.
+        // Table - persisted script hash statuses for smartSync on app relaunch.
         // Compared against subscription responses to detect changes while the app was closed.
         private const val TABLE_SCRIPT_HASH_STATUSES = "script_hash_statuses"
         private const val COL_SCRIPT_HASH = "script_hash"
         private const val COL_STATUS = "status"
         // COL_CACHED_AT reused from above
 
-        // Table: cached scripthash history responses keyed by the status hash that
+        // Table - cached scripthash history responses keyed by the status hash that
         // validated them. If the current status differs, the history is stale.
         private const val TABLE_SCRIPT_HASH_HISTORY = "script_hash_history"
         private const val COL_HISTORY_JSON = "history_json"
 
-        // Table: wallet-specific confirmed transaction display rows.
+        // Table - wallet-specific confirmed transaction display rows.
         // Lets us reuse expensive per-tx enrichment work across launches.
         private const val TABLE_WALLET_TX_DETAILS = "wallet_tx_details"
         private const val COL_WALLET_ID = "wallet_id"
@@ -94,7 +94,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
         private const val COL_CHANGE_AMOUNT = "change_amount"
         private const val COL_IS_SELF_TRANSFER = "is_self_transfer"
 
-        // Tables: wallet-scoped transaction search metadata + FTS text index.
+        // Tables - wallet-scoped transaction search metadata + FTS text index.
         private const val TABLE_TX_SEARCH_DOCS = "tx_search_docs"
         private const val TABLE_TX_SEARCH_FTS = "tx_search_fts"
         private const val COL_LAYER = "layer"
@@ -307,7 +307,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 ).use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 } ?: return null
-            // Poisoning guard: a malicious server must not be able to plant hex
+            // Poisoning guard - a malicious server must not be able to plant hex
             // under the wrong txid. Evict mismatches instead of serving them.
             if (!txidMatchesHex(txid, hex)) {
                 runCatching { writableDatabase.delete(TABLE_TX_RAW, "$COL_TXID = ?", arrayOf(txid)) }
@@ -316,7 +316,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
             hex
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read tx cache for $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read tx cache for $txid - ${e.message}")
             null
         }
     }
@@ -349,7 +349,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
 
             txids.filterNot(cachedTxids::contains)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to batch-read tx cache: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to batch-read tx cache - ${e.message}")
             txids
         }
     }
@@ -381,7 +381,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache tx $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache tx $txid - ${e.message}")
         }
     }
 
@@ -389,7 +389,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
         try {
             writableDatabase.delete(TABLE_TX_RAW, "$COL_TXID = ?", arrayOf(txid))
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete tx cache for $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete tx cache for $txid - ${e.message}")
         }
     }
 
@@ -401,7 +401,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             val key = namespacedScriptHash(walletId, scriptHash)
             writableDatabase.delete(TABLE_SCRIPT_HASH_HISTORY, "$COL_SCRIPT_HASH = ?", arrayOf(key))
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete history cache for $scriptHash: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete history cache for $scriptHash - ${e.message}")
         }
     }
 
@@ -454,7 +454,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 }
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete transaction cache for $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete transaction cache for $txid - ${e.message}")
         }
     }
 
@@ -478,7 +478,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read verbose tx cache for $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read verbose tx cache for $txid - ${e.message}")
             null
         }
     }
@@ -507,7 +507,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache verbose tx $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache verbose tx $txid - ${e.message}")
         }
     }
 
@@ -563,7 +563,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
             if (BuildConfig.DEBUG) Log.d(TAG, "Persisted ${statuses.size} script hash statuses")
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to persist script hash statuses: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to persist script hash statuses - ${e.message}")
         }
     }
 
@@ -575,7 +575,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
         return try {
             loadScriptHashStatuses(readableDatabase, walletId)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to load script hash statuses: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to load script hash statuses - ${e.message}")
             emptyMap()
         }
     }
@@ -597,7 +597,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 )
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear script hash statuses: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear script hash statuses - ${e.message}")
         }
     }
 
@@ -654,7 +654,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 cursor.getString(1)
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read history cache for $scriptHash: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read history cache for $scriptHash - ${e.message}")
             null
         }
     }
@@ -680,7 +680,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 SQLiteDatabase.CONFLICT_REPLACE,
             )
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache history for $scriptHash: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache history for $scriptHash - ${e.message}")
         }
     }
 
@@ -688,7 +688,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
         try {
             writableDatabase.delete(TABLE_SCRIPT_HASH_HISTORY, null, null)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear script hash history: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear script hash history - ${e.message}")
         }
     }
 
@@ -708,7 +708,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 delete(TABLE_TX_SEARCH_FTS, null, null)
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear wallet activity cache: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear wallet activity cache - ${e.message}")
         }
     }
 
@@ -784,7 +784,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             result
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to load cached transaction details for $walletId: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to load cached transaction details for $walletId - ${e.message}")
             }
             emptyMap()
         }
@@ -830,7 +830,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache confirmed transaction details for $walletId: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to cache confirmed transaction details for $walletId - ${e.message}")
             }
         }
     }
@@ -853,7 +853,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to replace transaction search docs for $walletId/${layer.dbValue}: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to replace transaction search docs for $walletId/${layer.dbValue} - ${e.message}")
             }
         }
     }
@@ -867,7 +867,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to upsert transaction search docs: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to upsert transaction search docs - ${e.message}")
             }
         }
     }
@@ -889,7 +889,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete transaction search docs for $walletId/${layer.dbValue}: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to delete transaction search docs for $walletId/${layer.dbValue} - ${e.message}")
             }
         }
     }
@@ -907,7 +907,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear transaction search docs for $walletId: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to clear transaction search docs for $walletId - ${e.message}")
             }
         }
     }
@@ -1048,7 +1048,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             TransactionSearchResult(txids = txids, totalCount = totalCount)
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to search transaction docs for $walletId/${layer.dbValue}: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to search transaction docs for $walletId/${layer.dbValue} - ${e.message}")
             }
             TransactionSearchResult(emptyList(), 0)
         }
@@ -1177,7 +1177,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
             }
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read transaction search docs: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to read transaction search docs - ${e.message}")
             }
             emptyList()
         }
@@ -1314,7 +1314,7 @@ class ElectrumCache(context: Context) : SQLiteOpenHelper(
                 if (BuildConfig.DEBUG) Log.d(TAG, "Pruned $deleted stale unconfirmed verbose tx entries")
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Prune failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Prune failed - ${e.message}")
         }
     }
 

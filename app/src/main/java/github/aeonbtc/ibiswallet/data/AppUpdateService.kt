@@ -29,7 +29,7 @@ class AppUpdateService(
                 val response = client.newCall(request).execute()
                 response.use {
                     if (!it.isSuccessful) {
-                        return@withContext Result.failure(Exception("HTTP ${it.code}: ${it.message}"))
+                        return@withContext Result.failure(Exception("HTTP ${it.code} - ${it.message}"))
                     }
 
                     val body = it.body.stringWithLimit(InputLimits.MEDIUM_JSON_BYTES)
@@ -53,7 +53,7 @@ class AppUpdateService(
         private const val MAX_RELEASE_NOTES_CHARS = 8_000
 
         /**
-         * The release URL is opened in a browser with no further checks — only
+         * The release URL is opened in a browser with no further checks - only
          * allow https links on github.com; anything else falls back to the
          * hardcoded releases page (a tampered response can't become a phishing link).
          */
@@ -130,6 +130,7 @@ class AppUpdateService(
                     val tagName = release.optString("tag_name").trim()
                     val version = AppVersion.parse(tagName) ?: continue
                     if (release.optBoolean("prerelease") || !version.isStableOrBeta) continue
+                    if (currentVersion?.isStable == true && !version.isStable) continue
 
                     val htmlUrl = sanitizeReleaseUrl(release.optString("html_url"))
                     val releaseNotes = sanitizeReleaseNotes(release.optString("body"))

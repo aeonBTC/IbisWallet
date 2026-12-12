@@ -6,10 +6,17 @@ import android.util.Base64
 import android.util.Log
 import github.aeonbtc.ibiswallet.BuildConfig
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.data.local.ArkExitPlanStorage
 import github.aeonbtc.ibiswallet.data.local.ElectrumCache
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.AddressType
 import github.aeonbtc.ibiswallet.data.model.BitcoinTxSource
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinDefaults
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinManager
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinRole
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinSenderBroadcastResult
+import github.aeonbtc.ibiswallet.data.payjoin.PayjoinWalletBridge
+import github.aeonbtc.ibiswallet.data.payjoin.SyncedChainTx
 import github.aeonbtc.ibiswallet.data.model.ConfirmationTime
 import github.aeonbtc.ibiswallet.data.model.DryRunResult
 import github.aeonbtc.ibiswallet.data.model.ElectrumConfig
@@ -21,20 +28,25 @@ import github.aeonbtc.ibiswallet.data.model.LightningNodeConfig
 import github.aeonbtc.ibiswallet.data.model.LiquidSwapDetails
 import github.aeonbtc.ibiswallet.data.model.LiquidSwapTxRole
 import github.aeonbtc.ibiswallet.data.model.LiquidTxSource
+import github.aeonbtc.ibiswallet.data.model.MultisigScriptType
 import github.aeonbtc.ibiswallet.data.model.MultisigWalletConfig
 import github.aeonbtc.ibiswallet.data.model.PsbtDetails
 import github.aeonbtc.ibiswallet.data.model.PsbtSessionStatus
 import github.aeonbtc.ibiswallet.data.model.PsbtSigningSession
 import github.aeonbtc.ibiswallet.data.model.ReceiveAddressInfo
 import github.aeonbtc.ibiswallet.data.model.Recipient
+import github.aeonbtc.ibiswallet.data.model.ReviewInput
 import github.aeonbtc.ibiswallet.data.model.SeedFormat
+import github.aeonbtc.ibiswallet.data.model.SendProgressStatus
+import github.aeonbtc.ibiswallet.data.model.ServerConnectionTest
+import github.aeonbtc.ibiswallet.data.model.SignedBitcoinSend
 import github.aeonbtc.ibiswallet.data.model.SignedBoardFunding
+import github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel
 import github.aeonbtc.ibiswallet.data.model.SilentPaymentPendingItem
 import github.aeonbtc.ibiswallet.data.model.SilentPaymentUtxo
 import github.aeonbtc.ibiswallet.data.model.SparkUnclaimedDeposit
 import github.aeonbtc.ibiswallet.data.model.StoredWallet
 import github.aeonbtc.ibiswallet.data.model.SwapDirection
-import github.aeonbtc.ibiswallet.data.model.SwapService
 import github.aeonbtc.ibiswallet.data.model.SyncProgress
 import github.aeonbtc.ibiswallet.data.model.TransactionDetails
 import github.aeonbtc.ibiswallet.data.model.TransactionSearchDocument
@@ -50,40 +62,47 @@ import github.aeonbtc.ibiswallet.data.model.WalletNetwork
 import github.aeonbtc.ibiswallet.data.model.WalletPolicyType
 import github.aeonbtc.ibiswallet.data.model.WalletResult
 import github.aeonbtc.ibiswallet.data.model.WalletState
+import github.aeonbtc.ibiswallet.data.remote.ElectrumServerProbe
 import github.aeonbtc.ibiswallet.localization.AppLocale
 import github.aeonbtc.ibiswallet.tor.CachingElectrumProxy
 import github.aeonbtc.ibiswallet.tor.ElectrumNotification
 import github.aeonbtc.ibiswallet.tor.SilentPaymentHistoryItem
-import github.aeonbtc.ibiswallet.util.ArkBackupCrypto
-import github.aeonbtc.ibiswallet.util.ArkWalletDataPack
-import github.aeonbtc.ibiswallet.util.Bip137MessageSigner
+import github.aeonbtc.ibiswallet.util.Bip322MessageSigner
 import github.aeonbtc.ibiswallet.util.BitcoinSendPreparationCacheKey
 import github.aeonbtc.ibiswallet.util.BitcoinSendPreparationState
 import github.aeonbtc.ibiswallet.util.BitcoinUtils
+import github.aeonbtc.ibiswallet.util.CertificateFirstUseException
+import github.aeonbtc.ibiswallet.util.CertificateMismatchException
 import github.aeonbtc.ibiswallet.util.DustPolicy
 import github.aeonbtc.ibiswallet.util.ElectrumSeedUtil
 import github.aeonbtc.ibiswallet.util.LabelUtils
 import github.aeonbtc.ibiswallet.util.MultisigWalletParser
+import github.aeonbtc.ibiswallet.util.MultisigWizardSupport
 import github.aeonbtc.ibiswallet.util.PsbtExportOptimizer
 import github.aeonbtc.ibiswallet.util.QrFormatParser
 import github.aeonbtc.ibiswallet.util.SecureLog
+import github.aeonbtc.ibiswallet.util.ServerConnectError
 import github.aeonbtc.ibiswallet.util.SignerInputKind
 import github.aeonbtc.ibiswallet.util.SignerInputPolicy
 import github.aeonbtc.ibiswallet.util.SilentPayment
+import github.aeonbtc.ibiswallet.util.SpScanStartPolicy
 import github.aeonbtc.ibiswallet.util.SpeedUpTransactionErrors
+import github.aeonbtc.ibiswallet.util.TaprootMultisigPolicy
 import github.aeonbtc.ibiswallet.util.TofuTrustManager
-import github.aeonbtc.ibiswallet.util.CertificateFirstUseException
-import github.aeonbtc.ibiswallet.util.CertificateMismatchException
+import github.aeonbtc.ibiswallet.util.UpstreamDial
+import github.aeonbtc.ibiswallet.util.WifKey
 import github.aeonbtc.ibiswallet.util.buildBitcoinTransactionSearchDocument
 import github.aeonbtc.ibiswallet.util.buildMultiBitcoinSendPreparationKey
 import github.aeonbtc.ibiswallet.util.buildSingleBitcoinSendPreparationKey
 import github.aeonbtc.ibiswallet.util.findMaxExactSendAmount
 import github.aeonbtc.ibiswallet.util.isTransactionInsufficientFundsError
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asContextElement
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -152,6 +171,8 @@ class WalletRepository(context: Context) {
         private const val ARK_DB_DIR = "ark"
         private const val ARK_AUTO_BACKUP_DIR = "ark_auto_backup"
         private const val ARK_SESSION_DIR = "ark-session"
+        private const val ARK_ONCHAIN_DIR = "ark-onchain"
+        private const val ARK_SESSION_BACKUP_DIR = "ark-session-backups"
         private const val SWEEP_TEMP_DB_DIR = "bdk_sweep_tmp"
         private const val QUICK_SYNC_TIMEOUT_MS = 60_000L
         private const val SYNC_BATCH_SIZE = 500UL
@@ -171,22 +192,34 @@ class WalletRepository(context: Context) {
 
         private const val SCRIPT_HASH_SAMPLE_SIZE = 5
         private const val NOTIFICATION_DEBOUNCE_MS = 1000L
+        // A push-triggered sync must not be dropped because a user-initiated or
+        // full sync holds the mutex. Wait long enough to cover a quick sync's
+        // own timeout instead of losing the payment event until it confirms.
+        private const val NOTIFICATION_SYNC_LOCK_WAIT_MS = 75_000L
+        private const val SYNC_LOCK_RETRY_MS = 250L
         private const val ADDRESS_PEEK_AHEAD = 100
         private const val TAPROOT_ACTIVATION_HEIGHT = 709632
         // Frigate re-runs the whole historical scan on every (re)subscribe and
         // only reports mempool at progress=1.0, so never restart a live scan
-        // from refresh paths — only when no push arrives within this window.
+        // from refresh paths - only when no push arrives within this window.
         private const val SP_SCAN_STALL_MS = 180_000L
         private const val SP_REFRESH_TIMEOUT_MS = 90_000L
+        // Bounded wait for the Electrum proxy after a receive-screen open; a
+        // probe before the transport is up would otherwise leave the SP
+        // capability (and its warning) unknown for the whole session.
+        private const val SP_CAPABILITY_PROXY_WAIT_MS = 10_000L
         private const val SP_PENDING_ITEM_TTL_MS = 7 * 24 * 60 * 60_000L
-        // Scan-logic generation: bump when scan semantics change so one
+        // Frigate defaults maxLabels to 10 per subscription and rejects the
+        // whole subscribe above it, so the registry is capped to match.
+        private const val SP_MAX_LABELS = 10
+        // Scan-logic generation - bump when scan semantics change so one
         // unskipped backfill re-examines history (missed outputs from older
         // logic must not be skipped as "already scanned"). Generation 2 =
-        // the BIP0352/Label tweak fix (was: compressed pubkey preimage).
+        // the BIP0352/Label tweak fix (was - compressed pubkey preimage).
         private const val SP_SCAN_GENERATION = 2
         private const val SP_PENDING_RETRY_BASE_MS = 30_000L
         private const val SP_PENDING_RETRY_MAX_MS = 15 * 60_000L
-        // Reorg window for SP receive/spend re-verification: matches the
+        // Reorg window for SP receive/spend re-verification - matches the
         // -100 block scan overlap. Confirmed UTXOs/spends deeper than this
         // are considered stable and skipped to bound Electrum I/O.
         private const val SP_REORG_WINDOW_BLOCKS = 100L
@@ -199,7 +232,7 @@ class WalletRepository(context: Context) {
         /** BIP125 opt-in RBF signaling sequence. */
         private const val RBF_SIGNAL_SEQUENCE: UInt = 0xFFFFFFFDu
         /**
-         * Board funding broadcast-race verification: presence polls after a
+         * Board funding broadcast-race verification - presence polls after a
          * broadcast failure (Bark Esplora → our Electrum propagation can lag).
          */
         private const val BOARD_BROADCAST_VERIFY_ATTEMPTS = 3
@@ -209,6 +242,7 @@ class WalletRepository(context: Context) {
         // forcing the user to restart the app and connect again.
         private const val TOR_CONNECT_MAX_ATTEMPTS = 2
         private const val TOR_CONNECT_RETRY_DELAY_MS = 1_500L
+        private const val MAX_CONNECT_ERROR_DETAIL_CHARS = 160
 
         /**
          * True when a broadcast rejection means the server already holds the tx
@@ -236,10 +270,10 @@ class WalletRepository(context: Context) {
 
         /**
          * True when a broadcast failure means the wallet built on a stale UTXO
-         * set: the node rejects with `bad-txns-inputs-missingorspent`
+         * set - the node rejects with `bad-txns-inputs-missingorspent`
          * (bitcoind -25, wrapped as Electrum -32603 `sendrawtransaction RPC
          * error`). At least one selected input was already spent or is
-         * unknown to the server — a forced resync, not a higher fee, is the
+         * unknown to the server - a forced resync, not a higher fee, is the
          * fix. Matches the whole causal chain, not just the top message,
          * because Electrum wraps the bitcoind JSON.
          */
@@ -310,6 +344,7 @@ class WalletRepository(context: Context) {
         walletId
             ?.let(secureStorage::getWalletMetadata)
             ?.gapLimit
+            ?.coerceIn(1, StoredWallet.MAX_GAP_LIMIT)
             ?: StoredWallet.DEFAULT_GAP_LIMIT
 
     /**
@@ -317,9 +352,14 @@ class WalletRepository(context: Context) {
      * Constructors default to 25; custom gap limits above that were previously
      * covered only by [revealConfiguredGapLimit]. Enforcing it natively means
      * sync cannot miss funds if the reveal workaround ever races or fails.
+     * Clamped to the same maximum the UI allows - the lookahead is what makes
+     * wallet open derive addresses eagerly.
      */
     private fun bdkLookaheadFor(gapLimit: Int): UInt =
-        maxOf(gapLimit.coerceAtLeast(1), BDK_DEFAULT_LOOKAHEAD).toUInt()
+        maxOf(
+            gapLimit.coerceIn(1, StoredWallet.MAX_GAP_LIMIT),
+            BDK_DEFAULT_LOOKAHEAD,
+        ).toUInt()
 
     private fun createParamsFor(gapLimit: Int): CreateParams =
         CreateParams(
@@ -329,9 +369,9 @@ class WalletRepository(context: Context) {
         )
 
     /**
-     * @param network BDK network for the fail-closed persistence check: loading
+     * @param network BDK network for the fail-closed persistence check - loading
      *   a DB synced under a different network now errors instead of silently
-     *   opening. Null skips the check (metadata unavailable — fails elsewhere).
+     *   opening. Null skips the check (metadata unavailable - fails elsewhere).
      */
     private fun loadParamsFor(
         gapLimit: Int,
@@ -356,7 +396,7 @@ class WalletRepository(context: Context) {
                     revealed = true
                 }
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.d(TAG, "Could not reveal $keychain gap limit: ${e.message}")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Could not reveal $keychain gap limit - ${e.message}")
             }
         }
         if (revealed) {
@@ -408,6 +448,28 @@ class WalletRepository(context: Context) {
         val hiddenTxids = walletId?.let(secureStorage::getHiddenBitcoinTransactionIds).orEmpty()
         if (hiddenTxids.isEmpty()) return transactions
         return transactions.filterNot { it.txid in hiddenTxids }
+    }
+
+    /**
+     * Carry rows that only the live state knows about into a list built from an
+     * older snapshot. Incremental publishes derive from a `_walletState` snapshot
+     * read before their (possibly slow) processing; a concurrent publish - notably
+     * the optimistic post-broadcast insert - would otherwise be overwritten and
+     * the transaction would vanish from history until the next sync.
+     *
+     * Explicit drops still win, and the full rebuild ([updateWalletState]) stays
+     * authoritative for cleaning up rows BDK no longer reports.
+     */
+    private fun mergeOntoLiveTransactions(
+        computed: List<TransactionDetails>,
+        live: List<TransactionDetails>,
+        droppedTxids: Set<String>,
+    ): List<TransactionDetails> {
+        if (live.isEmpty()) return computed
+        val computedTxids = computed.mapTo(HashSet(computed.size)) { it.txid }
+        val liveOnly = live.filter { it.txid !in computedTxids && it.txid !in droppedTxids }
+        if (liveOnly.isEmpty()) return computed
+        return computed + liveOnly
     }
 
     private fun scheduleBitcoinTransactionSearchIndexReplace(
@@ -557,7 +619,7 @@ class WalletRepository(context: Context) {
         id: Int,
         vararg formatArgs: Any,
     ): String =
-        AppLocale.createLocalizedContext(appContext, secureStorage.getAppLocale()).getString(id, formatArgs)
+        AppLocale.createLocalizedContext(appContext, secureStorage.getAppLocale()).getString(id, *formatArgs)
 
     private val speedUpErrorLocalizer =
         object : SpeedUpTransactionErrors.Localizer {
@@ -577,17 +639,17 @@ class WalletRepository(context: Context) {
 
     /**
      * Apply a just-broadcast transaction to the local BDK graph as unconfirmed.
-     * BDK-native alternative to a resync: marks the spent inputs used and
+     * BDK-native alternative to a resync - marks the spent inputs used and
      * exposes the change output as pending, so the very next build sees the
      * correct UTXO set with zero network I/O. Irrelevant txs are filtered by
      * BDK itself, so this is safe for foreign/manual broadcasts too.
      *
-     * Best-effort and never throws: on any failure the next sync reconciles.
+     * Best-effort and never throws - on any failure the next sync reconciles.
      * Callers still call [clearScriptHashCache] so the next background sync
      * runs for real and confirms the tx.
      */
     /**
-     * A lost broadcast response must not become a user-visible failure: a
+     * A lost broadcast response must not become a user-visible failure - a
      * retry could build a second transaction. "Already known" is success.
      */
     private fun broadcastTransactionOrAlreadyKnown(
@@ -610,8 +672,8 @@ class WalletRepository(context: Context) {
                 val lastSeen = (System.currentTimeMillis() / 1000).toULong()
                 bdkWallet.applyUnconfirmedTxsEvents(listOf(UnconfirmedTx(tx, lastSeen)))
             } catch (_: Exception) {
-                // Apply failed (e.g. foreign tx BDK deems irrelevant — already
-                // filtered — or a transient graph lock). Next sync reconciles;
+                // Apply failed (e.g. foreign tx BDK deems irrelevant - already
+                // filtered - or a transient graph lock). Next sync reconciles;
                 // still refresh the lightweight balance below.
                 try {
                     updateWalletStateLightweight()
@@ -655,8 +717,244 @@ class WalletRepository(context: Context) {
     private val sparkExitBackupDir: File = File(context.filesDir, SPARK_EXIT_BACKUP_DIR)
     private val arkDbDir: File = File(context.filesDir, ARK_DB_DIR)
     private val arkAutoBackupDir: File = File(context.filesDir, ARK_AUTO_BACKUP_DIR)
-    private val arkSessionDir: File = File(context.cacheDir, ARK_SESSION_DIR)
+    private val arkSessionDir: File = File(context.filesDir, ARK_SESSION_DIR)
+    private val arkOnchainDir: File = File(context.filesDir, ARK_ONCHAIN_DIR)
+    private val arkSessionBackupDir: File = File(context.filesDir, ARK_SESSION_BACKUP_DIR)
+    private val payjoinDbDir: File = File(context.filesDir, "payjoin")
     private val sweepTempDbDir: File = File(context.cacheDir, SWEEP_TEMP_DB_DIR).apply { mkdirs() }
+
+    data class PayjoinSettledEvent(
+        val walletId: String,
+        val sessionId: String,
+        val txid: String,
+        val role: PayjoinRole,
+        val usedFallback: Boolean,
+        val recipientAddress: String = "",
+        val amountSats: ULong = 0UL,
+        val senderFeeSats: Long = 0L,
+        val totalTxFeeSats: Long? = null,
+        val label: String? = null,
+    )
+
+    private val _payjoinSettledEvents = MutableSharedFlow<PayjoinSettledEvent>(extraBufferCapacity = 8)
+    val payjoinSettledEvents: SharedFlow<PayjoinSettledEvent> = _payjoinSettledEvents.asSharedFlow()
+
+    private val _payjoinReservationVersion = MutableStateFlow(0L)
+    val payjoinReservationVersion: StateFlow<Long> = _payjoinReservationVersion.asStateFlow()
+
+    val payjoinManager: PayjoinManager =
+        PayjoinManager(
+            bridge =
+                object : PayjoinWalletBridge {
+                    override fun filesDir(): File = appContext.filesDir
+
+                    override fun appContext(): Context = appContext
+
+                    override fun activeWalletId(): String? = secureStorage.getActiveWalletId()
+
+                    override fun isWalletUnlockedAndReady(walletId: String): Boolean =
+                        synchronized(loadedWalletStateLock) {
+                            wallet != null && loadedWalletId == walletId
+                        }
+
+                    override fun requiresSpendAuth(): Boolean =
+                        secureStorage.isSpendPinEnabled() || secureStorage.isBiometricSpendConfirmEnabled()
+
+                    override fun isPayjoinEnabled(): Boolean = secureStorage.isPayjoinEnabled()
+
+                    override fun useTorForPayjoin(): Boolean =
+                        secureStorage.isPayjoinTorEnabled() || isTorEnabled()
+
+                    override fun configuredDirectories(): List<String> = PayjoinDefaults.DEFAULT_DIRECTORIES
+
+                    override fun configuredOhttpRelays(): List<String> = PayjoinDefaults.DEFAULT_OHTTP_RELAYS
+
+                    override fun getOrCreatePayjoinDbKey(walletId: String): ByteArray =
+                        secureStorage.getOrCreatePayjoinDbKey(walletId)
+
+                    override fun isMyOutpoint(
+                        walletId: String,
+                        txid: String,
+                        vout: UInt,
+                    ): Boolean = !isOutpointNotOwnedByLoadedWallet(walletId, txid, vout)
+
+                    override fun isMyScript(
+                        walletId: String,
+                        scriptBytes: ByteArray,
+                    ): Boolean {
+                        val w = synchronized(loadedWalletStateLock) {
+                            if (loadedWalletId == walletId) wallet else null
+                        } ?: return false
+                        return runCatching { w.isMine(Script(scriptBytes)) }.getOrDefault(false)
+                    }
+
+                    override fun freshSubstituteScript(walletId: String): ByteArray? {
+                        val (w, isSingleKey) =
+                            synchronized(loadedWalletStateLock) {
+                                if (loadedWalletId == walletId) wallet to walletIsSingleKey else null to false
+                            }
+                        val currentWallet = w ?: return null
+                        if (isSingleKey) return null
+                        return runCatching {
+                            val info =
+                                synchronized(loadedWalletStateLock) {
+                                    val revealed = currentWallet.revealNextAddress(KeychainKind.INTERNAL)
+                                    persistLoadedWallet(currentWallet)
+                                    revealed
+                                }
+                            clearScriptHashCache()
+                            info.address.scriptPubkey().toBytes()
+                        }.getOrNull()
+                    }
+
+                    override fun listReceiverCandidateInputs(
+                        walletId: String,
+                        excludedOutpoints: Set<String>,
+                    ): List<org.payjoindevkit.InputPair> =
+                        buildPayjoinReceiverInputPairs(walletId, excludedOutpoints)
+
+                    override fun extractPsbtInputOutpoints(psbtBase64: String): Set<String> =
+                        runCatching {
+                            Psbt(psbtBase64)
+                                .extractTxUncheckedFeeRate()
+                                .input()
+                                .map { "${it.previousOutput.txid}:${it.previousOutput.vout}" }
+                                .toSet()
+                        }.getOrDefault(emptySet())
+
+                    override fun extractRawTxInputOutpoints(rawTxBytes: ByteArray): Set<String> =
+                        runCatching {
+                            Transaction(rawTxBytes)
+                                .input()
+                                .map { "${it.previousOutput.txid}:${it.previousOutput.vout}" }
+                                .toSet()
+                        }.getOrDefault(emptySet())
+
+                    override fun sumWalletOwnedOutputSats(
+                        walletId: String,
+                        rawTxBytes: ByteArray,
+                    ): Long {
+                        val w =
+                            synchronized(loadedWalletStateLock) {
+                                if (loadedWalletId == walletId) wallet else null
+                            } ?: return 0L
+                        return runCatching {
+                            Transaction(rawTxBytes)
+                                .output()
+                                .filter { out -> runCatching { w.isMine(out.scriptPubkey) }.getOrDefault(false) }
+                                .sumOf { it.value.toSat().toLong() }
+                        }.getOrDefault(0L)
+                    }
+
+                    override fun hasSilentPaymentInputs(
+                        walletId: String,
+                        psbtBase64: String,
+                    ): Boolean {
+                        val spOutpoints =
+                            secureStorage.getSilentPaymentUtxos(walletId)
+                                .map { it.outpoint.lowercase() }
+                                .toSet()
+                        if (spOutpoints.isEmpty()) return false
+                        return extractPsbtInputOutpoints(psbtBase64).any { it.lowercase() in spOutpoints }
+                    }
+
+                    override fun computePsbtFeeSats(psbtBase64: String): Long? =
+                        runCatching { Psbt(psbtBase64).fee().toLong() }.getOrNull()
+
+                    override fun computePsbtFeeAndWeight(psbtBase64: String): Pair<Long, Long>? =
+                        runCatching {
+                            val p = Psbt(psbtBase64)
+                            val fee = p.fee().toLong()
+                            val weight = p.extractTxUncheckedFeeRate().weight().toLong()
+                            fee to weight
+                        }.getOrNull()
+
+                    override fun signReceiverProposalPsbt(
+                        walletId: String,
+                        psbtBase64: String,
+                        contributedOutpoints: Set<String>,
+                    ): String = signPayjoinReceiverProposal(walletId, psbtBase64, contributedOutpoints)
+
+                    override suspend fun signAndBroadcastSenderProposal(
+                        walletId: String,
+                        originalSignedPsbtBase64: String,
+                        proposalPsbtBase64: String,
+                        recipientAddress: String,
+                        recipientAmountSats: ULong,
+                        disableOutputSubstitution: Boolean,
+                        originalFeeSats: Long,
+                        feeRateSatPerVb: Double,
+                        label: String?,
+                    ): PayjoinSenderBroadcastResult =
+                        signAndBroadcastPayjoinSenderProposal(
+                            walletId = walletId,
+                            originalSignedPsbtBase64 = originalSignedPsbtBase64,
+                            proposalPsbtBase64 = proposalPsbtBase64,
+                            recipientAddress = recipientAddress,
+                            recipientAmountSats = recipientAmountSats,
+                            disableOutputSubstitution = disableOutputSubstitution,
+                            originalFeeSats = originalFeeSats,
+                            feeRateSatPerVb = feeRateSatPerVb,
+                            label = label,
+                        )
+
+                    override suspend fun broadcastFallbackTxBytes(
+                        walletId: String,
+                        rawTxBytes: ByteArray,
+                        label: String?,
+                    ): String = broadcastPayjoinFallbackBytes(walletId, rawTxBytes, label)
+
+                    override fun markTransactionAsPayjoin(
+                        walletId: String,
+                        txid: String,
+                    ) {
+                        secureStorage.saveTransactionSource(walletId, txid, BitcoinTxSource.PAYJOIN)
+                    }
+
+                    override fun saveTransactionLabel(
+                        walletId: String,
+                        txid: String,
+                        label: String,
+                    ) {
+                        if (label.isNotBlank()) {
+                            saveBitcoinTransactionLabelIndexed(walletId, txid, label)
+                        }
+                    }
+
+                    override fun onReservedOutpointsChanged() {
+                        invalidatePreparedSendCache()
+                        _payjoinReservationVersion.value = _payjoinReservationVersion.value + 1L
+                    }
+
+                    override fun onPayjoinSettled(
+                        walletId: String,
+                        sessionId: String,
+                        txid: String,
+                        role: PayjoinRole,
+                        usedFallback: Boolean,
+                        recipientAddress: String,
+                        amountSats: ULong,
+                        senderFeeSats: Long,
+                        totalTxFeeSats: Long?,
+                        label: String?,
+                    ) {
+                        _payjoinSettledEvents.tryEmit(
+                            PayjoinSettledEvent(
+                                walletId = walletId,
+                                sessionId = sessionId,
+                                txid = txid,
+                                role = role,
+                                usedFallback = usedFallback,
+                                recipientAddress = recipientAddress,
+                                amountSats = amountSats,
+                                senderFeeSats = senderFeeSats,
+                                totalTxFeeSats = totalTxFeeSats,
+                                label = label,
+                            ),
+                        )
+                    }
+                },
+        )
 
     init {
         if (!cleanupSweepTempDatabases() && BuildConfig.DEBUG) {
@@ -683,9 +981,9 @@ class WalletRepository(context: Context) {
      */
     private fun walletDbExistsOnDisk(walletId: String): Boolean {
         val base = File(getWalletDbPath(walletId))
-        if (base.exists() && base.length() > 0L) return true
         val wal = File("${base.path}-wal")
-        return wal.exists() && wal.length() > 0L
+        return (base.exists() && base.length() > 0L) ||
+            (wal.exists() && wal.length() > 0L)
     }
 
     /**
@@ -720,7 +1018,7 @@ class WalletRepository(context: Context) {
     /**
      * Best-effort Spark SDK data removal (session DB + exit-state backup).
      * SecureStorage Spark keys are already purged by [SecureStorage.deleteWallet]
-     * above; the SDK owns no keys outside its filesDir trees. Never throws —
+     * above; the SDK owns no keys outside its filesDir trees. Never throws -
      * wallet deletion must not fail on a locked/stale SDK dir.
      */
     private fun deleteSparkWalletData(walletId: String) {
@@ -823,7 +1121,7 @@ class WalletRepository(context: Context) {
         spPendingRetryJob?.cancel()
         spPendingRetryJob = null
         silentPaymentKeys = null
-        walletTransactionCache = ConcurrentHashMap()
+        resetWalletTransactionCache()
         silentPaymentPrevTxCache.clear()
         invalidateDustOutpointCache()
         peekAddressStringCache.clear()
@@ -831,6 +1129,7 @@ class WalletRepository(context: Context) {
         lastSubscribedScriptHashFingerprint = null
         incrementalReconcileCounter = 0
         lastIncrementalReconcileAtMs = 0L
+        payjoinManager.onWalletLockedOrChanged()
     }
 
     suspend fun unloadWalletFromMemoryForLock() {
@@ -887,7 +1186,7 @@ class WalletRepository(context: Context) {
         if (previousPersister !== persister) {
             runCatching { previousPersister?.close() }
         }
-        walletTransactionCache = ConcurrentHashMap()
+        resetWalletTransactionCache()
         silentPaymentPrevTxCache.clear()
         invalidateDustOutpointCache()
         peekAddressStringCache.clear()
@@ -947,7 +1246,7 @@ class WalletRepository(context: Context) {
             synchronized(loadedWalletStateLock) {
                 if (walletPersister !== persister || loadedWalletId != reloadWalletId) return false
                 wallet = reloaded
-                walletTransactionCache = ConcurrentHashMap()
+                resetWalletTransactionCache()
                 invalidateDustOutpointCache()
             }
             true
@@ -974,7 +1273,7 @@ class WalletRepository(context: Context) {
                     walletExternalDescriptor = fallbackExternal
                     walletInternalDescriptor = fallbackInternal
                     walletIsSingleKey = false
-                    walletTransactionCache = ConcurrentHashMap()
+                    resetWalletTransactionCache()
                     invalidateDustOutpointCache()
                 }
                 if (BuildConfig.DEBUG) {
@@ -985,7 +1284,7 @@ class WalletRepository(context: Context) {
                 }
                 return true
             }
-            if (BuildConfig.DEBUG) Log.w(TAG, "Wallet reload from database failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Wallet reload from database failed - ${e.message}")
             false
         }
     }
@@ -1044,7 +1343,7 @@ class WalletRepository(context: Context) {
             if (BuildConfig.DEBUG) {
                 Log.w(
                     TAG,
-                    "Watch-only descriptor fallback load failed: ${fallbackError.message}",
+                    "Watch-only descriptor fallback load failed - ${fallbackError.message}",
                 )
             }
             null
@@ -1074,41 +1373,63 @@ class WalletRepository(context: Context) {
     @Volatile private var silentPaymentsSupported: Boolean? = null
     private var subscribedSilentPaymentScanKeyHex: String? = null
     private var subscribedSilentPaymentSpendKeyHex: String? = null
+    private var subscribedSilentPaymentLabelSignature: String = ""
+    // label -> labeled spend public key, precomputed with the receiver keys.
+    private var silentPaymentLabelScan: Map<Int, ByteArray> = emptyMap()
+    private var silentPaymentLabelsSupported: Boolean = true
     private var spSubscribedProxy: CachingElectrumProxy? = null
     private var spSubscribedAtMs: Long = 0L
     private var spScanProgress: Double = 0.0
     private var spLastPushMs: Long = 0L
     // Serializes every read-modify-write of the stored SP UTXO list. Push
     // handling, refresh, and local spends all run on IO threads and each does
-    // slow network I/O mid-sequence — without this, concurrent saves silently
+    // slow network I/O mid-sequence - without this, concurrent saves silently
     // drop freshly discovered receives.
     private val spUtxoMutex = Mutex()
-    private val silentPaymentBlockTimes = java.util.concurrent.ConcurrentHashMap<Int, Long>()
+    private val silentPaymentBlockTimes = ConcurrentHashMap<Int, Long>()
     // Prev-tx lookup is needed every time an SP UTXO is offered to TxBuilder, and
     // a max-send estimate may build dozens of PSBTs. Cache the (immutable)
     // transaction per txid so fee estimation does not re-hit Electrum over Tor.
     private val silentPaymentPrevTxCache = Collections.synchronizedMap(HashMap<String, Transaction?>())
     private val coinControlOutpoints = ThreadLocal<Set<String>?>()
+    private val excludeSilentPaymentUtxosInBuild = ThreadLocal<Boolean>()
     private var electrumClient: ElectrumClient? = null
     @Volatile
     private var walletTransactionCache: ConcurrentHashMap<String, CachedWalletTransaction> = ConcurrentHashMap()
+    // Cache refreshes are built off to the side so readers never see a partially
+    // filled map, but two refreshes can overlap - a push-triggered sync finishing
+    // while the broadcast path inserts a tx. Only the newest build may be
+    // published: an older snapshot landing last used to wipe the just-broadcast tx
+    // from every later rebuild (the row vanished until the next refresh).
+    private val walletTransactionCacheLock = Any()
+    private var walletTransactionCacheGeneration = 0L
+    private var walletTransactionCachePublishedGeneration = 0L
     // Cache of (keychain, index) -> bech32 address string for the active wallet. Peek derivation
     // is deterministic but each call crosses a JNI boundary and is expensive on large wallets
     // (thousands of revealed addresses). Cleared on wallet unload/replace.
-    private val peekAddressStringCache = java.util.concurrent.ConcurrentHashMap<Pair<KeychainKind, UInt>, String>()
-    private val scriptHashByKeychainIndex = java.util.concurrent.ConcurrentHashMap<Pair<KeychainKind, UInt>, String>()
+    private val peekAddressStringCache = ConcurrentHashMap<Pair<KeychainKind, UInt>, String>()
+    private val scriptHashByKeychainIndex = ConcurrentHashMap<Pair<KeychainKind, UInt>, String>()
     @Volatile
     private var lastSubscribedScriptHashFingerprint: String? = null
     private var incrementalReconcileCounter = 0
     private var lastIncrementalReconcileAtMs = 0L
 
-    // Protocol-aware caching proxy — terminates SSL, intercepts blockchain.transaction.get
+    // Protocol-aware caching proxy - terminates SSL, intercepts blockchain.transaction.get
     // to serve from persistent cache, and consolidates all Electrum connections (BDK traffic,
     // script hash subscriptions, verbose tx queries) through a single upstream socket.
     private var cachingProxy: CachingElectrumProxy? = null
+    // Transport of an attempt that is still probing/subscribing under [connectionMutex].
+    // Published before the first RPC so abortActiveElectrumConnection() can close it and
+    // unblock a cancelled attempt that is stuck inside a native Electrum call.
+    @Volatile
+    private var pendingConnectProxy: CachingElectrumProxy? = null
+    // Raw socket of an in-flight certificate probe, closed by abortActiveElectrumConnection()
+    // so a cancelled attempt does not sit in a 30s Tor SOCKS/TLS handshake.
+    @Volatile
+    private var pendingProbeSocket: java.net.Socket? = null
     private val connectionMutex = Mutex()
 
-    // Wallet-load mutex — serializes load/switch/unload so the wallet, persister, and
+    // Wallet-load mutex - serializes load/switch/unload so the wallet, persister, and
     // descriptor fields can never be crossed between two wallets by concurrent loads
     // (e.g. post-unlock bootstrap racing a duress-mode wallet switch).
     private val walletLoadMutex = Mutex()
@@ -1132,7 +1453,7 @@ class WalletRepository(context: Context) {
     // Used to skip sync when no new block has arrived AND no script hash changes.
     private var lastKnownBlockHeight: ULong? = null
 
-    // Real-time notification collector — listens for server push notifications
+    // Real-time notification collector - listens for server push notifications
     // (script hash changes, new blocks) and triggers targeted sync.
     private var notificationCollectorJob: Job? = null
     private var notificationDebounceJob: Job? = null
@@ -1189,7 +1510,7 @@ class WalletRepository(context: Context) {
             }
         } catch (e: Exception) {
             // If pop fails, assume we should sync (conservative)
-            if (BuildConfig.DEBUG) Log.w(TAG, "blockHeadersPop failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "blockHeadersPop failed - ${e.message}")
             return true
         }
         return newBlock
@@ -1286,6 +1607,7 @@ class WalletRepository(context: Context) {
                         it.connect(java.net.InetSocketAddress(host, port), 15_000)
                     }
                 }
+            pendingProbeSocket = rawSocket
 
             // This triggers TofuTrustManager.checkServerTrusted() which throws
             // CertificateFirstUseException or CertificateMismatchException
@@ -1297,8 +1619,9 @@ class WalletRepository(context: Context) {
             // Return the verified socket for reuse by the bridge
             return sslSocket
         } finally {
+            if (pendingProbeSocket === rawSocket) pendingProbeSocket = null
             if (!success) {
-                // Only close on failure/exception — on success the caller owns the socket
+                // Only close on failure/exception - on success the caller owns the socket
                 try {
                     sslSocket?.close()
                 } catch (_: Exception) {
@@ -1332,11 +1655,11 @@ class WalletRepository(context: Context) {
 
     /**
      * Exclude frozen UTXOs from automatic coin selection. Frozen status is an
-     * app-level do-not-spend flag — without this filter, default coin selection
+     * app-level do-not-spend flag - without this filter, default coin selection
      * would silently spend frozen coins on any ordinary send.
      *
      * Suspected dust ([DustPolicy]) is excluded the same way while the
-     * "exclude dust" setting is on. Flagged dust is NOT frozen — the user can
+     * "exclude dust" setting is on. Flagged dust is NOT frozen - the user can
      * still pick it manually (with a UI warning) or unflag it by raising the
      * threshold. Manual coin-control selection bypasses only the dust part of
      * this filter via the explicit-selection paths below, never the frozen part.
@@ -1344,8 +1667,24 @@ class WalletRepository(context: Context) {
     private fun TxBuilder.applyFrozenUtxoFilter(): TxBuilder {
         val frozenOutpoints = frozenOutpointsForActiveWallet()
         val dustOutpoints = dustOutpointsForActiveWallet()
-        val unspendable = frozenOutpoints + dustOutpoints.filter { it !in frozenOutpoints }
-        return if (unspendable.isEmpty()) this else unspendable(unspendable)
+        val payjoinReserved = payjoinReservedOutpointsForActiveWallet()
+        val combined = LinkedHashSet<OutPoint>(frozenOutpoints.size + dustOutpoints.size + payjoinReserved.size)
+        combined.addAll(frozenOutpoints)
+        combined.addAll(dustOutpoints)
+        combined.addAll(payjoinReserved)
+        return if (combined.isEmpty()) this else unspendable(combined.toList())
+    }
+
+    private fun payjoinReservedOutpointsForActiveWallet(): List<OutPoint> {
+        val walletId = secureStorage.getActiveWalletId() ?: return emptyList()
+        val reserved = payjoinManager.reservedOutpointsForWallet(walletId)
+        if (reserved.isEmpty()) return emptyList()
+        return reserved.mapNotNull { ref ->
+            val txid = ref.substringBefore(':', "")
+            val vout = ref.substringAfter(':', "").toUIntOrNull() ?: return@mapNotNull null
+            if (txid.isBlank()) return@mapNotNull null
+            runCatching { OutPoint(Txid.fromString(txid), vout) }.getOrNull()
+        }
     }
 
     private fun frozenOutpointsForActiveWallet(): List<OutPoint> {
@@ -1374,7 +1713,7 @@ class WalletRepository(context: Context) {
 
     /**
      * Last fee rate handed to [getAllUtxos] for dust flagging. Null until the
-     * first refresh with estimates (or when the fee source is off) — the
+     * first refresh with estimates (or when the fee source is off) - the
      * policy then falls back to its conservative static rate.
      */
     @Volatile
@@ -1413,6 +1752,7 @@ class WalletRepository(context: Context) {
         isChange: Boolean,
         feeRateSatPerVb: Double?,
         maxDustSats: Long,
+        inputVSizeVbOverride: Double? = null,
     ): Boolean {
         val scriptType =
             runCatching { DustPolicy.classifyScript(scriptBytes) }
@@ -1423,17 +1763,18 @@ class WalletRepository(context: Context) {
             isChange = isChange,
             feeRateSatPerVb = feeRateSatPerVb,
             maxDustSats = maxDustSats,
+            inputVSizeVbOverride = inputVSizeVbOverride,
         )
     }
 
     /**
      * Suspected-dust outpoints for automatic-selection exclusion. Empty when
-     * the "exclude dust" setting is off. Frozen coins are included here too —
-     * callers union with the frozen set; manual `addUtxo` selection is never
-     * affected because BDK `unspendable` does not evict explicitly added inputs.
+     * dust protection is off. Frozen coins are included here too - callers
+     * union with the frozen set; manual `addUtxo` selection is never affected
+     * because BDK `unspendable` does not evict explicitly added inputs.
      */
     private fun dustOutpointsForActiveWallet(): List<OutPoint> {
-        if (!secureStorage.getDustExcludeFromAutoSelect()) return emptyList()
+        if (!secureStorage.getDustProtectionEnabled()) return emptyList()
         val currentWallet = wallet ?: return emptyList()
         val walletId = secureStorage.getActiveWalletId() ?: return emptyList()
         val maxDustSats = secureStorage.getDustMaxSats()
@@ -1509,28 +1850,29 @@ class WalletRepository(context: Context) {
      * Compute ceiled vsize (ceil(weight/4)) of a signed tx from a PSBT.
      * Returns integer vsize matching Bitcoin Core / mempool.space convention.
      *
-     * Hot wallets: signs + finalizes the PSBT (dry-run only, never broadcast)
+     * Hot wallets - signs + finalizes the PSBT (dry-run only, never broadcast)
      * so real witness data is present, then measures the exact weight.
      *
-     * Watch-only wallets: sign() is a no-op and finalize() fails, so we
+     * Watch-only wallets - sign() is a no-op and finalize() fails, so we
      * estimate the signed weight from:
-     *   Overhead: nVersion(4) + inCount(1) + outCount(1) + nLockTime(4) = 10 vB
+     *   Overhead - nVersion(4) + inCount(1) + outCount(1) + nLockTime(4) = 10 vB
      *            + segwit marker & flag (0.5 vB) for segwit/taproot = 10.5 vB
-     *   Inputs (determined by wallet's address type — all inputs are ours):
-     *     P2PKH:  outpoint(36) + scriptSigLen(1) + scriptSig(107) + nSeq(4) = 148 vB
-     *     P2WPKH: 41 non-witness + 108 witness = 272 WU = 68 vB
-     *     P2TR:   41 non-witness + 66 witness  = 230 WU = 57.5 vB
-     *   Outputs (determined by each output's actual scriptPubKey — handles mixed types):
+     *   Inputs (determined by wallet's address type - all inputs are ours):
+     *     P2PKH -  outpoint(36) + scriptSigLen(1) + scriptSig(107) + nSeq(4) = 148 vB
+     *     P2WPKH - 41 non-witness + 108 witness = 272 WU = 68 vB
+     *     P2TR -   41 non-witness + 66 witness  = 230 WU = 57.5 vB
+     *     P2TR multisig - Tapscript input, see TaprootMultisigPolicy.inputWeightWU
+     *   Outputs (determined by each output's actual scriptPubKey - handles mixed types):
      *     nValue(8) + scriptLen(1) + scriptPubKey(N) = (9+N) vB per output
      *     P2PKH(N=25)=34 vB, P2WPKH(N=22)=31 vB, P2TR(N=34)=43 vB
-     *   Reference: bitcoinops.org/en/tools/calc-size/
+     *   Reference - bitcoinops.org/en/tools/calc-size/
      */
     private fun estimateSignedVBytes(
         psbt: Psbt,
         wallet: Wallet,
         unsignedTx: Transaction,
     ): Double {
-        // Try signing — wallet.sign() both signs AND finalizes each input,
+        // Try signing - wallet.sign() both signs AND finalizes each input,
         // so we can extract the signed tx directly without calling finalize().
         try {
             val isSigned = wallet.sign(psbt)
@@ -1541,7 +1883,7 @@ class WalletRepository(context: Context) {
                 val weight = signedTx.weight()
                 return kotlin.math.ceil(weight.toDouble() / 4.0)
             }
-            // Partially signed — try explicit finalize as backup
+            // Partially signed - try explicit finalize as backup
             try {
                 val finalizeResult = spPsbt.finalize()
                 if (finalizeResult.couldFinalize) {
@@ -1553,10 +1895,10 @@ class WalletRepository(context: Context) {
                 // fall through
             }
         } catch (_: Exception) {
-            // sign failed — fall through to estimation
+            // sign failed - fall through to estimation
         }
 
-        // Watch-only or finalization failed: estimate from reference sizes.
+        // Watch-only or finalization failed - estimate from reference sizes.
         // Descriptor.maxWeightToSatisfy() is only the satisfaction delta, not the
         // full serialized input weight, so derive the supported address type and
         // use the complete Optech reference weights instead.
@@ -1572,7 +1914,9 @@ class WalletRepository(context: Context) {
             } catch (_: Exception) {
                 null
             } ?: AddressType.SEGWIT
-        val inputWU = BitcoinUtils.inputWeightWU(walletAddrType)
+        // Tapscript inputs are far heavier than a key-path Taproot spend, so a
+        // P2TR multisig needs its own weight rather than the 57.5 vB default.
+        val inputWU = taprootMultisigInputWeightOrNull() ?: BitcoinUtils.inputWeightWU(walletAddrType)
         val hasWitness = walletAddrType != AddressType.LEGACY
 
         val numInputs = unsignedTx.input().size
@@ -1587,22 +1931,39 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Result of the two-pass fee correction: the exact fee AND the ceiled vsize
-     * from signing the pass-1 PSBT. The vsize here is the authoritative value —
+     * Tapscript input weight for the active wallet, or null when it is not a
+     * Taproot multisig. Metadata is the fallback, so a missing/!parseable
+     * descriptor still prices the Script-path spend instead of the key-path one.
+     */
+    private fun taprootMultisigInputWeightOrNull(): Long? {
+        val walletId = secureStorage.getActiveWalletId() ?: return null
+        val metadata = secureStorage.getWalletMetadata(walletId) ?: return null
+        if (metadata.policyType != WalletPolicyType.MULTISIG) return null
+        if (metadata.multisigScriptType != MultisigScriptType.P2TR) return null
+        val config = secureStorage.getMultisigWalletConfig(walletId)
+        return TaprootMultisigPolicy.inputWeightWU(
+            threshold = config?.threshold ?: metadata.multisigThreshold ?: 1,
+            totalCosigners = config?.totalCosigners ?: metadata.multisigTotalCosigners ?: 1,
+        )
+    }
+
+    /**
+     * Result of the two-pass fee correction - the exact fee AND the ceiled vsize
+     * from signing the pass-1 PSBT. The vsize here is the authoritative value -
      * callers should use it for display rather than re-signing pass-2 (which would
      * produce a different DSPACE signature and potentially differ by ±1 WU).
      */
     private data class ExactFeeResult(val feeSats: ULong, val vsize: Double)
 
     /**
-     * Two-pass fee correction: sign the pass-1 PSBT to measure ceiled vsize
+     * Two-pass fee correction - sign the pass-1 PSBT to measure ceiled vsize
      * (matching Bitcoin Core / mempool.space), then compute exact fee =
      * round(targetRate * ceiledVsize).
      *
      * Returns null if the PSBT can't be signed (watch-only wallet).
      */
     /**
-     * Two-pass fee correction: sign the pass-1 PSBT to measure ceiled vsize,
+     * Two-pass fee correction - sign the pass-1 PSBT to measure ceiled vsize,
      * then delegates arithmetic to [BitcoinUtils.computeExactFeeSats].
      */
     private fun computeExactFee(
@@ -1617,7 +1978,7 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Result of [signWithFeeCorrection]: the broadcast-ready [Transaction]
+     * Result of [signWithFeeCorrection] - the broadcast-ready [Transaction]
      * whose effective fee rate matches the target as closely as possible.
      */
     private data class SignedTxResult(
@@ -1632,7 +1993,7 @@ class WalletRepository(context: Context) {
      * `extractTxWithFeeRateLimit`). Re-extracts the winning candidate at up to
      * 10x the intended package fee so a fee-estimation bug refuses the send
      * instead of overpaying; legit fees (including CPFP offsets and RBF bumps)
-     * sit far below the cap. Throws on violation — callers broadcast inside
+     * sit far below the cap. Throws on violation - callers broadcast inside
      * try blocks that already map failures to [WalletResult.Error].
      */
     private fun extractForBroadcast(
@@ -1708,9 +2069,9 @@ class WalletRepository(context: Context) {
         spWalletId: String? = null,
     ): SignedTxResult {
         // spWalletId pins silent-payment signing/records to the send flow's
-        // wallet. Null reads the current wallet: only for flows that cannot
+        // wallet. Null reads the current wallet - only for flows that cannot
         // involve silent inputs (or dry-runs that never broadcast).
-        // Package-aware fee target: rate * vsize + offset (offset accounts for a
+        // Package-aware fee target - rate * vsize + offset (offset accounts for a
         // CPFP parent's fee/vsize). Floored at ~1 sat/vB relay minimum.
         fun targetFeeFor(vsize: Double): ULong? {
             val base = BitcoinUtils.computeExactFeeSats(targetSatPerVb, vsize) ?: return null
@@ -1739,7 +2100,7 @@ class WalletRepository(context: Context) {
             return pool.minByOrNull(::packageError) ?: pool.last()
         }
 
-        // --- attempt 1: sign the initial PSBT ---
+        // --- attempt 1 - sign the initial PSBT ---
         wallet.sign(initialPsbt)
         val spSigned = signSilentPaymentInputs(initialPsbt, spWalletId)
         val tx = spSigned.extractTx()
@@ -1753,7 +2114,7 @@ class WalletRepository(context: Context) {
             return candidate1
         }
 
-        // --- attempt 2: rebuild with corrected fee, re-sign ---
+        // --- attempt 2 - rebuild with corrected fee, re-sign ---
         val correctedPsbt = try {
             rebuildWithFee(targetFee)
         } catch (_: Exception) {
@@ -1761,7 +2122,7 @@ class WalletRepository(context: Context) {
         }
         if (correctedPsbt == null) {
             // Prefer the higher absolute fee among signed candidates when package-aware
-            // correction failed — never lock in under-package pass-1 if we can avoid it.
+            // correction failed - never lock in under-package pass-1 if we can avoid it.
             return candidate1
         }
 
@@ -1779,7 +2140,7 @@ class WalletRepository(context: Context) {
             return candidate2
         }
 
-        // --- attempt 3: one more rebuild to try to converge ---
+        // --- attempt 3 - one more rebuild to try to converge ---
         val correctedPsbt3 = try {
             rebuildWithFee(targetFee2)
         } catch (_: Exception) {
@@ -1800,14 +2161,14 @@ class WalletRepository(context: Context) {
                     return candidate3
                 }
 
-                // Still oscillating — pick the closest to the package fee target
+                // Still oscillating - pick the closest to the package fee target
                 return bestCandidate(listOf(candidate1, candidate2, candidate3))
             } catch (_: Exception) {
                 // Fall through to pick best of first two
             }
         }
 
-        // Oscillation between attempt 1 and 2 — pick closer to package fee target
+        // Oscillation between attempt 1 and 2 - pick closer to package fee target
         return bestCandidate(listOf(candidate1, candidate2))
     }
 
@@ -1819,9 +2180,6 @@ class WalletRepository(context: Context) {
     /**
      * Check if any wallet has been initialized
      */
-    fun isWalletInitialized(): Boolean {
-        return secureStorage.getWalletIds().isNotEmpty()
-    }
 
     /**
      * Get the active wallet ID
@@ -1863,11 +2221,11 @@ class WalletRepository(context: Context) {
 
     /**
      * Get the key material (mnemonic and/or extended public key) for a wallet
-     * For full wallets: returns both mnemonic and derived xpub
-     * For watch-only wallets: returns only xpub
-     * For WIF wallets: returns the private key
-     * For xprv/zprv imports: returns extended private key (and derived xpub when possible)
-     * For watch address wallets: returns the watched address
+     * For full wallets - returns both mnemonic and derived xpub
+     * For watch-only wallets - returns only xpub
+     * For WIF wallets - returns the private key
+     * For xprv/zprv imports - returns extended private key (and derived xpub when possible)
+     * For watch address wallets - returns the watched address
      */
     fun getKeyMaterial(walletId: String): WalletKeyMaterial? {
         val duressWalletId = secureStorage.getDuressWalletId()
@@ -1909,7 +2267,7 @@ class WalletRepository(context: Context) {
             )
         }
 
-        // Extended key: public (watch-only) or private (xprv/zprv import)
+        // Extended key - public (watch-only) or private (xprv/zprv import)
         val extendedKey = secureStorage.getExtendedKey(walletId)
         if (extendedKey != null) {
             if (isExtendedPrivateKeyInput(extendedKey)) {
@@ -1965,6 +2323,94 @@ class WalletRepository(context: Context) {
         return null
     }
 
+    /** True when [walletId] can contribute a BIP48 key to a new quorum (BIP39 seed on this device). */
+    fun canSignMultisigCosigner(walletId: String): Boolean {
+        val wallet = secureStorage.getWalletMetadata(walletId) ?: return false
+        return wallet.walletKind == WalletKind.BITCOIN &&
+            wallet.policyType == WalletPolicyType.SINGLE_SIG &&
+            !wallet.isWatchOnly &&
+            wallet.seedFormat == SeedFormat.BIP39 &&
+            wallet.derivationPath != "single" &&
+            secureStorage.hasMnemonic(walletId)
+    }
+
+    /**
+     * Derive the BIP48 account key a seed wallet would contribute to a new
+     * multisig quorum. Returns account-level fingerprint/path/xpub plus the
+     * xprv used to build the wallet's local signer descriptor. [customPath]
+     * (a plain origin path such as `48'/0'/5'/2'`) overrides the script-type
+     * default, so a wallet can reproduce a cosigner from a pasted config that
+     * uses a non-default account. The seed itself never leaves the repository.
+     * Persona-filtered so a duress session cannot pull key material from the
+     * real wallet set.
+     */
+    fun deriveMultisigCosignerKey(
+        walletId: String,
+        scriptType: MultisigScriptType,
+        account: Int = 0,
+        customPath: String? = null,
+    ): WalletResult<MultisigWizardSupport.CosignerKey> {
+        val duressWalletId = secureStorage.getDuressWalletId()
+        val inDuress = duressWalletId != null && secureStorage.getActiveWalletId() == duressWalletId
+        if (inDuress && walletId != duressWalletId) {
+            return WalletResult.Error(localizedString(R.string.multisig_error_wallet_unavailable))
+        }
+        if (!inDuress && duressWalletId != null && walletId == duressWalletId) {
+            return WalletResult.Error(localizedString(R.string.multisig_error_wallet_unavailable))
+        }
+        val storedWallet =
+            secureStorage.getWalletMetadata(walletId)
+                ?: return WalletResult.Error(localizedString(R.string.multisig_error_wallet_unavailable))
+        val eligible =
+            storedWallet.walletKind == WalletKind.BITCOIN &&
+                storedWallet.policyType == WalletPolicyType.SINGLE_SIG &&
+                !storedWallet.isWatchOnly &&
+                storedWallet.seedFormat == SeedFormat.BIP39 &&
+                storedWallet.derivationPath != "single"
+        if (!eligible) {
+            return WalletResult.Error(localizedString(R.string.multisig_error_wallet_ineligible))
+        }
+        val mnemonic =
+            secureStorage.getMnemonic(walletId)
+                ?: return WalletResult.Error(localizedString(R.string.multisig_error_no_seed))
+        val key =
+            MultisigWizardSupport.keyFromMnemonic(
+                mnemonic = mnemonic,
+                passphrase = secureStorage.getPassphrase(walletId),
+                scriptType = scriptType,
+                account = account,
+                customPath = customPath,
+            ) ?: return WalletResult.Error(localizedString(R.string.multisig_error_derive_failed))
+        return WalletResult.Success(key)
+    }
+
+    /** A private key resolved for message signing, with its address type. */
+    private data class MessageSigningKey(
+        val privateKey: ByteArray,
+        val addressType: AddressType,
+        val compressed: Boolean,
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is MessageSigningKey) return false
+            return privateKey.contentEquals(other.privateKey) &&
+                addressType == other.addressType &&
+                compressed == other.compressed
+        }
+
+        override fun hashCode(): Int {
+            var result = privateKey.contentHashCode()
+            result = 31 * result + addressType.hashCode()
+            result = 31 * result + compressed.hashCode()
+            return result
+        }
+    }
+
+    /**
+     * BIP322 message signer. Supports P2PKH, P2WPKH, P2SH-P2WPKH and P2TR key
+     * path for single-sig wallets (seed, xprv or WIF material). Pre-BIP322
+     * signatures are verification-only ([github.aeonbtc.ibiswallet.util.LegacyMessageVerifier]).
+     */
     fun signMessage(
         walletId: String,
         address: String,
@@ -1973,42 +2419,84 @@ class WalletRepository(context: Context) {
         val cleanAddress = address.trim()
         if (cleanAddress.isBlank()) return WalletResult.Error("Enter an address")
         if (message.isBlank()) return WalletResult.Error("Enter a message")
+        val key =
+            when (val resolved = resolveMessageSigningKey(walletId, cleanAddress)) {
+                is WalletResult.Error -> return resolved
+                is WalletResult.Success -> resolved.data
+            }
+        return runCatching {
+            WalletResult.Success(
+                Bip322MessageSigner.sign(
+                    privateKeyBytes = key.privateKey,
+                    addressType = key.addressType,
+                    address = cleanAddress,
+                    message = message,
+                    compressed = key.compressed,
+                ),
+            )
+        }.getOrElse { WalletResult.Error("Signing failed", it) }
+    }
 
+    /**
+     * Find the private key controlling [address] in [walletId]. Scans both
+     * keychains up to the configured gap plus the reveal lookahead, using the
+     * BIP322 address derivation so Taproot and nested SegWit are covered.
+     */
+    private fun resolveMessageSigningKey(
+        walletId: String,
+        address: String,
+    ): WalletResult<MessageSigningKey> {
         val storedWallet = secureStorage.getWalletMetadata(walletId)
             ?: return WalletResult.Error("Wallet not found")
         if (storedWallet.policyType != WalletPolicyType.SINGLE_SIG) {
             return WalletResult.Error("Message signing is only available for single-sig wallets")
         }
-
-        val addressType = BitcoinUtils.detectAddressType(cleanAddress)
+        val addressType = BitcoinUtils.detectAddressType(address)
             ?: return WalletResult.Error("Unsupported address")
-        if (addressType == AddressType.TAPROOT) {
-            return WalletResult.Error("BIP137 does not support Taproot addresses")
-        }
 
         val wif = secureStorage.getPrivateKey(walletId)
         if (wif != null) {
-            return signWifMessage(wif, cleanAddress, addressType, message)
+            return try {
+                val decoded = WifKey.decode(wif)
+                val derived =
+                    Bip322MessageSigner.addressForPrivateKey(
+                        decoded.privateKeyBytes,
+                        addressType,
+                        decoded.compressed,
+                    )
+                if (derived == address) {
+                    WalletResult.Success(
+                        MessageSigningKey(decoded.privateKeyBytes, addressType, decoded.compressed),
+                    )
+                } else {
+                    WalletResult.Error("Address not found in this wallet")
+                }
+            } catch (e: Exception) {
+                WalletResult.Error("Invalid private key", e)
+            }
         }
 
         if (storedWallet.isWatchOnly) {
             return WalletResult.Error("This wallet is watch-only")
-        }
-        if (storedWallet.addressType == AddressType.TAPROOT) {
-            return WalletResult.Error("BIP137 does not support Taproot wallets")
         }
         if (storedWallet.addressType != addressType) {
             return WalletResult.Error("Address type does not match this wallet")
         }
 
         val mnemonic = secureStorage.getMnemonic(walletId)
-            ?: return WalletResult.Error("No signing key available")
-        val passphrase = secureStorage.getPassphrase(walletId)
-        val seed = when (storedWallet.seedFormat) {
-            SeedFormat.BIP39 -> bip39SeedCanonical(mnemonic, passphrase)
-            SeedFormat.ELECTRUM_STANDARD, SeedFormat.ELECTRUM_SEGWIT ->
-                ElectrumSeedUtil.mnemonicToSeed(mnemonic, passphrase)
+        val extendedKey = secureStorage.getExtendedKey(walletId)
+        if (mnemonic == null && extendedKey == null) {
+            return WalletResult.Error("No signing key available")
         }
+        val passphrase = secureStorage.getPassphrase(walletId)
+        val seed =
+            mnemonic?.let {
+                when (storedWallet.seedFormat) {
+                    SeedFormat.BIP39 -> bip39SeedCanonical(it, passphrase)
+                    SeedFormat.ELECTRUM_STANDARD, SeedFormat.ELECTRUM_SEGWIT ->
+                        ElectrumSeedUtil.mnemonicToSeed(it, passphrase)
+                }
+            }
 
         val activeWalletLoaded = secureStorage.getActiveWalletId() == walletId
         val currentWallet = if (activeWalletLoaded) wallet else null
@@ -2020,17 +2508,38 @@ class WalletRepository(context: Context) {
             KeychainKind.INTERNAL to internalLimit,
         ).forEach { (keychain, limit) ->
             for (index in 0..limit) {
-                val path = messageSigningPath(storedWallet, keychain, index)
-                val privateKey = ElectrumSeedUtil.derivePrivateKey(seed, path)
-                val derivedAddress = Bip137MessageSigner.addressForPrivateKey(privateKey, addressType)
-                if (derivedAddress == cleanAddress) {
-                    return WalletResult.Success(Bip137MessageSigner.sign(privateKey, addressType, message))
+                val privateKey =
+                    if (seed != null) {
+                        ElectrumSeedUtil.derivePrivateKey(seed, messageSigningPath(storedWallet, keychain, index))
+                    } else {
+                        deriveMessageSigningKeyFromExtendedKey(extendedKey!!, keychain, index) ?: continue
+                    }
+                if (privateKey.size != 32) continue
+                val derivedAddress = Bip322MessageSigner.addressForPrivateKey(privateKey, addressType)
+                if (derivedAddress == address) {
+                    return WalletResult.Success(MessageSigningKey(privateKey, addressType, compressed = true))
                 }
             }
         }
 
         return WalletResult.Error("Address not found in this wallet")
     }
+
+    /**
+     * xprv/zprv imports store the account-level key, so the branch and index
+     * are derived relative to it, mirroring the descriptor the wallet loaded.
+     */
+    private fun deriveMessageSigningKeyFromExtendedKey(
+        extendedKey: String,
+        keychain: KeychainKind,
+        index: Int,
+    ): ByteArray? =
+        runCatching {
+            val parsed = parseKeyOrigin(extendedKey.trim())
+            val secret = DescriptorSecretKey.fromString(BitcoinUtils.convertToXprv(parsed.bareKey))
+            val branch = if (keychain == KeychainKind.INTERNAL) 1 else 0
+            secret.derive(DerivationPath("$branch/$index")).secretBytes()
+        }.getOrNull()
 
     fun verifyMessage(
         address: String,
@@ -2040,40 +2549,24 @@ class WalletRepository(context: Context) {
         if (address.isBlank()) return WalletResult.Error("Enter an address")
         if (message.isBlank()) return WalletResult.Error("Enter a message")
         if (signatureBase64.isBlank()) return WalletResult.Error("Enter a signature")
-        if (BitcoinUtils.detectAddressType(address.trim()) == AddressType.TAPROOT) {
-            return WalletResult.Error("BIP137 does not support Taproot addresses")
-        }
-        return WalletResult.Success(Bip137MessageSigner.verify(address, message, signatureBase64))
+        return WalletResult.Success(
+            Bip322MessageSigner.verifyDetailed(address.trim(), message, signatureBase64).valid,
+        )
     }
 
-    private fun signWifMessage(
-        wif: String,
+    /** Variant (simple / full / legacy) reported for a valid proof, if any. */
+    fun verifyMessageVariant(
         address: String,
-        addressType: AddressType,
         message: String,
-    ): WalletResult<String> =
-        try {
-            val decoded = Bip137MessageSigner.decodeWif(wif)
-            val derivedAddress = Bip137MessageSigner.addressForPrivateKey(
-                privateKeyBytes = decoded.privateKeyBytes,
-                addressType = addressType,
-                compressed = decoded.compressed,
-            )
-            if (derivedAddress != address) {
-                WalletResult.Error("Address not found in this wallet")
-            } else {
-                WalletResult.Success(
-                    Bip137MessageSigner.sign(
-                        privateKeyBytes = decoded.privateKeyBytes,
-                        addressType = addressType,
-                        message = message,
-                        compressed = decoded.compressed,
-                    ),
-                )
-            }
-        } catch (e: Exception) {
-            WalletResult.Error("Invalid private key", e)
-        }
+        signatureBase64: String,
+    ): WalletResult<Bip322MessageSigner.VerifyOutcome> {
+        if (address.isBlank()) return WalletResult.Error("Enter an address")
+        if (message.isBlank()) return WalletResult.Error("Enter a message")
+        if (signatureBase64.isBlank()) return WalletResult.Error("Enter a signature")
+        return WalletResult.Success(
+            Bip322MessageSigner.verifyDetailed(address.trim(), message, signatureBase64),
+        )
+    }
 
     private fun messageSigningScanLimit(
         storedWallet: StoredWallet,
@@ -2150,6 +2643,12 @@ class WalletRepository(context: Context) {
                         keychainKind = KeychainKind.EXTERNAL,
                         networkKind = bdkNetworkKind,
                     )
+                AddressType.NESTED_SEGWIT ->
+                    Descriptor.newBip49(
+                        secretKey = descriptorSecretKey,
+                        keychainKind = KeychainKind.EXTERNAL,
+                        networkKind = bdkNetworkKind,
+                    )
                 AddressType.TAPROOT ->
                     Descriptor.newBip86(
                         secretKey = descriptorSecretKey,
@@ -2189,9 +2688,11 @@ class WalletRepository(context: Context) {
                 when (addressType) {
                     AddressType.LEGACY -> Descriptor.newBip44(descriptorSecretKey, KeychainKind.EXTERNAL, bdkNetworkKind)
                     AddressType.SEGWIT -> Descriptor.newBip84(descriptorSecretKey, KeychainKind.EXTERNAL, bdkNetworkKind)
+                    AddressType.NESTED_SEGWIT ->
+                        Descriptor.newBip49(descriptorSecretKey, KeychainKind.EXTERNAL, bdkNetworkKind)
                     AddressType.TAPROOT -> Descriptor.newBip86(descriptorSecretKey, KeychainKind.EXTERNAL, bdkNetworkKind)
                 }
-            // Descriptor string: wpkh([73c5da0a/84'/0'/0']xpub.../0/*)
+            // Descriptor string - wpkh([73c5da0a/84'/0'/0']xpub.../0/*)
             extractFingerprint(descriptor.toString())
         } catch (_: Exception) {
             null
@@ -2211,9 +2712,6 @@ class WalletRepository(context: Context) {
                 val bdkNetwork = config.network.toBdkNetwork()
                 var trimmedKey = config.keyMaterial.trim()
                 BitcoinUtils.unsupportedNonMainnetReason(trimmedKey)?.let {
-                    return@withContext WalletResult.Error(it)
-                }
-                BitcoinUtils.unsupportedNestedSegwitReason(trimmedKey)?.let {
                     return@withContext WalletResult.Error(it)
                 }
                 // ColdCard / Specter / generic wallet JSON pasted into the text field:
@@ -2241,9 +2739,9 @@ class WalletRepository(context: Context) {
                 val isElectrumSeed = config.seedFormat != SeedFormat.BIP39
                 val electrumSeedType = if (isElectrumSeed) {
                     when (config.seedFormat) {
+                        SeedFormat.BIP39 -> null
                         SeedFormat.ELECTRUM_STANDARD -> ElectrumSeedUtil.ElectrumSeedType.STANDARD
                         SeedFormat.ELECTRUM_SEGWIT -> ElectrumSeedUtil.ElectrumSeedType.SEGWIT
-                        else -> null
                     }
                 } else {
                     null
@@ -2289,7 +2787,7 @@ class WalletRepository(context: Context) {
                             )
                     }
 
-                // Single address watch: use Electrum-only tracking (no BDK wallet)
+                // Single address watch - use Electrum-only tracking (no BDK wallet)
                 if (isSingleAddress) {
                     val detectedType = detectAddressType(trimmedKey) ?: config.addressType
                     val storedWallet =
@@ -2302,6 +2800,7 @@ class WalletRepository(context: Context) {
                             network = config.network,
                             masterFingerprint = null,
                             gapLimit = config.gapLimit,
+                            birthdayHeight = config.birthdayHeight,
                         )
                     secureStorage.saveWalletMetadata(storedWallet)
                     secureStorage.saveWatchAddress(walletId, trimmedKey)
@@ -2319,7 +2818,7 @@ class WalletRepository(context: Context) {
 
                 val bdkNetworkKind = bdkNetwork.toNetworkKind()
                 if (isWif) {
-                    // Single-key WIF wallet — uses Wallet.createSingle (no change descriptor)
+                    // Single-key WIF wallet - uses Wallet.createSingle (no change descriptor)
                     val descriptor = createDescriptorFromWif(trimmedKey, config.addressType, bdkNetworkKind)
                     val importedWallet =
                         Wallet.createSingleWithParams(
@@ -2392,7 +2891,7 @@ class WalletRepository(context: Context) {
                                     params = createParamsFor(config.gapLimit),
                                 )
                             } catch (e: Exception) {
-                                if (BuildConfig.DEBUG) Log.w(TAG, "createFromTwoPathDescriptor failed, falling back to split descriptors: ${e.message}")
+                                if (BuildConfig.DEBUG) Log.w(TAG, "createFromTwoPathDescriptor failed, falling back to split descriptors - ${e.message}")
                                 Wallet.createWithParams(
                                     descriptor = externalDescriptor,
                                     changeDescriptor = internalDescriptor,
@@ -2435,6 +2934,7 @@ class WalletRepository(context: Context) {
                         masterFingerprint = resolvedFingerprint,
                         seedFormat = config.seedFormat,
                         gapLimit = config.gapLimit,
+                        birthdayHeight = config.birthdayHeight,
                     )
                 secureStorage.saveWalletMetadata(storedWallet)
 
@@ -2448,6 +2948,9 @@ class WalletRepository(context: Context) {
                 } else {
                     secureStorage.saveMnemonic(walletId, config.keyMaterial)
                     config.passphrase?.let { secureStorage.savePassphrase(walletId, it) }
+                    if (config.isFreshlyGenerated) {
+                        secureStorage.setArkSkipInitialMailboxScan(walletId, true)
+                    }
                 }
                 secureStorage.saveNetwork(config.network)
 
@@ -2468,10 +2971,30 @@ class WalletRepository(context: Context) {
                     e,
                     releaseMessage = "Wallet import failed",
                 )
-                WalletResult.Error("Failed to import wallet: ${e.message ?: e.javaClass.simpleName}", e)
+                WalletResult.Error("Failed to import wallet - ${e.message ?: e.javaClass.simpleName}", e)
             }
             } // walletLoadMutex
         }
+
+    /**
+     * True when a visible wallet already tracks the same quorum (same receive and
+     * change descriptors, checksum ignored). Scoped to the current persona so a
+     * duress session can neither detect nor collide with the hidden real wallets.
+     */
+    private fun hasDuplicateMultisigQuorum(candidate: MultisigWalletConfig): Boolean {
+        val duressWalletId = secureStorage.getDuressWalletId()
+        val inDuress = duressWalletId != null && secureStorage.getActiveWalletId() == duressWalletId
+        fun normalized(config: MultisigWalletConfig): Pair<String, String> =
+            BitcoinUtils.stripDescriptorChecksum(config.externalDescriptor).trim() to
+                BitcoinUtils.stripDescriptorChecksum(config.internalDescriptor).trim()
+        val target = normalized(candidate)
+        return secureStorage.getAllWallets().any { wallet ->
+            val visible = if (inDuress) wallet.id == duressWalletId else wallet.id != duressWalletId
+            visible &&
+                wallet.policyType == WalletPolicyType.MULTISIG &&
+                secureStorage.getMultisigWalletConfig(wallet.id)?.let { normalized(it) == target } == true
+        }
+    }
 
     private fun importMultisigWallet(
         walletId: String,
@@ -2479,21 +3002,44 @@ class WalletRepository(context: Context) {
         multisigConfig: MultisigWalletConfig,
         network: Network,
     ): WalletResult<Unit> {
+        if (hasDuplicateMultisigQuorum(multisigConfig)) {
+            return WalletResult.Error(localizedString(R.string.multisig_error_duplicate))
+        }
         val localCosignerMaterial = importConfig.localCosignerKeyMaterial?.trim()?.takeIf { it.isNotBlank() }
+        val localCosignerFingerprints = resolveLocalCosignerFingerprints(multisigConfig, localCosignerMaterial)
         val hasPrivateDescriptor =
             BitcoinUtils.isExtendedPrivateKeyMaterial(localCosignerMaterial ?: "") ||
                 BitcoinUtils.isExtendedPrivateKeyMaterial(multisigConfig.externalDescriptor)
         val (externalDescriptor, internalDescriptor) =
-            createMultisigDescriptors(multisigConfig, localCosignerMaterial, network.toNetworkKind(), strictOverride = true)
+            try {
+                createMultisigDescriptors(
+                    multisigConfig,
+                    localCosignerMaterial,
+                    network.toNetworkKind(),
+                    strictOverride = true,
+                )
+            } catch (e: IllegalArgumentException) {
+                return WalletResult.Error(e.message ?: localizedString(R.string.multisig_error_descriptor_invalid), e)
+            } catch (e: Exception) {
+                SecureLog.w(TAG, "Multisig descriptor rejected (${e.javaClass.simpleName})")
+                return WalletResult.Error(localizedString(R.string.multisig_error_descriptor_invalid), e)
+            }
         val persister = Persister.newSqlite(getWalletDbPath(walletId))
         val importedWallet =
-            Wallet.createWithParams(
-                descriptor = externalDescriptor,
-                changeDescriptor = internalDescriptor,
-                network = network,
-                persister = persister,
-                params = createParamsFor(importConfig.gapLimit),
-            )
+            try {
+                Wallet.createWithParams(
+                    descriptor = externalDescriptor,
+                    changeDescriptor = internalDescriptor,
+                    network = network,
+                    persister = persister,
+                    params = createParamsFor(importConfig.gapLimit),
+                )
+            } catch (e: Exception) {
+                // BDK hides descriptor details in its message, so surface an
+                // actionable error instead of its opaque string.
+                SecureLog.w(TAG, "Multisig wallet creation rejected the descriptor (${e.javaClass.simpleName})")
+                return WalletResult.Error(localizedString(R.string.multisig_error_descriptor_invalid), e)
+            }
         replaceLoadedWallet(
             walletId = walletId,
             loadedWallet = importedWallet,
@@ -2508,18 +3054,26 @@ class WalletRepository(context: Context) {
             StoredWallet(
                 id = walletId,
                 name = importConfig.name.ifBlank { multisigConfig.name ?: "Multisig" },
-                addressType = AddressType.SEGWIT,
+                // Metadata only (addresses come from the descriptors), but legacy P2SH
+                // and Taproot vaults should not be labelled as SegWit in the wallet list.
+                addressType =
+                    when (multisigConfig.scriptType) {
+                        MultisigScriptType.P2SH -> AddressType.LEGACY
+                        MultisigScriptType.P2TR -> AddressType.TAPROOT
+                        else -> AddressType.SEGWIT
+                    },
                 derivationPath = "multisig",
                 isWatchOnly = !hasPrivateDescriptor,
                 network = importConfig.network,
                 masterFingerprint = multisigConfig.cosigners.firstOrNull()?.fingerprint,
                 gapLimit = importConfig.gapLimit,
+                birthdayHeight = importConfig.birthdayHeight,
                 policyType = WalletPolicyType.MULTISIG,
                 multisigThreshold = multisigConfig.threshold,
                 multisigTotalCosigners = multisigConfig.totalCosigners,
                 multisigScriptType = multisigConfig.scriptType,
-                localCosignerFingerprint =
-                    resolveLocalCosignerFingerprint(multisigConfig, localCosignerMaterial),
+                localCosignerFingerprints = localCosignerFingerprints,
+                localCosignerFingerprint = localCosignerFingerprints.firstOrNull(),
             )
         secureStorage.saveWalletMetadata(storedWallet)
         revealConfiguredGapLimit(wallet!!, walletId)
@@ -2546,47 +3100,49 @@ class WalletRepository(context: Context) {
                     // The override may embed xprv keys (signing-capable). Bind it
                     // to the quorum by comparing its public-normalized form, but
                     // build BDK with the raw pair so private keys are retained.
-                    val normalizedPublic =
+                    val (normalizedExternal, normalizedInternal) =
                         MultisigWalletParser.normalizePrivateKeysToPublic("$rawExternal\n$rawInternal")
                             ?.let { MultisigWalletParser.normalizeDescriptorPair(it) }
                             ?: return@takeIf false
                     MultisigWalletParser.overrideMatchesConfig(
-                        normalizedPublic.first,
-                        normalizedPublic.second,
+                        normalizedExternal,
+                        normalizedInternal,
                         config,
                     )
                 }
         if (overridePair == null && strictOverride && !localCosignerMaterial.isNullOrBlank()) {
             throw IllegalArgumentException("Local signer does not match this multisig quorum")
         }
-        // Defense in depth: config pairs are validated at parse time, but a
+        // Defense in depth - config pairs are validated at parse time, but a
         // mismatched persisted config must never silently route change away.
-        val descriptorPair =
+        val (externalDescriptor, internalDescriptor) =
             overridePair
                 ?: (config.externalDescriptor to config.internalDescriptor)
-                    .takeIf { MultisigWalletParser.descriptorsMatch(it.first, it.second) }
+                    .takeIf { (external, internal) ->
+                        MultisigWalletParser.descriptorsMatch(external, internal)
+                    }
                 ?: throw IllegalArgumentException("Multisig change descriptor does not match receive descriptor")
-        return Descriptor(descriptorPair.first, networkKind) to Descriptor(descriptorPair.second, networkKind)
+        return Descriptor(externalDescriptor, networkKind) to Descriptor(internalDescriptor, networkKind)
     }
 
     /**
-     * Identify which quorum cosigner holds the attached local signer key.
+     * Identify which quorum cosigners the attached local signer keys hold.
      * Only fingerprints whose key material in [localCosignerMaterial] is
-     * actually private ([xprv/zprv]) and listed in [config] qualify — plain
-     * substring matching could misfire on base58 text. Returns null for
-     * watch-only wallets or ambiguous material. Never throws.
+     * actually private ([xprv/zprv]) and listed in [config] qualify - plain
+     * substring matching could misfire on base58 text. Returns an empty list
+     * for watch-only wallets. Never throws.
      */
-    private fun resolveLocalCosignerFingerprint(
+    private fun resolveLocalCosignerFingerprints(
         config: MultisigWalletConfig,
         localCosignerMaterial: String?,
-    ): String? {
-        if (localCosignerMaterial.isNullOrBlank()) return null
+    ): List<String> {
+        if (localCosignerMaterial.isNullOrBlank()) return emptyList()
         return runCatching {
             val privateFingerprints =
                 MultisigWalletParser.privateKeyFingerprints(localCosignerMaterial)
             val configFingerprints = config.cosigners.map { it.fingerprint.lowercase() }.toSet()
-            privateFingerprints.intersect(configFingerprints).singleOrNull()
-        }.getOrNull()
+            privateFingerprints.intersect(configFingerprints).sorted()
+        }.getOrDefault(emptyList())
     }
 
     /**
@@ -2629,7 +3185,7 @@ class WalletRepository(context: Context) {
                     e,
                     releaseMessage = "Liquid wallet import failed",
                 )
-                WalletResult.Error("Failed to import: ${e.message ?: e.javaClass.simpleName}", e)
+                WalletResult.Error("Failed to import - ${e.message ?: e.javaClass.simpleName}", e)
             }
         }
     }
@@ -2667,7 +3223,7 @@ class WalletRepository(context: Context) {
                 updateWalletState()
                 WalletResult.Success(walletId)
             } catch (e: Exception) {
-                WalletResult.Error("Lightning Node wallet creation failed: ${e.message ?: e.javaClass.simpleName}", e)
+                WalletResult.Error("Lightning Node wallet creation failed - ${e.message ?: e.javaClass.simpleName}", e)
             }
         }
     }
@@ -2686,8 +3242,12 @@ class WalletRepository(context: Context) {
                     // Set as active
                     secureStorage.setActiveWalletId(walletId)
 
-                    // Clear script hash cache - different wallet has different addresses
-                    clearScriptHashCache()
+                    // Different wallet, different addresses - drop the in-memory
+                    // cache/subscription state. Keep the persisted baseline: it is
+                    // namespaced per wallet and still describes what this wallet's
+                    // DB has processed, so the subscription diff can skip a
+                    // redundant sync when nothing changed while it was inactive.
+                    clearScriptHashCache(clearPersisted = false)
 
                     // Load the wallet
                     when (val loadResult = loadWalletByIdLocked(walletId)) {
@@ -2697,7 +3257,7 @@ class WalletRepository(context: Context) {
                             // so a failed switch doesn't leave a half-loaded target active.
                             if (previousActiveId != null && previousActiveId != walletId) {
                                 secureStorage.setActiveWalletId(previousActiveId)
-                                clearScriptHashCache()
+                                clearScriptHashCache(clearPersisted = false)
                                 loadWalletByIdLocked(previousActiveId)
                             } else {
                                 clearLoadedWallet()
@@ -2716,7 +3276,7 @@ class WalletRepository(context: Context) {
 
     /**
      * Load a specific wallet by ID.
-     * Caller MUST hold [walletLoadMutex] — see [loadWallet] / [switchWallet].
+     * Caller MUST hold [walletLoadMutex] - see [loadWallet] / [switchWallet].
      */
     private suspend fun loadWalletByIdLocked(walletId: String): WalletResult<Unit> =
         withContext(Dispatchers.IO) {
@@ -2737,7 +3297,7 @@ class WalletRepository(context: Context) {
                 // Paint last receive address immediately while BDK opens (confirmed after load).
                 paintCachedReceiveAddress(walletId, storedWallet)
 
-                // Watch address wallets have no BDK wallet — tracked via Electrum only
+                // Watch address wallets have no BDK wallet - tracked via Electrum only
                 if (secureStorage.hasWatchAddress(walletId)) {
                     updateWalletState()
                     return@withContext WalletResult.Success(Unit)
@@ -2810,7 +3370,7 @@ class WalletRepository(context: Context) {
                 val persister = Persister.newSqlite(getWalletDbPath(walletId))
 
                 if (isWifWallet) {
-                    // Single-key WIF wallet — uses Wallet.createSingle (no change descriptor)
+                    // Single-key WIF wallet - uses Wallet.createSingle (no change descriptor)
                     val wif =
                         secureStorage.getPrivateKey(walletId)
                             ?: return@withContext failLoad("No private key found")
@@ -2846,7 +3406,7 @@ class WalletRepository(context: Context) {
                     walletInternalDescriptor = null
                     walletIsSingleKey = true
                 } else {
-                    // For BIP39 wallets with a custom derivation path: credentials kept
+                    // For BIP39 wallets with a custom derivation path - credentials kept
                     // in scope so a descriptor mismatch can fall back to the standard
                     // path (see below).
                     var bip39FallbackCredentials: Pair<String, String?>? = null
@@ -2944,10 +3504,11 @@ class WalletRepository(context: Context) {
                                         // honored were actually derived at the standard path.
                                         // Retry with standard descriptors and repair the stored
                                         // path on success.
+                                        val (fallbackMnemonic, fallbackPassphrase) = fallbackCredentials
                                         val (stdExternal, stdInternal) =
                                             createDescriptorsFromMnemonic(
-                                                fallbackCredentials.first,
-                                                fallbackCredentials.second,
+                                                fallbackMnemonic,
+                                                fallbackPassphrase,
                                                 storedWallet.addressType,
                                                 bdkNetworkKind,
                                             )
@@ -2980,7 +3541,7 @@ class WalletRepository(context: Context) {
                                     )
                                 }
                                 if (BuildConfig.DEBUG) {
-                                    Log.d(TAG, "Wallet DB load failed, creating new wallet for $walletId: ${e.message}")
+                                    Log.d(TAG, "Wallet DB load failed, creating new wallet for $walletId - ${e.message}")
                                 }
                                 secureStorage.setNeedsFullSync(walletId, true)
                                 val newWallet =
@@ -3013,12 +3574,15 @@ class WalletRepository(context: Context) {
                 )
                 refreshSilentPaymentKeys(storedWallet)
 
-                revealConfiguredGapLimit(loadedWallet, walletId)
+                    revealConfiguredGapLimit(loadedWallet, walletId)
                 if (hasWarmTransactionHistoryCache(loadedWallet, walletId)) {
                     updateWalletState()
                 } else {
                     updateWalletStateLightweight()
                     scheduleDetailedTransactionRefresh(walletId, loadedWallet)
+                }
+                if (!storedWallet.isWatchOnly && storedWallet.policyType != WalletPolicyType.MULTISIG) {
+                    payjoinManager.resumeSessionsForActiveWallet()
                 }
 
                 WalletResult.Success(Unit)
@@ -3093,6 +3657,22 @@ class WalletRepository(context: Context) {
                     )
                 Pair(external, internal)
             }
+            AddressType.NESTED_SEGWIT -> {
+                // BIP49 for Nested SegWit P2SH-P2WPKH (import-only)
+                val external =
+                    Descriptor.newBip49(
+                        secretKey = descriptorSecretKey,
+                        keychainKind = KeychainKind.EXTERNAL,
+                        networkKind = networkKind,
+                    )
+                val internal =
+                    Descriptor.newBip49(
+                        secretKey = descriptorSecretKey,
+                        keychainKind = KeychainKind.INTERNAL,
+                        networkKind = networkKind,
+                    )
+                Pair(external, internal)
+            }
             AddressType.TAPROOT -> {
                 // BIP86 for Taproot P2TR
                 val external =
@@ -3116,7 +3696,7 @@ class WalletRepository(context: Context) {
      * Create descriptors for a BIP39 mnemonic at a user-supplied account derivation
      * path. The account key is derived at [customPath] (minus any trailing
      * non-hardened change segment), then extended with wildcard change branches
-     * (0 for external, 1 for internal) — the same convention as the standard
+     * (0 for external, 1 for internal) - the same convention as the standard
      * BIP44/84/86 builders.
      */
     private fun createCustomPathDescriptors(
@@ -3127,15 +3707,16 @@ class WalletRepository(context: Context) {
     ): Pair<Descriptor, Descriptor> {
         val accountPath = customAccountPath(customPath)
         val accountXprv = descriptorSecretKey.derive(DerivationPath(accountPath)).toString()
-        val function =
+        fun externalDescriptor(branch: Int): String =
             when (addressType) {
-                AddressType.LEGACY -> "pkh"
-                AddressType.SEGWIT -> "wpkh"
-                AddressType.TAPROOT -> "tr"
+                AddressType.LEGACY -> "pkh($accountXprv/$branch/*)"
+                AddressType.SEGWIT -> "wpkh($accountXprv/$branch/*)"
+                AddressType.NESTED_SEGWIT -> "sh(wpkh($accountXprv/$branch/*))"
+                AddressType.TAPROOT -> "tr($accountXprv/$branch/*)"
             }
         return Pair(
-            Descriptor("$function($accountXprv/0/*)", networkKind),
-            Descriptor("$function($accountXprv/1/*)", networkKind),
+            Descriptor(externalDescriptor(0), networkKind),
+            Descriptor(externalDescriptor(1), networkKind),
         )
     }
 
@@ -3216,8 +3797,8 @@ class WalletRepository(context: Context) {
      * Convert extended public keys (zpub) to xpub format.
      *
      * Version bytes:
-     * - xpub: 0x0488B21E (mainnet)
-     * - zpub: 0x04B24746 (mainnet BIP84)
+     * - xpub - 0x0488B21E (mainnet)
+     * - zpub - 0x04B24746 (mainnet BIP84)
      */
     /**
      * Convert zpub to xpub.
@@ -3228,17 +3809,22 @@ class WalletRepository(context: Context) {
 
     /**
      * True when the input is a bare or origin-prefixed extended PRIVATE key
-     * (xprv/zprv). Full descriptors are handled by the descriptor parser instead.
+     * (xprv/zprv/yprv). Full descriptors are handled by the descriptor parser instead.
      */
     private fun isExtendedPrivateKeyInput(input: String): Boolean {
-        val bare = parseKeyOrigin(input.trim()).bareKey
-        return bare.startsWith("xprv") || bare.startsWith("zprv")
+        val trimmed = input.trim()
+        // Full output descriptors are handled by the descriptor parser, never
+        // by the bare-key builder - wrapping an already-wrapped descriptor
+        // would derive addresses no other wallet produces.
+        if (trimmed.contains('(')) return false
+        val bare = parseKeyOrigin(trimmed).bareKey
+        return bare.startsWith("xprv") || bare.startsWith("zprv") || bare.startsWith("yprv")
     }
 
     /**
-     * Create spend-capable descriptors from an extended private key (xprv/zprv).
+     * Create spend-capable descriptors from an extended private key (xprv/zprv/yprv).
      * Mirrors [createWatchOnlyDescriptors] but embeds the private key so the
-     * resulting wallet can sign. zprv is re-encoded to xprv version bytes.
+     * resulting wallet can sign. zprv/yprv are re-encoded to xprv version bytes.
      */
     private fun createExtendedPrivateKeyDescriptors(
         extendedKey: String,
@@ -3259,7 +3845,7 @@ class WalletRepository(context: Context) {
 
     /**
      * Reject key/origin combinations that would silently derive a valid-but-wrong
-     * wallet: SLIP-132 versions imply a script type, and a BIP purpose (44'/84'/86')
+     * wallet - SLIP-132 versions imply a script type, and a BIP purpose (44'/84'/86')
      * in the origin path must match the selected address type.
      */
     private fun validateKeyScriptTypeConsistency(
@@ -3269,7 +3855,12 @@ class WalletRepository(context: Context) {
     ) {
         if ((bareKey.startsWith("zpub") || bareKey.startsWith("zprv")) && addressType != AddressType.SEGWIT) {
             throw IllegalArgumentException(
-                "${bareKey.take(4)} is a Native SegWit key — select the SegWit address type",
+                "${bareKey.take(4)} is a Native SegWit key - select the SegWit address type",
+            )
+        }
+        if ((bareKey.startsWith("ypub") || bareKey.startsWith("yprv")) && addressType != AddressType.NESTED_SEGWIT) {
+            throw IllegalArgumentException(
+                "${bareKey.take(4)} is a Nested SegWit key - select the Nested SegWit address type",
             )
         }
         val purpose =
@@ -3278,10 +3869,11 @@ class WalletRepository(context: Context) {
                 ?.firstOrNull()
                 ?.removeSuffix("'")
                 ?.toIntOrNull()
-        if (purpose == 44 || purpose == 84 || purpose == 86) {
+        if (purpose == 44 || purpose == 49 || purpose == 84 || purpose == 86) {
             val expected =
                 when (addressType) {
                     AddressType.LEGACY -> 44
+                    AddressType.NESTED_SEGWIT -> 49
                     AddressType.SEGWIT -> 84
                     AddressType.TAPROOT -> 86
                 }
@@ -3303,10 +3895,10 @@ class WalletRepository(context: Context) {
      * - Recognize change addresses
      *
      * Supported input formats:
-     * - Bare xpub/zpub: "zpub6rFR7..."
-     * - Origin-prefixed: "[73c5da0a/84'/0'/0']zpub6rFR7..."
-     * - Full output descriptor: wpkh([73c5da0a/84'/0'/0']xpub6.../0/wildcard)
-     * - BIP 389 multipath: `wpkh([73c5da0a/84'/0'/0']xpub6.../<0;1>/{wildcard})`
+     * - Bare xpub/zpub - "zpub6rFR7..."
+     * - Origin-prefixed - "[73c5da0a/84'/0'/0']zpub6rFR7..."
+     * - Full output descriptor - wpkh([73c5da0a/84'/0'/0']xpub6.../0/wildcard)
+     * - BIP 389 multipath - `wpkh([73c5da0a/84'/0'/0']xpub6.../<0;1>/{wildcard})`
      */
     private fun overrideOriginPath(
         parsedOriginPath: String?,
@@ -3325,7 +3917,7 @@ class WalletRepository(context: Context) {
     ): Pair<Descriptor, Descriptor> {
         val input = extendedKey.trim()
 
-        val descriptorPrefixes = listOf("pkh(", "wpkh(", "tr(")
+        val descriptorPrefixes = listOf("pkh(", "wpkh(", "sh(wpkh(", "tr(")
         val isFullDescriptor = descriptorPrefixes.any { input.lowercase().startsWith(it) }
 
         if (isFullDescriptor) {
@@ -3344,12 +3936,11 @@ class WalletRepository(context: Context) {
 
         // Build the key expression with origin info (delegates to BitcoinUtils).
         // Uses 00000000 as fallback fingerprint when none is provided.
-        // This is critical for hardware wallet compatibility:
-        // - SeedSigner uses the fingerprint in BIP32 derivations to verify change outputs
-        // - Without origin info, BDK uses the xpub's own fingerprint which won't match
-        //   the master seed fingerprint, causing SeedSigner to reject the PSBT
-        // - 00000000 triggers SeedSigner's missing-fingerprint fallback which derives
-        //   keys and compares pubkeys directly (see _fill_missing_fingerprints)
+        // Key origin is what hardware wallets actually need - without it the signer
+        // cannot locate its key in the PSBT. Lenient signers derive the key from the
+        // path and compare pubkeys, so the 00000000 placeholder still works (SeedSigner
+        // >= 0.8.7 does this via _fill_missing_fingerprints). Strict ones need the real
+        // master fingerprint to match their own key and recognise change outputs.
         val keyWithOrigin = BitcoinUtils.buildKeyWithOrigin(xpubKey, fingerprint, originPath, addressType)
         val (externalStr, internalStr) = BitcoinUtils.buildDescriptorStrings(keyWithOrigin, addressType)
 
@@ -3360,9 +3951,9 @@ class WalletRepository(context: Context) {
 
     /**
      * Parse a full output descriptor string into external and internal descriptor pairs.
-     * Handles formats like: wpkh([73c5da0a/84'/0'/0']xpub6.../0/wildcard)
+     * Handles formats like - wpkh([73c5da0a/84'/0'/0']xpub6.../0/wildcard)
      * Derives the internal (change) descriptor by replacing /0/wildcard with /1/wildcard.
-     * Also supports BIP 389 multipath descriptors with <0;1> syntax — uses
+     * Also supports BIP 389 multipath descriptors with <0;1> syntax - uses
      * Descriptor.toSingleDescriptors() to split into receive/change paths.
      */
     private fun parseFullDescriptor(
@@ -3371,21 +3962,21 @@ class WalletRepository(context: Context) {
     ): Pair<Descriptor, Descriptor> {
         val trimmed = BitcoinUtils.stripDescriptorChecksum(descriptor)
 
-        // BIP 389 multipath descriptor: contains <0;1> syntax for combined receive/change paths
+        // BIP 389 multipath descriptor - contains <0;1> syntax for combined receive/change paths
         // e.g. "wpkh([73c5da0a/84'/0'/0']xpub6.../<0;1>/*)"
         if (BitcoinUtils.isBip389Multipath(trimmed)) {
             val multipathDescriptor = Descriptor(trimmed, networkKind)
             if (multipathDescriptor.isMultipath()) {
                 val singles = multipathDescriptor.toSingleDescriptors()
                 if (singles.size == 2) {
-                    // BIP-389 order is significant: the first path is the
+                    // BIP-389 order is significant - the first path is the
                     // external/receive descriptor and the second is change.
-                    // Do not "normalize" <1;0> by swapping — that just reverses
+                    // Do not "normalize" <1;0> by swapping - that just reverses
                     // the roles relative to the wallet that exported it.
                     return Pair(singles[0], singles[1])
                 }
             }
-            // Fall through if multipath parsing fails — treat as regular descriptor
+            // Fall through if multipath parsing fails - treat as regular descriptor
             if (BuildConfig.DEBUG) {
                 Log.w(
                     TAG,
@@ -3508,7 +4099,7 @@ class WalletRepository(context: Context) {
     ): Descriptor {
         // Uncompressed-pubkey WIF keys ("5...") are only standard for Legacy P2PKH.
         // wpkh()/tr() with an uncompressed pubkey produces a non-standard script
-        // that no other wallet would derive — reject instead of silently creating it.
+        // that no other wallet would derive - reject instead of silently creating it.
         if (!isWifCompressed(wif) && addressType != AddressType.LEGACY) {
             throw IllegalArgumentException(
                 "Uncompressed WIF keys can only be used with the Legacy address type",
@@ -3518,25 +4109,23 @@ class WalletRepository(context: Context) {
             when (addressType) {
                 AddressType.LEGACY -> "pkh($wif)"
                 AddressType.SEGWIT -> "wpkh($wif)"
+                AddressType.NESTED_SEGWIT -> "sh(wpkh($wif))"
                 AddressType.TAPROOT -> "tr($wif)"
             }
         return Descriptor(descriptorStr, networkKind)
     }
 
-    private inline fun <T> withSelectedUtxos(
+    private suspend fun <T> withSelectedUtxos(
         selectedUtxos: List<UtxoInfo>?,
-        block: () -> T,
+        excludeSilentPaymentUtxos: Boolean = excludeSilentPaymentUtxosInBuild.get() == true,
+        block: suspend () -> T,
     ): T {
-        val previous = coinControlOutpoints.get()
-        coinControlOutpoints.set(selectedUtxos?.map { it.outpoint }?.toSet())
-        try {
-            return block()
-        } finally {
-            if (previous == null) {
-                coinControlOutpoints.remove()
-            } else {
-                coinControlOutpoints.set(previous)
-            }
+        val selectedSet = selectedUtxos?.map { it.outpoint }?.toSet()
+        return withContext(
+            coinControlOutpoints.asContextElement(selectedSet) +
+                excludeSilentPaymentUtxosInBuild.asContextElement(excludeSilentPaymentUtxos),
+        ) {
+            block()
         }
     }
 
@@ -3558,11 +4147,26 @@ class WalletRepository(context: Context) {
 
     /**
      * Distinct connect failure message so "Tor bootstrapped but the server
-     * didn't answer" is distinguishable from a plain clearnet failure.
+     * didn't answer" is distinguishable from a plain clearnet failure. The
+     * upstream dial detail (when the proxy captured one) rides along because
+     * BDK can only ever report the loopback socket close.
      */
-    private fun torConnectErrorMessage(useTor: Boolean, cause: Throwable?): String {
-        if (!useTor) return "Failed to connect to server"
-        val detail = cause?.message?.takeIf { it.isNotBlank() }?.take(120)
+    private fun connectErrorMessage(
+        useTor: Boolean,
+        cause: Throwable?,
+        upstreamDetail: String?,
+    ): String {
+        if (!useTor) {
+            return ServerConnectError.withDetail(
+                upstreamDetail
+                    ?: cause?.message?.takeIf { it.isNotBlank() }?.take(MAX_CONNECT_ERROR_DETAIL_CHARS),
+            )
+        }
+        // Prefer the proxy's dial failure over BDK's loopback "connection reset".
+        val detail =
+            (upstreamDetail?.takeIf { it.isNotBlank() }
+                ?: cause?.message?.takeIf { it.isNotBlank() })
+                ?.take(120)
         return if (detail != null) {
             "Tor is running but the server did not respond ($detail). Try again."
         } else {
@@ -3600,6 +4204,7 @@ class WalletRepository(context: Context) {
                         .trim().trimEnd('/')
                 val maxAttempts = if (useTor) TOR_CONNECT_MAX_ATTEMPTS else 1
                 var lastError: Exception? = null
+                var upstreamDetail: String? = null
 
                 repeat(maxAttempts) { attempt ->
                     var newProxy: CachingElectrumProxy? = null
@@ -3610,11 +4215,12 @@ class WalletRepository(context: Context) {
                         electrumClient = null
                         cachingProxy?.stop()
                         cachingProxy = null
+                        pendingConnectProxy = null
 
                         val client: ElectrumClient
 
                         if (config.useSsl) {
-                            // SSL connections: use caching proxy with Android-native TLS
+                            // SSL connections - use caching proxy with Android-native TLS
                             // BDK's rustls doesn't work on Android, so we terminate SSL in Kotlin
                             val verifiedSocket = verifyCertificateProbe(cleanHost, config.port, useTor)
                             val stored = secureStorage.getServerCertFingerprint(cleanHost, config.port)
@@ -3642,6 +4248,8 @@ class WalletRepository(context: Context) {
                             }
                             client = createLocalElectrumClient(localPort, useTor)
                         } else if (useTor) {
+                            val upstreamSocket =
+                                UpstreamDial.open(cleanHost, config.port, useTor = true, timeoutMs = 30000)
                             newProxy =
                                 CachingElectrumProxy(
                                     targetHost = cleanHost,
@@ -3652,7 +4260,7 @@ class WalletRepository(context: Context) {
                                     connectionTimeoutMs = 30000,
                                     soTimeoutMs = 30000,
                                     cache = electrumCache,
-                                )
+                                ).also { it.setPreConnectedSocket(upstreamSocket) }
                             val localPort = newProxy.start()
 
                             if (BuildConfig.DEBUG) {
@@ -3661,8 +4269,10 @@ class WalletRepository(context: Context) {
                                     "Bitcoin proxy started on port $localPort -> $cleanHost:${config.port} (tor=true, ssl=false)",
                                 )
                             }
-                            client = createLocalElectrumClient(localPort, useTor)
+                            client = createLocalElectrumClient(localPort, true)
                         } else {
+                            val upstreamSocket =
+                                UpstreamDial.open(cleanHost, config.port, useTor = false, timeoutMs = 15000)
                             newProxy =
                                 CachingElectrumProxy(
                                     targetHost = cleanHost,
@@ -3673,7 +4283,7 @@ class WalletRepository(context: Context) {
                                     connectionTimeoutMs = 15000,
                                     soTimeoutMs = 15000,
                                     cache = electrumCache,
-                                )
+                                ).also { it.setPreConnectedSocket(upstreamSocket) }
                             val localPort = newProxy.start()
 
                             if (BuildConfig.DEBUG) {
@@ -3682,18 +4292,24 @@ class WalletRepository(context: Context) {
                                     "Bitcoin proxy started on port $localPort -> $cleanHost:${config.port} (tor=false, ssl=false)",
                                 )
                             }
-                            client = createLocalElectrumClient(localPort, useTor)
+                            client = createLocalElectrumClient(localPort, false)
                         }
 
                         newClient = client
+                        pendingConnectProxy = newProxy
                         if (BuildConfig.DEBUG) Log.d(TAG, "ElectrumClient created successfully")
 
                         // Force the local proxy to be consumed before we publish it.
+                        // A cancel that landed while the blocking probe/proxy start was in
+                        // flight must bail before the first RPC, otherwise connectionMutex
+                        // stays held until the native call times out.
+                        currentCoroutineContext().ensureActive()
                         subscribeBlockHeaders(client)
                         currentCoroutineContext().ensureActive()
 
                         cachingProxy = newProxy
                         electrumClient = client
+                        pendingConnectProxy = null
 
                         val savedConfig = saveElectrumServer(config)
                         secureStorage.setActiveServerId(savedConfig.id)
@@ -3710,24 +4326,27 @@ class WalletRepository(context: Context) {
                         if (BuildConfig.DEBUG) Log.d(TAG, "Electrum connection cancelled")
                         if (electrumClient === newClient) electrumClient = null
                         if (cachingProxy === newProxy) cachingProxy = null
+                        if (pendingConnectProxy === newProxy) pendingConnectProxy = null
                         newProxy?.stop()
                         throw e
                     } catch (e: Exception) {
                         if (electrumClient === newClient) electrumClient = null
                         if (cachingProxy === newProxy) cachingProxy = null
+                        if (pendingConnectProxy === newProxy) pendingConnectProxy = null
+                        upstreamDetail = newProxy?.lastUpstreamError()
                         newProxy?.stop()
                         if (isCertApprovalError(e)) {
-                            return@withContext WalletResult.Error("Failed to connect to server", e)
+                            return@withContext WalletResult.Error(ServerConnectError.MESSAGE, e)
                         }
                         lastError = e
                         if (BuildConfig.DEBUG) {
                             Log.w(
                                 TAG,
-                                "Electrum connect attempt ${attempt + 1}/$maxAttempts failed: ${e.javaClass.simpleName} - ${e.message}",
+                                "Electrum connect attempt ${attempt + 1}/$maxAttempts failed - ${e.javaClass.simpleName} - ${e.message}",
                             )
                         }
                         if (attempt < maxAttempts - 1) {
-                            delay(TOR_CONNECT_RETRY_DELAY_MS)
+                            delay(TOR_CONNECT_RETRY_DELAY_MS.milliseconds)
                         }
                     }
                 }
@@ -3735,12 +4354,29 @@ class WalletRepository(context: Context) {
                 if (BuildConfig.DEBUG) {
                     Log.e(
                         TAG,
-                        "Failed to connect to Electrum: ${lastError?.javaClass?.simpleName} - ${lastError?.message}",
+                        "Failed to connect to Electrum - ${lastError?.javaClass?.simpleName} - ${lastError?.message}",
                         lastError,
                     )
                 }
-                WalletResult.Error(torConnectErrorMessage(useTor, lastError), lastError)
+                WalletResult.Error(connectErrorMessage(useTor, lastError, upstreamDetail), lastError)
             }
+        }
+
+    /**
+     * Probe a server without touching the active connection ("Test connection"
+     * in the server dialog). Never changes connection state and never persists
+     * anything; the connect flow stays the only thing that sets trust.
+     */
+    suspend fun testServerConnection(config: ElectrumConfig): ServerConnectionTest =
+        withContext(Dispatchers.IO) {
+            val host = config.cleanUrl()
+            ElectrumServerProbe.test(
+                host = host,
+                port = config.port,
+                useSsl = config.useSsl,
+                useTor = isTorEnabled() || config.isOnionAddress(),
+                storedFingerprint = secureStorage.getServerCertFingerprint(host, config.port),
+            )
         }
 
     /**
@@ -3761,6 +4397,7 @@ class WalletRepository(context: Context) {
                         .trim().trimEnd('/')
                 val maxAttempts = if (useTor) TOR_CONNECT_MAX_ATTEMPTS else 1
                 var lastError: Exception? = null
+                var upstreamDetail: String? = null
 
                 repeat(maxAttempts) { attempt ->
                     var newProxy: CachingElectrumProxy? = null
@@ -3771,6 +4408,7 @@ class WalletRepository(context: Context) {
                         electrumClient = null
                         cachingProxy?.stop()
                         cachingProxy = null
+                        pendingConnectProxy = null
 
                         val client: ElectrumClient
 
@@ -3801,6 +4439,8 @@ class WalletRepository(context: Context) {
                             }
                             client = createLocalElectrumClient(localPort, useTor)
                         } else if (useTor) {
+                            val upstreamSocket =
+                                UpstreamDial.open(cleanHost, config.port, useTor = true, timeoutMs = 30000)
                             newProxy =
                                 CachingElectrumProxy(
                                     targetHost = cleanHost,
@@ -3811,7 +4451,7 @@ class WalletRepository(context: Context) {
                                     connectionTimeoutMs = 30000,
                                     soTimeoutMs = 30000,
                                     cache = electrumCache,
-                                )
+                                ).also { it.setPreConnectedSocket(upstreamSocket) }
                             val localPort = newProxy.start()
 
                             if (BuildConfig.DEBUG) {
@@ -3820,8 +4460,10 @@ class WalletRepository(context: Context) {
                                     "Bitcoin proxy started on port $localPort -> $cleanHost:${config.port} (tor=true, ssl=false)",
                                 )
                             }
-                            client = createLocalElectrumClient(localPort, useTor)
+                            client = createLocalElectrumClient(localPort, true)
                         } else {
+                            val upstreamSocket =
+                                UpstreamDial.open(cleanHost, config.port, useTor = false, timeoutMs = 15000)
                             newProxy =
                                 CachingElectrumProxy(
                                     targetHost = cleanHost,
@@ -3832,7 +4474,7 @@ class WalletRepository(context: Context) {
                                     connectionTimeoutMs = 15000,
                                     soTimeoutMs = 15000,
                                     cache = electrumCache,
-                                )
+                                ).also { it.setPreConnectedSocket(upstreamSocket) }
                             val localPort = newProxy.start()
 
                             if (BuildConfig.DEBUG) {
@@ -3841,17 +4483,23 @@ class WalletRepository(context: Context) {
                                     "Bitcoin proxy started on port $localPort -> $cleanHost:${config.port} (tor=false, ssl=false)",
                                 )
                             }
-                            client = createLocalElectrumClient(localPort, useTor)
+                            client = createLocalElectrumClient(localPort, false)
                         }
 
                         newClient = client
+                        pendingConnectProxy = newProxy
                         if (BuildConfig.DEBUG) Log.d(TAG, "ElectrumClient created successfully")
 
+                        // A cancel that landed while the blocking probe/proxy start was in
+                        // flight must bail before the first RPC, otherwise connectionMutex
+                        // stays held until the native call times out.
+                        currentCoroutineContext().ensureActive()
                         subscribeBlockHeaders(client)
                         currentCoroutineContext().ensureActive()
 
                         cachingProxy = newProxy
                         electrumClient = client
+                        pendingConnectProxy = null
                         secureStorage.setActiveServerId(serverId)
 
                         repositoryScope.launch {
@@ -3866,24 +4514,27 @@ class WalletRepository(context: Context) {
                         if (BuildConfig.DEBUG) Log.d(TAG, "Electrum connection cancelled")
                         if (electrumClient === newClient) electrumClient = null
                         if (cachingProxy === newProxy) cachingProxy = null
+                        if (pendingConnectProxy === newProxy) pendingConnectProxy = null
                         newProxy?.stop()
                         throw e
                     } catch (e: Exception) {
                         if (electrumClient === newClient) electrumClient = null
                         if (cachingProxy === newProxy) cachingProxy = null
+                        if (pendingConnectProxy === newProxy) pendingConnectProxy = null
+                        upstreamDetail = newProxy?.lastUpstreamError()
                         newProxy?.stop()
                         if (isCertApprovalError(e)) {
-                            return@withContext WalletResult.Error("Failed to connect to server", e)
+                            return@withContext WalletResult.Error(ServerConnectError.MESSAGE, e)
                         }
                         lastError = e
                         if (BuildConfig.DEBUG) {
                             Log.w(
                                 TAG,
-                                "Electrum server connect attempt ${attempt + 1}/$maxAttempts failed: ${e.javaClass.simpleName} - ${e.message}",
+                                "Electrum server connect attempt ${attempt + 1}/$maxAttempts failed - ${e.javaClass.simpleName} - ${e.message}",
                             )
                         }
                         if (attempt < maxAttempts - 1) {
-                            delay(TOR_CONNECT_RETRY_DELAY_MS)
+                            delay(TOR_CONNECT_RETRY_DELAY_MS.milliseconds)
                         }
                     }
                 }
@@ -3891,11 +4542,11 @@ class WalletRepository(context: Context) {
                 if (BuildConfig.DEBUG) {
                     Log.e(
                         TAG,
-                        "Failed to connect to Electrum: ${lastError?.javaClass?.simpleName} - ${lastError?.message}",
+                        "Failed to connect to Electrum - ${lastError?.javaClass?.simpleName} - ${lastError?.message}",
                         lastError,
                     )
                 }
-                WalletResult.Error(torConnectErrorMessage(useTor, lastError), lastError)
+                WalletResult.Error(connectErrorMessage(useTor, lastError, upstreamDetail), lastError)
             }
         }
 
@@ -3966,7 +4617,7 @@ class WalletRepository(context: Context) {
                     }
                 } catch (e: Exception) {
                     if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Warm-cache transaction hydration failed: ${e.message}")
+                        Log.w(TAG, "Warm-cache transaction hydration failed - ${e.message}")
                     }
                     if (secureStorage.getActiveWalletId() == walletId && wallet === currentWallet) {
                         scheduleDetailedTransactionRefresh(walletId, currentWallet)
@@ -3979,18 +4630,21 @@ class WalletRepository(context: Context) {
         scheduleDetailedTransactionRefresh(walletId, currentWallet)
     }
 
-    suspend fun sync(force: Boolean = false): WalletResult<Unit> =
+    suspend fun sync(
+        force: Boolean = false,
+        lockWaitMs: Long = 0L,
+    ): WalletResult<Unit> =
         withContext(Dispatchers.IO) {
             val activeWalletId =
                 secureStorage.getActiveWalletId()
                     ?: return@withContext WalletResult.Error("No active wallet")
 
-            // Watch address wallets have no BDK wallet — route to Electrum-only sync
+            // Watch address wallets have no BDK wallet - route to Electrum-only sync
             if (wallet == null && secureStorage.hasWatchAddress(activeWalletId)) {
                 return@withContext syncWatchAddress(activeWalletId)
             }
 
-                // Provider-only wallets have no BDK wallet — their own repository owns sync.
+                // Provider-only wallets have no BDK wallet - their own repository owns sync.
                 if (wallet == null) {
                     val meta = secureStorage.getWalletMetadata(activeWalletId)
                     if (
@@ -4006,43 +4660,62 @@ class WalletRepository(context: Context) {
             // Snapshot ownership so a concurrent switch/import cannot persist this
             // wallet into another wallet's SQLite or publish its balance under the new name.
             val syncWalletId = loadedWalletId
-            val syncWallet = currentWallet
             if (syncWalletId == null || syncWalletId != activeWalletId) {
                 return@withContext WalletResult.Error("Wallet changed during sync")
             }
 
             // If wallet needs full sync (first time or manually requested), do that instead.
-            // force = false: if another fullSync() completed while we wait on the mutex,
+            // force = false - if another fullSync() completed while we wait on the mutex,
             // the re-check inside fullSync() will skip the redundant scan.
             if (secureStorage.needsFullSync(activeWalletId)) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Wallet needs full sync, redirecting to fullSync()")
                 return@withContext fullSync(force = false)
             }
 
-            // Mutex: skip if another sync is already running.
+            // Mutex - skip if another sync is already running.
             // Return Error (not Success) so callers like the background sync loop
             // don't reset their failure counters on a no-op skip.
-            if (!syncMutex.tryLock()) {
+            // Push-triggered callers pass lockWaitMs: dropping a script-hash
+            // notification because a manual sync happened to be running would
+            // leave an incoming payment unapplied until its next status change.
+            var locked = syncMutex.tryLock()
+            if (!locked && lockWaitMs > 0L) {
+                val waitUntil = SystemClock.elapsedRealtime() + lockWaitMs
+                while (!locked && SystemClock.elapsedRealtime() < waitUntil) {
+                    delay(SYNC_LOCK_RETRY_MS.milliseconds)
+                    locked = syncMutex.tryLock()
+                }
+            }
+            if (!locked) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Sync already in progress, skipping")
                 ensureTransactionHistoryHydrated()
                 return@withContext WalletResult.Error("Sync skipped (already in progress)")
             }
 
             try {
+                // Ownership may have moved while waiting for the mutex - never
+                // run a quick sync for a wallet that is no longer loaded/active.
+                if (wallet !== currentWallet ||
+                    loadedWalletId != syncWalletId ||
+                    secureStorage.getActiveWalletId() != syncWalletId
+                ) {
+                    return@withContext WalletResult.Error("Wallet changed during sync")
+                }
+
                 _walletState.value = _walletState.value.copy(isSyncing = true, error = null)
 
-                // Health check: ping the server to verify connection is alive
+                // Health check - ping the server to verify connection is alive
                 try {
                     client.ping()
                 } catch (e: Exception) {
                     _walletState.value = _walletState.value.copy(isSyncing = false)
-                    if (BuildConfig.DEBUG) Log.w(TAG, "Server ping failed, connection may be dead: ${e.message}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Server ping failed, connection may be dead - ${e.message}")
                     return@withContext WalletResult.Error("Server connection lost - try reconnecting")
                 }
 
                 val revealedGapLimitAddresses = revealConfiguredGapLimit(currentWallet, activeWalletId)
 
-                // Pre-check: skip sync if no new block AND no script hash changes.
+                // Pre-check - skip sync if no new block AND no script hash changes.
                 // blockHeadersPop() is free (local queue), script hash check is one
                 // round-trip per sampled address. Together they make background syncs
                 // nearly free when nothing has changed.
@@ -4055,7 +4728,7 @@ class WalletRepository(context: Context) {
                     val hasChanges =
                         cachingProxy
                             ?.checkForScriptHashChanges(scriptHashStatusSnapshot())
-                            ?: true // No proxy — sync to be safe
+                            ?: true // No proxy - sync to be safe
                     if (!hasChanges) {
                         secureStorage.saveLastSyncTime(activeWalletId, System.currentTimeMillis())
                         // Only rebuild the full wallet state when silent-payment
@@ -4068,13 +4741,13 @@ class WalletRepository(context: Context) {
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 TAG,
-                                "Pre-check: no new block and no script hash changes, skipping sync",
+                                "Pre-check - no new block and no script hash changes, skipping sync",
                             )
                         }
                         return@withContext WalletResult.Success(Unit)
                     }
                 } else if (force && BuildConfig.DEBUG) {
-                    Log.d(TAG, "Forced quick sync: bypassing pre-check")
+                    Log.d(TAG, "Forced quick sync - bypassing pre-check")
                 }
 
                 cancelTransactionRefreshForSync()
@@ -4103,7 +4776,7 @@ class WalletRepository(context: Context) {
                 val batchSize = currentBatchSize
                 val update =
                     try {
-                        withTimeoutOrNull(QUICK_SYNC_TIMEOUT_MS) {
+                        withTimeoutOrNull(QUICK_SYNC_TIMEOUT_MS.milliseconds) {
                             client.sync(
                                 request = syncRequest,
                                 batchSize = batchSize,
@@ -4114,11 +4787,11 @@ class WalletRepository(context: Context) {
                         if (!isTransientElectrumSyncError(e)) throw e
 
                         if (BuildConfig.DEBUG) {
-                            Log.w(TAG, "Quick sync transient failure, retrying once: ${e.message}")
+                            Log.w(TAG, "Quick sync transient failure, retrying once - ${e.message}")
                         }
 
-                        delay(1_000)
-                        withTimeoutOrNull(QUICK_SYNC_TIMEOUT_MS) {
+                        delay(1_000.milliseconds)
+                        withTimeoutOrNull(QUICK_SYNC_TIMEOUT_MS.milliseconds) {
                             client.sync(
                                 request = syncRequest,
                                 batchSize = batchSize,
@@ -4128,7 +4801,7 @@ class WalletRepository(context: Context) {
                     }
 
                 if (update == null) {
-                    // Timeout: halve batch size for next attempt (adaptive)
+                    // Timeout - halve batch size for next attempt (adaptive)
                     currentBatchSize = maxOf(MIN_BATCH_SIZE, currentBatchSize / 2UL)
                     secureStorage.saveSyncBatchSize(currentBatchSize.toLong())
                     _walletState.value = _walletState.value.copy(isSyncing = false, syncProgress = null)
@@ -4138,7 +4811,7 @@ class WalletRepository(context: Context) {
                     )
                 }
 
-                // Success: reset batch size to default
+                // Success - reset batch size to default
                 currentBatchSize = SYNC_BATCH_SIZE
                 secureStorage.saveSyncBatchSize(currentBatchSize.toLong())
 
@@ -4156,21 +4829,21 @@ class WalletRepository(context: Context) {
 
                 // Never write or publish if ownership changed mid-sync
                 if (loadedWalletId != syncWalletId ||
-                    wallet !== syncWallet ||
+                    wallet !== currentWallet ||
                     secureStorage.getActiveWalletId() != syncWalletId
                 ) {
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Abandoning sync apply — wallet ownership changed")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Abandoning sync apply - wallet ownership changed")
                     return@withContext WalletResult.Error("Wallet changed during sync")
                 }
 
-                // Always persist — chain tip updates even when no tx events
-                persistLoadedWallet(syncWallet)
-                var postSyncWallet = syncWallet
+                // Always persist - chain tip updates even when no tx events
+                persistLoadedWallet(currentWallet)
+                var postSyncWallet = currentWallet
                 if (shouldVerifyPendingConfirmations) {
                     if (reloadWalletFromDatabase()) {
-                        postSyncWallet = wallet ?: syncWallet
-                    } else if (loadedWalletId == syncWalletId && wallet === syncWallet) {
-                        wallet = syncWallet
+                        postSyncWallet = wallet ?: currentWallet
+                    } else if (loadedWalletId == syncWalletId && wallet === currentWallet) {
+                        wallet = currentWallet
                     }
                 }
 
@@ -4182,11 +4855,11 @@ class WalletRepository(context: Context) {
                 }
 
                 if (events.isNotEmpty()) {
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Sync events: ${events.size} changes detected")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Sync events - ${events.size} changes detected")
                     for (event in events) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "  Event: $event")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "  Event - $event")
                     }
-                    // Use incremental state update for quick sync — only reprocess
+                    // Use incremental state update for quick sync - only reprocess
                     // transactions affected by events instead of full O(n) rebuild.
                     if (shouldVerifyPendingConfirmations && !hasTransactionEvents) {
                         if (BuildConfig.DEBUG) {
@@ -4209,9 +4882,17 @@ class WalletRepository(context: Context) {
                             updateWalletState()
                         }
                         if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "Quick sync: no BDK changes, refreshed silent payment state")
+                            Log.d(TAG, "Quick sync - no BDK changes, refreshed silent payment state")
                         }
                     }
+                }
+
+                // A sync can reveal addresses past the previous lookahead (or
+                // past the configured gap limit). Subscribe them now instead of
+                // waiting for the next reconnect - otherwise the address the
+                // wallet is about to show has no push notification until then.
+                if (revealedGapLimitAddresses || events.isNotEmpty()) {
+                    subscribeNewlyRevealedAddresses()
                 }
 
                 secureStorage.saveLastSyncTime(activeWalletId, System.currentTimeMillis())
@@ -4224,7 +4905,7 @@ class WalletRepository(context: Context) {
                         syncProgress = null,
                         error = "Sync failed - check your connection",
                     )
-                if (BuildConfig.DEBUG) Log.e(TAG, "Quick sync failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "Quick sync failed - ${e.message}", e)
                 WalletResult.Error("Sync failed - check your connection", e)
             } finally {
                 syncMutex.unlock()
@@ -4244,13 +4925,12 @@ class WalletRepository(context: Context) {
                 secureStorage.getActiveWalletId()
                     ?: return@withContext WalletResult.Error("No active wallet")
             val fullSyncWalletId = loadedWalletId
-            val fullSyncWallet = currentWallet
             if (fullSyncWalletId == null || fullSyncWalletId != activeWalletId) {
                 return@withContext WalletResult.Error("Wallet changed during sync")
             }
             cancelTransactionRefreshForSync()
 
-            // Mutex: wait for any running sync to finish before starting full scan
+            // Mutex - wait for any running sync to finish before starting full scan
             syncMutex.withLock {
                 if (!force && !secureStorage.needsFullSync(activeWalletId)) {
                     if (BuildConfig.DEBUG) Log.d(TAG, "Full sync already completed by prior call, skipping")
@@ -4306,7 +4986,7 @@ class WalletRepository(context: Context) {
                             if (proxy != null && allScriptHashes.isNotEmpty()) {
                                 // No persisted baseline (fresh wallet / derivation change):
                                 // every status counts as changed, so subscribing first
-                                // is pure overhead — the full scan fetches everything.
+                                // is pure overhead - the full scan fetches everything.
                                 // Some servers (Frigate forwards each subscribe to its
                                 // backend) are very slow here; never stall the scan.
                                 val persistedBaseline =
@@ -4317,16 +4997,16 @@ class WalletRepository(context: Context) {
                                         if (BuildConfig.DEBUG) {
                                             Log.d(
                                                 TAG,
-                                                "No persisted script-hash baseline — skipping pre-subscribe for ${allScriptHashes.size} scripts",
+                                                "No persisted script-hash baseline - skipping pre-subscribe for ${allScriptHashes.size} scripts",
                                             )
                                         }
                                         emptyMap()
                                     } else {
-                                        withTimeoutOrNull(120_000) {
+                                        withTimeoutOrNull(120_000.milliseconds) {
                                             proxy.subscribeScriptHashes(allScriptHashes)
                                         } ?: run {
                                             if (BuildConfig.DEBUG) {
-                                                Log.w(TAG, "Pre-sync subscribe timed out — scanning without cache assist")
+                                                Log.w(TAG, "Pre-sync subscribe timed out - scanning without cache assist")
                                             }
                                             emptyMap()
                                         }
@@ -4350,7 +5030,7 @@ class WalletRepository(context: Context) {
 
                             // No timeout on full scan - large wallets with extensive tx history
                             // can legitimately take minutes. TCP-level timeouts handle dead connections.
-                            // Do not fetch prev txouts during full scan (same as Sparrow): only txs
+                            // Do not fetch prev txouts during full scan (same as Sparrow) - only txs
                             // from scripthash history are needed; chasing input prevouts multiplies
                             // transaction.get traffic with little benefit for balance/UTXO correctness.
                             val needsPrevTxouts = false
@@ -4368,9 +5048,9 @@ class WalletRepository(context: Context) {
                                 }
                                 if (!isTransientElectrumSyncError(e)) throw e
                                 if (BuildConfig.DEBUG) {
-                                    Log.w(TAG, "Full scan transient failure, retrying once: ${e.message}")
+                                    Log.w(TAG, "Full scan transient failure, retrying once - ${e.message}")
                                 }
-                                delay(2_000)
+                                delay(2_000.milliseconds)
                                 if (abortingActiveFullSync) {
                                     throw CancellationException("Full sync cancelled")
                                 }
@@ -4386,16 +5066,16 @@ class WalletRepository(context: Context) {
                             proxy?.setBridgeReadTimeout(null)
                         }
 
-                    // Success: reset batch size
+                    // Success - reset batch size
                     currentBatchSize = SYNC_BATCH_SIZE
                     secureStorage.saveSyncBatchSize(currentBatchSize.toLong())
 
                     // Never apply/persist if ownership changed mid-scan
                     if (loadedWalletId != fullSyncWalletId ||
-                        wallet !== fullSyncWallet ||
+                        wallet !== currentWallet ||
                         secureStorage.getActiveWalletId() != fullSyncWalletId
                     ) {
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Abandoning full sync apply — wallet ownership changed")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Abandoning full sync apply - wallet ownership changed")
                         return@withContext WalletResult.Error("Wallet changed during sync")
                     }
 
@@ -4404,36 +5084,36 @@ class WalletRepository(context: Context) {
                         _walletState.value.copy(
                             syncProgress = SyncProgress(status = "Applying updates..."),
                         )
-                    val events = fullSyncWallet.applyUpdateEvents(update)
+                    val events = currentWallet.applyUpdateEvents(update)
                     invalidateDustOutpointCache()
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Full scan events: ${events.size} changes detected")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Full scan events - ${events.size} changes detected")
 
                     // Persist changes to database
                     _walletState.value =
                         _walletState.value.copy(
                             syncProgress = SyncProgress(status = "Saving to database..."),
                         )
-                    persistLoadedWallet(fullSyncWallet)
-                    var postSyncWallet = fullSyncWallet
+                    persistLoadedWallet(currentWallet)
+                    var postSyncWallet = currentWallet
 
                     // BDK's in-memory UTXO/keychain index can be stale after
                     // applyUpdateEvents when the full scan revealed new addresses.
                     // Reloading from the persisted database forces a full rebuild
                     // so that balance() matches the actual transaction set.
                     if (events.isNotEmpty()) {
-                        refreshWalletTransactionCache(fullSyncWallet)
-                        val preReloadBalance = try { amountToSats(fullSyncWallet.balance().total) } catch (_: Exception) { null }
+                        refreshWalletTransactionCache(currentWallet)
+                        val preReloadBalance = try { amountToSats(currentWallet.balance().total) } catch (_: Exception) { null }
                         if (reloadWalletFromDatabase()) {
-                            postSyncWallet = wallet ?: fullSyncWallet
+                            postSyncWallet = wallet ?: currentWallet
                             refreshWalletTransactionCache(postSyncWallet)
                             if (BuildConfig.DEBUG) {
                                 val postBalance = try { amountToSats(postSyncWallet.balance().total) } catch (_: Exception) { null }
                                 if (preReloadBalance != postBalance) {
-                                    Log.w(TAG, "Full scan reload corrected balance: $preReloadBalance -> $postBalance")
+                                    Log.w(TAG, "Full scan reload corrected balance - $preReloadBalance -> $postBalance")
                                 }
                             }
-                        } else if (loadedWalletId == fullSyncWalletId && wallet === fullSyncWallet) {
-                            wallet = fullSyncWallet
+                        } else if (loadedWalletId == fullSyncWalletId && wallet === currentWallet) {
+                            wallet = currentWallet
                         }
                     }
 
@@ -4456,7 +5136,7 @@ class WalletRepository(context: Context) {
                     try {
                         reclaimUnusedAddresses()
                     } catch (e: Exception) {
-                        if (BuildConfig.DEBUG) Log.w(TAG, "Address reclaim failed: ${e.message}")
+                        if (BuildConfig.DEBUG) Log.w(TAG, "Address reclaim failed - ${e.message}")
                     }
 
                     // Refresh script hash cache AFTER updateWalletState so that
@@ -4466,6 +5146,11 @@ class WalletRepository(context: Context) {
                             syncProgress = SyncProgress(status = "Refreshing address cache..."),
                         )
                     refreshScriptHashCache(postSyncWallet)
+                    // A full scan reveals every address up to the gap limit plus
+                    // the lookahead. Older script hashes are re-subscribed by the
+                    // cache refresh above (direct socket); the newly revealed
+                    // ones must be added to the push subscription socket.
+                    subscribeNewlyRevealedAddresses()
                     _walletState.value = _walletState.value.copy(isSyncing = false, isFullSyncing = false, syncProgress = null)
                     scheduleDetailedTransactionRefresh(activeWalletId, postSyncWallet)
 
@@ -4504,7 +5189,7 @@ class WalletRepository(context: Context) {
                             syncProgress = null,
                             error = "Full sync failed - check your connection",
                         )
-                    if (BuildConfig.DEBUG) Log.e(TAG, "Full sync failed: ${e.message}", e)
+                    if (BuildConfig.DEBUG) Log.e(TAG, "Full sync failed - ${e.message}", e)
                     WalletResult.Error("Full sync failed - check your connection", e)
                 } finally {
                     ensureTransactionHistoryHydrated()
@@ -4590,8 +5275,9 @@ class WalletRepository(context: Context) {
             } catch (_: Exception) {
                 null
             }
-        val confirmed = balancePair?.first?.toULong() ?: 0UL
-        val unconfirmed = balancePair?.second ?: 0L
+        val (confirmedRaw, unconfirmedRaw) = balancePair ?: (0L to 0L)
+        val confirmed = confirmedRaw.toULong()
+        val unconfirmed = unconfirmedRaw
         val transactionSwapDetails = secureStorage.getAllTransactionSwapDetails(walletId)
         val liquidSwapDetails = secureStorage.getAllLiquidSwapDetails(walletId)
         val transactionSources = secureStorage.getAllTransactionSources(walletId)
@@ -4628,8 +5314,8 @@ class WalletRepository(context: Context) {
                         },
                     isConfirmed = height > 0,
                     timestamp = txInfo?.timestamp,
-                    // For receives: show the watched address ("received at")
-                    // For sends: show the recipient address
+                    // For receives - show the watched address ("received at")
+                    // For sends - show the recipient address
                     address = if (isReceive) address else (txInfo?.counterpartyAddress ?: address),
                     swapDetails = transactionSwapDetails[txid],
                 ).let { details ->
@@ -4639,11 +5325,12 @@ class WalletRepository(context: Context) {
                     val source =
                         transactionSources[txid]
                             ?: transactionSources.entries
-                                .firstOrNull { it.key.equals(txid, ignoreCase = true) }
+                                .firstOrNull { (key, _) -> key.equals(txid, ignoreCase = true) }
                                 ?.value
                     details.copy(
                         swapDetails = swapDetails,
                         isSwapHistory = swapDetails != null || isBitcoinCenterSwapSource(source),
+                        isPayjoin = BitcoinTxSource.isPayjoin(source),
                     )
                 }
             }?.sortedWith(
@@ -4664,6 +5351,8 @@ class WalletRepository(context: Context) {
             currentAddress = address,
             currentAddressInfo = buildCurrentReceiveAddressInfo(walletId, address),
             silentPaymentAddress = silentPaymentKeys?.address,
+            silentPaymentLabels = activeWallet?.id?.let { secureStorage.getSilentPaymentLabels(it) }.orEmpty(),
+            silentPaymentLabelsSupported = silentPaymentLabelsSupported,
             silentPaymentsSupported = silentPaymentsSupported,
             canReceiveSilentPayments = canReceiveSilentPayments(activeWallet),
         )
@@ -4725,6 +5414,13 @@ class WalletRepository(context: Context) {
                     ),
                 silentPaymentAddress =
                     if (sameWallet) previous.silentPaymentAddress else silentPaymentKeys?.address,
+                silentPaymentLabels =
+                    if (sameWallet) {
+                        previous.silentPaymentLabels
+                    } else {
+                        secureStorage.getSilentPaymentLabels(storedWallet.id)
+                    },
+                silentPaymentLabelsSupported = silentPaymentLabelsSupported,
                 silentPaymentsSupported = silentPaymentsSupported,
                 canReceiveSilentPayments = canReceiveSilentPayments(storedWallet),
                 lastSyncTimestamp =
@@ -4793,7 +5489,7 @@ class WalletRepository(context: Context) {
 
                 _walletState.value = _walletState.value.copy(isSyncing = true)
 
-                // Just update the wallet state — it queries Electrum inside getWatchAddressState
+                // Just update the wallet state - it queries Electrum inside getWatchAddressState
                 updateWalletState()
 
                 val now = System.currentTimeMillis()
@@ -4850,7 +5546,7 @@ class WalletRepository(context: Context) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Refreshed script hash cache with ${scriptHashStatusCache.size} non-empty entries")
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to refresh script hash cache: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to refresh script hash cache - ${e.message}")
         }
     }
 
@@ -4872,7 +5568,7 @@ class WalletRepository(context: Context) {
     /**
      * Get a sample of script hashes from revealed addresses.
      * Includes:
-     * - The current receive address — most likely to receive funds
+     * - The current receive address - most likely to receive funds
      * - The last few revealed addresses from both keychains (high-index tail)
      * This ensures the pre-check detects incoming txs on the address shown to the user,
      * even if it's an earlier index not in the tail sample window.
@@ -4880,7 +5576,7 @@ class WalletRepository(context: Context) {
     private fun getSampleScriptHashes(currentWallet: Wallet): List<String> {
         val hashSet = linkedSetOf<String>() // preserve insertion order, deduplicate
         try {
-            // Always include the current receive address — this is the address shown
+            // Always include the current receive address - this is the address shown
             // on the receive screen and the most likely to get incoming payments.
             secureStorage.getActiveWalletId()?.let { walletId ->
                 resolveCurrentReceiveAddress(currentWallet, walletId)?.let { address ->
@@ -4892,13 +5588,13 @@ class WalletRepository(context: Context) {
                         )
                     } catch (e: Exception) {
                         if (BuildConfig.DEBUG) {
-                            Log.w(TAG, "Could not derive script hash for receive address: ${e.message}")
+                            Log.w(TAG, "Could not derive script hash for receive address - ${e.message}")
                         }
                     }
                 }
             }
 
-            // Sample from external (receive) keychain — last N revealed addresses
+            // Sample from external (receive) keychain - last N revealed addresses
             val lastExternal = currentWallet.derivationIndex(KeychainKind.EXTERNAL)
             if (lastExternal != null) {
                 val start =
@@ -4925,7 +5621,7 @@ class WalletRepository(context: Context) {
                 }
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Error getting sample script hashes: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Error getting sample script hashes - ${e.message}")
         }
         return hashSet.toList()
     }
@@ -4966,7 +5662,7 @@ class WalletRepository(context: Context) {
                         )
                     } catch (e: Exception) {
                         if (BuildConfig.DEBUG) {
-                            Log.w(TAG, "Could not derive script hash for receive address: ${e.message}")
+                            Log.w(TAG, "Could not derive script hash for receive address - ${e.message}")
                         }
                     }
                 }
@@ -4986,7 +5682,7 @@ class WalletRepository(context: Context) {
                 }
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Error getting all revealed script hashes: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Error getting all revealed script hashes - ${e.message}")
         }
         return hashSet.toList()
     }
@@ -5044,8 +5740,20 @@ class WalletRepository(context: Context) {
         return hash
     }
 
-    private fun scriptHashSetFingerprint(scriptHashes: Collection<String>): String =
-        scriptHashes.sorted().joinToString(separator = "\n")
+    private fun scriptHashSetFingerprint(scriptHashes: Collection<String>): String {
+        // Only ever compared for equality, and the set can hold every revealed
+        // address (up to two keychains at the max gap limit). Hash the sorted
+        // set instead of materializing a multi-hundred-KB joined string on each
+        // connect, resume, and post-sync re-subscribe.
+        val digest = MessageDigest.getInstance("SHA-256")
+        scriptHashes.sorted().forEach { scriptHash ->
+            digest.update(scriptHash.toByteArray(Charsets.UTF_8))
+            digest.update('\n'.code.toByte())
+        }
+        return digest.digest().joinToString("") { byte ->
+            (byte.toInt() and 0xff).toString(16).padStart(2, '0')
+        }
+    }
 
     fun invalidatePreparedSendCache() {
         preparedBitcoinSendCache = null
@@ -5089,13 +5797,27 @@ class WalletRepository(context: Context) {
             return { it }
         }
 
-        // Fail closed: `unspendable` does not evict explicitly `addUtxo`'d inputs,
-        // so check the requested selection against frozen refs up front.
+        // Fail closed - `unspendable` does not evict explicitly `addUtxo`'d inputs,
+        // so check the requested selection against frozen/Payjoin-reserved/SP refs up front.
         val frozenRefs = frozenRefsForActiveWallet()
         if (frozenRefs.isNotEmpty()) {
             val frozenSelected = selectedUtxos.map { it.outpoint }.filter { it in frozenRefs }
             require(frozenSelected.isEmpty()) {
-                "Cannot send using frozen UTXOs — unfreeze coins or change selection"
+                "Cannot send using frozen UTXOs - unfreeze coins or change selection"
+            }
+        }
+        val activeWalletIdForReserve = secureStorage.getActiveWalletId()
+        val reservedRefs =
+            activeWalletIdForReserve?.let { payjoinManager.reservedOutpointsForWallet(it) }.orEmpty()
+        if (reservedRefs.isNotEmpty()) {
+            val reservedSelected = selectedUtxos.map { it.outpoint }.filter { it in reservedRefs }
+            require(reservedSelected.isEmpty()) {
+                "Cannot send using UTXOs reserved by an active Payjoin session"
+            }
+        }
+        if (excludeSilentPaymentUtxosInBuild.get() == true) {
+            require(selectedUtxos.none { it.isSilentPayment }) {
+                localizedString(R.string.send_payjoin_sp_utxo_incompatible)
             }
         }
 
@@ -5107,7 +5829,7 @@ class WalletRepository(context: Context) {
             }
 
         return { builder ->
-            // Re-check inside the applier: freeze may have landed after the
+            // Re-check inside the applier - freeze may have landed after the
             // applier was built but before the TxBuilder runs.
             val liveFrozen = frozenRefsForActiveWallet()
             if (liveFrozen.isNotEmpty()) {
@@ -5115,7 +5837,7 @@ class WalletRepository(context: Context) {
                     selectedWalletUtxos.map { "${it.outpoint.txid}:${it.outpoint.vout}" }
                         .filter { it in liveFrozen }
                 require(pinned.isEmpty()) {
-                    "Cannot send using frozen UTXOs — unfreeze coins or change selection"
+                    "Cannot send using frozen UTXOs - unfreeze coins or change selection"
                 }
             }
             var configuredBuilder = builder
@@ -5162,7 +5884,7 @@ class WalletRepository(context: Context) {
         }
     }
 
-    // NOTE (BIP-352 privacy tradeoff, intentional): change on SP sends goes
+    // NOTE (BIP-352 privacy tradeoff, intentional) - change on SP sends goes
     // to the BDK internal keychain as a normal output, not to the sender's
     // own silent-payment address. A self-SP change output would improve
     // privacy but changes fee/coin-selection semantics; the current form is
@@ -5199,7 +5921,7 @@ class WalletRepository(context: Context) {
         walletId: String,
     ): String? {
         if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-            return "Use PSBT signing for multisig wallets"
+            return localizedString(R.string.multisig_error_use_psbt)
         }
         if (storedWallet?.isWatchOnly == true) {
             return "Silent payments require a hot wallet"
@@ -5248,7 +5970,7 @@ class WalletRepository(context: Context) {
             // Record known non-SP sends so a later RBF bump can tell them apart from
             // unknown/legacy transactions when a fee top-up changes the input set.
             // Never write this marker for a tx whose original record is missing or
-            // corrupt: doing so would turn an unknown SP send into a "known non-SP"
+            // corrupt - doing so would turn an unknown SP send into a "known non-SP"
             // replacement and let the next RBF pay a stale BIP-352 output key.
             secureStorage.saveNoSilentPaymentMarker(walletId, txid)
         }
@@ -5275,7 +5997,7 @@ class WalletRepository(context: Context) {
             val frozenPinned =
                 inputOutpoints.map { "${it.txid}:${it.vout}" }.filter { it in frozenRefs }
             require(frozenPinned.isEmpty()) {
-                "Cannot send using frozen UTXOs — unfreeze coins or change selection"
+                "Cannot send using frozen UTXOs - unfreeze coins or change selection"
             }
         }
         val inputKeys =
@@ -5305,7 +6027,6 @@ class WalletRepository(context: Context) {
         val silentByOutpoint =
             secureStorage.getSilentPaymentUtxos(walletId)
                 .associateBy { it.outpoint.lowercase() }
-                .orEmpty()
         inputOutpoints.forEach { outpoint ->
             val key = "${outpoint.txid}:${outpoint.vout}".lowercase()
             val silent = silentByOutpoint[key]
@@ -5379,7 +6100,7 @@ class WalletRepository(context: Context) {
                 }
                 val wif = secureStorage.getPrivateKey(walletId)
                 // Single-key (WIF) wallets share one key across all inputs. An
-                // uncompressed key cannot contribute to the BIP-352 scalar sum —
+                // uncompressed key cannot contribute to the BIP-352 scalar sum -
                 // decode-check (not prefix-guess) so `5...` keys fail closed
                 // here instead of burning the SP output.
                 if (wif != null && !SilentPayment.isCompressedWif(wif)) {
@@ -5393,7 +6114,7 @@ class WalletRepository(context: Context) {
                         isTaproot,
                         walletId,
                     )
-                // Fail closed before the key enters the shared-secret sum: a
+                // Fail closed before the key enters the shared-secret sum - a
                 // derivation mismatch (wrong seed, stale custom path,
                 // cross-wallet race) would otherwise burn the SP outputs while
                 // the transaction itself broadcasts fine.
@@ -5427,10 +6148,12 @@ class WalletRepository(context: Context) {
                             valueSats = utxo.valueSats,
                         ),
                     ),
+                // Labeled outputs need their label point to recover the key.
+                labels = silentPaymentLabelScan,
             ).firstOrNull()
                 ?: throw IllegalStateException("Could not derive silent payment input key")
         val normalized = SilentPayment.evenYPrivateKey(found.spendPrivateKey)
-        // Same fail-closed ownership check as hot-wallet inputs: a corrupted
+        // Same fail-closed ownership check as hot-wallet inputs - a corrupted
         // SP UTXO record (wrong tweak/script) must abort the send instead of
         // entering the shared-secret sum and burning the outputs.
         require(
@@ -5482,8 +6205,8 @@ class WalletRepository(context: Context) {
         return if (isTaproot) SilentPayment.deriveTaprootOutputPrivateKey(key) else key
     }
 
-    // BIP-352 eligible inputs with keys we can derive: P2PKH, P2WPKH, P2TR.
-    // NOTE: P2SH-P2WPKH is deliberately NOT eligible: we only have the
+    // BIP-352 eligible inputs with keys we can derive - P2PKH, P2WPKH, P2TR.
+    // NOTE - P2SH-P2WPKH is deliberately NOT eligible - we only have the
     // scriptPubKey here, not the redeemScript, so we cannot prove the inner
     // script is P2WPKH nor extract the right key. Including outer-template
     // matches in `a` would diverge from compliant receivers and burn outputs.
@@ -5492,12 +6215,6 @@ class WalletRepository(context: Context) {
             isP2wpkhScript(scriptBytes) ||
             isP2trScript(scriptBytes)
 
-    @Suppress("unused")
-    private fun isP2shP2wpkhScript(scriptBytes: ByteArray): Boolean =
-        scriptBytes.size == 23 &&
-            scriptBytes[0] == 0xA9.toByte() &&
-            scriptBytes[1] == 0x14.toByte() &&
-            scriptBytes[22] == 0x87.toByte()
 
     private fun isP2pkhScript(scriptBytes: ByteArray): Boolean =
         scriptBytes.size == 25 &&
@@ -5506,6 +6223,12 @@ class WalletRepository(context: Context) {
             scriptBytes[2] == 0x14.toByte() &&
             scriptBytes[23] == 0x88.toByte() &&
             scriptBytes[24] == 0xAC.toByte()
+
+    private fun isP2shScript(scriptBytes: ByteArray): Boolean =
+        scriptBytes.size == 23 &&
+            scriptBytes[0] == 0xA9.toByte() &&
+            scriptBytes[1] == 0x14.toByte() &&
+            scriptBytes[22] == 0x87.toByte()
 
     private fun isP2wpkhScript(scriptBytes: ByteArray): Boolean =
         scriptBytes.size == 22 &&
@@ -5650,7 +6373,7 @@ class WalletRepository(context: Context) {
                     } catch (_: Exception) {
                         null
                     }
-                // Never label a foreign output as change: a mismatched change
+                // Never label a foreign output as change - a mismatched change
                 // descriptor routes funds away, and by-exclusion labeling hides it.
                 changeIsMine = runCatching { currentWallet.isMine(output.scriptPubkey) }.getOrDefault(false)
                 hasChange = true
@@ -5780,18 +6503,28 @@ class WalletRepository(context: Context) {
      * Result of the subscription + smart sync startup.
      */
     enum class SubscriptionResult {
-        /** No changes detected — skipped sync entirely. */
+        /** No changes detected - skipped sync entirely. */
         NO_CHANGES,
 
-        /** Changes detected — sync completed successfully. */
+        /** Changes detected - sync completed successfully. */
         SYNCED,
 
-        /** First-ever import — full sync completed. */
+        /** First-ever import - full sync completed. */
         FULL_SYNCED,
 
         /** Subscription or sync failed. */
         FAILED,
     }
+
+    /**
+     * True when push notifications are actually live - a collector is running
+     * on a connected subscription socket. Callers use this to decide whether a
+     * polling fallback is needed (e.g. subscription socket dead, watch-address
+     * wallets that have no subscription at all).
+     */
+    fun hasLiveSubscriptions(): Boolean =
+        notificationCollectorJob?.isActive == true &&
+            cachingProxy?.isSubscriptionAlive() == true
 
     /**
      * Subscribe ALL revealed addresses + block headers on the proxy's dedicated
@@ -5800,19 +6533,25 @@ class WalletRepository(context: Context) {
      *
      * This replaces the old initialSync() + startRealTimeSubscriptions() two-step.
      * On app relaunch when nothing changed while the app was closed, this skips
-     * BDK sync entirely — the wallet state from the database is already current.
+     * BDK sync entirely - the wallet state from the database is already current.
      *
      * Flow:
      * 1. Subscribe all addresses → get current statuses from server
      * 2. Load persisted statuses from ElectrumCache
-     * 3. Compare: if identical → skip sync (nothing changed while app was closed)
+     * 3. Compare - if identical → skip sync (nothing changed while app was closed)
      * 4. If different or no persisted cache → run sync()
      * 5. Persist new statuses for next app launch
      * 6. Start notification listener for real-time updates
      *
-     * Safe to call multiple times — stops the previous collector first.
+     * Safe to call multiple times - stops the previous collector first.
+     *
+     * @param force bypass the unchanged-subscription fast path and always
+     *   compare server statuses against the persisted baseline. Foreground
+     *   resume must do this: while suspended the process cannot consume push
+     *   notifications, and a dead-but-not-yet-detected socket would otherwise
+     *   make the fast path skip the check.
      */
-    suspend fun startRealTimeSubscriptions(): SubscriptionResult =
+    suspend fun startRealTimeSubscriptions(force: Boolean = false): SubscriptionResult =
         withContext(Dispatchers.IO) {
             val currentWallet = wallet ?: return@withContext SubscriptionResult.FAILED
             val proxy = cachingProxy ?: return@withContext SubscriptionResult.FAILED
@@ -5821,7 +6560,7 @@ class WalletRepository(context: Context) {
                     ?: return@withContext SubscriptionResult.FAILED
 
             if (secureStorage.needsFullSync(activeWalletId)) {
-                if (BuildConfig.DEBUG) Log.d(TAG, "Wallet needs full sync — running before subscriptions")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Wallet needs full sync - running before subscriptions")
                 val syncResult = sync()
                 if (syncResult is WalletResult.Error) {
                     return@withContext SubscriptionResult.FAILED
@@ -5835,14 +6574,15 @@ class WalletRepository(context: Context) {
             val fingerprint = scriptHashSetFingerprint(allScriptHashes)
             val collectorAlive = notificationCollectorJob?.isActive == true
             if (
-                !revealedGapLimitAddresses &&
+                !force &&
+                    !revealedGapLimitAddresses &&
                     collectorAlive &&
                     proxy.isSubscriptionAlive() &&
                     fingerprint == lastSubscribedScriptHashFingerprint &&
                     subscribedScriptHashes.containsAll(allScriptHashes)
             ) {
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "Subscription set unchanged — skipping re-subscribe (${allScriptHashes.size})")
+                    Log.d(TAG, "Subscription set unchanged - skipping re-subscribe (${allScriptHashes.size})")
                 }
                 startSilentPaymentScan(proxy, activeWalletId)
                 return@withContext SubscriptionResult.NO_CHANGES
@@ -5855,7 +6595,7 @@ class WalletRepository(context: Context) {
             val currentStatuses = proxy.startSubscriptions(allScriptHashes)
 
             if (currentStatuses.isEmpty()) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to start subscriptions — proxy returned empty")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Failed to start subscriptions - proxy returned empty")
                 return@withContext SubscriptionResult.FAILED
             }
 
@@ -5868,7 +6608,7 @@ class WalletRepository(context: Context) {
             // not populate the sync pre-check cache below.
             proxy.setValidStatuses(currentStatuses)
 
-            // Do NOT populate scriptHashStatusCache yet — if we populate it now with
+            // Do NOT populate scriptHashStatusCache yet - if we populate it now with
             // the server's current statuses, sync()'s pre-check will compare the cache
             // against the same server and see "no changes", skipping BDK sync entirely.
             // The cache must only reflect what BDK has already processed.
@@ -5878,7 +6618,7 @@ class WalletRepository(context: Context) {
             val persistedStatuses = electrumCache.loadScriptHashStatuses(scriptHashCacheWalletId())
             val needsSync =
                 if (revealedGapLimitAddresses) {
-                    if (BuildConfig.DEBUG) Log.d(TAG, "New gap-limit addresses revealed — sync needed")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "New gap-limit addresses revealed - sync needed")
                     true
                 } else {
                     hasScriptHashStatusChanges(currentStatuses, persistedStatuses)
@@ -5887,12 +6627,12 @@ class WalletRepository(context: Context) {
             val result: SubscriptionResult
 
             if (needsSync) {
-                if (BuildConfig.DEBUG) Log.d(TAG, "Changes detected — running sync")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Changes detected - running sync")
                 // Cache is empty → sync()'s pre-check is bypassed → BDK sync runs
                 val syncResult = sync()
                 result =
                     if (syncResult is WalletResult.Success) {
-                        // NOW populate the cache — BDK has processed all changes.
+                        // NOW populate the cache - BDK has processed all changes.
                         // These statuses represent the current server state that
                         // BDK is in sync with.
                         replaceScriptHashStatusCache(currentStatuses)
@@ -5900,14 +6640,14 @@ class WalletRepository(context: Context) {
                         electrumCache.saveScriptHashStatuses(scriptHashStatusSnapshot(), scriptHashCacheWalletId())
                         SubscriptionResult.SYNCED
                     } else {
-                        // Sync failed — do NOT record the server's statuses in memory
+                        // Sync failed - do NOT record the server's statuses in memory
                         // or on disk. Keeping the stale persisted snapshot forces
                         // change detection (and a sync) on the next launch; leaving
                         // the in-memory cache empty bypasses the quick-sync pre-check.
                         SubscriptionResult.FAILED
                     }
             } else {
-                if (BuildConfig.DEBUG) Log.d(TAG, "No changes since last session — skipping sync")
+                if (BuildConfig.DEBUG) Log.d(TAG, "No changes since last session - skipping sync")
                 replaceScriptHashStatusCache(currentStatuses)
                 electrumCache.saveScriptHashStatuses(scriptHashStatusSnapshot(), scriptHashCacheWalletId())
                 result = SubscriptionResult.NO_CHANGES
@@ -5941,8 +6681,8 @@ class WalletRepository(context: Context) {
                 fun launchDebouncedSync() {
                     notificationDebounceJob?.cancel()
                     notificationDebounceJob =
-                        launch {
-                            delay(NOTIFICATION_DEBOUNCE_MS)
+                        this@launch.launch {
+                            delay(NOTIFICATION_DEBOUNCE_MS.milliseconds)
                             notificationSyncJob?.join()
                             val batch =
                                 buildList {
@@ -5953,13 +6693,19 @@ class WalletRepository(context: Context) {
                             if (batch.isEmpty()) return@launch
 
                             if (BuildConfig.DEBUG) {
-                                Log.d(TAG, "Debounced sync trigger: ${batch.size} script hash changes")
+                                Log.d(TAG, "Debounced sync trigger - ${batch.size} script hash changes")
                             }
 
                             notificationSyncJob =
                                 repositoryScope.launch {
                                     scriptHashStatusCache.clear()
-                                    val result = sync(force = true)
+                                    // Never drop a push because another sync holds
+                                    // the mutex - wait for it instead.
+                                    val result =
+                                        sync(
+                                            force = true,
+                                            lockWaitMs = NOTIFICATION_SYNC_LOCK_WAIT_MS,
+                                        )
                                     if (result is WalletResult.Success) {
                                         subscribeNewlyRevealedAddresses()
                                         electrumCache.saveScriptHashStatuses(scriptHashStatusSnapshot(), scriptHashCacheWalletId())
@@ -5969,10 +6715,14 @@ class WalletRepository(context: Context) {
                 }
 
                 proxy.notifications.collect { notification ->
-                    if (!isActive) return@collect
+                    if (!currentCoroutineContext().isActive) return@collect
 
                     if (notification is ElectrumNotification.ConnectionLost) {
                         SecureLog.w(TAG, "Subscription socket reported connection lost")
+                        // Force the next subscription start past its no-change
+                        // fast path even if the proxy still reports the socket
+                        // as connected (peer-closed sockets stay "connected").
+                        lastSubscribedScriptHashFingerprint = null
                         _connectionEvents.tryEmit(ConnectionEvent.ConnectionLost)
                         return@collect
                     }
@@ -5982,7 +6732,7 @@ class WalletRepository(context: Context) {
                             handleSilentPaymentUpdate(notification)
                         } catch (e: Exception) {
                             if (BuildConfig.DEBUG) {
-                                Log.e(TAG, "Silent payments update failed: ${e.message}", e)
+                                Log.e(TAG, "Silent payments update failed - ${e.message}", e)
                             }
                         }
                         return@collect
@@ -6011,13 +6761,13 @@ class WalletRepository(context: Context) {
                         }
                         if (current.hasPendingBitcoinTransactions()) {
                             pendingBlockSyncJob?.cancel()
-                            pendingBlockSyncJob = launch {
-                                delay(NOTIFICATION_DEBOUNCE_MS)
+                            pendingBlockSyncJob = this@launch.launch {
+                                delay(NOTIFICATION_DEBOUNCE_MS.milliseconds)
                                 if (!_walletState.value.hasPendingBitcoinTransactions()) {
                                     return@launch
                                 }
                                 if (BuildConfig.DEBUG) {
-                                    Log.d(TAG, "New block while txs are pending — forcing debounced quick sync")
+                                    Log.d(TAG, "New block while txs are pending - forcing debounced quick sync")
                                 }
                                 scriptHashStatusCache.clear()
                                 val result = sync(force = true)
@@ -6110,6 +6860,29 @@ class WalletRepository(context: Context) {
             } else {
                 null
             }
+        silentPaymentLabelScan = buildSilentPaymentLabelScan(storedWallet?.id)
+    }
+
+    /**
+     * Precompute the labeled spend public keys for the subscription and the
+     * client-side scan. Capped at the server's per-subscription label limit -
+     * a longer registry is refused at creation time, this is the backstop.
+     */
+    private fun buildSilentPaymentLabelScan(walletId: String?): Map<Int, ByteArray> {
+        val keys = silentPaymentKeys ?: return emptyMap()
+        if (walletId == null) return emptyMap()
+        return secureStorage.getSilentPaymentLabels(walletId)
+            .take(SP_MAX_LABELS)
+            .mapNotNull { label ->
+                runCatching {
+                    label.label to
+                        SilentPayment.labeledSpendPublicKey(
+                            keys.scanPrivateKey,
+                            keys.spendPublicKey,
+                            label.label,
+                        )
+                }.getOrNull()
+            }.toMap()
     }
 
     private fun startSilentPaymentScan(
@@ -6117,8 +6890,13 @@ class WalletRepository(context: Context) {
         walletId: String,
         force: Boolean = false,
     ) {
+        // Resolve the server capability before any scan gate. The receive screen
+        // warns whenever the connected server cannot scan Silent Payments, and
+        // that answer must not depend on live scanning being on or on the keys
+        // being ready yet - those are exactly the states a fresh launch hits.
+        val capability = resolveSilentPaymentCapability(proxy)
         val keys = silentPaymentKeys
-        // The receive toggle gates live scanning: when the user explicitly
+        // The receive toggle gates live scanning - when the user explicitly
         // switches Silent Payments off, stop sharing the scan key for new
         // receives. Stored UTXOs, keys, and spent-status refreshes are
         // unaffected, so already-found funds stay visible and spendable, and
@@ -6134,36 +6912,30 @@ class WalletRepository(context: Context) {
             }
             return
         }
-        when (proxy.supportsSilentPayments()) {
-            true -> silentPaymentsSupported = true
-            false -> silentPaymentsSupported = false
-            null -> Unit
-        }
-        if (silentPaymentsSupported != _walletState.value.silentPaymentsSupported) {
-            updateWalletState()
-        }
-        if (silentPaymentsSupported == false) return
+        if (capability == false) return
         val scanHex = keys.scanPrivateKey.joinToString("") { "%02x".format(it) }
         val spendHex = keys.spendPublicKey.joinToString("") { "%02x".format(it) }
+        val labels = silentPaymentLabelScan.keys.sorted().take(SP_MAX_LABELS)
+        val labelSignature = labels.joinToString(",")
         if (
             !force &&
             spSubscribedProxy === proxy &&
             subscribedSilentPaymentScanKeyHex == scanHex &&
-            subscribedSilentPaymentSpendKeyHex == spendHex
+            subscribedSilentPaymentSpendKeyHex == spendHex &&
+            subscribedSilentPaymentLabelSignature == labelSignature
         ) {
             return
         }
         stopSilentPaymentScan()
         val lastHeight = secureStorage.getSilentPaymentScanHeight(walletId)
-        val hasUtxos = secureStorage.getSilentPaymentUtxos(walletId).isNotEmpty()
         val fullStart =
-            when {
-                !hasUtxos -> TAPROOT_ACTIVATION_HEIGHT
-                lastHeight > TAPROOT_ACTIVATION_HEIGHT + 100 -> lastHeight - 100
-                else -> TAPROOT_ACTIVATION_HEIGHT
-            }
+            SpScanStartPolicy.resolveScanStartHeight(
+                storedScanStartHeight = lastHeight,
+                birthdayHeight = secureStorage.getWalletMetadata(walletId)?.birthdayHeight,
+                taprootActivationHeight = TAPROOT_ACTIVATION_HEIGHT,
+            )
         // A fresh wallet would otherwise scan the whole chain before learning
-        // anything — including mempool, which Frigate only reports at
+        // anything - including mempool, which Frigate only reports at
         // progress=1.0. Prime live state with a cheap recent-window scan
         // first; the full backfill follows on the same subscription. The merge
         // is idempotent, so nothing can be missed or doubled.
@@ -6173,13 +6945,29 @@ class WalletRepository(context: Context) {
         val quickStart = tip?.let { maxOf(TAPROOT_ACTIVATION_HEIGHT, it - 100) }
         if (quickStart != null && quickStart > fullStart) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "SP scan: priming live state from $quickStart before full backfill from $fullStart")
+                Log.d(TAG, "SP scan - priming live state from $quickStart before full backfill from $fullStart")
             }
-            proxy.subscribeSilentPayments(scanHex, spendHex, quickStart)
+            proxy.subscribeSilentPayments(scanHex, spendHex, quickStart, labels)
         }
-        if (!proxy.subscribeSilentPayments(scanHex, spendHex, fullStart)) return
+        var effectiveLabels = labels
+        val labelsSupportedBefore = silentPaymentLabelsSupported
+        if (!proxy.subscribeSilentPayments(scanHex, spendHex, fullStart, labels)) {
+            if (labels.isEmpty()) return
+            // The server rejected the labels array (over maxLabels, or not a
+            // label-aware implementation). Retry unlabeled and stop handing
+            // out labeled addresses so no receive silently disappears.
+            silentPaymentLabelsSupported = false
+            effectiveLabels = emptyList()
+            if (!proxy.subscribeSilentPayments(scanHex, spendHex, fullStart)) return
+        } else {
+            silentPaymentLabelsSupported = true
+        }
+        if (labelsSupportedBefore != silentPaymentLabelsSupported) {
+            updateWalletState()
+        }
         subscribedSilentPaymentScanKeyHex = scanHex
         subscribedSilentPaymentSpendKeyHex = spendHex
+        subscribedSilentPaymentLabelSignature = effectiveLabels.joinToString(",")
         spSubscribedProxy = proxy
         spSubscribedAtMs = System.currentTimeMillis()
         spScanProgress = 0.0
@@ -6195,6 +6983,7 @@ class WalletRepository(context: Context) {
         }
         subscribedSilentPaymentScanKeyHex = null
         subscribedSilentPaymentSpendKeyHex = null
+        subscribedSilentPaymentLabelSignature = ""
         spSubscribedProxy = null
         spSubscribedAtMs = 0L
         spScanProgress = 0.0
@@ -6204,6 +6993,46 @@ class WalletRepository(context: Context) {
     private fun resetSilentPaymentsCapability() {
         stopSilentPaymentScan()
         silentPaymentsSupported = null
+    }
+
+    /**
+     * Resolve the server's SP capability from `server.features` and publish it
+     * to WalletState. A null answer (socket hiccup, timeout, not connected yet)
+     * keeps the previous value so a transient failure cannot flap the warning.
+     */
+    private fun resolveSilentPaymentCapability(proxy: CachingElectrumProxy?): Boolean? {
+        if (proxy == null) return silentPaymentsSupported
+        val capability = proxy.supportsSilentPayments() ?: return silentPaymentsSupported
+        if (capability != silentPaymentsSupported) {
+            silentPaymentsSupported = capability
+            updateWalletState()
+        }
+        return capability
+    }
+
+    /**
+     * Probe the connected server now and publish the result. Used by the receive
+     * screen when SP mode is already on but the capability is still unknown
+     * (fresh launch, saved preference, or a failed probe during connect).
+     */
+    suspend fun refreshSilentPaymentCapability(): Boolean? =
+        withContext(Dispatchers.IO) {
+            resolveSilentPaymentCapability(awaitCachingProxy())
+        }
+
+    /**
+     * The proxy is published only once the Electrum transport is up, and the
+     * receive screen probes as soon as it opens. Wait briefly instead of
+     * returning null and leaving the SP warning hidden for the whole session.
+     */
+    private suspend fun awaitCachingProxy(timeoutMs: Long = SP_CAPABILITY_PROXY_WAIT_MS): CachingElectrumProxy? {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var proxy = cachingProxy
+        while (proxy == null && System.currentTimeMillis() < deadline) {
+            delay(200L)
+            proxy = cachingProxy
+        }
+        return proxy
     }
 
     private fun subscribeSilentPaymentScriptHashes(
@@ -6229,15 +7058,15 @@ class WalletRepository(context: Context) {
         var changed = false
         val proxy = cachingProxy
         if (proxy != null) {
-            // Bound the whole refresh: every step inside is serial Tor I/O
+            // Bound the whole refresh - every step inside is serial Tor I/O
             // with no per-call timeout. Without this cap a hung socket
             // stalls the sync pre-check path indefinitely and the next
             // refresh forces a resubscribe → backfill → stall livelock.
             // Mutations persist only on the success path, so a timeout
             // leaves stored state untouched for the next attempt.
-            withTimeoutOrNull(SP_REFRESH_TIMEOUT_MS) {
+            withTimeoutOrNull(SP_REFRESH_TIMEOUT_MS.milliseconds) {
                 spUtxoMutex.withLock {
-                // Never restart a live Frigate scan here: every resubscribe
+                // Never restart a live Frigate scan here - every resubscribe
                 // re-runs the historical scan and mempool is only reported
                 // at progress=1.0. (Re)subscribe only when never subscribed
                 // on this connection, when the scan stalled with no push
@@ -6253,7 +7082,7 @@ class WalletRepository(context: Context) {
                 if (keys != null && retrySilentPaymentPendingItems(proxy, keys, walletId, utxos)) {
                     dirty = true
                 }
-                if (utxos.isNotEmpty() && refreshSilentPaymentSpentStatus(walletId, proxy, utxos)) {
+                if (utxos.isNotEmpty() && refreshSilentPaymentSpentStatus(proxy, utxos)) {
                     dirty = true
                 }
                 if (repairSilentPaymentUtxoAmountsInList(proxy, utxos)) {
@@ -6294,13 +7123,13 @@ class WalletRepository(context: Context) {
         spLastPushMs = System.currentTimeMillis()
         if (BuildConfig.DEBUG) {
             val preview = update.history.take(5).joinToString(",") { "${it.txHash.take(8)}@${it.height}" }
-            Log.d(TAG, "Silent payments push: progress=${update.progress} history=${update.history.size} startHeight=${update.startHeight} [$preview]")
+            Log.d(TAG, "Silent payments push - progress=${update.progress} history=${update.history.size} startHeight=${update.startHeight} [$preview]")
         }
         if (silentPaymentsSupported != true) {
             silentPaymentsSupported = true
         }
         val proxy = cachingProxy ?: return
-        // Skip re-fetching transactions this generation already scanned: a
+        // Skip re-fetching transactions this generation already scanned - a
         // fully-scanned tx is immutable, so its result cannot change. The
         // skip is disabled until the stored generation catches up, forcing
         // one thorough pass after every scan-logic upgrade.
@@ -6323,11 +7152,11 @@ class WalletRepository(context: Context) {
                 try {
                     val found = scanSilentPaymentHistoryItem(proxy, keys, item)
                     if (found == null) {
-                        // Transient fetch failure — queue for retry instead of
+                        // Transient fetch failure - queue for retry instead of
                         // dropping the receive forever.
                         queueSilentPaymentPendingItem(walletId, item)
                         if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "SP scan: tx fetch failed for ${item.txHash}, queued for retry")
+                            Log.d(TAG, "SP scan - tx fetch failed for ${item.txHash}, queued for retry")
                         }
                         return@forEach
                     }
@@ -6337,7 +7166,7 @@ class WalletRepository(context: Context) {
                     }
                 } catch (e: Exception) {
                     if (BuildConfig.DEBUG) {
-                        Log.e(TAG, "SP scan failed for ${item.txHash}: ${e.message}", e)
+                        Log.e(TAG, "SP scan failed for ${item.txHash} - ${e.message}", e)
                     }
                     queueSilentPaymentPendingItem(walletId, item)
                 }
@@ -6355,7 +7184,7 @@ class WalletRepository(context: Context) {
                     }
                 } else {
                     // A complete scan with no confirmed history still proves
-                    // the chain was scanned: persist the tip so the next
+                    // the chain was scanned - persist the tip so the next
                     // launch resumes with the usual overlap instead of
                     // re-backfilling from genesis every time. Forward-only.
                     val tip =
@@ -6369,13 +7198,13 @@ class WalletRepository(context: Context) {
                     secureStorage.setSilentPaymentScanGeneration(walletId, SP_SCAN_GENERATION)
                 }
             }
-            val spentChanged = refreshSilentPaymentSpentStatus(walletId, proxy, existing)
+            val spentChanged = refreshSilentPaymentSpentStatus(proxy, existing)
             val repaired = repairSilentPaymentUtxoAmountsInList(proxy, existing)
             if (added || spentChanged || repaired) {
                 secureStorage.saveSilentPaymentUtxos(walletId, existing)
                 subscribeSilentPaymentScriptHashes(proxy, walletId)
                 if (BuildConfig.DEBUG) {
-                    Log.d(TAG, "SP scan: stored ${existing.size} utxo(s), added=$added spentChanged=$spentChanged")
+                    Log.d(TAG, "SP scan - stored ${existing.size} utxo(s), added=$added spentChanged=$spentChanged")
                 }
             }
         }
@@ -6399,6 +7228,9 @@ class WalletRepository(context: Context) {
             current.copy(
                 height = maxOf(current.height, utxo.height),
                 timestamp = utxo.timestamp ?: current.timestamp,
+                // A rescan after a label was added upgrades a previously
+                // unlabeled record; never drop an existing attribution.
+                label = utxo.label ?: current.label,
             )
         if (merged != current) {
             existing[existingIndex] = merged
@@ -6468,7 +7300,7 @@ class WalletRepository(context: Context) {
 
     private var spPendingRetryJob: Job? = null
 
-    // A queued mempool receive must not wait for user action to retry: while
+    // A queued mempool receive must not wait for user action to retry - while
     // the queue is non-empty, retry with exponential backoff (30s base,
     // 15min cap; reset on progress) plus on every push, refresh and block,
     // until each item scans or expires. Self-terminates on empty queue,
@@ -6482,7 +7314,7 @@ class WalletRepository(context: Context) {
                 while (isActive) {
                     val delayMs = (SP_PENDING_RETRY_BASE_MS shl attempts.coerceAtMost(5))
                         .coerceAtMost(SP_PENDING_RETRY_MAX_MS)
-                    delay(delayMs)
+                    delay(delayMs.milliseconds)
                     val activeId = secureStorage.getActiveWalletId()
                     if (activeId != walletId) break
                     val keys = silentPaymentKeys ?: break
@@ -6520,8 +7352,8 @@ class WalletRepository(context: Context) {
         pending.forEach { item ->
             if (now - item.lastAdvertisedMs > SP_PENDING_ITEM_TTL_MS) {
                 // The server stopped advertising this candidate over a week
-                // ago: likely a reorged mempool phantom. Scan one final time
-                // before dropping — a confirmed-but-unadvertised receive must
+                // ago - likely a reorged mempool phantom. Scan one final time
+                // before dropping - a confirmed-but-unadvertised receive must
                 // not be discarded without ever being examined. A later
                 // backfill re-queues it via history if it reappears.
                 val lastChance =
@@ -6538,7 +7370,7 @@ class WalletRepository(context: Context) {
                         added = mergeSilentPaymentUtxo(existing, utxo) || added
                     }
                 } else {
-                    Log.w(TAG, "SP scan: pending ${item.txHash} unadvertised for TTL without scanning; dropping from retry queue")
+                    Log.w(TAG, "SP scan - pending ${item.txHash} unadvertised for TTL without scanning; dropping from retry queue")
                     removeSilentPaymentPendingItem(walletId, item.txHash)
                 }
                 return@forEach
@@ -6558,7 +7390,6 @@ class WalletRepository(context: Context) {
     }
 
     private fun refreshSilentPaymentSpentStatus(
-        walletId: String,
         proxy: CachingElectrumProxy,
         utxos: MutableList<SilentPaymentUtxo>,
     ): Boolean {
@@ -6568,7 +7399,7 @@ class WalletRepository(context: Context) {
             lastKnownBlockHeight?.toLong()
                 ?: runCatching { wallet?.latestCheckpoint()?.height?.toLong() }.getOrNull()
         utxos.forEachIndexed { index, utxo ->
-            // Frigate never re-notifies when a mempool receive confirms — the
+            // Frigate never re-notifies when a mempool receive confirms - the
             // scripthash history is the canonical source for confirmation
             // height, so unconfirmed UTXOs must always be re-checked.
             // Frigate never re-notifies on confirmation; the scripthash
@@ -6578,14 +7409,14 @@ class WalletRepository(context: Context) {
             val needsSpendCheck = !utxo.spent || utxo.spendTxid.isNullOrBlank()
             val needsSpendConfirmCheck = utxo.spent && !utxo.spendTxid.isNullOrBlank() && utxo.spendHeight <= 0
             // Confirmed spends are normally stable, but a reorg can evict the
-            // spending tx: without a re-check the UTXO stays spent=true
+            // spending tx - without a re-check the UTXO stays spent=true
             // forever and the funds become invisible/unspendable. Re-verify
             // spends within the reorg window of the tip.
             val needsSpendReorgCheck =
                 utxo.spent && !utxo.spendTxid.isNullOrBlank() && utxo.spendHeight > 0 &&
                     tipHeight != null && (tipHeight - utxo.spendHeight) < SP_REORG_WINDOW_BLOCKS
             // A confirmed receive whose tx vanished from scripthash history
-            // was reorged/double-spent away: keeping it overstates the balance
+            // was reorged/double-spent away - keeping it overstates the balance
             // and every spend attempt fails. Recheck confirmed receives within
             // the window too so phantoms are pruned below.
             val needsReceiveReorgCheck =
@@ -6602,14 +7433,14 @@ class WalletRepository(context: Context) {
             val history = proxy.getScriptHashHistory(scriptHash) ?: return@forEachIndexed
             val confirmedHeight =
                 history.firstOrNull { (txid, _) -> txid.equals(utxo.txid, ignoreCase = true) }
-                    ?.second?.takeIf { it > 0 }
+                    ?.let { (_, height) -> height.takeIf { it > 0 } }
             val newHeight = maxOf(utxo.height, confirmedHeight ?: 0)
             val spendEntry =
                 history.firstOrNull { (txid, _) -> !txid.equals(utxo.txid, ignoreCase = true) }
             val receiveEntry =
                 history.firstOrNull { (txid, _) -> txid.equals(utxo.txid, ignoreCase = true) }
-            // Prune reorged-out receives: history fetch succeeded but the
-            // receive tx is entirely absent. Fail closed on two axes: only
+            // Prune reorged-out receives - history fetch succeeded but the
+            // receive tx is entirely absent. Fail closed on two axes - only
             // prune recent receives (deep disappearance more likely indicates
             // a faulty server than a reorg, and a false prune outside the
             // backfill window would hide funds until manual rescan), and only
@@ -6620,7 +7451,7 @@ class WalletRepository(context: Context) {
             if (receiveEntry == null && utxo.height > 0 && inPruneWindow) {
                 val receiveStillKnown =
                     runCatching {
-                        val id = org.bitcoindevkit.Txid.fromString(utxo.txid)
+                        val id = Txid.fromString(utxo.txid)
                         wallet?.getTx(id) != null
                     }.getOrDefault(true)
                 if (!receiveStillKnown) {
@@ -6629,20 +7460,20 @@ class WalletRepository(context: Context) {
                     return@forEachIndexed
                 }
             }
-            val spendTxid = spendEntry?.first
-            // Reconcile optimistic spends: markSilentPaymentUtxosSpent flips
+            val spendTxid = spendEntry?.let { (txid, _) -> txid }
+            // Reconcile optimistic spends - markSilentPaymentUtxosSpent flips
             // spent=true at broadcast with spendHeight=0. If the spend never
             // confirms and vanishes from both Electrum history and the BDK
             // wallet (evicted/abandoned broadcast), un-spend so the UTXO
             // becomes spendable again instead of stuck forever. The same
-            // applies to confirmed spends evicted by a reorg: history is only
+            // applies to confirmed spends evicted by a reorg - history is only
             // fetched for in-window spends (see needsSpendReorgCheck), so
             // reaching here with no spend in history means the recorded spend
             // is gone and the wallet doesn't know it either.
             if (spendTxid == null && utxo.spent && !utxo.spendTxid.isNullOrBlank()) {
                 val spendStillKnown =
                     runCatching {
-                        val id = org.bitcoindevkit.Txid.fromString(utxo.spendTxid)
+                        val id = Txid.fromString(utxo.spendTxid)
                         wallet?.getTx(id) != null
                     }.getOrDefault(true)
                 if (!spendStillKnown) {
@@ -6659,11 +7490,12 @@ class WalletRepository(context: Context) {
                     return@forEachIndexed
                 }
             }
-            val spendHeight = maxOf(utxo.spendHeight, spendEntry?.second?.takeIf { it > 0 } ?: 0)
+            val spendHeight =
+                maxOf(utxo.spendHeight, spendEntry?.let { (_, height) -> height.takeIf { it > 0 } } ?: 0)
             val receiveJson = if ((utxo.timestamp ?: 0L) <= 0L) proxy.getVerboseTransaction(utxo.txid) else null
             val receiveTs =
                 receiveJson?.let(::verboseTxTimestamp)
-                    ?: resolveSilentPaymentTimestamp(utxo.timestamp, newHeight, unconfirmedFallback = true)
+                    ?: resolveSilentPaymentTimestamp(utxo.timestamp, newHeight)
             val spendMeta =
                 if (spendTxid != null) {
                     hydrateSilentPaymentSpend(proxy, utxos, spendTxid)
@@ -6684,7 +7516,7 @@ class WalletRepository(context: Context) {
             // Electrum-detected spends have no local broadcast time; stamp
             // newly discovered spends with now (mempool) or block time
             // (confirmed) so history never shows a blank date.
-            var spendTs = spendMeta?.third ?: utxo.spendTimestamp
+            var spendTs = spendMeta?.let { (_, _, timestamp) -> timestamp } ?: utxo.spendTimestamp
             if ((spendTs ?: 0L) <= 0L && spendTxid != null) {
                 spendTs =
                     if (spendHeight > 0) {
@@ -6699,8 +7531,8 @@ class WalletRepository(context: Context) {
                     spent = utxo.spent || spendTxid != null,
                     timestamp = confirmedTs ?: receiveTs ?: utxo.timestamp,
                     spendTxid = spendTxid ?: utxo.spendTxid,
-                    spendFeeSats = spendMeta?.first ?: utxo.spendFeeSats,
-                    spendAddress = spendMeta?.second ?: utxo.spendAddress,
+                    spendFeeSats = spendMeta?.let { (fee, _, _) -> fee } ?: utxo.spendFeeSats,
+                    spendAddress = spendMeta?.let { (_, address, _) -> address } ?: utxo.spendAddress,
                     spendTimestamp = spendTs ?: utxo.spendTimestamp,
                     spendHeight = spendHeight,
                 )
@@ -6721,7 +7553,6 @@ class WalletRepository(context: Context) {
         val txJson = proxy.getVerboseTransaction(spendTxid) ?: return null
         val timestamp = verboseTxTimestamp(txJson)
         val vins = txJson.optJSONArray("vin")
-        val ourOutpoints = utxos.map { it.outpoint.lowercase() }.toSet()
         val ourByOutpoint = utxos.associateBy { it.outpoint.lowercase() }
         var ourInputSum = 0UL
         var vinCount = 0
@@ -6773,22 +7604,22 @@ class WalletRepository(context: Context) {
         // Verbose JSON is unreliable for mempool txs on some Electrum servers.
         val rawHex = proxy.getRawTransactionHex(item.txHash)
         if (rawHex == null && BuildConfig.DEBUG) {
-            Log.d(TAG, "SP scan: raw tx fetch failed for ${item.txHash}")
+            Log.d(TAG, "SP scan - raw tx fetch failed for ${item.txHash}")
         }
         val txJson = if (rawHex == null) proxy.getVerboseTransaction(item.txHash) else null
         val outputs = silentPaymentOutputsFromTx(proxy, item.txHash, txJson, rawHex)
         if (outputs == null) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "SP scan: could not parse outputs for ${item.txHash} (raw=${rawHex != null}, verbose=${txJson != null})")
+                Log.d(TAG, "SP scan - could not parse outputs for ${item.txHash} (raw=${rawHex != null}, verbose=${txJson != null})")
             }
             return null
         }
         if (outputs.isEmpty()) {
-            // A real transaction always has outputs — empty means the fetch
+            // A real transaction always has outputs - empty means the fetch
             // or parse came back hollow. Return null so the item is queued
             // for retry instead of being accepted as "no match" forever.
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "SP scan: no outputs parsed for ${item.txHash} (retrying)")
+                Log.d(TAG, "SP scan - no outputs parsed for ${item.txHash} (retrying)")
             }
             return null
         }
@@ -6797,13 +7628,13 @@ class WalletRepository(context: Context) {
                 item.tweakKey.hexToByteArray()
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "SP scan: invalid tweak key for ${item.txHash}: ${item.tweakKey.take(20)}...", e)
+                    Log.e(TAG, "SP scan - invalid tweak key for ${item.txHash} - ${item.tweakKey.take(20)}...", e)
                 }
                 return null
             }
         if (tweak.size != 33) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "SP scan: tweak key wrong size ${tweak.size} for ${item.txHash}")
+                Log.d(TAG, "SP scan - tweak key wrong size ${tweak.size} for ${item.txHash}")
             }
             return null
         }
@@ -6815,15 +7646,16 @@ class WalletRepository(context: Context) {
                     spendPrivateKey = keys.spendPrivateKey,
                     spendPublicKey = keys.spendPublicKey,
                     outputs = outputs,
+                    labels = silentPaymentLabelScan,
                 )
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) {
-                    Log.e(TAG, "SP scan: scanOutputs failed for ${item.txHash}: ${e.message}", e)
+                    Log.e(TAG, "SP scan - scanOutputs failed for ${item.txHash} - ${e.message}", e)
                 }
                 return null
             }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "SP scan: ${item.txHash} outputs=${outputs.size} p2tr=${outputs.count { it.scriptPubKey.size == 34 }} found=${found.size}")
+            Log.d(TAG, "SP scan - ${item.txHash} outputs=${outputs.size} p2tr=${outputs.count { it.scriptPubKey.size == 34 }} found=${found.size}")
         }
         return found.map { found ->
             SilentPaymentUtxo(
@@ -6835,11 +7667,11 @@ class WalletRepository(context: Context) {
                 tweakIndex = found.tweakIndex,
                 isChange = found.isChange,
                 height = item.height,
+                label = found.label,
                 timestamp =
                     resolveSilentPaymentTimestamp(
                         stored = txJson?.let(::verboseTxTimestamp),
                         height = item.height,
-                        unconfirmedFallback = true,
                     ),
             )
         }
@@ -6866,7 +7698,7 @@ class WalletRepository(context: Context) {
             }
             return outputs
         }
-        // Reuse the caller's raw fetch — refetching here doubled Tor cost on
+        // Reuse the caller's raw fetch - refetching here doubled Tor cost on
         // every cache miss during backfill scans.
         val hex = rawHex ?: proxy.getRawTransactionHex(txid) ?: return null
         val tx =
@@ -6903,11 +7735,10 @@ class WalletRepository(context: Context) {
     private fun resolveSilentPaymentTimestamp(
         stored: Long?,
         height: Int,
-        unconfirmedFallback: Boolean,
     ): Long? {
         stored?.takeIf { it > 0L }?.let { return it }
         silentPaymentTimestampForHeight(height)?.let { return it }
-        if (unconfirmedFallback && height <= 0) {
+        if (height <= 0) {
             return System.currentTimeMillis() / 1000L
         }
         return null
@@ -6934,13 +7765,13 @@ class WalletRepository(context: Context) {
             .toULong()
     }
 
-    // In-list variants below never touch storage themselves: callers must hold
+    // In-list variants below never touch storage themselves - callers must hold
     // [spUtxoMutex] and persist the list once after all mutations.
     private fun repairSilentPaymentUtxoAmountsInList(
         proxy: CachingElectrumProxy,
         utxos: MutableList<SilentPaymentUtxo>,
     ): Boolean {
-        // Repair candidates: zero-value records (failed parse) and
+        // Repair candidates - zero-value records (failed parse) and
         // >= 1 BTC records (legacy BTC-denominated write bug). Smaller
         // non-zero values are trusted to avoid a verbose fetch per UTXO over
         // Tor on every refresh.
@@ -6968,7 +7799,6 @@ class WalletRepository(context: Context) {
                 resolveSilentPaymentTimestamp(
                     stored = null,
                     height = utxo.height,
-                    unconfirmedFallback = true,
                 ) ?: return@forEachIndexed
             utxos[index] = utxo.copy(timestamp = ts)
             changed = true
@@ -6977,12 +7807,14 @@ class WalletRepository(context: Context) {
     }
 
     private fun applySilentPaymentUtxos(builder: TxBuilder): TxBuilder {
+        if (excludeSilentPaymentUtxosInBuild.get() == true) return builder
         val walletId = secureStorage.getActiveWalletId() ?: return builder
-        val keys = silentPaymentKeys ?: return builder
+        if (silentPaymentKeys == null) return builder
         val currentWallet = wallet ?: return builder
         val frozen = frozenRefsForActiveWallet()
+        val reserved = payjoinManager.reservedOutpointsForWallet(walletId)
         val selected = coinControlOutpoints.get()
-        // Mirror the "spend unconfirmed" policy: BDK's excludeUnconfirmed()
+        // Mirror the "spend unconfirmed" policy - BDK's excludeUnconfirmed()
         // only filters wallet-owned UTXOs, while SP inputs are pinned as
         // foreign UTXOs below and would otherwise bypass it. An explicitly
         // coin-controlled UTXO is still honored, matching BDK manual
@@ -6992,6 +7824,7 @@ class WalletRepository(context: Context) {
             secureStorage.getSilentPaymentUtxos(walletId).filter { utxo ->
                 !utxo.spent &&
                     utxo.outpoint !in frozen &&
+                    utxo.outpoint !in reserved &&
                     (selected == null || utxo.outpoint in selected) &&
                     (utxo.height > 0 || allowUnconfirmed || (selected != null && utxo.outpoint in selected))
             }
@@ -7015,11 +7848,11 @@ class WalletRepository(context: Context) {
         // BDK's signer demands the full previous transaction
         // (MissingNonWitnessUtxo otherwise), even for taproot inputs it
         // cannot sign itself. Reuse the cached verbose fetch from scanning,
-        // falling back to a raw-tx fetch: most Electrum servers
+        // falling back to a raw-tx fetch - most Electrum servers
         // (ElectrumX/Fulcrum/Electrs) omit "hex" from verbose responses.
         val nonWitnessUtxo = fetchSilentPaymentPrevTx(utxo.txid)
         if (nonWitnessUtxo == null && BuildConfig.DEBUG) {
-            Log.w(TAG, "SP foreign UTXO ${utxo.outpoint} without prev tx — signer may reject")
+            Log.w(TAG, "SP foreign UTXO ${utxo.outpoint} without prev tx - signer may reject")
         }
                 val psbtInput =
                     Input(
@@ -7094,7 +7927,6 @@ class WalletRepository(context: Context) {
      *
      * Returns a (possibly new) PSBT; callers must use the returned object.
      */
-    @OptIn(ExperimentalUnsignedTypes::class)
     private fun signSilentPaymentInputs(
         psbt: Psbt,
         walletId: String? = null,
@@ -7104,18 +7936,18 @@ class WalletRepository(context: Context) {
         // wallet and is only for fee-estimate dry-runs that never broadcast.
         val resolvedWalletId = walletId ?: secureStorage.getActiveWalletId() ?: return psbt
         val unsigned = runCatching { psbt.extractTx() }.getOrNull() ?: return psbt
-        // Lowercased: BDK renders txids lowercase while server-advertised
+        // Lowercased - BDK renders txids lowercase while server-advertised
         // hashes may differ in case; an exact-match miss here would leave a
         // silent input unsigned and fail the send (fail closed, but noisy).
         val spentOutpoints = unsigned.input().map { "${it.previousOutput.txid}:${it.previousOutput.vout}".lowercase() }.toSet()
-        // No `!it.spent` filter: an RBF replacement re-spends the same SP
+        // No `!it.spent` filter - an RBF replacement re-spends the same SP
         // UTXOs the original already marked spent. Filtering them out here
         // would leave the input unsigned and fail the bump at broadcast.
         // Scope is already restricted to this transaction's inputs above.
         val matching =
             secureStorage.getSilentPaymentUtxos(resolvedWalletId).filter { it.outpoint.lowercase() in spentOutpoints }
         if (matching.isEmpty()) return psbt
-        // SP inputs ARE being spent: missing keys/wallet must throw loudly
+        // SP inputs ARE being spent - missing keys/wallet must throw loudly
         // instead of returning the PSBT unsigned (an unsigned SP input fails
         // consensus at broadcast, but an explicit error names the cause).
         val keys = silentPaymentKeys ?: throw IllegalStateException("Silent payment keys unavailable for signing")
@@ -7173,12 +8005,13 @@ class WalletRepository(context: Context) {
                                 valueSats = utxo.valueSats,
                             ),
                         ),
+                    labels = silentPaymentLabelScan,
                 ).firstOrNull()
                     ?: throw IllegalStateException("Could not rederive silent payment key for ${utxo.outpoint}")
             val evenKey = SilentPayment.evenYPrivateKey(found.spendPrivateKey)
             val inputIndex =
                 unsigned.input().indexOfFirst {
-                    "${it.previousOutput.txid}:${it.previousOutput.vout}".lowercase() == utxo.outpoint.lowercase()
+                    "${it.previousOutput.txid}:${it.previousOutput.vout}".equals(utxo.outpoint, ignoreCase = true)
                 }
             if (inputIndex < 0) {
                 throw IllegalStateException("Silent payment input ${utxo.outpoint} missing from transaction")
@@ -7199,7 +8032,7 @@ class WalletRepository(context: Context) {
         }
         val raw =
             try {
-                android.util.Base64.decode(psbt.serialize(), android.util.Base64.DEFAULT)
+                Base64.decode(psbt.serialize(), Base64.DEFAULT)
             } catch (e: Exception) {
                 throw IllegalStateException("Could not serialize PSBT for silent payment signing", e)
             }
@@ -7208,13 +8041,13 @@ class WalletRepository(context: Context) {
                 SilentPayment.psbtInjectTapKeySigs(raw, unsigned.input().size, injections)
             } catch (e: Exception) {
                 throw IllegalStateException(
-                    "Silent payment PSBT injection failed: ${e.message?.ifBlank { null } ?: e::class.simpleName}",
+                    "Silent payment PSBT injection failed - ${e.message?.ifBlank { null } ?: e::class.simpleName}",
                     e,
                 )
             }
         val inputCount = unsigned.input().size
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "SP sign: injecting ${injections.size} tap sig(s) into $inputCount input(s)")
+            Log.d(TAG, "SP sign - injecting ${injections.size} tap sig(s) into $inputCount input(s)")
         }
         for ((index, _) in injections) {
             if (!SilentPayment.psbtVerifyTapInjection(modified, inputCount, index)) {
@@ -7223,7 +8056,7 @@ class WalletRepository(context: Context) {
         }
         val rebuilt =
             try {
-                Psbt(android.util.Base64.encodeToString(modified, android.util.Base64.NO_WRAP))
+                Psbt(Base64.encodeToString(modified, Base64.NO_WRAP))
             } catch (e: Exception) {
                 throw IllegalStateException("Silent payment PSBT rebuild failed", e)
             }
@@ -7231,8 +8064,8 @@ class WalletRepository(context: Context) {
             runCatching {
                 val dumped = rebuilt.jsonSerialize()
                 val forLog = dumped.replace(Regex("""("tap_key_sig":\s*")[^"]{8}[^"]*(")"""), "$1<sig>$2")
-                Log.d(TAG, "SP sign: rebuilt inputs=${rebuilt.input().size} tapFieldsPresent=${dumped.contains("tap_key_sig")}")
-                Log.d(TAG, "SP sign: PSBT JSON: $forLog")
+                Log.d(TAG, "SP sign - rebuilt inputs=${rebuilt.input().size} tapFieldsPresent=${dumped.contains("tap_key_sig")}")
+                Log.d(TAG, "SP sign - PSBT JSON - $forLog")
             }
         }
         if (injections.size == unsigned.input().size) {
@@ -7243,7 +8076,7 @@ class WalletRepository(context: Context) {
                 rebuilt.finalize()
             } catch (e: Exception) {
                 throw IllegalStateException(
-                    "Silent payment finalize failed: ${e.message?.ifBlank { null } ?: e::class.simpleName}",
+                    "Silent payment finalize failed - ${e.message?.ifBlank { null } ?: e::class.simpleName}",
                     e,
                 )
             }
@@ -7266,7 +8099,7 @@ class WalletRepository(context: Context) {
             if (existing.none { it.outpoint.lowercase() in spentOutpoints && !it.spent }) return@withLock
             val spendTxid = runCatching { tx.computeTxid().toString() }.getOrNull()
             // Fee spans ALL inputs (silent + wallet-owned), not just the
-            // silent ones: under-reporting here corrupts spend metadata.
+            // silent ones - under-reporting here corrupts spend metadata.
             // Unknown prevout values fail the fee to null, never to a wrong
             // number.
             val inputValues =
@@ -7274,7 +8107,7 @@ class WalletRepository(context: Context) {
                     existing.firstOrNull { it.outpoint.equals(outpoint, ignoreCase = true) }?.valueSats
                         ?: runCatching {
                             val parts = outpoint.split(":")
-                            val txid = org.bitcoindevkit.Txid.fromString(parts[0])
+                            val txid = Txid.fromString(parts[0])
                             val vout = parts[1].toUInt()
                             wallet?.getUtxo(OutPoint(txid, vout))?.txout?.value?.toSat()
                         }.getOrNull()
@@ -7492,14 +8325,14 @@ class WalletRepository(context: Context) {
 
     /**
      * Automatically reclaim revealed-but-unused receive addresses that have no label.
-     * Called after sync — BDK has fresh on-chain data so unmarkUsed() correctly
+     * Called after sync - BDK has fresh on-chain data so unmarkUsed() correctly
      * identifies addresses that never received funds.
      *
      * Only reclaims addresses with index < current tip (never the most recently
-     * revealed address). Labeled addresses are always preserved — the label is the
+     * revealed address). Labeled addresses are always preserved - the label is the
      * user's signal that the address was generated intentionally.
      *
-     * BDK's own safety: unmarkUsed() is a no-op for addresses with actual tx history.
+     * BDK's own safety - unmarkUsed() is a no-op for addresses with actual tx history.
      */
     private fun reclaimUnusedAddresses() {
         val currentWallet = wallet ?: return
@@ -7508,14 +8341,14 @@ class WalletRepository(context: Context) {
         val labels = secureStorage.getAllAddressLabels(activeWalletId)
         var reclaimed = 0
 
-        // Reclaim unused EXTERNAL (receive) addresses — skip labeled ones
+        // Reclaim unused EXTERNAL (receive) addresses - skip labeled ones
         val externalTip = currentWallet.derivationIndex(KeychainKind.EXTERNAL)
         if (externalTip != null && externalTip > 0u) {
             for (i in 0u until externalTip) {
                 val addr = currentWallet.peekAddress(KeychainKind.EXTERNAL, i)
                 val addrStr = addr.address.toString()
 
-                // Skip labeled addresses — user generated them intentionally
+                // Skip labeled addresses - user generated them intentionally
                 if (labels.containsKey(addrStr)) continue
 
                 if (currentWallet.unmarkUsed(KeychainKind.EXTERNAL, i)) {
@@ -7524,7 +8357,7 @@ class WalletRepository(context: Context) {
             }
         }
 
-        // Reclaim unused INTERNAL (change) addresses — skip labeled ones
+        // Reclaim unused INTERNAL (change) addresses - skip labeled ones
         val internalTip = currentWallet.derivationIndex(KeychainKind.INTERNAL)
         if (internalTip != null && internalTip > 0u) {
             for (i in 0u until internalTip) {
@@ -7637,10 +8470,6 @@ class WalletRepository(context: Context) {
         return secureStorage.getAllTransactionLabels(walletId)
     }
 
-    fun getLiquidMetadataSnapshotForWallet(walletId: String): SecureStorage.LiquidMetadataSnapshot {
-        return secureStorage.getLiquidMetadataSnapshot(walletId)
-    }
-
     fun getAllLiquidAddressLabelsForWallet(walletId: String): Map<String, String> =
         secureStorage.getAllLiquidAddressLabels(walletId)
 
@@ -7687,14 +8516,6 @@ class WalletRepository(context: Context) {
         return secureStorage.getAllSparkDepositAddresses(walletId)
     }
 
-    fun getAllSparkPendingDepositsForWallet(walletId: String): List<SparkUnclaimedDeposit> {
-        return secureStorage.getAllSparkPendingDeposits(walletId)
-    }
-
-    fun getSparkOnchainDepositAddressForWallet(walletId: String): String? {
-        return secureStorage.getSparkOnchainDepositAddress(walletId)
-    }
-
     fun getAllSparkTransactionSourcesForWallet(walletId: String): Map<String, String> {
         return secureStorage.getAllSparkTransactionSources(walletId)
     }
@@ -7730,7 +8551,7 @@ class WalletRepository(context: Context) {
         destinations: Map<String, List<Recipient>>,
     ) {
         destinations.forEach { (txid, recipients) ->
-            // Backup input is untrusted: an empty list must not become a
+            // Backup input is untrusted - an empty list must not become a
             // "known non-SP" marker that later disables SP-aware RBF.
             persistSilentPaymentRecipients(
                 walletId = walletId,
@@ -7771,7 +8592,7 @@ class WalletRepository(context: Context) {
         secureStorage.setSilentPaymentScanHeight(walletId, height)
     }
 
-    /** Txids with a known-non-SP (`[]`) marker — exported so restores keep the RBF distinction. */
+    /** Txids with a known-non-SP (`[]`) marker - exported so restores keep the RBF distinction. */
     fun getKnownNonSilentPaymentTxidsForWallet(walletId: String): List<String> =
         secureStorage.getKnownNonSilentPaymentTxids(walletId)
 
@@ -7802,6 +8623,137 @@ class WalletRepository(context: Context) {
 
     fun isSilentPaymentsServerSupported(): Boolean? = silentPaymentsSupported
 
+    /** Labeled receive addresses for the active wallet. */
+    fun getSilentPaymentLabels(): List<SilentPaymentLabel> {
+        val walletId = secureStorage.getActiveWalletId() ?: return emptyList()
+        return secureStorage.getSilentPaymentLabels(walletId)
+    }
+
+    fun getSilentPaymentLabelsForWallet(walletId: String): List<SilentPaymentLabel> =
+        secureStorage.getSilentPaymentLabels(walletId)
+
+    /**
+     * Restore labels from a backup. Each address is re-derived from the wallet's
+     * own keys and non-matching entries are dropped, so a backup restored into
+     * the wrong wallet can never display an address this wallet cannot detect.
+     */
+    fun saveSilentPaymentLabelsForWallet(
+        walletId: String,
+        labels: List<SilentPaymentLabel>,
+    ) {
+        val stored = secureStorage.getWalletMetadata(walletId)
+        val keys =
+            if (walletId == secureStorage.getActiveWalletId()) {
+                silentPaymentKeys
+            } else {
+                stored
+                    ?.takeIf { canReceiveSilentPayments(it) }
+                    ?.let { seedForSilentPayments(it) }
+                    ?.let { runCatching { SilentPayment.deriveReceiverKeys(it) }.getOrNull() }
+            }
+        if (keys == null) return
+        val valid =
+            labels.mapNotNull { label ->
+                val derived = runCatching { SilentPayment.labeledAddress(keys, label.label) }.getOrNull()
+                label.takeIf { derived != null && derived == label.address }
+            }
+        secureStorage.saveSilentPaymentLabels(walletId, valid)
+        if (walletId == secureStorage.getActiveWalletId()) {
+            silentPaymentLabelScan = buildSilentPaymentLabelScan(walletId)
+        }
+    }
+
+    fun isSilentPaymentLabelsSupported(): Boolean = silentPaymentLabelsSupported
+
+    /** Create the next labeled receive address for the active wallet. */
+    fun addSilentPaymentLabel(name: String): WalletResult<SilentPaymentLabel> {
+        val walletId = secureStorage.getActiveWalletId()
+            ?: return WalletResult.Error("No active wallet")
+        val keys = silentPaymentKeys
+            ?: return WalletResult.Error("Silent Payments are not available for this wallet")
+        if (silentPaymentsSupported == false) {
+            return WalletResult.Error("The connected server cannot scan Silent Payments")
+        }
+        val clean = name.trim()
+        if (clean.isBlank()) return WalletResult.Error("Enter a label name")
+        val existing = secureStorage.getSilentPaymentLabels(walletId)
+        if (existing.size >= SP_MAX_LABELS) {
+            return WalletResult.Error("Up to $SP_MAX_LABELS labeled addresses are supported")
+        }
+        if (existing.any { it.name.equals(clean, ignoreCase = true) }) {
+            return WalletResult.Error("That label name is already in use")
+        }
+        val next = (existing.maxOfOrNull { it.label } ?: 0) + 1
+        val address =
+            runCatching { SilentPayment.labeledAddress(keys, next) }.getOrElse {
+                return WalletResult.Error("Could not derive the labeled address", it)
+            }
+        val label = SilentPaymentLabel(label = next, name = clean, address = address)
+        secureStorage.saveSilentPaymentLabel(walletId, label)
+        onSilentPaymentLabelsChanged(walletId, rescan = true)
+        return WalletResult.Success(label)
+    }
+
+    fun renameSilentPaymentLabel(
+        label: Int,
+        name: String,
+    ): WalletResult<Unit> {
+        val walletId = secureStorage.getActiveWalletId()
+            ?: return WalletResult.Error("No active wallet")
+        val clean = name.trim()
+        if (clean.isBlank()) return WalletResult.Error("Enter a label name")
+        val existing = secureStorage.getSilentPaymentLabels(walletId)
+        if (existing.any { it.label != label && it.name.equals(clean, ignoreCase = true) }) {
+            return WalletResult.Error("That label name is already in use")
+        }
+        val current = existing.firstOrNull { it.label == label }
+            ?: return WalletResult.Error("Label not found")
+        secureStorage.saveSilentPaymentLabel(walletId, current.copy(name = clean))
+        onSilentPaymentLabelsChanged(walletId, rescan = false)
+        return WalletResult.Success(Unit)
+    }
+
+    fun deleteSilentPaymentLabel(label: Int): WalletResult<Unit> {
+        val walletId = secureStorage.getActiveWalletId()
+            ?: return WalletResult.Error("No active wallet")
+        val inUse =
+            secureStorage.getSilentPaymentUtxos(walletId).any { it.label == label && !it.spent }
+        if (inUse) {
+            return WalletResult.Error("This label still has unspent outputs")
+        }
+        secureStorage.deleteSilentPaymentLabel(walletId, label)
+        onSilentPaymentLabelsChanged(walletId, rescan = false)
+        return WalletResult.Success(Unit)
+    }
+
+    /**
+     * A label change restarts the subscription (the label set is part of the
+     * subscribe identity). Adding a label additionally drops the stored scan
+     * generation so the next backfill re-examines already-seen transactions and
+     * finds past payments to it; rename/delete must not trigger that cost.
+     */
+    private fun onSilentPaymentLabelsChanged(
+        walletId: String,
+        rescan: Boolean,
+    ) {
+        if (rescan) {
+            secureStorage.setSilentPaymentScanGeneration(
+                walletId,
+                (SP_SCAN_GENERATION - 1).coerceAtLeast(0),
+            )
+        }
+        silentPaymentLabelScan = buildSilentPaymentLabelScan(walletId)
+        stopSilentPaymentScan()
+        if (walletId == secureStorage.getActiveWalletId()) {
+            updateWalletState()
+        }
+    }
+
+    /** Restart SP scanning immediately (used after a label change). */
+    suspend fun refreshSilentPaymentStateNow(): Boolean = withContext(Dispatchers.IO) {
+        refreshSilentPaymentWalletState()
+    }
+
     fun getSilentPaymentReceiveMode(): Boolean {
         val walletId = secureStorage.getActiveWalletId() ?: return false
         return secureStorage.getSilentPaymentReceiveMode(walletId)
@@ -7825,7 +8777,7 @@ class WalletRepository(context: Context) {
      * always wins; a wallet that never opted in or out keeps scanning only
      * while it already holds scan state (pre-gating builds scanned
      * unconditionally, and backup restores import UTXOs/scan height without
-     * a mode flag — dropping those receives would look like fund loss).
+     * a mode flag - dropping those receives would look like fund loss).
      * Fresh untouched wallets with no state stay unscanned until opt-in.
      */
     private fun isSilentPaymentScanEnabled(walletId: String): Boolean {
@@ -7838,6 +8790,14 @@ class WalletRepository(context: Context) {
 
     fun getSilentPaymentReceiveModeForWallet(walletId: String): Boolean =
         secureStorage.getSilentPaymentReceiveMode(walletId)
+
+    /**
+     * True when Silent Payments scanning is active for [walletId] (explicit
+     * opt-in, or a pre-gating wallet that already holds scan state). Used by
+     * UI surfaces that are only meaningful while scanning is on.
+     */
+    fun isSilentPaymentEnabledForWallet(walletId: String): Boolean =
+        isSilentPaymentScanEnabled(walletId)
 
     fun hasTouchedSilentPaymentReceiveModeForWallet(walletId: String): Boolean =
         secureStorage.hasTouchedSilentPaymentReceiveMode(walletId)
@@ -7856,6 +8816,21 @@ class WalletRepository(context: Context) {
     /** Lowest height a Silent Payments scan may start from (Taproot activation). */
     fun spScanStartMinHeight(): Int = TAPROOT_ACTIVATION_HEIGHT
 
+    /** Wallet birthday height, used as the default SP scan start. */
+    fun getWalletBirthdayHeight(walletId: String): Int? =
+        secureStorage.getWalletMetadata(walletId)?.birthdayHeight
+
+    /**
+     * Store or clear the wallet birthday. Never used to shorten an existing SP
+     * scan start - the scan-start resolver always keeps the wider coverage.
+     */
+    fun setWalletBirthdayHeight(
+        walletId: String,
+        height: Int?,
+    ) {
+        secureStorage.setWalletBirthdayHeight(walletId, height)
+    }
+
     /** Best-known chain tip for defaulting the scan-start picker. */
     fun currentTipHeightForScan(): Int? =
         lastKnownBlockHeight?.toInt()
@@ -7863,13 +8838,13 @@ class WalletRepository(context: Context) {
 
     /**
      * Restart SP scanning from [height] (null = current tip). The value is
-     * clamped into [TAPROOT_ACTIVATION_HEIGHT, tip] — never silently, the UI
+     * clamped into [TAPROOT_ACTIVATION_HEIGHT, tip] - never silently, the UI
      * validates first and this is the fail-closed backstop. Stored UTXOs are
      * kept; history is re-examined from the new height and merged
      * idempotently, so moving the start earlier can only add finds. For the
      * active wallet the refresh is kicked immediately; otherwise the new
      * height applies on next connect/selection. A no-op for scan state when
-     * receive mode is off — the height still applies once enabled.
+     * receive mode is off - the height still applies once enabled.
      */
     suspend fun rescanSilentPaymentsFromHeight(
         walletId: String,
@@ -7889,9 +8864,9 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Per-wallet disclosure gate: every wallet holds its own scan key, so the
+     * Per-wallet disclosure gate - every wallet holds its own scan key, so the
      * scan-key popup appears on the first enable of *each* wallet, not once
-     * for the whole app. (The legacy global flag is intentionally ignored —
+     * for the whole app. (The legacy global flag is intentionally ignored -
      * it recorded that *some* wallet disclosed, never this one.)
      */
     fun hasAcknowledgedSilentPaymentScanDisclosure(): Boolean {
@@ -8042,7 +9017,7 @@ class WalletRepository(context: Context) {
 
     /**
      * Full-app backup no longer embeds a durable local Ark DB (mailbox + external SAF only).
-     * Always null — Ark offline copies live on the Backup Ark DB / auto-backup SAF folder.
+     * Always null - Ark offline copies live on the Backup Ark DB / auto-backup SAF folder.
      */
     fun exportArkWalletDataBase64(walletId: String): String? = null
 
@@ -8055,15 +9030,9 @@ class WalletRepository(context: Context) {
         base64: String,
     ) {
         if (base64.isBlank()) return
-        // Legacy backups may still carry an arkDb payload — discard without writing filesDir.
+        // Legacy backups may still carry an arkDb payload - discard without writing filesDir.
         secureStorage.markArkAutoDbBackupSuppressOnce(walletId)
         secureStorage.clearArkWalletStateCache(walletId)
-    }
-
-    private fun resolveBip39SeedForArkBackup(walletId: String): ByteArray? {
-        val raw = secureStorage.getMnemonic(walletId) ?: return null
-        if (raw.isBlank()) return null
-        return bip39SeedCanonical(raw, secureStorage.getPassphrase(walletId))
     }
 
     fun saveSparkTransactionSourceForWallet(
@@ -8149,16 +9118,33 @@ class WalletRepository(context: Context) {
     fun exportBip329Labels(walletId: String): String {
         val addressLabels = secureStorage.getAllAddressLabels(walletId)
         val txLabels = secureStorage.getAllTransactionLabels(walletId)
-        val metadata = secureStorage.getWalletMetadata(walletId)
-        val origin = if (metadata != null) {
+        return github.aeonbtc.ibiswallet.util.Bip329Labels.export(
+            addressLabels,
+            txLabels,
+            bip329OriginOrNull(walletId),
+        )
+    }
+
+    /**
+     * BIP329 origin for a wallet. Multisig uses the first cosigner's fingerprint
+     * and path, since the address type's single-sig account path is not the
+     * derivation the descriptors use. Never throws.
+     */
+    fun bip329OriginOrNull(walletId: String): String? {
+        val metadata = secureStorage.getWalletMetadata(walletId) ?: return null
+        val cosigner =
+            if (metadata.policyType == WalletPolicyType.MULTISIG) {
+                secureStorage.getMultisigWalletConfig(walletId)?.cosigners?.firstOrNull()
+            } else {
+                null
+            }
+        return runCatching {
             github.aeonbtc.ibiswallet.util.Bip329Labels.buildOrigin(
-                metadata.addressType,
-                metadata.masterFingerprint,
+                addressType = metadata.addressType,
+                fingerprint = cosigner?.fingerprint ?: metadata.masterFingerprint,
+                derivationPath = cosigner?.derivationPath,
             )
-        } else {
-            null
-        }
-        return github.aeonbtc.ibiswallet.util.Bip329Labels.export(addressLabels, txLabels, origin)
+        }.getOrNull()
     }
 
     /**
@@ -8186,7 +9172,7 @@ class WalletRepository(context: Context) {
                 }
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Error listing wallet outputs for address preview: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Error listing wallet outputs for address preview - ${e.message}")
         }
 
         val usedAddresses = mutableListOf<WalletAddress>()
@@ -8198,8 +9184,8 @@ class WalletRepository(context: Context) {
             val usedIndices =
                 outputCountByIndex.keys
                     .asSequence()
-                    .filter { it.first == keychain }
-                    .map { it.second }
+                    .filter { (chain, _) -> chain == keychain }
+                    .map { (_, index) -> index }
                     .sorted()
                     .toList()
             val usedIndexSet = usedIndices.toSet()
@@ -8243,10 +9229,10 @@ class WalletRepository(context: Context) {
 
         val receiveAddresses = buildPreviewForKeychain(KeychainKind.EXTERNAL, KeychainType.EXTERNAL)
         val changeAddresses = buildPreviewForKeychain(KeychainKind.INTERNAL, KeychainType.INTERNAL)
-        // Used tab is display-only privacy: hide empty historical addresses, keep funded.
+        // Used tab lists every address with on-chain activity, funded or spent.
         // Do not reclassify empty used into Receive/Change (still chain-used for gap/nextUnused).
         usedAddresses.addAll(silentPaymentUsedAddresses(activeWalletId, labels))
-        return Triple(receiveAddresses, changeAddresses, usedAddresses.filter { it.balanceSats > 0UL })
+        return Triple(receiveAddresses, changeAddresses, usedAddresses)
     }
 
     /**
@@ -8256,12 +9242,12 @@ class WalletRepository(context: Context) {
         val currentWallet = wallet ?: return Triple(emptyList(), emptyList(), emptyList())
         val activeWalletId = secureStorage.getActiveWalletId() ?: return Triple(emptyList(), emptyList(), emptyList())
         val labels = secureStorage.getAllAddressLabels(activeWalletId)
-        // Same gap for receive and change: show at least the configured unused window on both.
+        // Same gap for receive and change - show at least the configured unused window on both.
         val gapLimit = getWalletGapLimit(activeWalletId).coerceAtLeast(1)
         val targetUnusedCount = maxOf(gapLimit, ADDRESS_PEEK_AHEAD)
 
         // Aggregate balances and output counts per (keychain, derivation index). `listOutput()`
-        // returns only wallet-owned outputs with pre-resolved keychain/index metadata — avoids
+        // returns only wallet-owned outputs with pre-resolved keychain/index metadata - avoids
         // iterating every input/output of every transaction and running `Address.fromScript` for
         // each one, which dominates CPU on wallets with thousands of txs.
         val balanceByIndex = HashMap<Pair<KeychainKind, UInt>, ULong>()
@@ -8275,7 +9261,7 @@ class WalletRepository(context: Context) {
                 }
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Error listing wallet outputs: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Error listing wallet outputs - ${e.message}")
         }
 
         val receiveAddresses = mutableListOf<WalletAddress>()
@@ -8296,8 +9282,8 @@ class WalletRepository(context: Context) {
             val highestUsedIndex =
                 outputCountByIndex.keys
                     .asSequence()
-                    .filter { it.first == keychain }
-                    .maxOfOrNull { it.second.toInt() }
+                    .filter { (chain, _) -> chain == keychain }
+                    .maxOfOrNull { (_, index) -> index.toInt() }
                     ?: -1
             // Cover gap past highest used even when BDK has not revealed that far yet.
             val gapCoverageIndex = (highestUsedIndex + gapLimit).coerceAtLeast(gapLimit - 1)
@@ -8351,27 +9337,28 @@ class WalletRepository(context: Context) {
         try {
             collectKeychain(KeychainKind.EXTERNAL, KeychainType.EXTERNAL, receiveAddresses)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Error getting receive addresses: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Error getting receive addresses - ${e.message}")
         }
 
         try {
             collectKeychain(KeychainKind.INTERNAL, KeychainType.INTERNAL, changeAddresses)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Error getting change addresses: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Error getting change addresses - ${e.message}")
         }
 
-        // Used tab is display-only privacy: hide empty historical addresses, keep funded.
+        // Used tab lists every address with on-chain activity, funded or spent.
         // Do not reclassify empty used into Receive/Change (still chain-used for gap/nextUnused).
         // Silent-payment outputs live outside the BDK graph with their own P2TR
         // addresses, so surface them here or the Used tab can never denote them.
         usedAddresses.addAll(silentPaymentUsedAddresses(activeWalletId, labels))
-        return Triple(receiveAddresses, changeAddresses, usedAddresses.filter { it.balanceSats > 0UL })
+        return Triple(receiveAddresses, changeAddresses, usedAddresses)
     }
 
     /**
-     * Synthetic Used-tab entries for unspent silent-payment outputs, grouped by
-     * their P2TR address. BDK-derived address lists can never contain these, so
-     * without this the Used tab has nothing to badge as SP.
+     * Synthetic Used-tab entries for silent-payment outputs, grouped by their
+     * P2TR address. Spent outputs are kept with a zero balance so historical SP
+     * addresses stay in the Used tab. BDK-derived address lists can never contain
+     * these, so without this the Used tab has nothing to badge as SP.
      */
     private fun silentPaymentUsedAddresses(
         activeWalletId: String,
@@ -8379,10 +9366,10 @@ class WalletRepository(context: Context) {
     ): List<WalletAddress> {
         val currentWallet = wallet ?: return emptyList()
         val network = currentWallet.network()
-        val unspent = secureStorage.getSilentPaymentUtxos(activeWalletId).filter { !it.spent }
-        if (unspent.isEmpty()) return emptyList()
+        val utxos = secureStorage.getSilentPaymentUtxos(activeWalletId)
+        if (utxos.isEmpty()) return emptyList()
         val byAddress = mutableMapOf<String, MutableList<SilentPaymentUtxo>>()
-        unspent.forEach { utxo ->
+        utxos.forEach { utxo ->
             val address =
                 runCatching {
                     Address.fromScript(
@@ -8392,15 +9379,17 @@ class WalletRepository(context: Context) {
                 }.getOrNull() ?: return@forEach
             byAddress.getOrPut(address) { mutableListOf() }.add(utxo)
         }
+        fun MutableList<SilentPaymentUtxo>.unspentSats(): ULong =
+            filter { !it.spent }.sumOf { it.valueSats.toLong() }.toULong()
         return byAddress.entries
-            .sortedByDescending { (_, group) -> group.sumOf { it.valueSats.toLong() } }
+            .sortedByDescending { (_, group) -> group.unspentSats() }
             .mapIndexed { index, (address, group) ->
                 WalletAddress(
                     address = address,
                     index = index.toUInt(),
                     keychain = KeychainType.EXTERNAL,
                     label = labels[address],
-                    balanceSats = group.sumOf { it.valueSats }.toULong(),
+                    balanceSats = group.unspentSats(),
                     transactionCount = group.size,
                     isUsed = true,
                     isSilentPayment = true,
@@ -8421,8 +9410,14 @@ class WalletRepository(context: Context) {
         val activeWalletId = secureStorage.getActiveWalletId() ?: return emptyList()
         val labels = secureStorage.getAllAddressLabels(activeWalletId)
         val frozenUtxos = secureStorage.getFrozenUtxos(activeWalletId)
+        val payjoinReserved = payjoinManager.reservedOutpointsForWallet(activeWalletId)
+        val spLabelNames =
+            secureStorage.getSilentPaymentLabels(activeWalletId).associate { it.address to it.name }
         val network = currentWallet.network()
         val maxDustSats = secureStorage.getDustMaxSats()
+        val dustProtectionEnabled = secureStorage.getDustProtectionEnabled()
+        // Tapscript multisig inputs are far bigger than a key-path spend.
+        val dustInputVSizeVb = taprootMultisigInputWeightOrNull()?.let { it / 4.0 }
         val feeRate = lastDustFeeRateSatPerVb
 
         return try {
@@ -8464,18 +9459,21 @@ class WalletRepository(context: Context) {
                         label = labels[addr],
                         isConfirmed = isConfirmed,
                         isFrozen = frozenUtxos.contains(outpoint),
+                        isPayjoinReserved = payjoinReserved.contains(outpoint),
                         timestamp = timestamp,
                         isSuspectedDust =
-                            isDustOutput(
-                                amountSats = utxo.txout.value.toSat().toLong(),
-                                scriptBytes = utxo.txout.scriptPubkey.toBytes(),
-                                isChange = utxo.keychain == KeychainKind.INTERNAL,
-                                feeRateSatPerVb = feeRate,
-                                maxDustSats = maxDustSats,
-                            ),
+                            dustProtectionEnabled &&
+                                isDustOutput(
+                                    amountSats = utxo.txout.value.toSat().toLong(),
+                                    scriptBytes = utxo.txout.scriptPubkey.toBytes(),
+                                    isChange = utxo.keychain == KeychainKind.INTERNAL,
+                                    feeRateSatPerVb = feeRate,
+                                    maxDustSats = maxDustSats,
+                                    inputVSizeVbOverride = dustInputVSizeVb,
+                                ),
                     )
                 } catch (e: Exception) {
-                    if (BuildConfig.DEBUG) Log.e(TAG, "Error parsing UTXO: ${e.message}")
+                    if (BuildConfig.DEBUG) Log.e(TAG, "Error parsing UTXO - ${e.message}")
                     null
                 }
             }
@@ -8496,25 +9494,27 @@ class WalletRepository(context: Context) {
                         vout = utxo.vout.toUInt(),
                         address = address,
                         amountSats = utxo.valueSats,
-                        label = labels[address],
+                        label = labels[address] ?: spLabelNames[address],
                         isConfirmed = utxo.height > 0,
                         isFrozen = frozenUtxos.contains(utxo.outpoint),
                         isSilentPayment = true,
                         // SP outputs arrive on fresh addresses (never change);
                         // unsolicited tiny ones can still be dust probes.
                         isSuspectedDust =
-                            isDustOutput(
-                                amountSats = utxo.valueSats.toLong(),
-                                scriptBytes = utxo.scriptPubKeyHex.hexToByteArray(),
-                                isChange = false,
-                                feeRateSatPerVb = feeRate,
-                                maxDustSats = maxDustSats,
-                            ),
+                            dustProtectionEnabled &&
+                                isDustOutput(
+                                    amountSats = utxo.valueSats.toLong(),
+                                    scriptBytes = utxo.scriptPubKeyHex.hexToByteArray(),
+                                    isChange = false,
+                                    feeRateSatPerVb = feeRate,
+                                    maxDustSats = maxDustSats,
+                                    inputVSizeVbOverride = dustInputVSizeVb,
+                                ),
                     )
                 }
             walletUtxos + silentUtxos
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Error listing UTXOs: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Error listing UTXOs - ${e.message}")
             emptyList()
         }
     }
@@ -8540,8 +9540,9 @@ class WalletRepository(context: Context) {
         feeRateSatPerVb: Double,
         selectedUtxos: List<UtxoInfo>? = null,
         applyManualSelection: ((TxBuilder) -> TxBuilder)? = null,
+        excludeSilentPaymentUtxos: Boolean = excludeSilentPaymentUtxosInBuild.get() == true,
     ): ULong {
-        return withSelectedUtxos(selectedUtxos) {
+        return withSelectedUtxos(selectedUtxos, excludeSilentPaymentUtxos = excludeSilentPaymentUtxos) {
         val currentWallet = wallet ?: return@withSelectedUtxos 0UL
         val recipientScript =
             buildSendRecipientScripts(
@@ -8551,15 +9552,21 @@ class WalletRepository(context: Context) {
         val manualSelection = applyManualSelection ?: buildManualSelectionApplier(currentWallet, selectedUtxos)
         val feeRate = feeRateFromSatPerVb(feeRateSatPerVb)
 
+        val spAvailableSats =
+            if (excludeSilentPaymentUtxos) {
+                0L
+            } else {
+                silentPaymentUnspentSats(secureStorage.getActiveWalletId()).toLong()
+            }
         val availableSats =
             selectedUtxos
                 ?.takeIf { it.isNotEmpty() }
                 ?.sumOf { it.amountSats.toLong() }
                 ?: (
                     currentWallet.balance().total.toSat().toLong() +
-                        silentPaymentUnspentSats(secureStorage.getActiveWalletId()).toLong()
+                        spAvailableSats
                     )
-        if (availableSats <= 0L) return 0UL
+        if (availableSats <= 0L) return@withSelectedUtxos 0UL
 
         // Candidate must clear the same two-pass feeAbsolute path used by dry-run/send.
         // feeRate-only search overstates max by a few sats when exact fee rounds up.
@@ -8603,6 +9610,28 @@ class WalletRepository(context: Context) {
         }
     }
 
+    /**
+     * Resolve the wallet UTXOs a built transaction spends, in input order, so
+     * the send review can list them with the amount taken from each.
+     */
+    private fun resolveReviewInputs(
+        wallet: Wallet,
+        tx: Transaction,
+    ): List<ReviewInput> =
+        try {
+            val values =
+                wallet.listUnspent().associate { utxo ->
+                    "${utxo.outpoint.txid}:${utxo.outpoint.vout}" to utxo.txout.value.toSat()
+                }
+            tx.input().map { input ->
+                val outpoint = "${input.previousOutput.txid}:${input.previousOutput.vout}"
+                ReviewInput(outpoint = outpoint, amountSats = values[outpoint])
+            }
+        } catch (e: Exception) {
+            if (BuildConfig.DEBUG) Log.e(TAG, "Failed to resolve review inputs - ${e.message}")
+            emptyList()
+        }
+
     private suspend fun prepareSingleRecipientTransaction(
         recipientAddress: String,
         amountSats: ULong,
@@ -8611,8 +9640,9 @@ class WalletRepository(context: Context) {
         isMaxSend: Boolean = false,
         precomputedFeeSats: ULong? = null,
         includePsbtDetails: Boolean = false,
+        excludeSilentPaymentUtxos: Boolean = false,
     ): PreparedBitcoinSendCacheEntry? {
-        return withSelectedUtxos(selectedUtxos) {
+        return withSelectedUtxos(selectedUtxos, excludeSilentPaymentUtxos = excludeSilentPaymentUtxos) {
         val currentWallet = wallet ?: return@withSelectedUtxos null
         val cacheKey =
             buildSingleBitcoinSendPreparationKey(
@@ -8622,18 +9652,19 @@ class WalletRepository(context: Context) {
                 feeRateSatPerVb = feeRateSatPerVb,
                 selectedOutpoints = selectedUtxos?.map { it.outpoint }.orEmpty(),
                 isMaxSend = isMaxSend,
+                excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
             )
         getPreparedBitcoinSendCacheEntry(
             key = cacheKey,
             requiresPsbtDetails = includePsbtDetails,
-        )?.let { return it }
+        )?.let { return@withSelectedUtxos it }
 
         val recipients = listOf(Recipient(recipientAddress, amountSats))
         if (hasSilentPaymentRecipient(recipients)) {
             val walletId = secureStorage.getActiveWalletId()
             val storedWallet = walletId?.let { secureStorage.getWalletMetadata(it) }
             if (walletId == null || silentPaymentSendBlocker(currentWallet, storedWallet, walletId) != null) {
-                return null
+                return@withSelectedUtxos null
             }
         }
         val recipientScripts = buildSendRecipientScripts(recipients, currentWallet)
@@ -8645,11 +9676,12 @@ class WalletRepository(context: Context) {
                     feeRateSatPerVb = feeRateSatPerVb,
                     selectedUtxos = selectedUtxos,
                     applyManualSelection = applyManualSelection,
+                    excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
                 )
             } else {
                 amountSats
             }
-        if (resolvedAmountSats == 0UL) return null
+        if (resolvedAmountSats == 0UL) return@withSelectedUtxos null
 
         val preparedPsbt =
             buildPreparedPsbt(
@@ -8686,6 +9718,7 @@ class WalletRepository(context: Context) {
                         feeRateSatPerVb
                     },
                 recipientAmountSats = summary.recipientAmountSats.toLong(),
+                inputs = resolveReviewInputs(currentWallet, preparedPsbt.finalTx),
             )
         val psbtDetails =
             if (includePsbtDetails) {
@@ -8728,7 +9761,7 @@ class WalletRepository(context: Context) {
         getPreparedBitcoinSendCacheEntry(
             key = cacheKey,
             requiresPsbtDetails = includePsbtDetails,
-        )?.let { return it }
+        )?.let { return@withSelectedUtxos it }
 
         val applyManualSelection = buildManualSelectionApplier(currentWallet, selectedUtxos)
         if (hasSilentPaymentRecipient(recipients)) {
@@ -8768,6 +9801,7 @@ class WalletRepository(context: Context) {
                         feeRateSatPerVb
                     },
                 recipientAmountSats = summary.totalRecipientAmountSats.toLong(),
+                inputs = resolveReviewInputs(currentWallet, preparedPsbt.finalTx),
             )
         val psbtDetails =
             if (includePsbtDetails) {
@@ -8816,19 +9850,19 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
             val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
             if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-                return@withContext WalletResult.Error("Use PSBT signing for multisig wallets")
+                return@withSelectedUtxos WalletResult.Error(localizedString(R.string.multisig_error_use_psbt))
             }
             if (storedWallet?.isWatchOnly == true) {
-                return@withContext WalletResult.Error("Cannot send from watch-only wallet")
+                return@withSelectedUtxos WalletResult.Error("Cannot send from watch-only wallet")
             }
-            // Pin the wallet for the whole flow: re-reading the active id
+            // Pin the wallet for the whole flow - re-reading the active id
             // later could mix another wallet's keys/records in after a
             // mid-send wallet switch.
             val sendWalletId = storedWallet?.id ?: activeWalletId
                 ?: return@withSelectedUtxos WalletResult.Error("Wallet not initialized")
 
             try {
-                onProgress("Building transaction...")
+                onProgress(SendProgressStatus.BUILDING)
                 val applyManualSelection = buildManualSelectionApplier(currentWallet, selectedUtxos)
                 val resolvedAmountSats =
                     if (isMaxSend) {
@@ -8842,13 +9876,13 @@ class WalletRepository(context: Context) {
                         amountSats
                     }
                 if (resolvedAmountSats == 0UL) {
-                    return@withContext WalletResult.Error("No spendable Bitcoin available")
+                    return@withSelectedUtxos WalletResult.Error("No spendable Bitcoin available")
                 }
                 val sendRecipients = listOf(Recipient(recipientAddress, resolvedAmountSats))
                 val usesSilentPayment = hasSilentPaymentRecipient(sendRecipients)
                 if (usesSilentPayment) {
                     silentPaymentSendBlocker(currentWallet, storedWallet, sendWalletId)?.let { blocker ->
-                        return@withContext WalletResult.Error(blocker)
+                        return@withSelectedUtxos WalletResult.Error(blocker)
                     }
                 }
                 val recipientScripts = buildSendRecipientScripts(sendRecipients, currentWallet)
@@ -8874,7 +9908,7 @@ class WalletRepository(context: Context) {
                                             .feeAbsolute(Amount.fromSat(precomputedFeeSats)),
                                     ).finish(currentWallet)
                                 } catch (_: Exception) {
-                                    // Fallback: two-pass if feeAbsolute with precomputed fee fails
+                                    // Fallback - two-pass if feeAbsolute with precomputed fee fails
                                     // (e.g. UTXO set changed between dry-run and send)
                                     val pass1Psbt =
                                         buildTx(
@@ -8901,7 +9935,7 @@ class WalletRepository(context: Context) {
                                     buildTx(
                                         TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
                                     ).finish(currentWallet)
-                                onProgress("Computing fee...")
+                                onProgress(SendProgressStatus.COMPUTING_FEE)
                                 val exactFeeResult =
                                     computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
                                 if (exactFeeResult != null) {
@@ -8935,7 +9969,7 @@ class WalletRepository(context: Context) {
                         psbt
                     }
 
-                onProgress("Signing transaction...")
+                onProgress(SendProgressStatus.SIGNING)
                 val broadcastResult =
                     signWithFeeCorrection(
                         initialPsbt = psbtForSigning,
@@ -8971,8 +10005,8 @@ class WalletRepository(context: Context) {
                 // Fail-closed fee sanity cap (10x intent) before broadcast.
                 val tx = extractForBroadcast(broadcastResult, feeRateSatPerVb)
 
-                onProgress("Broadcasting to network...")
-                // Journal the SP record BEFORE broadcast: a kill between
+                onProgress(SendProgressStatus.BROADCASTING)
+                // Journal the SP record BEFORE broadcast - a kill between
                 // broadcast and persist used to leave an on-chain SP tx with
                 // no record, permanently blocking RBF. A record for a txid
                 // that never broadcasts is harmless (bump fails at lookup).
@@ -8980,8 +10014,8 @@ class WalletRepository(context: Context) {
                 persistSilentPaymentRecipients(sendWalletId, txid, sendRecipients)
                 broadcastTransactionOrAlreadyKnown(client, tx)
                 markSilentPaymentUtxosSpent(tx, sendWalletId)
-                // BDK-native post-broadcast: mark inputs spent locally so the
-                // next build never re-selects them — no resync needed.
+                // BDK-native post-broadcast - mark inputs spent locally so the
+                // next build never re-selects them - no resync needed.
                 markBroadcastTxUnconfirmedLocally(currentWallet, tx)
 
                 // Save transaction label if provided
@@ -8994,11 +10028,11 @@ class WalletRepository(context: Context) {
 
                 WalletResult.Success(txid)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "sendBitcoin failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "sendBitcoin failed - ${e.message}", e)
                 if (isStaleInputsBroadcastFailure(e)) {
                     invalidatePreparedSendCache()
                     runCatching { clearScriptHashCache() }
-                    return@withContext WalletResult.Error(
+                    return@withSelectedUtxos WalletResult.Error(
                         localizedString(R.string.send_error_stale_inputs),
                         e,
                     )
@@ -9010,12 +10044,12 @@ class WalletRepository(context: Context) {
 
     /**
      * Build and sign an Ark board funding transaction WITHOUT broadcasting it.
-     * Single-tx self-board path: the signed PSBT is handed to Bark `boardPsbt`
+     * Single-tx self-board path - the signed PSBT is handed to Bark `boardPsbt`
      * first (Bark commits to this exact txid), then broadcast separately via
      * [broadcastSignedBoardFundingTx]. Build/sign mirrors [sendBitcoin]
      * (two-pass fee correction, manual coin selection, frozen-UTXO filter).
      *
-     * Silent-payment destinations are rejected — boarding cannot rebuild SP outputs.
+     * Silent-payment destinations are rejected - boarding cannot rebuild SP outputs.
      */
     suspend fun buildSignedBoardFundingTx(
         recipientAddress: String,
@@ -9032,21 +10066,21 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
             val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
             if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-                return@withContext WalletResult.Error("Use PSBT signing for multisig wallets")
+                return@withSelectedUtxos WalletResult.Error(localizedString(R.string.multisig_error_use_psbt))
             }
             if (storedWallet?.isWatchOnly == true) {
-                return@withContext WalletResult.Error("Cannot send from watch-only wallet")
+                return@withSelectedUtxos WalletResult.Error("Cannot send from watch-only wallet")
             }
-            // Pin the wallet for the whole flow: re-reading the active id
+            // Pin the wallet for the whole flow - re-reading the active id
             // later could mix another wallet's keys/records in after a
             // mid-send wallet switch.
             val sendWalletId = storedWallet?.id ?: activeWalletId
                 ?: return@withSelectedUtxos WalletResult.Error("Wallet not initialized")
 
             try {
-                onProgress("Building transaction...")
+                onProgress(SendProgressStatus.BUILDING)
                 if (isSilentPaymentAddress(recipientAddress)) {
-                    return@withContext WalletResult.Error("Silent payments are not supported for boarding")
+                    return@withSelectedUtxos WalletResult.Error("Silent payments are not supported for boarding")
                 }
                 val applyManualSelection = buildManualSelectionApplier(currentWallet, selectedUtxos)
                 val resolvedAmountSats =
@@ -9061,7 +10095,7 @@ class WalletRepository(context: Context) {
                         amountSats
                     }
                 if (resolvedAmountSats == 0UL) {
-                    return@withContext WalletResult.Error("No spendable Bitcoin available")
+                    return@withSelectedUtxos WalletResult.Error("No spendable Bitcoin available")
                 }
                 val sendRecipients = listOf(Recipient(recipientAddress, resolvedAmountSats))
                 val recipientScripts = buildSendRecipientScripts(sendRecipients, currentWallet)
@@ -9087,7 +10121,7 @@ class WalletRepository(context: Context) {
                                             .feeAbsolute(Amount.fromSat(precomputedFeeSats)),
                                     ).finish(currentWallet)
                                 } catch (_: Exception) {
-                                    // Fallback: two-pass if feeAbsolute with precomputed fee fails
+                                    // Fallback - two-pass if feeAbsolute with precomputed fee fails
                                     // (e.g. UTXO set changed between dry-run and send)
                                     val pass1Psbt =
                                         buildTx(
@@ -9114,7 +10148,7 @@ class WalletRepository(context: Context) {
                                     buildTx(
                                         TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
                                     ).finish(currentWallet)
-                                onProgress("Computing fee...")
+                                onProgress(SendProgressStatus.COMPUTING_FEE)
                                 val exactFeeResult =
                                     computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
                                 if (exactFeeResult != null) {
@@ -9134,7 +10168,7 @@ class WalletRepository(context: Context) {
                         built to preferChangeOnly
                     }
 
-                onProgress("Signing transaction...")
+                onProgress(SendProgressStatus.SIGNING)
                 val signed =
                     signWithFeeCorrection(
                         initialPsbt = psbt,
@@ -9153,7 +10187,7 @@ class WalletRepository(context: Context) {
                         spWalletId = sendWalletId,
                     )
 
-                // Serialize AFTER signing: boardPsbt commits to this exact txid, so the
+                // Serialize AFTER signing - boardPsbt commits to this exact txid, so the
                 // PSBT handed to Bark must already carry final signatures (legacy
                 // scriptSig inputs change the txid when finalized).
                 val signedPsbtBase64 = signed.signedPsbt.serialize()
@@ -9167,7 +10201,7 @@ class WalletRepository(context: Context) {
                     ),
                 )
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "buildSignedBoardFundingTx failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "buildSignedBoardFundingTx failed - ${e.message}", e)
                 WalletResult.Error(e.message?.ifBlank { null } ?: "Transaction failed", e)
             }
             }
@@ -9178,9 +10212,9 @@ class WalletRepository(context: Context) {
      * [buildSignedBoardFundingTx]). Re-derives the transaction from the signed
      * PSBT so the broadcast txid is guaranteed to match the boarded one.
      *
-     * Broadcast-race tolerant: Bark may broadcast the finalized PSBT itself via
+     * Broadcast-race tolerant - Bark may broadcast the finalized PSBT itself via
      * Esplora before we get here. A broadcast failure is verified against the
-     * network ([confirmBoardFundingBroadcast]) before it is reported — if our
+     * network ([confirmBoardFundingBroadcast]) before it is reported - if our
      * exact txid is now known, the race was won and this returns success.
      */
     suspend fun broadcastSignedBoardFundingTx(
@@ -9190,7 +10224,7 @@ class WalletRepository(context: Context) {
         withContext(Dispatchers.IO) {
             val client = electrumClient ?: return@withContext WalletResult.Error("Not connected to Electrum server")
             try {
-                onProgress("Broadcasting to network...")
+                onProgress(SendProgressStatus.BROADCASTING)
                 val tx = Psbt(signedPsbtBase64).extractTx()
                 require(tx.input().isNotEmpty() && tx.output().isNotEmpty()) {
                     "Invalid funding transaction"
@@ -9201,18 +10235,18 @@ class WalletRepository(context: Context) {
                 } catch (broadcastErr: Exception) {
                     if (!confirmBoardFundingBroadcast(txid, broadcastErr)) throw broadcastErr
                 }
-                // Mirror sendBitcoin bookkeeping: SP inputs (if any) must be marked
-                // spent. SP *recipients* need no journaling — boarding destinations
+                // Mirror sendBitcoin bookkeeping - SP inputs (if any) must be marked
+                // spent. SP *recipients* need no journaling - boarding destinations
                 // are rejected in buildSignedBoardFundingTx.
                 val activeWalletId = secureStorage.getActiveWalletId()
                 markSilentPaymentUtxosSpent(tx, activeWalletId)
                 // Reaching here means the tx is on the network (direct or won
-                // race): mark inputs spent locally — no resync needed.
+                // race) - mark inputs spent locally - no resync needed.
                 wallet?.let { markBroadcastTxUnconfirmedLocally(it, tx) }
                 clearScriptHashCache()
                 WalletResult.Success(txid)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "broadcastSignedBoardFundingTx failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "broadcastSignedBoardFundingTx failed - ${e.message}", e)
                 WalletResult.Error(e.message?.ifBlank { null } ?: "Broadcast failed", e)
             }
         }
@@ -9229,7 +10263,7 @@ class WalletRepository(context: Context) {
     private suspend fun confirmBoardFundingBroadcast(txid: String, broadcastErr: Exception): Boolean {
         val claimedDuplicate = isKnownTxBroadcastRejection(broadcastErr.message)
         repeat(BOARD_BROADCAST_VERIFY_ATTEMPTS) { attempt ->
-            if (attempt > 0) delay(BOARD_BROADCAST_VERIFY_RETRY_MS)
+            if (attempt > 0) delay(BOARD_BROADCAST_VERIFY_RETRY_MS.milliseconds)
             val hex = runCatching { cachingProxy?.getRawTransactionHex(txid) }.getOrNull()
             if (!hex.isNullOrBlank()) {
                 if (BuildConfig.DEBUG) {
@@ -9252,7 +10286,7 @@ class WalletRepository(context: Context) {
      * Uses BDK's TxBuilder to perform real coin selection and fee calculation
      * without signing or broadcasting. Fast (no network calls).
      *
-     * Note: TxBuilder.finish() advances the wallet's internal change address
+     * Note - TxBuilder.finish() advances the wallet's internal change address
      * index. This is acceptable because createPsbt also calls finish(), and
      * the change index is only persisted on sync.
      *
@@ -9265,6 +10299,7 @@ class WalletRepository(context: Context) {
         selectedUtxos: List<UtxoInfo>? = null,
         isMaxSend: Boolean = false,
         preparePsbtDetails: Boolean = false,
+        excludeSilentPaymentUtxos: Boolean = false,
     ): DryRunResult =
         withContext(Dispatchers.IO) {
             try {
@@ -9275,6 +10310,7 @@ class WalletRepository(context: Context) {
                     selectedUtxos = selectedUtxos,
                     isMaxSend = isMaxSend,
                     includePsbtDetails = preparePsbtDetails,
+                    excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
                 )?.dryRunResult ?: DryRunResult.error(localizedString(R.string.loc_534e1eb2))
             } catch (e: Exception) {
                 val msg = e.message ?: "Transaction build failed"
@@ -9340,7 +10376,7 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
             val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
             if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-                return@withSelectedUtxos WalletResult.Error("Use PSBT signing for multisig wallets")
+                return@withSelectedUtxos WalletResult.Error(localizedString(R.string.multisig_error_use_psbt))
             }
             if (storedWallet?.isWatchOnly == true) {
                 return@withSelectedUtxos WalletResult.Error("Cannot send from watch-only wallet")
@@ -9350,7 +10386,7 @@ class WalletRepository(context: Context) {
                 ?: return@withSelectedUtxos WalletResult.Error("Wallet not initialized")
 
             try {
-                onProgress("Building transaction...")
+                onProgress(SendProgressStatus.BUILDING)
                 val feeRate = feeRateFromSatPerVb(feeRateSatPerVb)
                 val applyManualSelection = buildManualSelectionApplier(currentWallet, selectedUtxos)
                 val usesSilentPayment = hasSilentPaymentRecipient(recipients)
@@ -9400,7 +10436,7 @@ class WalletRepository(context: Context) {
                                     buildTx(
                                         TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
                                     ).finish(currentWallet)
-                                onProgress("Computing fee...")
+                                onProgress(SendProgressStatus.COMPUTING_FEE)
                                 val exactFeeResult =
                                     computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
                                 if (exactFeeResult != null) {
@@ -9434,7 +10470,7 @@ class WalletRepository(context: Context) {
                         psbt
                     }
 
-                onProgress("Signing transaction...")
+                onProgress(SendProgressStatus.SIGNING)
                 val broadcastResult = signWithFeeCorrection(
                     initialPsbt = psbtForSigning,
                     wallet = currentWallet,
@@ -9469,14 +10505,14 @@ class WalletRepository(context: Context) {
                 // Fail-closed fee sanity cap (10x intent) before broadcast.
                 val tx = extractForBroadcast(broadcastResult, feeRateSatPerVb)
 
-                onProgress("Broadcasting to network...")
+                onProgress(SendProgressStatus.BROADCASTING)
                 // Journal the SP record BEFORE broadcast (see single-send).
                 val txid = tx.computeTxid().toString()
                 persistSilentPaymentRecipients(sendWalletId, txid, recipients)
                 broadcastTransactionOrAlreadyKnown(client, tx)
                 markSilentPaymentUtxosSpent(tx, sendWalletId)
-                // BDK-native post-broadcast: mark inputs spent locally so the
-                // next build never re-selects them — no resync needed.
+                // BDK-native post-broadcast - mark inputs spent locally so the
+                // next build never re-selects them - no resync needed.
                 markBroadcastTxUnconfirmedLocally(currentWallet, tx)
 
                 if (!label.isNullOrBlank()) {
@@ -9488,7 +10524,380 @@ class WalletRepository(context: Context) {
 
                 WalletResult.Success(txid)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "sendBitcoin multi failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "sendBitcoin multi failed - ${e.message}", e)
+                if (isStaleInputsBroadcastFailure(e)) {
+                    invalidatePreparedSendCache()
+                    runCatching { clearScriptHashCache() }
+                    return@withSelectedUtxos WalletResult.Error(
+                        localizedString(R.string.send_error_stale_inputs),
+                        e,
+                    )
+                }
+                WalletResult.Error(e.message?.ifBlank { null } ?: "Transaction failed", e)
+            }
+            }
+        }
+
+    /**
+     * Build AND sign a Layer 1 send without broadcasting it. The signed PSBT is
+     * held in [SignedBitcoinSend] until the user presses Send, which broadcasts
+     * exactly these bytes via [broadcastSignedBitcoinSend].
+     *
+     * Mirrors [sendBitcoin]'s build path (two-pass fee correction, manual coin
+     * selection, silent-payment rebuild, pre-broadcast fee cap). Requires a
+     * spend-capable wallet - watch-only and multisig wallets use the PSBT flow.
+     */
+    private suspend fun buildSignedBitcoinSend(
+        recipients: List<Recipient>,
+        feeRateSatPerVb: Double,
+        selectedUtxos: List<UtxoInfo>?,
+        precomputedFeeSats: ULong?,
+        onProgress: (String) -> Unit,
+        excludeSilentPaymentUtxos: Boolean = false,
+    ): SignedBitcoinSend =
+        withSelectedUtxos(selectedUtxos, excludeSilentPaymentUtxos = excludeSilentPaymentUtxos) {
+            val currentWallet = wallet ?: throw Exception("Wallet not initialized")
+            val activeWalletId = secureStorage.getActiveWalletId()
+            val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
+            if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
+                throw Exception(localizedString(R.string.multisig_error_use_psbt))
+            }
+            if (storedWallet?.isWatchOnly == true) {
+                throw Exception("Cannot sign from watch-only wallet")
+            }
+            val sendWalletId = storedWallet?.id ?: activeWalletId
+                ?: throw Exception("Wallet not initialized")
+            require(recipients.isNotEmpty()) { "At least one recipient is required" }
+
+            onProgress(SendProgressStatus.BUILDING)
+            val applyManualSelection = buildManualSelectionApplier(currentWallet, selectedUtxos)
+            // The amount in [recipients] is the exact reviewed amount (including
+            // max-send), so do NOT re-resolve it here - a rebuild would sign a
+            // different amount than the user approved.
+            val sendRecipients = recipients
+            require(sendRecipients.all { it.amountSats > 0UL }) {
+                "Amount must be positive"
+            }
+
+            val usesSilentPayment = hasSilentPaymentRecipient(sendRecipients)
+            if (usesSilentPayment) {
+                silentPaymentSendBlocker(currentWallet, storedWallet, sendWalletId)?.let { throw Exception(it) }
+            }
+            val recipientScripts = buildSendRecipientScripts(sendRecipients, currentWallet)
+
+            fun buildTx(builder: TxBuilder): TxBuilder =
+                applyManualSelection(addRecipientScripts(builder, recipientScripts))
+
+            // Same build path as sendBitcoin - reuse the dry-run's exact fee via
+            // feeAbsolute, otherwise fall back to the two-pass correction. The
+            // resulting PSBT is not pre-signed (unlike buildPreparedPsbt, which
+            // measures by signing), so signWithFeeCorrection signs it exactly once.
+            val feeRate = feeRateFromSatPerVb(feeRateSatPerVb)
+            val (psbt, usedPreferChangeOnly) =
+                withConsolidateFallback { preferChangeOnly ->
+                    val built =
+                        if (precomputedFeeSats != null) {
+                            try {
+                                buildTx(
+                                    TxBuilder().applySendDefaults(preferChangeOnly)
+                                        .feeAbsolute(Amount.fromSat(precomputedFeeSats)),
+                                ).finish(currentWallet)
+                            } catch (_: Exception) {
+                                val pass1Psbt =
+                                    buildTx(
+                                        TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
+                                    ).finish(currentWallet)
+                                val exactFeeResult =
+                                    computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
+                                if (exactFeeResult != null) {
+                                    try {
+                                        buildTx(
+                                            TxBuilder().applySendDefaults(preferChangeOnly).feeAbsolute(
+                                                Amount.fromSat(exactFeeResult.feeSats),
+                                            ),
+                                        ).finish(currentWallet)
+                                    } catch (_: Exception) {
+                                        pass1Psbt
+                                    }
+                                } else {
+                                    pass1Psbt
+                                }
+                            }
+                        } else {
+                            val pass1Psbt =
+                                buildTx(
+                                    TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
+                                ).finish(currentWallet)
+                            onProgress(SendProgressStatus.COMPUTING_FEE)
+                            val exactFeeResult =
+                                computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
+                            if (exactFeeResult != null) {
+                                try {
+                                    buildTx(
+                                        TxBuilder().applySendDefaults(preferChangeOnly).feeAbsolute(
+                                            Amount.fromSat(exactFeeResult.feeSats),
+                                        ),
+                                    ).finish(currentWallet)
+                                } catch (_: Exception) {
+                                    pass1Psbt
+                                }
+                            } else {
+                                pass1Psbt
+                            }
+                        }
+                    built to preferChangeOnly
+                }
+            val psbtForSigning =
+                if (usesSilentPayment) {
+                    rebuildWithSilentPaymentOutputs(
+                        placeholderPsbt = psbt,
+                        currentWallet = currentWallet,
+                        storedWallet = storedWallet,
+                        recipients = sendRecipients,
+                        feeSats = psbt.fee(),
+                        walletId = sendWalletId,
+                    )
+                } else {
+                    psbt
+                }
+
+            onProgress(SendProgressStatus.SIGNING)
+            // Preserve the exact unsigned PSBT for the review's export dialog
+            // before signWithFeeCorrection mutates it.
+            val unsignedPsbtBase64 =
+                PsbtExportOptimizer.trimForSignerExport(psbtForSigning.serialize())
+            val signed =
+                signWithFeeCorrection(
+                    initialPsbt = psbtForSigning,
+                    wallet = currentWallet,
+                    targetSatPerVb = feeRateSatPerVb,
+                    rebuildWithFee = { fee ->
+                        if (usesSilentPayment) {
+                            try {
+                                rebuildWithSilentPaymentOutputs(
+                                    placeholderPsbt = psbt,
+                                    currentWallet = currentWallet,
+                                    storedWallet = storedWallet,
+                                    recipients = sendRecipients,
+                                    feeSats = fee,
+                                    walletId = sendWalletId,
+                                )
+                            } catch (_: Exception) {
+                                null
+                            }
+                        } else {
+                            try {
+                                buildTx(
+                                    TxBuilder().applySendDefaults(usedPreferChangeOnly)
+                                        .feeAbsolute(Amount.fromSat(fee)),
+                                ).finish(currentWallet)
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }
+                    },
+                    spWalletId = sendWalletId,
+                )
+            // Fail-closed fee sanity cap (10x intent) before the bytes are held.
+            val tx = extractForBroadcast(signed, feeRateSatPerVb)
+
+            SignedBitcoinSend(
+                signedPsbtBase64 = signed.signedPsbt.serialize(),
+                unsignedPsbtBase64 = unsignedPsbtBase64,
+                txid = tx.computeTxid().toString(),
+                feeSats = signed.feeSats.toLong(),
+                recipients = sendRecipients,
+                walletId = sendWalletId,
+            )
+        }
+
+    /**
+     * Build and sign a single-recipient Layer 1 send without broadcasting.
+     */
+    suspend fun signBitcoinSend(
+        recipientAddress: String,
+        amountSats: ULong,
+        feeRateSatPerVb: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+        precomputedFeeSats: ULong? = null,
+        excludeSilentPaymentUtxos: Boolean = false,
+        onProgress: (String) -> Unit = {},
+    ): WalletResult<SignedBitcoinSend> =
+        withContext(Dispatchers.IO) {
+            try {
+                WalletResult.Success(
+                    buildSignedBitcoinSend(
+                        recipients = listOf(Recipient(recipientAddress, amountSats)),
+                        feeRateSatPerVb = feeRateSatPerVb,
+                        selectedUtxos = selectedUtxos,
+                        precomputedFeeSats = precomputedFeeSats,
+                        onProgress = onProgress,
+                        excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
+                    ),
+                )
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e(TAG, "signBitcoinSend failed - ${e.message}", e)
+                if (isStaleInputsBroadcastFailure(e)) {
+                    invalidatePreparedSendCache()
+                    runCatching { clearScriptHashCache() }
+                    return@withContext WalletResult.Error(
+                        localizedString(R.string.send_error_stale_inputs),
+                        e,
+                    )
+                }
+                WalletResult.Error(
+                    localizedString(R.string.sign_error_signing_failed_format, e.message ?: "unknown"),
+                    e,
+                )
+            }
+        }
+
+    /**
+     * Build and sign a multi-recipient Layer 1 send without broadcasting.
+     */
+    suspend fun signBitcoinSendMulti(
+        recipients: List<Recipient>,
+        feeRateSatPerVb: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+        precomputedFeeSats: ULong? = null,
+        onProgress: (String) -> Unit = {},
+    ): WalletResult<SignedBitcoinSend> =
+        withContext(Dispatchers.IO) {
+            try {
+                WalletResult.Success(
+                    buildSignedBitcoinSend(
+                        recipients = recipients,
+                        feeRateSatPerVb = feeRateSatPerVb,
+                        selectedUtxos = selectedUtxos,
+                        precomputedFeeSats = precomputedFeeSats,
+                        onProgress = onProgress,
+                    ),
+                )
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e(TAG, "signBitcoinSendMulti failed - ${e.message}", e)
+                if (isStaleInputsBroadcastFailure(e)) {
+                    invalidatePreparedSendCache()
+                    runCatching { clearScriptHashCache() }
+                    return@withContext WalletResult.Error(
+                        localizedString(R.string.send_error_stale_inputs),
+                        e,
+                    )
+                }
+                WalletResult.Error(
+                    localizedString(R.string.sign_error_signing_failed_format, e.message ?: "unknown"),
+                    e,
+                )
+            }
+        }
+
+    /**
+     * Build an unsigned PSBT for the review's export dialog, without signing
+     * or creating an external-signing session. Uses the exact reviewed amount
+     * (including max-send), so no second max resolution is performed.
+     */
+    suspend fun buildUnsignedBitcoinSend(
+        recipientAddress: String,
+        amountSats: ULong,
+        feeRateSatPerVb: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+        excludeSilentPaymentUtxos: Boolean = false,
+    ): WalletResult<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val details =
+                    prepareSingleRecipientTransaction(
+                        recipientAddress = recipientAddress,
+                        amountSats = amountSats,
+                        feeRateSatPerVb = feeRateSatPerVb,
+                        selectedUtxos = selectedUtxos,
+                        // The caller already resolved max-send for the review.
+                        isMaxSend = false,
+                        // A null fee estimate keeps this in the unsigned two-pass
+                        // path; never reuse a PSBT already signed for sizing.
+                        precomputedFeeSats = null,
+                        includePsbtDetails = true,
+                        excludeSilentPaymentUtxos = excludeSilentPaymentUtxos,
+                    )?.psbtDetails
+                if (details != null) {
+                    WalletResult.Success(details.signerExportPsbtBase64)
+                } else {
+                    WalletResult.Error(localizedString(R.string.send_export_build_failed))
+                }
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e(TAG, "buildUnsignedBitcoinSend failed - ${e.message}", e)
+                WalletResult.Error(localizedString(R.string.send_export_build_failed), e)
+            }
+        }
+
+    /** Build an unsigned multi-recipient PSBT for the review's export dialog. */
+    suspend fun buildUnsignedBitcoinSendMulti(
+        recipients: List<Recipient>,
+        feeRateSatPerVb: Double = 1.0,
+        selectedUtxos: List<UtxoInfo>? = null,
+    ): WalletResult<String> =
+        withContext(Dispatchers.IO) {
+            try {
+                val details =
+                    prepareMultiRecipientTransaction(
+                        recipients = recipients,
+                        feeRateSatPerVb = feeRateSatPerVb,
+                        selectedUtxos = selectedUtxos,
+                        precomputedFeeSats = null,
+                        includePsbtDetails = true,
+                    )?.psbtDetails
+                if (details != null) {
+                    WalletResult.Success(details.signerExportPsbtBase64)
+                } else {
+                    WalletResult.Error(localizedString(R.string.send_export_build_failed))
+                }
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e(TAG, "buildUnsignedBitcoinSendMulti failed - ${e.message}", e)
+                WalletResult.Error(localizedString(R.string.send_export_build_failed), e)
+            }
+        }
+
+    /**
+     * Broadcast a previously signed Layer 1 send (see [signBitcoinSend]).
+     * Re-derives the transaction from the signed PSBT so the broadcast txid is
+     * guaranteed to match the one the user reviewed, and refuses if the active
+     * wallet changed after signing.
+     */
+    suspend fun broadcastSignedBitcoinSend(
+        signed: SignedBitcoinSend,
+        label: String? = null,
+        onProgress: (String) -> Unit = {},
+    ): WalletResult<String> =
+        withContext(Dispatchers.IO) {
+            val activeWalletId = secureStorage.getActiveWalletId()
+            if (activeWalletId != signed.walletId) {
+                return@withContext WalletResult.Error(localizedString(R.string.send_error_wallet_changed))
+            }
+            val currentWallet = wallet ?: return@withContext WalletResult.Error("Wallet not initialized")
+            val client = electrumClient ?: return@withContext WalletResult.Error("Not connected to Electrum server")
+            try {
+                onProgress(SendProgressStatus.BROADCASTING)
+                val tx = Psbt(signed.signedPsbtBase64).extractTx()
+                val txid = tx.computeTxid().toString()
+                require(txid == signed.txid) { localizedString(R.string.send_error_signed_tx_changed) }
+
+                // Journal the SP record BEFORE broadcast (see sendBitcoin).
+                persistSilentPaymentRecipients(signed.walletId, txid, signed.recipients)
+                broadcastTransactionOrAlreadyKnown(client, tx)
+                markSilentPaymentUtxosSpent(tx, signed.walletId)
+                // BDK-native post-broadcast - mark inputs spent locally so the
+                // next build never re-selects them - no resync needed.
+                markBroadcastTxUnconfirmedLocally(currentWallet, tx)
+
+                if (!label.isNullOrBlank()) {
+                    saveBitcoinTransactionLabelIndexed(signed.walletId, txid, label)
+                }
+
+                // Invalidate pre-check cache so next background sync picks up the change
+                clearScriptHashCache()
+
+                WalletResult.Success(txid)
+            } catch (e: Exception) {
+                if (BuildConfig.DEBUG) Log.e(TAG, "broadcastSignedBitcoinSend failed - ${e.message}", e)
                 if (isStaleInputsBroadcastFailure(e)) {
                     invalidatePreparedSendCache()
                     runCatching { clearScriptHashCache() }
@@ -9498,7 +10907,6 @@ class WalletRepository(context: Context) {
                     )
                 }
                 WalletResult.Error(e.message?.ifBlank { null } ?: "Transaction failed", e)
-            }
             }
         }
 
@@ -9582,13 +10990,17 @@ class WalletRepository(context: Context) {
         var presentSignatures = 0
         var status = PsbtSessionStatus.IN_PROGRESS
 
-        if (!metadata.isWatchOnly && wallet != null) {
+        val localWallet = wallet
+        if (!metadata.isWatchOnly && localWallet != null) {
             try {
-                val finalizedByLocalSigner = wallet!!.sign(psbt)
-                presentSignatures = 1
+                val finalizedByLocalSigner = localWallet.sign(psbt)
                 if (finalizedByLocalSigner || canFinalize(psbt)) {
                     presentSignatures = required
                     status = PsbtSessionStatus.READY_TO_BROADCAST
+                } else {
+                    // Count what is really in the PSBT - sign() may have added nothing
+                    // (e.g. the local key is not part of these inputs).
+                    presentSignatures = presentSignatureCount(psbt, required)
                 }
             } catch (_: Exception) {
                 // Keep the coordinator session usable even if local signing fails.
@@ -9636,18 +11048,24 @@ class WalletRepository(context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 val walletId = secureStorage.getActiveWalletId()
-                    ?: return@withContext WalletResult.Error("No active wallet")
+                    ?: return@withContext WalletResult.Error(localizedString(R.string.multisig_error_no_active_wallet))
                 val session = secureStorage.getPsbtSigningSession(walletId, sessionId)
-                    ?: return@withContext WalletResult.Error("PSBT session not found")
+                    ?: return@withContext WalletResult.Error(localizedString(R.string.multisig_error_session_missing))
                 val partialId = psbtStableId(partialPsbtBase64)
 
                 val working = Psbt(session.workingPsbtBase64)
+                // No fallback to the original PSBT - combining a bad partial into the
+                // original would discard every signature already collected and then
+                // overwrite the session with that loss. A partial that does not
+                // combine (different transaction) is rejected and progress is kept.
                 val combined =
                     try {
                         working.combine(Psbt(partialPsbtBase64))
-                    } catch (_: Exception) {
-                        val original = Psbt(session.originalPsbtBase64)
-                        original.combine(Psbt(partialPsbtBase64))
+                    } catch (e: Exception) {
+                        return@withContext WalletResult.Error(
+                            localizedString(R.string.multisig_error_partial_mismatch),
+                            e,
+                        )
                     }
 
                 // Verify the combined PSBT's unsigned transaction still
@@ -9661,7 +11079,7 @@ class WalletRepository(context: Context) {
                         combined.extractTx()
                     } catch (e: Exception) {
                         return@withContext WalletResult.Error(
-                            "Combined PSBT could not be decoded for verification",
+                            localizedString(R.string.multisig_error_combine_undecodable),
                             e,
                         )
                     }
@@ -9669,18 +11087,28 @@ class WalletRepository(context: Context) {
                     ?.let { return@withContext it }
 
                 val combinedBase64 = combined.serialize()
-                val alreadyImported = partialId in session.importedPartials
                 val updatedImported =
-                    if (alreadyImported) session.importedPartials else session.importedPartials + partialId
+                    if (partialId in session.importedPartials) {
+                        session.importedPartials
+                    } else {
+                        session.importedPartials + partialId
+                    }
                 val canFinalize = canFinalize(combined)
+                // Count signatures actually present per input instead of assuming each
+                // imported file adds exactly one - a file may add none (re-export, wrong
+                // signer) or several.
+                val signaturesBefore = presentSignatureCount(working, session.requiredSignatures)
                 val updatedPresentSignatures =
                     if (canFinalize) {
                         session.requiredSignatures
-                    } else if (alreadyImported) {
-                        session.presentSignatures
                     } else {
-                        (session.presentSignatures + 1).coerceAtMost(session.requiredSignatures)
+                        presentSignatureCount(combined, session.requiredSignatures)
                     }
+                if (!canFinalize && updatedPresentSignatures <= signaturesBefore) {
+                    return@withContext WalletResult.Error(
+                        localizedString(R.string.multisig_error_no_new_signatures),
+                    )
+                }
                 val updated =
                     session.copy(
                         workingPsbtBase64 = combinedBase64,
@@ -9693,9 +11121,42 @@ class WalletRepository(context: Context) {
                 secureStorage.savePsbtSigningSession(updated)
                 WalletResult.Success(updated)
             } catch (e: Exception) {
-                WalletResult.Error("Failed to import partial signature", e)
+                WalletResult.Error(localizedString(R.string.multisig_error_import_partial_failed), e)
             }
         }
+
+    /**
+     * Signatures every input already carries, capped at [required]. Uses the minimum
+     * across inputs because a transaction is only spendable once its weakest input is.
+     * ECDSA uses `partial_sigs`; Tapscript uses `tapScriptSigs` (BIP371), counted by
+     * distinct x-only key so re-imports and other leaves cannot inflate progress.
+     * Finalized inputs count as fully signed.
+     */
+    private fun presentSignatureCount(
+        psbt: Psbt,
+        required: Int,
+    ): Int {
+        val inputs = psbt.input()
+        if (inputs.isEmpty() || required <= 0) return 0
+        val perInput =
+            inputs.map { input ->
+                val finalized =
+                    !input.finalScriptWitness.isNullOrEmpty() ||
+                        (input.finalScriptSig?.toBytes()?.isNotEmpty() == true)
+                if (finalized) {
+                    required
+                } else {
+                    val ecdsa = input.partialSigs.size
+                    val tapscript =
+                        input.tapScriptSigs.keys
+                            .map { it.xonlyPubkey.lowercase() }
+                            .toSet()
+                            .size
+                    maxOf(ecdsa, tapscript)
+                }
+            }
+        return (perInput.minOrNull() ?: 0).coerceIn(0, required)
+    }
 
     private fun canFinalize(psbt: Psbt): Boolean =
         try {
@@ -9717,26 +11178,13 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Broadcast a signed PSBT received from an external signer (hardware wallet).
-     *
-     * Hardware wallets like SeedSigner trim the signed PSBT to reduce QR size,
-     * stripping witness_utxo/non_witness_utxo fields and keeping only signatures.
-     * BDK's finalize() needs UTXO data, so we combine the signed PSBT with the
-     * original unsigned PSBT (which has all UTXO data) before finalizing.
-     *
-     * @param psbtBase64 Base64-encoded signed PSBT (may be trimmed)
-     * @param unsignedPsbtBase64 Base64-encoded original unsigned PSBT with UTXO data
-     * @param pendingLabel Optional label to apply to the transaction
-     * @return Transaction ID
-     */
-    /**
      * Signs a PSBT built externally (Spark unilateral-exit CPFP set) with the
-     * active hot L1 wallet. Keys never leave the wallet: the SDK hands us the
+     * active hot L1 wallet. Keys never leave the wallet - the SDK hands us the
      * unsigned PSBT bytes and gets back signed PSBT bytes.
      *
      * Fund-safety verification before signing:
      * - the wallet being signed with must be [expectedWalletId] (binds the
-     *   signature to the wallet the user reviewed — a wallet switch between
+     *   signature to the wallet the user reviewed - a wallet switch between
      *   quote and sign fails loudly instead of signing with the wrong key);
      * - every PSBT input that spends one of OUR wallet's UTXOs must be an
      *   expected funding outpoint, or pay to an expected funding script
@@ -9759,7 +11207,7 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
                 ?: throw IllegalStateException("No active wallet")
             if (activeWalletId != expectedWalletId) {
-                throw IllegalArgumentException("Active wallet changed — re-quote the exit before signing")
+                throw IllegalArgumentException("Active wallet changed - re-quote the exit before signing")
             }
             val metadata = secureStorage.getWalletMetadata(activeWalletId)
                 ?: throw IllegalStateException("Wallet not found")
@@ -9767,7 +11215,7 @@ class WalletRepository(context: Context) {
             val hotWallet = wallet ?: throw IllegalStateException("L1 wallet is not loaded")
             val normalizedExpected = expectedOutpoints.map { it.lowercase() }.toSet()
             val normalizedScripts = expectedScripts.map { it.lowercase() }.toSet()
-            val base64 = android.util.Base64.encodeToString(psbtBytes, android.util.Base64.NO_WRAP)
+            val base64 = Base64.encodeToString(psbtBytes, Base64.NO_WRAP)
             val psbt = Psbt(base64)
             val unsignedTx =
                 runCatching { psbt.extractTx() }.getOrElse {
@@ -9809,16 +11257,16 @@ class WalletRepository(context: Context) {
                 if (outpoint in normalizedExpected) continue
                 val scriptHex =
                     runCatching {
-                        val script = known.txout?.scriptPubkey ?: return@runCatching ""
+                        val script = known.txout.scriptPubkey
                         script.toBytes().joinToString("") { "%02x".format(it) }.lowercase()
                     }.getOrDefault("")
                 if (scriptHex.isNotEmpty() && scriptHex in normalizedScripts) continue
                 throw IllegalArgumentException(
-                    "Exit CPFP PSBT spends unexpected wallet funds ($outpoint) — refusing to sign",
+                    "Exit CPFP PSBT spends unexpected wallet funds ($outpoint) - refusing to sign",
                 )
             }
             if (walletOwnedInputs == 0 && normalizedExpected.isNotEmpty()) {
-                throw IllegalArgumentException("Exit CPFP PSBT spends none of the selected funding UTXOs — refusing to sign")
+                throw IllegalArgumentException("Exit CPFP PSBT spends none of the selected funding UTXOs - refusing to sign")
             }
             var walletOwnedOutputs = 0
             for (output in unsignedTx.output()) {
@@ -9844,7 +11292,7 @@ class WalletRepository(context: Context) {
                     localizedString(R.string.sign_error_invalid_output),
                 )
             }
-            // Second line of defense: the CPFP fee must not consume almost the
+            // Second line of defense - the CPFP fee must not consume almost the
             // whole funding set. Use already-known wallet UTXOs where possible.
             var totalInputSats = 0L
             var allInputValuesKnown = true
@@ -9875,11 +11323,11 @@ class WalletRepository(context: Context) {
                 }
             }
             hotWallet.sign(psbt)
-            android.util.Base64.decode(psbt.serialize(), android.util.Base64.DEFAULT)
+            Base64.decode(psbt.serialize(), Base64.DEFAULT)
         }
 
     /**
-     * Exact-match destination check for Spark exits: the address must parse
+     * Exact-match destination check for Spark exits - the address must parse
      * for the loaded L1 wallet's network. Complements the checksum-aware
      * plausibility gate in [SparkUnilateralExitPolicy] with a network binding,
      * so a testnet address can never back a mainnet sweep.
@@ -9889,6 +11337,20 @@ class WalletRepository(context: Context) {
         val trimmed = address.trim()
         if (trimmed.isEmpty()) return false
         return runCatching { Address(trimmed, hotWallet.network()); true }.getOrDefault(false)
+    }
+
+    /**
+     * Destination check for the sweep tool - parses against the active wallet's
+     * network without requiring the wallet itself to be loaded, so an invalid or
+     * wrong-network address is rejected before the review can quote or broadcast.
+     */
+    fun isValidSweepDestination(address: String): Boolean {
+        val trimmed = address.trim()
+        if (trimmed.isEmpty()) return false
+        val activeId = secureStorage.getActiveWalletId()
+        val storedWallet = activeId?.let { secureStorage.getWalletMetadata(it) }
+        val network = (storedWallet?.network ?: WalletNetwork.BITCOIN).toBdkNetwork()
+        return runCatching { Address(trimmed, network); true }.getOrDefault(false)
     }
 
     /**
@@ -9903,6 +11365,19 @@ class WalletRepository(context: Context) {
         }.getOrNull()
     }
 
+    /**
+     * Broadcast a signed PSBT received from an external signer (hardware wallet).
+     *
+     * Hardware wallets like SeedSigner trim the signed PSBT to reduce QR size,
+     * stripping witness_utxo/non_witness_utxo fields and keeping only signatures.
+     * BDK's finalize() needs UTXO data, so we combine the signed PSBT with the
+     * original unsigned PSBT (which has all UTXO data) before finalizing.
+     *
+     * @param psbtBase64 Base64-encoded signed PSBT (may be trimmed)
+     * @param unsignedPsbtBase64 Base64-encoded original unsigned PSBT with UTXO data
+     * @param pendingLabel Optional label to apply to the transaction
+     * @return Transaction ID
+     */
     suspend fun broadcastSignedPsbt(
         psbtBase64: String,
         unsignedPsbtBase64: String? = null,
@@ -9913,15 +11388,15 @@ class WalletRepository(context: Context) {
             val client = electrumClient ?: return@withContext WalletResult.Error("Not connected to Electrum server")
 
             try {
-                onProgress("Finalizing PSBT...")
+                onProgress(SendProgressStatus.SIGNING)
                 val signedPsbt = Psbt(psbtBase64)
 
                 // Combine with original unsigned PSBT to restore UTXO data that
                 // hardware wallets strip to reduce QR code size.
-                // BIP 174 combine merges: original provides witness_utxo/non_witness_utxo,
+                // BIP 174 combine merges - original provides witness_utxo/non_witness_utxo,
                 // signed provides partial_sigs/final_scriptwitness.
                 //
-                // We treat a combine failure as a hard error: combining a
+                // We treat a combine failure as a hard error - combining a
                 // returned signed PSBT with the reviewed unsigned PSBT is the
                 // canonical defence against a co-signer or transport layer
                 // substituting outputs. Silently falling back to the signed
@@ -9937,7 +11412,7 @@ class WalletRepository(context: Context) {
                         } catch (e: Exception) {
                             SecureLog.w(
                                 TAG,
-                                "PSBT combine with original unsigned PSBT failed: ${e.message}",
+                                "PSBT combine with original unsigned PSBT failed - ${e.message}",
                                 e,
                                 releaseMessage = "Could not combine signed PSBT with the reviewed unsigned PSBT",
                             )
@@ -9950,7 +11425,7 @@ class WalletRepository(context: Context) {
                         signedPsbt
                     }
 
-                // Finalize the PSBT — assembles partial signatures into final
+                // Finalize the PSBT - assembles partial signatures into final
                 // scriptSig/witness fields. Required before extractTx().
                 val finalizeResult = psbtToFinalize.finalize()
 
@@ -9960,7 +11435,7 @@ class WalletRepository(context: Context) {
                             ?.joinToString("; ") { it.message ?: "unknown" }
                             ?: "unknown reason"
                     return@withContext WalletResult.Error(
-                        "PSBT finalization failed: $errorDetails",
+                        "PSBT finalization failed - $errorDetails",
                     )
                 }
 
@@ -9999,9 +11474,9 @@ class WalletRepository(context: Context) {
                     }
                 }
 
-                onProgress("Broadcasting to network...")
+                onProgress(SendProgressStatus.BROADCASTING)
                 broadcastTransactionOrAlreadyKnown(client, tx)
-                // Own-wallet PSBTs (multisig/coldcard): mark inputs spent locally.
+                // Own-wallet PSBTs (multisig/coldcard) - mark inputs spent locally.
                 // Foreign txs are filtered by BDK, so this is safe either way.
                 currentWallet?.let { markBroadcastTxUnconfirmedLocally(it, tx) }
 
@@ -10039,16 +11514,15 @@ class WalletRepository(context: Context) {
         }
 
     private fun isAmbiguousHexBase64(trimmed: String): Boolean {
-        if (trimmed.length < 16 || trimmed.length > 300_000) return false
+        if (trimmed.length !in 16..300_000) return false
         val noWs = trimmed.replace("\\s".toRegex(), "")
         if (noWs.length % 2 != 0) return false
         if (!noWs.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return false
-        if (noWs.length % 4 == 1) return false
         if (!noWs.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' }) {
             return false
         }
         return try {
-            android.util.Base64.decode(noWs, android.util.Base64.DEFAULT).size >= 5
+            Base64.decode(noWs, Base64.DEFAULT).size >= 5
         } catch (_: Exception) {
             false
         }
@@ -10123,7 +11597,7 @@ class WalletRepository(context: Context) {
             val client = electrumClient ?: return@withContext WalletResult.Error("Not connected to Electrum server")
 
             try {
-                onProgress("Verifying transaction...")
+                onProgress(SendProgressStatus.SIGNING)
                 val trimmedHex = txHex.trim()
                 require(trimmedHex.length % 2 == 0 && trimmedHex.length > 20) {
                     "Invalid transaction hex"
@@ -10138,15 +11612,15 @@ class WalletRepository(context: Context) {
                 // applies only when the caller supplies one. Still fail closed
                 // on structurally invalid transactions.
                 require(tx.input().isNotEmpty() && tx.output().isNotEmpty()) {
-                    "Invalid transaction: missing inputs or outputs"
+                    "Invalid transaction - missing inputs or outputs"
                 }
                 unsignedPsbtBase64?.let { originalPsbt ->
                     verifyBroadcastTransactionMatchesOriginalPsbt(tx, originalPsbt)?.let { return@withContext it }
                 }
 
-                onProgress("Broadcasting to network...")
+                onProgress(SendProgressStatus.BROADCASTING)
                 broadcastTransactionOrAlreadyKnown(client, tx)
-                // Best-effort: irrelevant (foreign) txs are filtered by BDK.
+                // Best-effort - irrelevant (foreign) txs are filtered by BDK.
                 wallet?.let { markBroadcastTxUnconfirmedLocally(it, tx) }
 
                 val txid = tx.computeTxid().toString()
@@ -10178,7 +11652,7 @@ class WalletRepository(context: Context) {
 
     /**
      * Broadcast a manually provided signed transaction (raw hex or signed PSBT base64).
-     * Standalone — no wallet-specific side effects (no labels, no insertTxout, no cache clearing).
+     * Standalone - no wallet-specific side effects (no labels, no insertTxout, no cache clearing).
      * The transaction may not belong to any wallet loaded in the app.
      */
     suspend fun broadcastManualData(
@@ -10197,24 +11671,24 @@ class WalletRepository(context: Context) {
                 // a payload valid as both hex and base64 must not be guessed.
                 if (isAmbiguousHexBase64(trimmed)) {
                     return@withContext WalletResult.Error(
-                        "Ambiguous transaction data: valid as both hex and base64. Re-export in a single format.",
+                        "Ambiguous transaction data - valid as both hex and base64. Re-export in a single format.",
                     )
                 }
                 val isHex = trimmed.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
 
                 if (isHex && trimmed.length % 2 == 0 && trimmed.length > 20) {
                     // Raw transaction hex
-                    onProgress("Broadcasting raw transaction...")
+                    onProgress(SendProgressStatus.BROADCASTING)
                     val txBytes = trimmed.hexToByteArray()
                     val tx = Transaction(txBytes)
                     broadcastTransactionOrAlreadyKnown(client, tx)
-                    // Best-effort: irrelevant (foreign) txs are filtered by BDK.
+                    // Best-effort - irrelevant (foreign) txs are filtered by BDK.
                     wallet?.let { markBroadcastTxUnconfirmedLocally(it, tx) }
                     val txid = tx.computeTxid().toString()
                     WalletResult.Success(txid)
                 } else {
                     // Assume signed PSBT base64
-                    onProgress("Finalizing PSBT...")
+                    onProgress(SendProgressStatus.SIGNING)
                     val psbt = Psbt(trimmed)
                     val finalizeResult = psbt.finalize()
 
@@ -10224,14 +11698,14 @@ class WalletRepository(context: Context) {
                                 ?.joinToString("; ") { it.message ?: "unknown" }
                                 ?: "unknown reason"
                         return@withContext WalletResult.Error(
-                            "PSBT finalization failed: $errorDetails",
+                            "PSBT finalization failed - $errorDetails",
                         )
                     }
 
-                    onProgress("Broadcasting to network...")
+                    onProgress(SendProgressStatus.BROADCASTING)
                     val tx = finalizeResult.psbt.extractTx()
                     broadcastTransactionOrAlreadyKnown(client, tx)
-                    // Best-effort: irrelevant (foreign) txs are filtered by BDK.
+                    // Best-effort - irrelevant (foreign) txs are filtered by BDK.
                     wallet?.let { markBroadcastTxUnconfirmedLocally(it, tx) }
                     val txid = tx.computeTxid().toString()
                     WalletResult.Success(txid)
@@ -10250,14 +11724,14 @@ class WalletRepository(context: Context) {
                         e.message?.contains("non-final") == true -> "PSBT is not fully signed"
                         e.message?.contains("InputException") == true -> "PSBT signing incomplete"
                         e.message?.contains("base64") == true -> "Invalid PSBT format"
-                        else -> "Broadcast failed: ${e.message ?: "unknown error"}"
+                        else -> "Broadcast failed - ${e.message ?: "unknown error"}"
                     }
                 WalletResult.Error(errorMsg, e)
             }
         }
 
     /**
-     * Decoded output for a manual-broadcast preview: amount, destination
+     * Decoded output for a manual-broadcast preview - amount, destination
      * address (if derivable from the scriptPubKey on this network), and a flag
      * indicating whether the output script is owned by the currently loaded
      * wallet. UI surfaces this so the user can sanity-check a pasted hex or
@@ -10296,7 +11770,7 @@ class WalletRepository(context: Context) {
                     if (finalizeResult.couldFinalize) {
                         finalizeResult.psbt.extractTx()
                     } else {
-                        // Unfinalized PSBT — we can still surface the global
+                        // Unfinalized PSBT - we can still surface the global
                         // unsigned transaction outputs to the user.
                         psbt.extractTx()
                     }
@@ -10343,11 +11817,11 @@ class WalletRepository(context: Context) {
 
     /**
      * Structured preview of a PSBT imported into the offline signer (Sign
-     * Transaction screen): decoded outputs plus fee/vsize and input-ownership
-     * counts. Offline-safe — uses only the loaded wallet descriptors and the
+     * Transaction screen) - decoded outputs plus fee/vsize and input-ownership
+     * counts. Offline-safe - uses only the loaded wallet descriptors and the
      * PSBT's own UTXO data, never Electrum.
      *
-     * Ownership flags are best-effort: an offline wallet whose database has
+     * Ownership flags are best-effort - an offline wallet whose database has
      * never synced may not recognize its own inputs/outputs. The user must
      * verify recipient, amount, and fee against the online coordinator before
      * signing. Returns null when the payload is not a parseable Bitcoin PSBT.
@@ -10390,9 +11864,9 @@ class WalletRepository(context: Context) {
             } catch (_: Exception) {
                 return null
             }
-        // Global unsigned tx — identical for finalized and partial PSBTs.
+        // Global unsigned tx - identical for finalized and partial PSBTs.
         // wallet.sign() both signs AND auto-finalizes each input, so never
-        // call finalize() here: this is a read-only preview.
+        // call finalize() here - this is a read-only preview.
         val tx =
             try {
                 psbt.extractTx()
@@ -10535,7 +12009,7 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * True when the input's signature commits to its amount: native segwit v0,
+     * True when the input's signature commits to its amount - native segwit v0,
      * taproot, or a P2SH-wrapped segwit redeem script. Legacy P2PKH/P2SH does
      * not, so those inputs require the full non-witness transaction.
      */
@@ -10543,20 +12017,13 @@ class WalletRepository(context: Context) {
         scriptPubKey: ByteArray,
         redeemScript: ByteArray?,
     ): Boolean {
-        fun isWitnessProgram(bytes: ByteArray): Boolean {
-            if (bytes.size == 22 && bytes[0] == 0x00.toByte() && bytes[1] == 0x14.toByte()) {
-                return true
-            }
-            if (bytes.size == 34 && bytes[0] == 0x00.toByte() && bytes[1] == 0x20.toByte()) {
-                return true
-            }
-            if (bytes.size == 34 && bytes[0] == 0x51.toByte() && bytes[1] == 0x20.toByte()) {
-                return true
-            }
-            return false
-        }
-        if (isWitnessProgram(scriptPubKey)) return true
-        return redeemScript != null && isWitnessProgram(redeemScript)
+        fun isWitnessProgram(bytes: ByteArray): Boolean =
+            (bytes.size == 22 && bytes[0] == 0x00.toByte() && bytes[1] == 0x14.toByte()) ||
+                (bytes.size == 34 && bytes[0] == 0x00.toByte() && bytes[1] == 0x20.toByte()) ||
+                (bytes.size == 34 && bytes[0] == 0x51.toByte() && bytes[1] == 0x20.toByte())
+
+        return isWitnessProgram(scriptPubKey) ||
+            (redeemScript != null && isWitnessProgram(redeemScript))
     }
 
     private fun isSafeSighashType(value: String?): Boolean {
@@ -10582,8 +12049,8 @@ class WalletRepository(context: Context) {
     /**
      * Sign a foreign PSBT (built by a watch-only coordinator, e.g. another
      * Ibis install) with the active wallet's keys. This is the offline
-     * cold-storage path: pure descriptor crypto, no Electrum use, so it works
-     * with no network connection. Never broadcasts — the caller exports the
+     * cold-storage path - pure descriptor crypto, no Electrum use, so it works
+     * with no network connection. Never broadcasts - the caller exports the
      * returned PSBT back to the online coordinator.
      *
      * Safety properties:
@@ -10591,7 +12058,7 @@ class WalletRepository(context: Context) {
      *   Liquid PSETs rejected before parsing).
      * - Watch-only wallets and unloaded (locked) wallets refuse to sign.
      * - The signature is bound to the wallet that produced the review
-     *   ([expectedWalletId], captured at import): a wallet switch between
+     *   ([expectedWalletId], captured at import) - a wallet switch between
      *   review and sign fails loudly instead of signing with the wrong key.
      * - BDK only signs inputs matching our descriptors; a sign that adds no
      *   signatures and yields no final transaction fails loudly instead of
@@ -10678,7 +12145,7 @@ class WalletRepository(context: Context) {
                     null
                 }
             // wallet.sign() both signs AND auto-finalizes each input. Never
-            // call psbt.finalize() on the signing object itself afterwards —
+            // call psbt.finalize() on the signing object itself afterwards -
             // a finalized PSBT reports couldFinalize=false and the flow below
             // probes finality on a fresh parse instead.
             val fullySignedByUs =
@@ -10732,20 +12199,33 @@ class WalletRepository(context: Context) {
 
     /**
      * Result of scanning a WIF key for balances across all address types.
+     *
+     * [feeSats] and [vsizeBytes] describe the drain of this address type at the
+     * fee rate passed to [scanWifBalances], and stay 0 when no usable
+     * destination was supplied.
      */
     data class SweepScanResult(
         val addressType: AddressType,
         val address: String,
         val balanceSats: ULong,
         val utxoCount: Int,
+        val feeSats: ULong = 0UL,
+        val vsizeBytes: Double = 0.0,
     )
 
     /**
      * Scan a WIF private key for balances across all relevant address types.
      * Creates ephemeral BDK wallets, syncs each against Electrum, and returns balances.
+     *
+     * When [destinationAddress] parses and [feeRateSatPerVb] is positive, each
+     * funded address type is also drained into an unsigned/signed PSBT in memory
+     * to quote the exact network fee, so the review screen can show fee and total
+     * without a network round-trip of its own.
      */
     suspend fun scanWifBalances(
         wif: String,
+        destinationAddress: String? = null,
+        feeRateSatPerVb: Double = 0.0,
         onProgress: (String) -> Unit = {},
     ): WalletResult<List<SweepScanResult>> =
         withContext(Dispatchers.IO) {
@@ -10753,13 +12233,25 @@ class WalletRepository(context: Context) {
             val activeId = secureStorage.getActiveWalletId()
             val storedWallet = activeId?.let { secureStorage.getWalletMetadata(it) }
             val network = (storedWallet?.network ?: WalletNetwork.BITCOIN).toBdkNetwork()
+            // Fee quoting needs a concrete output script - an invalid or blank
+            // destination just leaves [SweepScanResult.feeSats] at 0.
+            val quoteDestination =
+                destinationAddress
+                    ?.takeIf { it.isNotBlank() && feeRateSatPerVb > 0.0 }
+                    ?.let { runCatching { Address(it.trim(), network) }.getOrNull() }
+            val quoteFeeRate = runCatching { feeRateFromSatPerVb(feeRateSatPerVb) }.getOrNull()
 
             // Determine which address types to scan based on key compression
             val compressed = isWifCompressed(wif)
             val addressTypes =
                 if (compressed) {
-                    // Compressed keys: Legacy, SegWit, Taproot
-                    listOf(AddressType.LEGACY, AddressType.SEGWIT, AddressType.TAPROOT)
+                    // Compressed keys - Legacy, Nested SegWit, SegWit, Taproot
+                    listOf(
+                        AddressType.LEGACY,
+                        AddressType.NESTED_SEGWIT,
+                        AddressType.SEGWIT,
+                        AddressType.TAPROOT,
+                    )
                 } else {
                     // Uncompressed keys can only do Legacy
                     listOf(AddressType.LEGACY)
@@ -10803,12 +12295,23 @@ class WalletRepository(context: Context) {
                         val utxos = tempWallet.listUnspent()
 
                         if (totalSats > 0UL) {
+                            // Quote the drain fee here: the review screen shows the
+                            // exact fee this key pays at the selected rate, and the
+                            // temp wallet is already synced and about to be dropped.
+                            val quote =
+                                if (quoteDestination != null && quoteFeeRate != null) {
+                                    sweepFeeQuote(tempWallet, quoteDestination, quoteFeeRate)
+                                } else {
+                                    null
+                                }
                             results.add(
                                 SweepScanResult(
                                     addressType = addrType,
                                     address = address,
                                     balanceSats = totalSats,
                                     utxoCount = utxos.size,
+                                    feeSats = quote?.feeSats ?: 0UL,
+                                    vsizeBytes = quote?.vsizeBytes ?: 0.0,
                                 ),
                             )
                         }
@@ -10821,13 +12324,47 @@ class WalletRepository(context: Context) {
 
                 WalletResult.Success(results)
             } catch (e: Exception) {
-                WalletResult.Error("Scan failed: ${e.message}", e)
+                WalletResult.Error("Scan failed - ${e.message}", e)
             } finally {
                 if (!cleanupSweepTempDatabases() && BuildConfig.DEBUG) {
                     Log.w(TAG, "Failed to clean sweep temp databases after scan")
                 }
             }
         }
+
+    /** Fee and measured size of draining one address type into the destination. */
+    private data class SweepFeeQuote(
+        val feeSats: ULong,
+        val vsizeBytes: Double,
+    )
+
+    /**
+     * Quote to drain [tempWallet] into [destination] at [feeRate].
+     * The drain is built and signed locally on the temp wallet, so the values
+     * match what the sweep build pays. Returns null when the drain cannot be
+     * built or signed, and the review then shows no fee amount.
+     */
+    private fun sweepFeeQuote(
+        tempWallet: Wallet,
+        destination: Address,
+        feeRate: FeeRate,
+    ): SweepFeeQuote? =
+        runCatching {
+            val psbt =
+                TxBuilder()
+                    .applyOptInRbf()
+                    .drainWallet()
+                    .drainTo(destination.scriptPubkey())
+                    .feeRate(feeRate)
+                    .finish(tempWallet)
+            if (!tempWallet.sign(psbt)) return@runCatching null
+            val fee = runCatching { psbt.fee() }.getOrNull() ?: return@runCatching null
+            // Size is display-only (fee-rate subtitle) - never lose the fee over it.
+            val vsize =
+                runCatching { kotlin.math.ceil(psbt.extractTx().weight().toDouble() / 4.0) }
+                    .getOrDefault(0.0)
+            SweepFeeQuote(feeSats = fee, vsizeBytes = vsize)
+        }.getOrNull()
 
     /**
      * Sweep all funds from a WIF private key to a destination address.
@@ -10859,7 +12396,12 @@ class WalletRepository(context: Context) {
             val compressed = isWifCompressed(wif)
             val addressTypes =
                 if (compressed) {
-                    listOf(AddressType.LEGACY, AddressType.SEGWIT, AddressType.TAPROOT)
+                    listOf(
+                        AddressType.LEGACY,
+                        AddressType.NESTED_SEGWIT,
+                        AddressType.SEGWIT,
+                        AddressType.TAPROOT,
+                    )
                 } else {
                     listOf(AddressType.LEGACY)
                 }
@@ -10907,7 +12449,13 @@ class WalletRepository(context: Context) {
 
                         if (totalSats == 0UL) continue
 
-                        onProgress("Sweeping ${addrType.displayName} ($totalSats sats)...")
+                        onProgress(
+                            localizedString(
+                                R.string.sweep_progress_sweeping,
+                                addrType.displayName,
+                                totalSats.toString(),
+                            ),
+                        )
 
                         // Build sweep transaction
                         val psbt =
@@ -10964,12 +12512,12 @@ class WalletRepository(context: Context) {
             } catch (e: Exception) {
                 if (txids.isNotEmpty()) {
                     return@withContext WalletResult.Error(
-                        "Sweep partially succeeded. Broadcast txids: ${txids.joinToString(", ")}. " +
-                            "Later sweep step failed: ${e.message}",
+                        "Sweep partially succeeded. Broadcast txids - ${txids.joinToString(", ")}. " +
+                            "Later sweep step failed - ${e.message}",
                         e,
                     )
                 }
-                WalletResult.Error("Sweep failed: ${e.message}", e)
+                WalletResult.Error("Sweep failed - ${e.message}", e)
             } finally {
                 if (!cleanupSweepTempDatabases() && BuildConfig.DEBUG) {
                     Log.w(TAG, "Failed to clean sweep temp databases after sweep")
@@ -10999,7 +12547,7 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
             val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
             if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-                return@withContext WalletResult.Error("Use PSBT signing for multisig wallets")
+                return@withContext WalletResult.Error(localizedString(R.string.multisig_error_use_psbt))
             }
             if (storedWallet?.isWatchOnly == true) {
                 return@withContext WalletResult.Error("Cannot bump fee from watch-only wallet")
@@ -11029,7 +12577,7 @@ class WalletRepository(context: Context) {
                 val originalRecordCorrupt =
                     secureStorage.isSilentPaymentRecordCorrupt(sendWalletId, txid)
                 val canRecordReplacementNonSp = originalRecordExists && !originalRecordCorrupt
-                // Fail closed: a corrupt SP record (present but unparseable, not the
+                // Fail closed - a corrupt SP record (present but unparseable, not the
                 // known non-SP "[]" marker) must block the RBF. Without this, a
                 // corrupt record parses to empty, looks like non-SP, and the
                 // replacement would pay the stale output key (permanent loss).
@@ -11038,11 +12586,11 @@ class WalletRepository(context: Context) {
                     originalTxHasExternalTaprootOutput(currentWallet, originalTx)
                 ) {
                     return@withContext WalletResult.Error(
-                        "Cannot RBF — Silent Payment destinations unreadable",
+                        "Cannot RBF - Silent Payment destinations unreadable",
                     )
                 }
 
-                // Use BDK's bump fee builder — requires Txid type in BDK 2.x
+                // Use BDK's bump fee builder - requires Txid type in BDK 2.x
                 val bumpFeeTxBuilder = BumpFeeTxBuilder(Txid.fromString(txid), feeRate)
                 val psbt = bumpFeeTxBuilder.finish(currentWallet)
                 val addedInputs =
@@ -11051,18 +12599,18 @@ class WalletRepository(context: Context) {
                     }
                 if (addedInputs &&
                     !usesSilentPayment &&
-                    // Known non-SP send (recorded at broadcast) — top-up inputs are
+                    // Known non-SP send (recorded at broadcast) - top-up inputs are
                     // safe; only unknown/legacy txs with an external P2TR output must
                     // stay conservative.
-                    secureStorage.hasSilentPaymentRecord(sendWalletId, txid) != true &&
+                    !secureStorage.hasSilentPaymentRecord(sendWalletId, txid) &&
                     originalTxHasExternalTaprootOutput(currentWallet, originalTx)
                 ) {
                     return@withContext WalletResult.Error(
-                        "Cannot RBF — Silent Payment destinations missing",
+                        "Cannot RBF - Silent Payment destinations missing",
                     )
                 }
 
-                // BumpFeeTxBuilder has no freeze API — reject if it pulled any new
+                // BumpFeeTxBuilder has no freeze API - reject if it pulled any new
                 // (fee-top-up) input that the user marked frozen.
                 val bumpInputs = psbt.extractTx().input()
                 val frozenFeeTopUp =
@@ -11072,14 +12620,14 @@ class WalletRepository(context: Context) {
                     }
                 if (frozenFeeTopUp) {
                     return@withContext WalletResult.Error(
-                        "Cannot RBF using frozen UTXOs for the fee top-up — unfreeze coins or lower the fee",
+                        "Cannot RBF using frozen UTXOs for the fee top-up - unfreeze coins or lower the fee",
                     )
                 }
 
                 // BumpFeeTxBuilder guarantees the replacement satisfies BIP125
                 // (original fee + incremental relay fee). The post-sign correction
                 // below may compute a slightly lower fee when the user picks a rate
-                // barely above the original — clamp to BDK's minimum so the
+                // barely above the original - clamp to BDK's minimum so the
                 // replacement isn't rejected by the mempool.
                 val minReplacementFee = try { psbt.fee() } catch (_: Exception) { 0UL }
                 val psbtForSigning =
@@ -11164,7 +12712,7 @@ class WalletRepository(context: Context) {
                 broadcastTransactionOrAlreadyKnown(client, tx)
                 markSilentPaymentUtxosSpent(tx, sendWalletId)
                 // Mark the replacement spent locally first so the next build
-                // never re-selects the original inputs — no resync needed.
+                // never re-selects the original inputs - no resync needed.
                 markBroadcastTxUnconfirmedLocally(currentWallet, tx)
 
                 // Mark the original transaction as evicted (replaced by RBF)
@@ -11174,7 +12722,7 @@ class WalletRepository(context: Context) {
                     currentWallet.applyEvictedTxs(listOf(EvictedTx(Txid.fromString(txid), evictedAt.toULong())))
                     persistLoadedWallet(currentWallet)
                 } catch (e: Exception) {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "Could not evict original tx $txid: ${e.message}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Could not evict original tx $txid - ${e.message}")
                 }
 
                 // Copy label from original transaction if exists
@@ -11201,7 +12749,7 @@ class WalletRepository(context: Context) {
 
                 WalletResult.Success(newTxid)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "bumpFee failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "bumpFee failed - ${e.message}", e)
                 WalletResult.Error(mapRbfError(e), e)
             }
         }
@@ -11236,17 +12784,17 @@ class WalletRepository(context: Context) {
                     }
                 if (addedInputs &&
                     silentPaymentRecipients.isEmpty() &&
-                    (secureStorage.hasSilentPaymentRecord(sendWalletId, txid) != true ||
+                    (!secureStorage.hasSilentPaymentRecord(sendWalletId, txid) ||
                         secureStorage.isSilentPaymentRecordCorrupt(sendWalletId, txid)) &&
                     currentWallet.getTx(Txid.fromString(txid))?.transaction?.let {
                         originalTxHasExternalTaprootOutput(currentWallet, it)
                     } == true
                 ) {
                     return@withContext WalletResult.Error(
-                        "Cannot RBF — Silent Payment destinations missing",
+                        "Cannot RBF - Silent Payment destinations missing",
                     )
                 }
-                // Mirror bumpFee: BumpFeeTxBuilder has no freeze API — refuse
+                // Mirror bumpFee - BumpFeeTxBuilder has no freeze API - refuse
                 // to hand out a PSBT that spends user-frozen coins.
                 val bumpInputs = psbt.extractTx().input()
                 val frozenFeeTopUp =
@@ -11256,7 +12804,7 @@ class WalletRepository(context: Context) {
                     }
                 if (frozenFeeTopUp) {
                     return@withContext WalletResult.Error(
-                        "Cannot RBF using frozen UTXOs for the fee top-up — unfreeze coins or lower the fee",
+                        "Cannot RBF using frozen UTXOs for the fee top-up - unfreeze coins or lower the fee",
                     )
                 }
                 val finalPsbt =
@@ -11283,7 +12831,7 @@ class WalletRepository(context: Context) {
                     ),
                 )
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "createBumpFeePsbt failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "createBumpFeePsbt failed - ${e.message}", e)
                 WalletResult.Error(mapRbfError(e), e)
             }
         }
@@ -11306,7 +12854,7 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
             val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
             if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-                return@withContext WalletResult.Error("Use PSBT signing for multisig wallets")
+                return@withContext WalletResult.Error(localizedString(R.string.multisig_error_use_psbt))
             }
             if (storedWallet?.isWatchOnly == true) {
                 return@withContext WalletResult.Error("Cannot redirect from watch-only wallet")
@@ -11331,7 +12879,7 @@ class WalletRepository(context: Context) {
                 }
 
                 // Evict the original tx so BDK removes it from the canonical set
-                // and its inputs become available UTXOs again. We do NOT persist yet —
+                // and its inputs become available UTXOs again. We do NOT persist yet -
                 // if the replacement build or broadcast fails, a sync will restore
                 // the correct state from the network.
                 val evictedAt = System.currentTimeMillis() / 1000
@@ -11374,7 +12922,7 @@ class WalletRepository(context: Context) {
                     builder: TxBuilder,
                     destinationScript: Script,
                 ): TxBuilder {
-                    // Fail closed: a freeze-while-pending must block Cancel —
+                    // Fail closed - a freeze-while-pending must block Cancel -
                     // `manuallySelectedOnly` pins these inputs even if frozen.
                     val liveFrozen = frozenRefsForActiveWallet()
                     if (liveFrozen.isNotEmpty()) {
@@ -11382,7 +12930,7 @@ class WalletRepository(context: Context) {
                             originalInputs.map { "${it.previousOutput.txid}:${it.previousOutput.vout}" }
                                 .filter { it in liveFrozen }
                         require(frozenPinned.isEmpty()) {
-                            "Cannot cancel using frozen UTXOs — unfreeze coins or wait for confirmation"
+                            "Cannot cancel using frozen UTXOs - unfreeze coins or wait for confirmation"
                         }
                     }
                     var b = builder.applyOptInRbf()
@@ -11455,7 +13003,7 @@ class WalletRepository(context: Context) {
                 broadcastTransactionOrAlreadyKnown(client, tx)
                 markSilentPaymentUtxosSpent(tx, sendWalletId)
                 // Mark the cancel spent locally so the next build never
-                // re-selects the original inputs — no resync needed.
+                // re-selects the original inputs - no resync needed.
                 markBroadcastTxUnconfirmedLocally(currentWallet, tx)
 
                 // Persist after successful broadcast so the eviction is durable
@@ -11471,7 +13019,7 @@ class WalletRepository(context: Context) {
 
                 WalletResult.Success(newTxid)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "redirectTransaction failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "redirectTransaction failed - ${e.message}", e)
                 WalletResult.Error(mapRbfError(e), e)
             }
         }
@@ -11498,7 +13046,7 @@ class WalletRepository(context: Context) {
 
                 // Evict the original tx in-memory so its inputs become spendable
                 // for the replacement build. We deliberately do NOT call
-                // `walletPersister.persist(...)`: if the user abandons the PSBT
+                // `walletPersister.persist(...)` - if the user abandons the PSBT
                 // before broadcast, the next sync from the network restores the
                 // canonical view. The broadcast path (`redirectTransaction`)
                 // persists only after a successful broadcast and we mirror that
@@ -11512,12 +13060,12 @@ class WalletRepository(context: Context) {
                     trimmedDestinationAddress?.let(::isSilentPaymentAddress) == true
                 // Non-null SP destination for the re-derive branch below.
                 val spRedirectDest = trimmedDestinationAddress?.takeIf { isSilentPaymentRedirect }
-                // SP outputs cannot be parsed by BDK's Address — start from a
+                // SP outputs cannot be parsed by BDK's Address - start from a
                 // same-size placeholder and re-derive the tweak below, exactly
                 // like `redirectTransaction`.
                 val redirectScript =
                     if (trimmedDestinationAddress == null) {
-                        // Mirror `redirectTransaction`: prefer the lowest-index
+                        // Mirror `redirectTransaction` - prefer the lowest-index
                         // unused internal (change) address instead of advancing
                         // the derivation index. Otherwise abandoning the PSBT
                         // flow would silently burn a derivation slot.
@@ -11552,7 +13100,7 @@ class WalletRepository(context: Context) {
                 }
                 val pass1Psbt = builder.manuallySelectedOnly().drainTo(redirectScript).finish(currentWallet)
                 // Re-derive the real SP output from the placeholder's input
-                // set. Needs hot input keys — watch-only fails closed here
+                // set. Needs hot input keys - watch-only fails closed here
                 // with "Silent payments require a hot wallet".
                 val psbt =
                     if (spRedirectDest != null) {
@@ -11590,7 +13138,7 @@ class WalletRepository(context: Context) {
                     ),
                 )
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "createRedirectPsbt failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "createRedirectPsbt failed - ${e.message}", e)
                 val errorMsg = when {
                     e.message?.contains("Silent payment") == true ->
                         e.message?.take(200) ?: "Silent payment signing failed"
@@ -11600,7 +13148,7 @@ class WalletRepository(context: Context) {
                         "Transaction is not RBF-enabled"
                     e.message?.contains("fee") == true -> "Fee rate must be higher than current"
                     e.message?.contains("Insufficient") == true -> "Insufficient funds for redirect fee"
-                    e.message?.contains("BelowDustLimit") == true -> "Output too small after fee — try a lower fee rate"
+                    e.message?.contains("BelowDustLimit") == true -> "Output too small after fee - try a lower fee rate"
                     else -> "Failed to create cancel PSBT"
                 }
                 WalletResult.Error(errorMsg, e)
@@ -11630,7 +13178,7 @@ class WalletRepository(context: Context) {
             val activeWalletId = secureStorage.getActiveWalletId()
             val storedWallet = activeWalletId?.let { secureStorage.getWalletMetadata(it) }
             if (storedWallet?.policyType == WalletPolicyType.MULTISIG) {
-                return@withContext WalletResult.Error("Use PSBT signing for multisig wallets")
+                return@withContext WalletResult.Error(localizedString(R.string.multisig_error_use_psbt))
             }
             if (storedWallet?.isWatchOnly == true) {
                 return@withContext WalletResult.Error("Cannot create CPFP from watch-only wallet")
@@ -11640,7 +13188,7 @@ class WalletRepository(context: Context) {
                 ?: return@withContext WalletResult.Error(localizedString(R.string.speed_up_error_wallet_not_ready))
 
             try {
-                // Find UTXOs from the parent transaction: BDK-owned outputs
+                // Find UTXOs from the parent transaction - BDK-owned outputs
                 // plus unspent silent-payment receives, so incoming SP funds
                 // stuck unconfirmed can be sped up too.
                 val utxos = currentWallet.listUnspent()
@@ -11658,7 +13206,7 @@ class WalletRepository(context: Context) {
                     spParentUtxos.any { it.outpoint.lowercase() in frozenLower }
                 ) {
                     return@withContext WalletResult.Error(
-                        "Cannot CPFP with frozen parent outputs — unfreeze them first",
+                        "Cannot CPFP with frozen parent outputs - unfreeze them first",
                     )
                 }
 
@@ -11669,11 +13217,11 @@ class WalletRepository(context: Context) {
                 val totalValue = parentUtxos.sumOf { it.txout.value.toSat().toLong() }.toULong() +
                     spParentUtxos.fold(0UL) { acc, utxo -> acc + utxo.valueSats }
 
-                // Package-aware fee accounting: miners evaluate parent+child TOGETHER,
+                // Package-aware fee accounting - miners evaluate parent+child TOGETHER,
                 // so the child must pay targetRate * (parentVsize + childVsize) minus
-                // whatever the parent already pays — not just targetRate * childVsize.
+                // whatever the parent already pays - not just targetRate * childVsize.
                 // For silent-payment parents the BDK graph has no fee data, so the
-                // parent contribution is approximated as zero (safe direction: the
+                // parent contribution is approximated as zero (safe direction - the
                 // child alone still meets the target rate on its own vsize).
                 val parentTx =
                     currentWallet.getTx(Txid.fromString(parentTxid))?.transaction
@@ -11705,7 +13253,7 @@ class WalletRepository(context: Context) {
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         TAG,
-                        "CPFP: parentUtxos=${parentUtxos.size}+${spParentUtxos.size}sp, totalValue=$totalValue, feeRate=$feeRate, estimatedFee=$estimatedFee, canCoverFeeWithDust=$canCoverFeeWithDust",
+                        "CPFP - parentUtxos=${parentUtxos.size}+${spParentUtxos.size}sp, totalValue=$totalValue, feeRate=$feeRate, estimatedFee=$estimatedFee, canCoverFeeWithDust=$canCoverFeeWithDust",
                     )
                 }
 
@@ -11718,14 +13266,14 @@ class WalletRepository(context: Context) {
                         if (BuildConfig.DEBUG) {
                             Log.d(
                                 TAG,
-                                "CPFP: Adding required UTXO: ${utxo.outpoint.txid}:${utxo.outpoint.vout}, value=${utxo.txout.value.toSat()}",
+                                "CPFP - Adding required UTXO - ${utxo.outpoint.txid}:${utxo.outpoint.vout}, value=${utxo.txout.value.toSat()}",
                             )
                         }
                         b = b.addUtxo(utxo.outpoint)
                     }
                     for (utxo in spParentUtxos) {
                         if (BuildConfig.DEBUG) {
-                            Log.d(TAG, "CPFP: Adding required silent UTXO: ${utxo.outpoint}, value=${utxo.valueSats}")
+                            Log.d(TAG, "CPFP - Adding required silent UTXO - ${utxo.outpoint}, value=${utxo.valueSats}")
                         }
                         b = addSilentPaymentForeignUtxo(b, utxo, currentWallet)
                     }
@@ -11738,7 +13286,7 @@ class WalletRepository(context: Context) {
                     return b
                 }
 
-                // Two-pass fee correction: pass-1 with feeRate for coin selection,
+                // Two-pass fee correction - pass-1 with feeRate for coin selection,
                 // then sign to measure actual vsize, rebuild with feeAbsolute.
                 // The fee offset makes both passes package-aware (parent + child).
                 val pass1Psbt = buildCpfpTx(TxBuilder().feeRate(bdkFeeRate)).finish(currentWallet)
@@ -11784,7 +13332,7 @@ class WalletRepository(context: Context) {
                 broadcastTransactionOrAlreadyKnown(client, tx)
                 markSilentPaymentUtxosSpent(tx, sendWalletId)
                 // Mark the child spent locally so the parent outputs are never
-                // re-selected — no resync needed.
+                // re-selected - no resync needed.
                 markBroadcastTxUnconfirmedLocally(currentWallet, tx)
 
                 val childTxid = tx.computeTxid().toString()
@@ -11797,7 +13345,7 @@ class WalletRepository(context: Context) {
 
                 WalletResult.Success(childTxid)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "CPFP failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "CPFP failed - ${e.message}", e)
                 WalletResult.Error(mapCpfpError(e), e)
             }
         }
@@ -11831,7 +13379,7 @@ class WalletRepository(context: Context) {
                 val frozenRefs = frozenRefsForActiveWallet()
                 if (parentUtxos.any { isFrozenOutpoint(it.outpoint, frozenRefs) }) {
                     return@withContext WalletResult.Error(
-                        "Cannot CPFP with frozen parent outputs — unfreeze them first",
+                        "Cannot CPFP with frozen parent outputs - unfreeze them first",
                     )
                 }
 
@@ -11839,7 +13387,7 @@ class WalletRepository(context: Context) {
                 val totalValue = parentUtxos.sumOf { it.txout.value.toSat().toLong() }.toULong()
                 val estimatedVsize = 150L + (parentUtxos.size - 1) * 68L
 
-                // Package-aware: child must pay targetRate * (parent + child vsize)
+                // Package-aware - child must pay targetRate * (parent + child vsize)
                 // minus the parent's existing fee (see cpfp()).
                 val parentTx = currentWallet.getTx(Txid.fromString(parentTxid))?.transaction
                 val parentFeeSats =
@@ -11877,7 +13425,7 @@ class WalletRepository(context: Context) {
                     ),
                 )
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "createCpfpPsbt failed: ${e.message}", e)
+                if (BuildConfig.DEBUG) Log.e(TAG, "createCpfpPsbt failed - ${e.message}", e)
                 WalletResult.Error(mapCpfpError(e), e)
             }
         }
@@ -11896,9 +13444,9 @@ class WalletRepository(context: Context) {
                         it.transaction.computeTxid().toString() == txid
                     } ?: return@withWalletReadLock false
                 val isOutgoing = isOutgoingWalletTransaction(currentWallet, canonical.transaction)
-                computeCanRbf(canonical.chainPosition, isOutgoing, canonical.transaction)
+                computeCanRbf(canonical.chainPosition, isOutgoing)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "Error checking RBF eligibility: ${e.message}")
+                if (BuildConfig.DEBUG) Log.e(TAG, "Error checking RBF eligibility - ${e.message}")
                 false
             }
         }
@@ -11926,7 +13474,7 @@ class WalletRepository(context: Context) {
                         cpfpParentTxids = cpfpEligibleParentTxids(currentWallet),
                     )
                 } else {
-                    // Silent-payment receives live outside the BDK graph: an
+                    // Silent-payment receives live outside the BDK graph - an
                     // unconfirmed, unspent SP output can still be CPFP'd.
                     val walletId = secureStorage.getActiveWalletId() ?: return@withWalletReadLock false
                     secureStorage.getSilentPaymentUtxos(walletId).any {
@@ -11934,7 +13482,7 @@ class WalletRepository(context: Context) {
                     }
                 }
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "Error checking CPFP eligibility: ${e.message}")
+                if (BuildConfig.DEBUG) Log.e(TAG, "Error checking CPFP eligibility - ${e.message}")
                 false
             }
         }
@@ -11942,8 +13490,8 @@ class WalletRepository(context: Context) {
 
     /**
      * Run [block] holding the sync mutex so BDK wallet reads can't race a sync's
-     * apply/persist. When a sync is in progress the mutex can't be acquired —
-     * return [lockedOutValue] rather than reading unlocked (fail-safe: callers
+     * apply/persist. When a sync is in progress the mutex can't be acquired -
+     * return [lockedOutValue] rather than reading unlocked (fail-safe - callers
      * pass `false`, hiding RBF/CPFP actions until the sync completes).
      */
     private inline fun <T> withWalletReadLock(
@@ -11986,14 +13534,10 @@ class WalletRepository(context: Context) {
     private fun computeCanRbf(
         chainPos: ChainPosition,
         isSentTx: Boolean,
-        tx: Transaction,
     ): Boolean {
-        if (chainPos is ChainPosition.Confirmed || !isSentTx) return false
-        val inputs = tx.input()
-        if (inputs.any { it.sequence < 0xfffffffeu }) return true
         // BDK can still build fee bumps for wallet-owned unconfirmed sends even when
         // sequences look final (e.g. after a prior fee-correction rebuild).
-        return true
+        return chainPos !is ChainPosition.Confirmed && isSentTx
     }
 
     private fun computeCanCpfp(
@@ -12095,7 +13639,7 @@ class WalletRepository(context: Context) {
                     }
                 } else if (wasActive && gapLimitChanged) {
                     // Gap-limit edits don't change descriptors, but the live BDK
-                    // object keeps its old native lookahead — reveal alone can't
+                    // object keeps its old native lookahead - reveal alone can't
                     // raise it. Re-open so the new lookahead applies immediately.
                     when (val loadResult = loadWalletByIdLocked(walletId)) {
                         is WalletResult.Error -> return@withLock loadResult
@@ -12139,7 +13683,7 @@ class WalletRepository(context: Context) {
         withContext(Dispatchers.IO) {
             try {
                 val wasActive = secureStorage.getActiveWalletId() == walletId
-                var nextActiveWalletId: String? = null
+                var nextActiveWalletId: String?
 
                 // If deleting the duress wallet, clean up duress configuration
                 if (secureStorage.getDuressWalletId() == walletId) {
@@ -12168,11 +13712,12 @@ class WalletRepository(context: Context) {
                 // Delete BDK database files
                 deleteWalletDatabase(walletId)
                 deleteLiquidWalletDatabase(walletId)
-                // Defensive L2 cleanup: the UI normally fans out to each L2
+                // Defensive L2 cleanup - the UI normally fans out to each L2
                 // ViewModel first, but direct repository callers must not
                 // orphan per-wallet SDK state (stale Spark sessions reuse the
                 // same filesDir/spark/<walletId> path on re-import).
                 deleteSparkWalletData(walletId)
+                payjoinManager.deleteWalletData(walletId)
 
                 if (wasActive && nextActiveWalletId != null) {
                     walletLoadMutex.withLock {
@@ -12189,7 +13734,7 @@ class WalletRepository(context: Context) {
     /**
      * Lightweight server health check via the proxy's direct socket.
      * Returns true if the server responded to a ping, false if dead.
-     * Does NOT hold the sync mutex — safe to call from a heartbeat loop.
+     * Does NOT hold the sync mutex - safe to call from a heartbeat loop.
      */
     fun pingServer(
         socketTimeoutMs: Int = 8_000,
@@ -12231,6 +13776,17 @@ class WalletRepository(context: Context) {
         electrumClient = null
         cachingProxy?.stop()
         cachingProxy = null
+        // An in-flight connect publishes its proxy before the first RPC; closing it here
+        // is what unblocks a cancelled attempt stuck inside a native Electrum call.
+        pendingConnectProxy?.stop()
+        pendingConnectProxy = null
+        // Interrupt a certificate probe blocked in a Tor SOCKS/TLS handshake.
+        val probe = pendingProbeSocket
+        pendingProbeSocket = null
+        try {
+            probe?.close()
+        } catch (_: Exception) {
+        }
         _minFeeRate.value = CachingElectrumProxy.DEFAULT_MIN_FEE_RATE
         electrumCache.clearAllHistory()
         // Keep the persisted status baseline across app lock/disconnect so the
@@ -12266,13 +13822,13 @@ class WalletRepository(context: Context) {
             if (proxy != null) {
                 val feeRate = proxy.getMinAcceptableFeeRate()
                 _minFeeRate.value = feeRate
-                if (BuildConfig.DEBUG) Log.d(TAG, "Server relay fee: $feeRate sat/vB (sub-sat: ${feeRate < 1.0})")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Server relay fee - $feeRate sat/vB (sub-sat - ${feeRate < 1.0})")
             } else {
                 if (BuildConfig.DEBUG) Log.w(TAG, "No proxy available for relay fee query")
                 _minFeeRate.value = CachingElectrumProxy.DEFAULT_MIN_FEE_RATE
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Failed to query relay fee: ${e.javaClass.simpleName} - ${e.message}", e)
+            if (BuildConfig.DEBUG) Log.e(TAG, "Failed to query relay fee - ${e.javaClass.simpleName} - ${e.message}", e)
             _minFeeRate.value = CachingElectrumProxy.DEFAULT_MIN_FEE_RATE
         }
     }
@@ -12286,10 +13842,10 @@ class WalletRepository(context: Context) {
         return try {
             val features = client.serverFeatures()
             features.serverVersion.also {
-                if (BuildConfig.DEBUG) Log.d(TAG, "Server version: $it")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Server version - $it")
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Failed to query server features: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Failed to query server features - ${e.message}")
             null
         }
     }
@@ -12326,7 +13882,7 @@ class WalletRepository(context: Context) {
                         try {
                             client.estimateFee(target)
                         } catch (e: Exception) {
-                            if (BuildConfig.DEBUG) Log.w(TAG, "estimateFee($target) threw: ${e.message}")
+                            if (BuildConfig.DEBUG) Log.w(TAG, "estimateFee($target) threw - ${e.message}")
                             -1.0
                         }
                     }
@@ -12347,11 +13903,11 @@ class WalletRepository(context: Context) {
                 // If no target returned a valid estimate, the server doesn't support fee estimation
                 if (fastest == null && halfHour == null && hour == null && economy == null) {
                     return@withContext Result.failure(
-                        Exception("Server returned no fee estimates — it may not support fee estimation"),
+                        Exception("Server returned no fee estimates - it may not support fee estimation"),
                     )
                 }
 
-                // Ensure monotonic ordering: fastest >= halfHour >= hour >= economy >= minRate
+                // Ensure monotonic ordering - fastest >= halfHour >= hour >= economy >= minRate
                 val maxRate = BitcoinUtils.MAX_FEE_RATE_SAT_VB
                 val economyFinal = (economy ?: minRate).coerceIn(minRate, maxRate)
                 val hourFinal = (hour ?: economyFinal).coerceIn(economyFinal, maxRate)
@@ -12361,7 +13917,7 @@ class WalletRepository(context: Context) {
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         TAG,
-                        "Electrum fee estimates (sat/vB): fast=$fastestFinal half=$halfHourFinal hour=$hourFinal econ=$economyFinal",
+                        "Electrum fee estimates (sat/vB) - fast=$fastestFinal half=$halfHourFinal hour=$hourFinal econ=$economyFinal",
                     )
                 }
 
@@ -12376,7 +13932,7 @@ class WalletRepository(context: Context) {
                     ),
                 )
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "Electrum fee estimation failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.e(TAG, "Electrum fee estimation failed - ${e.message}")
                 Result.failure(e)
             }
         }
@@ -12430,7 +13986,7 @@ class WalletRepository(context: Context) {
      */
     private fun ensureDefaultServersPresent() {
         // One-time rename of the seeded Frigate entry. Only entries that still
-        // carry the exact legacy name are touched — user-renamed entries keep
+        // carry the exact legacy name are touched - user-renamed entries keep
         // their custom name.
         if (!secureStorage.hasSilentPaymentsRenamed()) {
             secureStorage.getAllElectrumServers()
@@ -12464,7 +14020,7 @@ class WalletRepository(context: Context) {
         secureStorage.setFrigateMigrated(true)
         secureStorage.setDefaultElectrumV2Migrated(true)
         if (BuildConfig.DEBUG && missing.isNotEmpty()) {
-            Log.d(TAG, "Backfilled missing default servers: ${missing.map { it.name }}")
+            Log.d(TAG, "Backfilled missing default servers - ${missing.map { it.name }}")
         }
     }
 
@@ -12487,10 +14043,6 @@ class WalletRepository(context: Context) {
      */
     fun saveElectrumServer(config: ElectrumConfig): ElectrumConfig {
         return secureStorage.saveElectrumServer(config)
-    }
-
-    fun reorderElectrumServerIds(orderedIds: List<String>) {
-        secureStorage.reorderElectrumServerIds(orderedIds)
     }
 
     /**
@@ -12542,20 +14094,20 @@ class WalletRepository(context: Context) {
 
                 if (details != null && details.weight > 0) {
                     val vsize = kotlin.math.ceil(details.weight.toDouble() / 4.0)
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Got vsize from proxy: $vsize (weight=${details.weight})")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Got vsize from proxy - $vsize (weight=${details.weight})")
                     return@withContext vsize
                 }
 
-                // Fallback: use vsize if weight not available (legacy servers)
+                // Fallback - use vsize if weight not available (legacy servers)
                 if (details != null && details.vsize > 0) {
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Got ceiled vsize from proxy (no weight): ${details.vsize}")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Got ceiled vsize from proxy (no weight) - ${details.vsize}")
                     return@withContext details.vsize.toDouble()
                 }
 
                 if (BuildConfig.DEBUG) Log.w(TAG, "Proxy returned no vsize for tx $txid")
                 null
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.e(TAG, "Failed to fetch tx vsize: ${e.message}")
+                if (BuildConfig.DEBUG) Log.e(TAG, "Failed to fetch tx vsize - ${e.message}")
                 null
             }
         }
@@ -12565,16 +14117,10 @@ class WalletRepository(context: Context) {
     /**
      * Check if auto-switch to another saved server on disconnect is enabled
      */
-    fun isAutoSwitchServerEnabled(): Boolean {
-        return secureStorage.isAutoSwitchServerEnabled()
-    }
 
     /**
      * Set auto-switch server on disconnect state
      */
-    fun setAutoSwitchServerEnabled(enabled: Boolean) {
-        secureStorage.setAutoSwitchServerEnabled(enabled)
-    }
 
     // ==================== User Disconnect Intent ====================
 
@@ -12594,25 +14140,16 @@ class WalletRepository(context: Context) {
     /**
      * Set Tor enabled state
      */
-    fun setTorEnabled(enabled: Boolean) {
-        secureStorage.setTorEnabled(enabled)
-    }
 
     // ==================== Display Settings ====================
 
     /**
      * Get the preferred Layer 1 denomination.
      */
-    fun getLayer1Denomination(): String {
-        return secureStorage.getLayer1Denomination()
-    }
 
     /**
      * Set the preferred Layer 1 denomination.
      */
-    fun setLayer1Denomination(denomination: String) {
-        secureStorage.setLayer1Denomination(denomination)
-    }
 
     fun getAppLocale(): AppLocale {
         return secureStorage.getAppLocale()
@@ -12622,32 +14159,16 @@ class WalletRepository(context: Context) {
         secureStorage.setAppLocale(locale)
     }
 
-    fun getSwipeMode(): String {
-        return secureStorage.getSwipeMode()
-    }
-
     fun setSwipeMode(mode: String) {
         secureStorage.setSwipeMode(mode)
-    }
-
-    fun getBalanceDateFormat(): String {
-        return secureStorage.getBalanceDateFormat()
     }
 
     fun setBalanceDateFormat(format: String) {
         secureStorage.setBalanceDateFormat(format)
     }
 
-    fun getThemeMode(): String {
-        return secureStorage.getThemeMode()
-    }
-
     fun setThemeMode(themeMode: String) {
         secureStorage.setThemeMode(themeMode)
-    }
-
-    fun getTypeface(): String {
-        return secureStorage.getTypeface()
     }
 
     fun setTypeface(typeface: String) {
@@ -12657,16 +14178,10 @@ class WalletRepository(context: Context) {
     /**
      * Get persisted privacy mode state
      */
-    fun getPrivacyMode(): Boolean {
-        return secureStorage.getPrivacyMode()
-    }
 
     /**
      * Set privacy mode state
      */
-    fun setPrivacyMode(enabled: Boolean) {
-        secureStorage.setPrivacyMode(enabled)
-    }
 
     fun hasSeenPrivacyModeHint(): Boolean {
         return secureStorage.hasSeenPrivacyModeHint()
@@ -12681,9 +14196,6 @@ class WalletRepository(context: Context) {
     /**
      * Get the selected mempool server option
      */
-    fun getMempoolServer(): String {
-        return secureStorage.getMempoolServer()
-    }
 
     /**
      * Set the mempool server option
@@ -12695,9 +14207,6 @@ class WalletRepository(context: Context) {
     /**
      * Get the full mempool URL for block explorer links
      */
-    fun getMempoolUrl(): String {
-        return secureStorage.getMempoolUrl()
-    }
 
     /**
      * Get the custom mempool URL
@@ -12770,24 +14279,16 @@ class WalletRepository(context: Context) {
         invalidatePreparedSendCache()
     }
 
-    fun getDustExcludeFromAutoSelect(): Boolean = secureStorage.getDustExcludeFromAutoSelect()
+    fun getDustProtectionEnabled(): Boolean = secureStorage.getDustProtectionEnabled()
 
-    fun setDustExcludeFromAutoSelect(enabled: Boolean) {
-        secureStorage.setDustExcludeFromAutoSelect(enabled)
+    fun setDustProtectionEnabled(enabled: Boolean) {
+        secureStorage.setDustProtectionEnabled(enabled)
         invalidatePreparedSendCache()
     }
 
 
-    fun getPsbtQrDensity(): SecureStorage.QrDensity {
-        return secureStorage.getPsbtQrDensity()
-    }
-
     fun setPsbtQrDensity(density: SecureStorage.QrDensity) {
         secureStorage.setPsbtQrDensity(density)
-    }
-
-    fun getPsbtQrBrightness(): Float {
-        return secureStorage.getPsbtQrBrightness()
     }
 
     fun setPsbtQrBrightness(brightness: Float) {
@@ -12826,22 +14327,11 @@ class WalletRepository(context: Context) {
         secureStorage.setAppUpdateCheckEnabled(enabled)
     }
 
-    fun getSeenAppUpdateVersion(): String? {
-        return secureStorage.getSeenAppUpdateVersion()
-    }
-
-    fun setSeenAppUpdateVersion(versionName: String?) {
-        secureStorage.setSeenAppUpdateVersion(versionName)
-    }
-
     // ==================== Fee Estimation Settings ====================
 
     /**
      * Get the selected fee estimation source
      */
-    fun getFeeSource(): String {
-        return secureStorage.getFeeSource()
-    }
 
     /**
      * Set the fee estimation source
@@ -12854,16 +14344,10 @@ class WalletRepository(context: Context) {
      * Get the full fee source URL based on selected option
      * Returns null if fee estimation is disabled
      */
-    fun getFeeSourceUrl(): String? {
-        return secureStorage.getFeeSourceUrl()
-    }
 
     /**
      * Get the BTC/USD price source
      */
-    fun getPriceSource(): String {
-        return secureStorage.getPriceSource()
-    }
 
     /**
      * Set the BTC/USD price source
@@ -12911,17 +14395,9 @@ class WalletRepository(context: Context) {
 
     fun setArkAutoDbBackupFolderUri(uri: String?) = secureStorage.setArkAutoDbBackupFolderUri(uri)
 
-    fun getBoltzApiSource(): String = secureStorage.getBoltzApiSource()
-
-    fun setBoltzApiSource(source: String) = secureStorage.setBoltzApiSource(source)
-
     fun getSideSwapApiSource(): String = secureStorage.getSideSwapApiSource()
 
     fun setSideSwapApiSource(source: String) = secureStorage.setSideSwapApiSource(source)
-
-    fun getPreferredSwapService(): SwapService = secureStorage.getPreferredSwapService()
-
-    fun setPreferredSwapService(service: SwapService) = secureStorage.setPreferredSwapService(service)
 
     fun getLiquidExplorer(): String = secureStorage.getLiquidExplorer()
 
@@ -13046,6 +14522,7 @@ class WalletRepository(context: Context) {
         // Build off to the side and swap atomically. Iterating/clearing a live map
         // while a concurrent state publisher reads it would otherwise expose a
         // partially-filled cache (or throw).
+        val generation = synchronized(walletTransactionCacheLock) { ++walletTransactionCacheGeneration }
         val refreshed = ConcurrentHashMap<String, CachedWalletTransaction>()
         currentWallet.transactions().forEach { canonicalTx ->
             val tx = canonicalTx.transaction
@@ -13056,7 +14533,24 @@ class WalletRepository(context: Context) {
                     chainPosition = canonicalTx.chainPosition,
                 )
         }
-        walletTransactionCache = refreshed
+        synchronized(walletTransactionCacheLock) {
+            // A build started before this one may finish after it (native
+            // `transactions()` serializes on the wallet, the map swap does not).
+            // Publishing that older snapshot would drop a transaction the newer
+            // build already indexed - never move the cache backwards.
+            if (generation < walletTransactionCachePublishedGeneration) return
+            walletTransactionCachePublishedGeneration = generation
+            walletTransactionCache = refreshed
+        }
+    }
+
+    /** Drop the transaction cache and invalidate any build still in flight. */
+    private fun resetWalletTransactionCache() {
+        synchronized(walletTransactionCacheLock) {
+            walletTransactionCacheGeneration += 1
+            walletTransactionCachePublishedGeneration = walletTransactionCacheGeneration
+            walletTransactionCache = ConcurrentHashMap()
+        }
     }
 
     private fun recomputeNetAmount(
@@ -13203,7 +14697,7 @@ class WalletRepository(context: Context) {
                     } ?: bdkLastSeen
                 }
 
-            val canRbf = computeCanRbf(chainPos, isSentTx, tx)
+            val canRbf = computeCanRbf(chainPos, isSentTx)
             val canCpfp =
                 computeCanCpfp(
                     chainPos = chainPos,
@@ -13229,7 +14723,7 @@ class WalletRepository(context: Context) {
                 canCpfp = canCpfp,
             )
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to process tx $txid: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Failed to process tx $txid - ${e.message}")
             null
         }
     }
@@ -13241,19 +14735,20 @@ class WalletRepository(context: Context) {
         transactionSources: Map<String, String> = emptyMap(),
         pendingReplacements: Map<String, String> = emptyMap(),
     ): TransactionDetails {
-        val replacesTxid = pendingReplacements.entries.find { it.value == details.txid }?.key
+        val replacesTxid = pendingReplacements.entries.find { (_, value) -> value == details.txid }?.key
         val swapDetails =
             transactionSwapDetails[details.txid]
                 ?: inferBitcoinChainSwapSettlementDetails(details, liquidSwapDetails)
         val source =
             transactionSources[details.txid]
                 ?: transactionSources.entries
-                    .firstOrNull { it.key.equals(details.txid, ignoreCase = true) }
+                    .firstOrNull { (key, _) -> key.equals(details.txid, ignoreCase = true) }
                     ?.value
         return details.copy(
             replacesTxid = replacesTxid,
             swapDetails = swapDetails,
             isSwapHistory = swapDetails != null || isBitcoinCenterSwapSource(source),
+            isPayjoin = BitcoinTxSource.isPayjoin(source),
         )
     }
 
@@ -13401,11 +14896,11 @@ class WalletRepository(context: Context) {
         walletId: String?,
     ): List<TransactionDetails> {
         if (walletId.isNullOrBlank()) return transactions
-        // Pure read: all persistence happens in mutex-held refresh paths, so a
+        // Pure read - all persistence happens in mutex-held refresh paths, so a
         // state rebuild can never clobber a concurrent SP save.
         val utxos = secureStorage.getSilentPaymentUtxos(walletId)
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "SP merge: wallet=${walletId.take(8)} utxos=${utxos.size}")
+            Log.d(TAG, "SP merge - wallet=${walletId.take(8)} utxos=${utxos.size}")
         }
         if (utxos.isEmpty()) return transactions
         val network = currentWallet.network()
@@ -13463,7 +14958,7 @@ class WalletRepository(context: Context) {
                     // after a restart drops the in-memory insertTxout). Prefer
                     // it whenever it is available.
                     val correctedFee = spendFee ?: next.fee
-                    // Rare reclassification: BDK saw change > regular inputs
+                    // Rare reclassification - BDK saw change > regular inputs
                     // (net receive) but the SP input flips the tx to a send.
                     // Keep the BDK recipient when we already have one; only
                     // fall back to the recorded spend address when missing.
@@ -13498,7 +14993,6 @@ class WalletRepository(context: Context) {
                         resolveSilentPaymentTimestamp(
                             stored = group.maxOfOrNull { it.timestamp ?: 0L }?.takeIf { it > 0L },
                             height = height,
-                            unconfirmedFallback = true,
                         )
                     TransactionDetails(
                         txid = group.first().txid,
@@ -13544,7 +15038,7 @@ class WalletRepository(context: Context) {
                     )
                 }
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "SP merge: receiveExtras=${receiveExtras.size} spendExtras=${spendExtras.size}")
+            Log.d(TAG, "SP merge - receiveExtras=${receiveExtras.size} spendExtras=${spendExtras.size}")
         }
         return patched + receiveExtras + spendExtras
     }
@@ -13611,8 +15105,8 @@ class WalletRepository(context: Context) {
         }
         val previousState = _walletState.value
         val activeWalletId = secureStorage.getActiveWalletId()
-        // Identity guard: a wallet switch is in flight and the loaded wallet does
-        // not belong to the active wallet ID — skip rather than publish wallet A's
+        // Identity guard - a wallet switch is in flight and the loaded wallet does
+        // not belong to the active wallet ID - skip rather than publish wallet A's
         // balance under wallet B's name.
         if (loadedWalletId != activeWalletId) return
         val shouldPreserveDerivedState = previousState.activeWallet?.id == activeWalletId
@@ -13714,10 +15208,19 @@ class WalletRepository(context: Context) {
                                         error = null,
                                     )
                             }
+                        // Same lost-update guard as the incremental path - keep any
+                        // row a concurrent publish added after this build started.
                         val visibleTransactions =
                             filterHiddenBitcoinTransactions(
                                 walletId,
-                                filterPendingReplacementTransactions(walletId, transactions),
+                                filterPendingReplacementTransactions(
+                                    walletId,
+                                    mergeOntoLiveTransactions(
+                                        computed = transactions,
+                                        live = _walletState.value.transactions,
+                                        droppedTxids = emptySet(),
+                                    ).sortedByDescending { it.timestamp ?: Long.MAX_VALUE },
+                                ),
                             )
                         val currentState = _walletState.value
                         val checksum = buildWalletStateChecksum(currentState.balanceSats, visibleTransactions)
@@ -13745,7 +15248,7 @@ class WalletRepository(context: Context) {
                     throw e
                 } catch (e: Exception) {
                     if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Background transaction refresh failed: ${e.message}")
+                        Log.w(TAG, "Background transaction refresh failed - ${e.message}")
                     }
                     if (secureStorage.getActiveWalletId() == walletId && wallet === walletSnapshot) {
                         _walletState.value = _walletState.value.copy(isTransactionHistoryLoading = false)
@@ -13780,7 +15283,7 @@ class WalletRepository(context: Context) {
         val currentWallet = wallet
         val previousState = _walletState.value
         val activeWalletId = secureStorage.getActiveWalletId()
-        // Identity guard: don't publish a loaded wallet's data under a different
+        // Identity guard - don't publish a loaded wallet's data under a different
         // active wallet's metadata while a wallet switch is in flight.
         // Also skip when wallet is null but loadedWalletId disagrees with active
         // (half-failed load / switch in flight), so we don't flash empty state.
@@ -13836,6 +15339,9 @@ class WalletRepository(context: Context) {
                                 walletId = activeWalletId,
                                 address = cachedAddress,
                             ),
+                        silentPaymentAddress = silentPaymentKeys?.address,
+                        silentPaymentsSupported = silentPaymentsSupported,
+                        canReceiveSilentPayments = canReceiveSilentPayments(activeWallet),
                         lastSyncTimestamp = activeWalletId?.let { secureStorage.getLastSyncTime(it) },
                         blockHeight = null,
                         error = null,
@@ -13864,7 +15370,7 @@ class WalletRepository(context: Context) {
             if (BuildConfig.DEBUG) {
                 Log.d(
                     TAG,
-                    "Pending: incoming=${stateChecksum.pendingIncomingSats}, outgoing=${stateChecksum.pendingOutgoingSats}",
+                    "Pending - incoming=${stateChecksum.pendingIncomingSats}, outgoing=${stateChecksum.pendingOutgoingSats}",
                 )
             }
 
@@ -13911,6 +15417,9 @@ class WalletRepository(context: Context) {
                     error = null,
                 )
             markIncrementalReconcileCompleted()
+            if (activeWalletId != null) {
+                notifyPayjoinSyncedTransactions(activeWalletId, currentWallet)
+            }
         } catch (_: Exception) {
             _walletState.value =
                 previousState.copy(
@@ -13922,7 +15431,7 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Incremental wallet state update: only reprocesses transactions affected by
+     * Incremental wallet state update - only reprocesses transactions affected by
      * the given BDK WalletEvents instead of rebuilding the entire state from scratch.
      *
      * For the common case (1 new tx confirmed, 1 incoming tx) this reduces work from
@@ -13935,9 +15444,9 @@ class WalletRepository(context: Context) {
         val currentWallet = wallet ?: return
         val existingState = _walletState.value
         val activeWalletId = secureStorage.getActiveWalletId()
-        // Identity guard: never merge A’s events into B’s transaction history.
+        // Identity guard - never merge A’s events into B’s transaction history.
         if (loadedWalletId != activeWalletId) return
-        if (existingState.activeWallet?.id != null && existingState.activeWallet?.id != activeWalletId) {
+        if (existingState.activeWallet?.id != null && existingState.activeWallet.id != activeWalletId) {
             updateWalletState()
             return
         }
@@ -14028,12 +15537,35 @@ class WalletRepository(context: Context) {
                     .toMutableList()
             mergedTransactions.addAll(updatedTxDetails.values)
 
-            val sortedTransactions =
-                filterHiddenBitcoinTransactions(
+            // [existingState] can predate a publish this update knows nothing about,
+            // most importantly the optimistic post-broadcast insert from
+            // markBroadcastTxUnconfirmedLocally(), which is not serialized by
+            // syncMutex. Carrying live rows over keeps a just-broadcast transaction
+            // (for example a swap funding send) in history instead of publishing a
+            // list that silently drops it until the next sync repaints it.
+            var mergedLiveRows = emptyList<TransactionDetails>()
+            fun withLiveRows(base: List<TransactionDetails>): List<TransactionDetails> {
+                val live = _walletState.value.transactions
+                mergedLiveRows = live
+                val merged = mergeOntoLiveTransactions(base, live, droppedTxids)
+                if (merged === base) return base
+                return filterHiddenBitcoinTransactions(
                     activeWalletId,
                     filterPendingReplacementTransactions(
                         activeWalletId,
-                        mergedTransactions.sortedByDescending { it.timestamp ?: Long.MAX_VALUE },
+                        merged.sortedByDescending { it.timestamp ?: Long.MAX_VALUE },
+                    ),
+                )
+            }
+
+            val sortedTransactions =
+                withLiveRows(
+                    filterHiddenBitcoinTransactions(
+                        activeWalletId,
+                        filterPendingReplacementTransactions(
+                            activeWalletId,
+                            mergedTransactions.sortedByDescending { it.timestamp ?: Long.MAX_VALUE },
+                        ),
                     ),
                 )
             val hiddenTxids =
@@ -14084,36 +15616,57 @@ class WalletRepository(context: Context) {
                     fallback = existingState.currentAddressInfo,
                 )
 
+            // Re-read one last time: the reconcile above can be slow, so another
+            // publish may have landed after the merge. Publish on top of the live
+            // state instead of the snapshot this update started from.
+            val publishState = _walletState.value
+            if (publishState.activeWallet?.id != null && publishState.activeWallet.id != activeWalletId) return
+            val publishTransactions =
+                if (publishState.transactions === mergedLiveRows) {
+                    sortedTransactions
+                } else {
+                    withLiveRows(sortedTransactions)
+                }
+            val publishChecksum =
+                if (publishTransactions === sortedTransactions) {
+                    checksum
+                } else {
+                    buildWalletStateChecksum(amountToSats(balance.total), publishTransactions)
+                }
+
             scheduleBitcoinTransactionSearchIndexUpsert(
                 walletId = activeWalletId,
-                transactions = sortedTransactions.filter { it.txid in affectedTxids },
+                transactions = publishTransactions.filter { it.txid in affectedTxids },
                 deletedTxids = droppedTxids + hiddenTxids,
             )
 
             _walletState.value =
-                existingState.copy(
-                    balanceSats = checksum.balanceSats + silentPaymentUnspentSats(activeWalletId),
-                    pendingIncomingSats = checksum.pendingIncomingSats,
-                    pendingOutgoingSats = checksum.pendingOutgoingSats,
+                publishState.copy(
+                    balanceSats = publishChecksum.balanceSats + silentPaymentUnspentSats(activeWalletId),
+                    pendingIncomingSats = publishChecksum.pendingIncomingSats,
+                    pendingOutgoingSats = publishChecksum.pendingOutgoingSats,
                     isTransactionHistoryLoading = false,
-                    transactions = sortedTransactions,
+                    transactions = publishTransactions,
                     currentAddress = lastAddress,
                     currentAddressInfo = currentAddressInfo,
                     silentPaymentAddress = silentPaymentKeys?.address,
                     silentPaymentsSupported = silentPaymentsSupported,
-                    canReceiveSilentPayments = canReceiveSilentPayments(existingState.activeWallet),
+                    canReceiveSilentPayments = canReceiveSilentPayments(publishState.activeWallet),
                     lastSyncTimestamp = lastSyncTime,
                     blockHeight = latestBlockHeight,
                 )
+            if (activeWalletId != null && affectedTxids.isNotEmpty()) {
+                notifyPayjoinSyncedTransactions(activeWalletId, currentWallet, affectedTxids)
+            }
 
             if (BuildConfig.DEBUG) {
                 Log.d(
                     TAG,
-                    "Incremental state update: ${affectedTxids.size} affected, ${droppedTxids.size} dropped",
+                    "Incremental state update - ${affectedTxids.size} affected, ${droppedTxids.size} dropped",
                 )
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Incremental update failed, falling back to full: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Incremental update failed, falling back to full - ${e.message}")
             updateWalletState()
         }
     }
@@ -14229,7 +15782,7 @@ class WalletRepository(context: Context) {
     ): WalletResult<String> =
         withContext(Dispatchers.IO) {
             try {
-                // A real wallet must exist before setting up duress — otherwise the
+                // A real wallet must exist before setting up duress - otherwise the
                 // decoy wallet becomes the only (and visible) wallet in the main app.
                 val currentActiveId =
                     secureStorage.getActiveWalletId()
@@ -14244,7 +15797,7 @@ class WalletRepository(context: Context) {
                     is WalletResult.Success -> { /* continue */ }
                 }
 
-                // The new wallet is now active — get its ID
+                // The new wallet is now active - get its ID
                 val duressWalletId =
                     secureStorage.getActiveWalletId()
                         ?: return@withContext WalletResult.Error("Failed to get duress wallet ID")
@@ -14273,35 +15826,57 @@ class WalletRepository(context: Context) {
                     electrumCache.clearAllWalletActivityData()
                     deleteWalletDatabase(duressWalletId)
                     deleteLiquidWalletDatabase(duressWalletId)
+                    runCatching { payjoinManager.deleteWalletData(duressWalletId) }
                     // Decoy Spark unilateral-exit residue (tx hex, destination,
                     // funding, backup blob) must not survive even when the
                     // L2-data callback was not wired by the caller.
                     runCatching { secureStorage.clearSparkExitTxSet(duressWalletId) }
                     runCatching { secureStorage.clearSparkExitFunding(duressWalletId) }
                     runCatching { secureStorage.clearSparkExitBackup(duressWalletId) }
-                    runCatching { java.io.File(sparkDbDir, duressWalletId).deleteRecursively() }
+                    runCatching { File(sparkDbDir, duressWalletId).deleteRecursively() }
                     // Decoy Ark state must not survive "disable duress" (plausible
-                    // deniability): mirror ArkRepository.deleteWalletData scrub —
+                    // deniability) - mirror ArkRepository.deleteWalletData scrub -
                     // session DB, orphan/import-tmp dirs, safety-copy backups,
                     // labels/addresses/funding/backup markers, and caches.
                     // (External SAF auto-backup folder is user-owned and stays.)
                     runCatching {
-                        java.io.File(java.io.File(appContext.cacheDir, "ark-session"), duressWalletId)
+                        File(File(appContext.filesDir, "ark-session"), duressWalletId)
                             .takeIf { it.exists() }?.deleteRecursively()
                     }
                     runCatching {
-                        java.io.File(appContext.cacheDir, "ark-session")
+                        File(appContext.filesDir, "ark-session")
                             .listFiles()
                             ?.filter { it.isDirectory && it.name.startsWith("$duressWalletId-") }
                             ?.forEach { it.deleteRecursively() }
                     }
                     runCatching {
-                        java.io.File(appContext.filesDir, "ark")
-                            .let { java.io.File(it, duressWalletId) }
+                        File(File(appContext.filesDir, "ark-onchain"), duressWalletId)
+                            .takeIf { it.exists() }?.deleteRecursively()
+                    }
+                    // Legacy cache-resident session dirs (pre filesDir migration).
+                    runCatching {
+                        File(File(appContext.cacheDir, "ark-session"), duressWalletId)
                             .takeIf { it.exists() }?.deleteRecursively()
                     }
                     runCatching {
-                        java.io.File(appContext.cacheDir, "ark-session-backups")
+                        File(appContext.cacheDir, "ark-session")
+                            .listFiles()
+                            ?.filter { it.isDirectory && it.name.startsWith("$duressWalletId-") }
+                            ?.forEach { it.deleteRecursively() }
+                    }
+                    runCatching {
+                        File(appContext.filesDir, "ark")
+                            .let { File(it, duressWalletId) }
+                            .takeIf { it.exists() }?.deleteRecursively()
+                    }
+                    runCatching {
+                        File(appContext.filesDir, "ark-session-backups")
+                            .listFiles()
+                            ?.filter { it.isDirectory && it.name.startsWith("$duressWalletId-") }
+                            ?.forEach { it.deleteRecursively() }
+                    }
+                    runCatching {
+                        File(appContext.cacheDir, "ark-session-backups")
                             .listFiles()
                             ?.filter { it.isDirectory && it.name.startsWith("$duressWalletId-") }
                             ?.forEach { it.deleteRecursively() }
@@ -14314,6 +15889,8 @@ class WalletRepository(context: Context) {
                     runCatching { secureStorage.setArkFundingTxids(duressWalletId, emptyList()) }
                     runCatching { secureStorage.clearArkAutoDbBackupLastInfo(duressWalletId) }
                     runCatching { secureStorage.clearAllArkWalletData(duressWalletId) }
+                    // Decoy presigned exit plan - signed tx data must not survive.
+                    runCatching { ArkExitPlanStorage.delete(appContext.filesDir, duressWalletId) }
                 }
                 secureStorage.clearDuressData()
                 updateWalletState()
@@ -14414,6 +15991,24 @@ class WalletRepository(context: Context) {
         secureStorage.setSpendPinEnabled(enabled)
     }
 
+    fun isBiometricSpendConfirmEnabled(): Boolean = secureStorage.isBiometricSpendConfirmEnabled()
+
+    fun setBiometricSpendConfirmEnabled(enabled: Boolean) {
+        secureStorage.setBiometricSpendConfirmEnabled(enabled)
+    }
+
+    fun hasPinCode(): Boolean = secureStorage.hasPinCode()
+
+    fun hasBiometricEnrollment(): Boolean = secureStorage.hasBiometricEnrollment()
+
+    fun disablePinLock() {
+        secureStorage.disablePinLock()
+    }
+
+    fun disableBiometricLock() {
+        secureStorage.disableBiometricLock()
+    }
+
     // ==================== Cloak Mode ====================
 
     fun isCloakModeEnabled(): Boolean {
@@ -14437,12 +16032,12 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Best-effort secure delete: overwrite file contents before unlinking so a
+     * Best-effort secure delete - overwrite file contents before unlinking so a
      * simple forensic carve of freed blocks does not recover wallet DBs.
-     * NAND wear-leveling means this cannot guarantee erasure — Keystore-backed
+     * NAND wear-leveling means this cannot guarantee erasure - Keystore-backed
      * secrets and the verification pass remain the real assurance.
      */
-    private fun secureDeleteRecursively(root: java.io.File): Boolean {
+    private fun secureDeleteRecursively(root: File): Boolean {
         try {
             if (root.isFile) {
                 overwriteFileContents(root)
@@ -14455,7 +16050,7 @@ class WalletRepository(context: Context) {
         return root.deleteRecursively()
     }
 
-    private fun overwriteFileContents(file: java.io.File) {
+    private fun overwriteFileContents(file: File) {
         try {
             val length = file.length()
             if (length <= 0) return
@@ -14476,11 +16071,11 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Result of [wipeAllData]: which discrete steps failed.
+     * Result of [wipeAllData] - which discrete steps failed.
      *
      * The caller may use this to decide whether to retry, log, or warn the user
      * before continuing with process termination. Even on partial failure the
-     * caller should still consider killing the process — leaving a half-wiped
+     * caller should still consider killing the process - leaving a half-wiped
      * app reachable is worse than a clean shutdown with logged residue.
      */
     data class WipeResult(
@@ -14491,7 +16086,7 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Wipe all wallet data: delete every wallet's BDK database, recursively
+     * Wipe all wallet data - delete every wallet's BDK database, recursively
      * delete BDK/LWK/Spark on-disk state, clear the Electrum cache, wipe both
      * SharedPreferences (secure + regular), reset in-memory state, and verify
      * that the on-disk artifacts are actually gone.
@@ -14513,7 +16108,7 @@ class WalletRepository(context: Context) {
                     failures += name
                     SecureLog.e(
                         TAG,
-                        "Wipe step '$name' failed: ${e.message}",
+                        "Wipe step '$name' failed - ${e.message}",
                         e,
                         releaseMessage = "Secure wipe step failed",
                     )
@@ -14528,7 +16123,7 @@ class WalletRepository(context: Context) {
                     failures += "list-wallet-ids"
                     SecureLog.e(
                         TAG,
-                        "Wipe step 'list-wallet-ids' failed: ${e.message}",
+                        "Wipe step 'list-wallet-ids' failed - ${e.message}",
                         e,
                         releaseMessage = "Secure wipe step failed",
                     )
@@ -14541,7 +16136,7 @@ class WalletRepository(context: Context) {
                 failures += "disconnect"
                 SecureLog.e(
                     TAG,
-                    "Wipe step 'disconnect' failed: ${e.message}",
+                    "Wipe step 'disconnect' failed - ${e.message}",
                     e,
                     releaseMessage = "Secure wipe step failed",
                 )
@@ -14591,9 +16186,39 @@ class WalletRepository(context: Context) {
             }
 
             step("delete-ark-session-dir") {
-                // Per-wallet Bark session dirs under cacheDir/ark-session.
+                // Per-wallet Bark session dirs under filesDir/ark-session.
                 if (arkSessionDir.exists() && !secureDeleteRecursively(arkSessionDir)) {
                     error("arkSessionDir.secureDeleteRecursively returned false")
+                }
+                // Legacy cache-resident dirs (pre filesDir migration).
+                val legacy = File(appContext.cacheDir, "ark-session")
+                if (legacy.exists() && !secureDeleteRecursively(legacy)) {
+                    error("legacyArkSessionDir.secureDeleteRecursively returned false")
+                }
+            }
+
+            step("delete-ark-onchain-dir") {
+                // Durable BDK on-chain wallet dirs.
+                if (arkOnchainDir.exists() && !secureDeleteRecursively(arkOnchainDir)) {
+                    error("arkOnchainDir.secureDeleteRecursively returned false")
+                }
+            }
+
+            step("delete-payjoin-dir") {
+                payjoinManager.onWalletLockedOrChanged()
+                if (payjoinDbDir.exists() && !secureDeleteRecursively(payjoinDbDir)) {
+                    error("payjoinDbDir.secureDeleteRecursively returned false")
+                }
+            }
+
+            step("delete-ark-session-backup-dir") {
+                // Pre-wipe safety copies; must not survive a wipe.
+                if (arkSessionBackupDir.exists() && !secureDeleteRecursively(arkSessionBackupDir)) {
+                    error("arkSessionBackupDir.secureDeleteRecursively returned false")
+                }
+                val legacy = File(appContext.cacheDir, "ark-session-backups")
+                if (legacy.exists() && !secureDeleteRecursively(legacy)) {
+                    error("legacyArkSessionBackupDir.secureDeleteRecursively returned false")
                 }
             }
 
@@ -14621,7 +16246,7 @@ class WalletRepository(context: Context) {
 
             step("reset-in-memory-state") { _walletState.value = WalletState() }
 
-            // Verification pass: confirm the destructive steps actually landed.
+            // Verification pass - confirm the destructive steps actually landed.
             // Failures here are reported even when the corresponding step
             // appeared to succeed, because file-system or Keystore races can
             // leave residue that the destructive APIs do not surface.
@@ -14633,7 +16258,7 @@ class WalletRepository(context: Context) {
             if (!result.success) {
                 SecureLog.e(
                     TAG,
-                    "Secure wipe finished with residue: ${result.failedSteps}",
+                    "Secure wipe finished with residue - ${result.failedSteps}",
                     releaseMessage = "Secure wipe incomplete",
                 )
             }
@@ -14649,7 +16274,7 @@ class WalletRepository(context: Context) {
                 residue += name
                 SecureLog.e(
                     TAG,
-                    "Wipe verification '$name' failed: ${e.message}",
+                    "Wipe verification '$name' failed - ${e.message}",
                     e,
                     releaseMessage = "Secure wipe verification failed",
                 )
@@ -14687,12 +16312,27 @@ class WalletRepository(context: Context) {
             arkAutoBackupDir.exists() && arkAutoBackupDir.walk().any { it.isFile }
         }
         check("residue-ark-session-dir") {
-            val dir = java.io.File(appContext.cacheDir, "ark-session")
+            val dir = File(appContext.filesDir, "ark-session")
+            dir.exists() && dir.walk().any { it.isFile }
+        }
+        check("residue-ark-onchain-dir") {
+            val dir = File(appContext.filesDir, "ark-onchain")
             dir.exists() && dir.walk().any { it.isFile }
         }
         check("residue-ark-session-backup-dir") {
-            val dir = java.io.File(appContext.cacheDir, "ark-session-backups")
+            val dir = File(appContext.filesDir, "ark-session-backups")
             dir.exists() && dir.walk().any { it.isFile }
+        }
+        check("residue-legacy-ark-session-dir") {
+            val dir = File(appContext.cacheDir, "ark-session")
+            dir.exists() && dir.walk().any { it.isFile }
+        }
+        check("residue-legacy-ark-session-backup-dir") {
+            val dir = File(appContext.cacheDir, "ark-session-backups")
+            dir.exists() && dir.walk().any { it.isFile }
+        }
+        check("residue-payjoin-dir") {
+            payjoinDbDir.exists() && payjoinDbDir.walk().any { it.isFile }
         }
 
         // Wallet ids should be unreachable after secure prefs are cleared.
@@ -14726,7 +16366,7 @@ class WalletRepository(context: Context) {
         return try {
             amount.toSat()
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Error converting Amount to sats: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Error converting Amount to sats - ${e.message}")
             0UL
         }
     }
@@ -14747,6 +16387,538 @@ class WalletRepository(context: Context) {
         return when (this) {
             Network.BITCOIN -> NetworkKind.MAIN
             else -> NetworkKind.TEST
+        }
+    }
+
+    // ==================== Payjoin (BIP77 Async Payjoin v2) ====================
+
+    fun isPayjoinEnabled(): Boolean = secureStorage.isPayjoinEnabled()
+
+    fun setPayjoinEnabled(enabled: Boolean) {
+        secureStorage.setPayjoinEnabled(enabled)
+        if (!enabled) {
+            // Release reservations and close open sessions - the lock/change reset alone
+            // left them pinned out of coin selection until Payjoin was re-enabled (F7).
+            payjoinManager.onPayjoinDisabled()
+        } else {
+            payjoinManager.resumeSessionsForActiveWallet()
+        }
+    }
+
+    fun isPayjoinTorEnabled(): Boolean = secureStorage.isPayjoinTorEnabled()
+
+    fun setPayjoinTorEnabled(enabled: Boolean) {
+        secureStorage.setPayjoinTorEnabled(enabled)
+    }
+
+    /** Live Payjoin sessions pinned to Tor - the daemon must not be stopped underneath them. */
+    fun hasTorBoundPayjoinSessions(): Boolean = payjoinManager.hasTorBoundSessions()
+
+    private val payjoinSignOptions: org.bitcoindevkit.SignOptions
+        get() =
+            org.bitcoindevkit.SignOptions(
+                trustWitnessUtxo = true,
+                assumeHeight = null,
+                allowAllSighashes = false,
+                tryFinalize = true,
+                signWithTapInternalKey = true,
+                allowGrinding = true,
+            )
+
+    /**
+     * Ownership of an outpoint for Payjoin purposes. Failure to establish it (no loaded
+     * wallet, unknown parent transaction, network error) must never be read as
+     * "not ours" - that is what let a crafted Original co-sign a receiver UTXO whose
+     * parent tx was not in the wallet graph (F2).
+     */
+    private enum class OutpointOwnership { OWNED, NOT_OWNED, UNKNOWN }
+
+    private fun resolveOutpointOwnership(
+        walletId: String,
+        txid: String,
+        vout: UInt,
+    ): OutpointOwnership {
+        val outpointRef = "$txid:$vout"
+        val inSilentPayment =
+            secureStorage.getSilentPaymentUtxos(walletId)
+                .any { it.outpoint.equals(outpointRef, ignoreCase = true) }
+        if (inSilentPayment) return OutpointOwnership.OWNED
+
+        val currentWallet =
+            synchronized(loadedWalletStateLock) {
+                if (loadedWalletId == walletId) wallet else null
+            } ?: return OutpointOwnership.UNKNOWN
+
+        val txidValue =
+            runCatching { Txid.fromString(txid) }.getOrNull() ?: return OutpointOwnership.UNKNOWN
+
+        // Every known output, including already-spent ones (listUnspent misses those).
+        runCatching {
+            currentWallet.listOutput().any { output ->
+                output.outpoint.txid.toString().equals(txid, ignoreCase = true) &&
+                    output.outpoint.vout == vout
+            }
+        }.getOrNull()?.let { known ->
+            if (known) return OutpointOwnership.OWNED
+        }
+
+        // Parent transaction in the wallet graph is authoritative when present.
+        runCatching {
+            val prevTx = currentWallet.getTx(txidValue)?.transaction ?: return@runCatching null
+            val output = prevTx.output().getOrNull(vout.toInt()) ?: return@runCatching null
+            currentWallet.isMine(output.scriptPubkey)
+        }.getOrNull()?.let { mine ->
+            return if (mine) OutpointOwnership.OWNED else OutpointOwnership.NOT_OWNED
+        }
+
+        // Last resort: ask the server for the parent tx. Without this, a counterparty
+        // input (whose parent we never see) would be indistinguishable from an unknown
+        // wallet input, so we could neither fail closed nor stay usable.
+        runCatching {
+            val client = electrumClient ?: return@runCatching null
+            val prevTx = client.fetchTx(txidValue)
+            val output = prevTx.output().getOrNull(vout.toInt()) ?: return@runCatching null
+            currentWallet.isMine(output.scriptPubkey)
+        }.getOrNull()?.let { mine ->
+            return if (mine) OutpointOwnership.OWNED else OutpointOwnership.NOT_OWNED
+        }
+
+        return OutpointOwnership.UNKNOWN
+    }
+
+    /**
+     * Receiver-side view: anything we cannot positively prove is foreign is treated as
+     * ours, so the payjoin is refused instead of co-signing a wallet input (F2).
+     */
+    private fun isOutpointNotOwnedByLoadedWallet(
+        walletId: String,
+        txid: String,
+        vout: UInt,
+    ): Boolean = resolveOutpointOwnership(walletId, txid, vout) == OutpointOwnership.NOT_OWNED
+
+    private fun buildPayjoinReceiverInputPairs(
+        walletId: String,
+        excludedOutpoints: Set<String>,
+    ): List<org.payjoindevkit.InputPair> {
+        val currentWallet =
+            synchronized(loadedWalletStateLock) {
+                if (loadedWalletId == walletId) wallet else null
+            } ?: return emptyList()
+        val storedWallet = secureStorage.getWalletMetadata(walletId) ?: return emptyList()
+        if (storedWallet.isWatchOnly || storedWallet.policyType == WalletPolicyType.MULTISIG) {
+            return emptyList()
+        }
+        val frozen = secureStorage.getFrozenUtxos(walletId)
+        val dustSet = dustOutpointsForActiveWallet().map { "${it.txid}:${it.vout}" }.toSet()
+        val spendUnconfirmed = secureStorage.getSpendUnconfirmed()
+        val txPositions =
+            runCatching {
+                currentWallet.transactions().associateBy(
+                    { it.transaction.computeTxid().toString() },
+                    { it.chainPosition },
+                )
+            }.getOrDefault(emptyMap())
+
+        val pairs = mutableListOf<org.payjoindevkit.InputPair>()
+        for (utxo in currentWallet.listUnspent()) {
+            val txid = utxo.outpoint.txid.toString()
+            val vout = utxo.outpoint.vout
+            val ref = "$txid:$vout"
+            if (ref in frozen || ref in dustSet || ref in excludedOutpoints) continue
+            val isConfirmed = txPositions[txid] is ChainPosition.Confirmed
+            if (!isConfirmed && !spendUnconfirmed) continue
+
+            val scriptBytes = runCatching { utxo.txout.scriptPubkey.toBytes() }.getOrNull() ?: continue
+            val amountSats = utxo.txout.value.toSat()
+            val outpoint = org.payjoindevkit.OutPoint(txid = txid, vout = vout)
+            val txout = org.payjoindevkit.TxOut(valueSat = amountSats, scriptPubkey = scriptBytes)
+            val pair =
+                runCatching {
+                    when {
+                        isP2wpkhScript(scriptBytes) -> org.payjoindevkit.InputPair.newP2wpkh(txout, outpoint)
+                        isP2trScript(scriptBytes) -> org.payjoindevkit.InputPair.newP2trKeyspend(txout, outpoint)
+                        isP2pkhScript(scriptBytes) -> {
+                            val parentBytes =
+                                currentWallet.getTx(utxo.outpoint.txid)?.transaction?.serialize()
+                                    ?: return@runCatching null
+                            org.payjoindevkit.InputPair.newP2pkh(parentBytes, outpoint)
+                        }
+                        isP2shScript(scriptBytes) -> {
+                            val probePsbt =
+                                TxBuilder()
+                                    .addUtxo(utxo.outpoint)
+                                    .manuallySelectedOnly()
+                                    .drainTo(utxo.txout.scriptPubkey)
+                                    .feeAbsolute(Amount.fromSat(0u))
+                                    .finish(currentWallet)
+                            val redeemBytes =
+                                probePsbt.input().firstOrNull()?.redeemScript?.toBytes()
+                                    ?: return@runCatching null
+                            if (!isP2wpkhScript(redeemBytes)) return@runCatching null
+                            val txin =
+                                org.payjoindevkit.TxIn(
+                                    previousOutput = outpoint,
+                                    scriptSig = byteArrayOf(),
+                                    sequence = 0xFFFFFFFDu,
+                                    witness = emptyList(),
+                                )
+                            val psbtIn =
+                                org.payjoindevkit.PsbtInput(
+                                    witnessUtxo = txout,
+                                    redeemScript = redeemBytes,
+                                    witnessScript = null,
+                                )
+                            try {
+                                org.payjoindevkit.InputPair(txin, psbtIn, null)
+                            } catch (e: org.payjoindevkit.InputPairException) {
+                                e.destroy()
+                                org.payjoindevkit.InputPair(
+                                    txin,
+                                    psbtIn,
+                                    org.payjoindevkit.Weight(weightUnits = 364UL),
+                                )
+                            }
+                        }
+                        else -> null
+                    }
+                }.getOrNull()
+            if (pair != null) {
+                pairs.add(pair)
+            }
+        }
+        return pairs
+    }
+
+    private fun signPayjoinReceiverProposal(
+        walletId: String,
+        psbtBase64: String,
+        contributedOutpoints: Set<String>,
+    ): String {
+        val currentWallet =
+            synchronized(loadedWalletStateLock) {
+                if (loadedWalletId == walletId) wallet else null
+            } ?: throw IllegalStateException("Wallet not loaded")
+        require(contributedOutpoints.isNotEmpty()) { "No contributed receiver inputs recorded" }
+        val psbt = Psbt(psbtBase64)
+        val unsignedTx = psbt.extractTxUncheckedFeeRate()
+        val psbtInputs = psbt.input()
+        val txInputs = unsignedTx.input()
+        require(psbtInputs.size == txInputs.size) { "Malformed Payjoin proposal PSBT" }
+
+        val unspentByRef =
+            currentWallet.listUnspent().associateBy { "${it.outpoint.txid}:${it.outpoint.vout}" }
+
+        for (index in txInputs.indices) {
+            val prev = txInputs[index].previousOutput
+            val ref = "${prev.txid}:${prev.vout}"
+            if (ref in contributedOutpoints) {
+                val pIn = psbtInputs[index]
+                require(isSafeSighashType(pIn.sighashType)) {
+                    "Unsafe sighash type on contributed receiver input"
+                }
+                val realUtxo =
+                    unspentByRef[ref]
+                        ?: throw IllegalStateException("Contributed receiver UTXO is no longer unspent")
+                val psbtPrevout =
+                    pIn.witnessUtxo
+                        ?: pIn.nonWitnessUtxo?.output()?.getOrNull(prev.vout.toInt())
+                        ?: throw IllegalStateException("Missing prevout on contributed receiver input")
+                require(
+                    psbtPrevout.value.toSat() == realUtxo.txout.value.toSat() &&
+                        psbtPrevout.scriptPubkey.toBytes().contentEquals(realUtxo.txout.scriptPubkey.toBytes()),
+                ) {
+                    "Contributed receiver input prevout mismatch"
+                }
+            } else {
+                require(isOutpointNotOwnedByLoadedWallet(walletId, prev.txid.toString(), prev.vout)) {
+                    "Refusing to sign Payjoin proposal containing non-contributed wallet input"
+                }
+            }
+        }
+
+        // Counterparty SegWit/Taproot inputs carry witness_utxo without non_witness_utxo
+        // (their parent txs are not in our wallet graph); our own inputs' prevout values
+        // and scripts were verified against our authoritative UTXO set above.
+        currentWallet.sign(psbt, payjoinSignOptions)
+
+        val postSignInputs = psbt.input()
+        for (index in txInputs.indices) {
+            val prev = txInputs[index].previousOutput
+            val ref = "${prev.txid}:${prev.vout}"
+            val pIn = postSignInputs[index]
+            val isSigned = pIn.finalScriptWitness != null || pIn.finalScriptSig != null
+            if (ref in contributedOutpoints) {
+                require(isSigned) { "Failed to finalize contributed receiver Payjoin input" }
+            } else {
+                require(!isSigned) { "Unexpected signature on non-contributed Payjoin input" }
+            }
+        }
+
+        return psbt.serialize()
+    }
+
+    private data class ExpectedSenderInputMeta(
+        val satValue: Long,
+        val scriptBytes: ByteArray,
+        val sequence: UInt,
+    )
+
+    private suspend fun signAndBroadcastPayjoinSenderProposal(
+        walletId: String,
+        originalSignedPsbtBase64: String,
+        proposalPsbtBase64: String,
+        recipientAddress: String,
+        recipientAmountSats: ULong,
+        disableOutputSubstitution: Boolean,
+        originalFeeSats: Long,
+        feeRateSatPerVb: Double,
+        label: String?,
+    ): PayjoinSenderBroadcastResult =
+        withContext(Dispatchers.IO) {
+            val activeWalletId = secureStorage.getActiveWalletId()
+            require(activeWalletId == walletId) { localizedString(R.string.send_error_wallet_changed) }
+            val currentWallet =
+                synchronized(loadedWalletStateLock) {
+                    if (loadedWalletId == walletId) wallet else null
+                } ?: throw IllegalStateException("Wallet not initialized")
+            val client = electrumClient ?: throw IllegalStateException("Not connected to Electrum server")
+
+            val originalPsbt = Psbt(originalSignedPsbtBase64)
+            val origTx = originalPsbt.extractTxUncheckedFeeRate()
+            val origPsbtInputs = originalPsbt.input()
+            val origTxInputs = origTx.input()
+            require(origPsbtInputs.size == origTxInputs.size && origTxInputs.isNotEmpty()) {
+                "Invalid Original PSBT"
+            }
+
+            val ourInputMeta = LinkedHashMap<String, ExpectedSenderInputMeta>(origTxInputs.size)
+            for (i in origTxInputs.indices) {
+                val prev = origTxInputs[i].previousOutput
+                val ref = "${prev.txid}:${prev.vout}"
+                val inputMeta = origPsbtInputs[i]
+                val prevTxOut =
+                    inputMeta.witnessUtxo
+                        ?: inputMeta.nonWitnessUtxo?.output()?.getOrNull(prev.vout.toInt())
+                        ?: throw IllegalStateException("Missing prevout value on Original PSBT")
+                // Cross-verify against wallet's stored parent tx when available.
+                currentWallet.getTx(prev.txid)?.transaction?.output()?.getOrNull(prev.vout.toInt())?.let { walletPrevout ->
+                    require(
+                        walletPrevout.value.toSat() == prevTxOut.value.toSat() &&
+                            walletPrevout.scriptPubkey.toBytes().contentEquals(prevTxOut.scriptPubkey.toBytes()),
+                    ) {
+                        "Original PSBT prevout disagrees with wallet graph"
+                    }
+                }
+                ourInputMeta[ref] =
+                    ExpectedSenderInputMeta(
+                        satValue = prevTxOut.value.toSat().toLong(),
+                        scriptBytes = prevTxOut.scriptPubkey.toBytes(),
+                        sequence = origTxInputs[i].sequence,
+                    )
+            }
+
+            val proposalPsbt = Psbt(proposalPsbtBase64)
+            val propUnsignedTx = proposalPsbt.extractTxUncheckedFeeRate()
+            require(propUnsignedTx.version() == origTx.version()) {
+                "Payjoin proposal modified transaction version"
+            }
+            require(propUnsignedTx.lockTime() == origTx.lockTime()) {
+                "Payjoin proposal modified transaction locktime"
+            }
+            val propPsbtInputs = proposalPsbt.input()
+            val propTxInputs = propUnsignedTx.input()
+            require(propPsbtInputs.size == propTxInputs.size) { "Malformed Payjoin proposal PSBT" }
+
+            var seenOurInputs = 0
+            var counterpartyInputs = 0
+            for (i in propTxInputs.indices) {
+                val prev = propTxInputs[i].previousOutput
+                val ref = "${prev.txid}:${prev.vout}"
+                val pIn = propPsbtInputs[i]
+                val expected = ourInputMeta[ref]
+                if (expected != null) {
+                    require(isSafeSighashType(pIn.sighashType)) {
+                        localizedString(R.string.sign_error_unsafe_sighash)
+                    }
+                    require(propTxInputs[i].sequence == expected.sequence) {
+                        "Payjoin proposal modified sender input sequence"
+                    }
+                    val propPrevout =
+                        pIn.witnessUtxo
+                            ?: pIn.nonWitnessUtxo?.output()?.getOrNull(prev.vout.toInt())
+                            ?: throw IllegalStateException("Payjoin proposal stripped sender prevout")
+                    require(
+                        propPrevout.value.toSat().toLong() == expected.satValue &&
+                            propPrevout.scriptPubkey.toBytes().contentEquals(expected.scriptBytes),
+                    ) {
+                        "Payjoin proposal tampered with sender prevout"
+                    }
+                    seenOurInputs++
+                } else {
+                    require(isOutpointNotOwnedByLoadedWallet(walletId, prev.txid.toString(), prev.vout)) {
+                        "Counterparty proposal tried to spend an unapproved wallet UTXO"
+                    }
+                    val isFinalized = pIn.finalScriptWitness != null || pIn.finalScriptSig != null
+                    require(isFinalized) { "Counterparty Payjoin input is not finalized" }
+                    counterpartyInputs++
+                }
+            }
+            require(seenOurInputs == ourInputMeta.size) {
+                "Payjoin proposal omitted sender inputs"
+            }
+            require(counterpartyInputs > 0) {
+                "Payjoin proposal did not include counterparty inputs"
+            }
+
+            val ourInputSumSats = ourInputMeta.values.sumOf { it.satValue }
+            val origReturnedToUsSats =
+                origTx.output()
+                    .filter { out -> runCatching { currentWallet.isMine(out.scriptPubkey) }.getOrDefault(false) }
+                    .sumOf { it.value.toSat().toLong() }
+            val origNetOutflowSats = ourInputSumSats - origReturnedToUsSats
+
+            val propReturnedToUsSats =
+                propUnsignedTx.output()
+                    .filter { out -> runCatching { currentWallet.isMine(out.scriptPubkey) }.getOrDefault(false) }
+                    .sumOf { it.value.toSat().toLong() }
+            val propNetOutflowSats = ourInputSumSats - propReturnedToUsSats
+
+            // Allow up to ~160 vB * feeRate (covers Legacy P2PKH 148 vB buildRecommended) or 500 sats floor.
+            val maxExtraFeeContribSats = maxOf(500L, kotlin.math.ceil(feeRateSatPerVb * 160.0).toLong())
+            require(propNetOutflowSats <= origNetOutflowSats + maxExtraFeeContribSats) {
+                "Payjoin proposal exceeded authorized spend limit"
+            }
+
+            verifyPayjoinProposalPaysRecipient(
+                currentWallet = currentWallet,
+                proposalTx = propUnsignedTx,
+                recipientAddress = recipientAddress,
+                recipientAmountSats = recipientAmountSats,
+                disableOutputSubstitution = disableOutputSubstitution,
+            )
+
+            val finalized = currentWallet.sign(proposalPsbt, payjoinSignOptions)
+            require(finalized) { "Failed to finalize all Payjoin inputs" }
+
+            val tx = proposalPsbt.extractTxUncheckedFeeRate()
+            val vsize = kotlin.math.ceil(tx.weight().toDouble() / 4.0)
+            val intendedSenderFee =
+                BitcoinUtils.computeExactFeeSats(feeRateSatPerVb, vsize)?.toLong()
+                    ?: originalFeeSats.coerceAtLeast(1L)
+            val senderFeeCapSats = BitcoinUtils.packageFeeCapSats(intendedSenderFee, 0L, vsize)
+            val senderPaidFeeSats =
+                (originalFeeSats + (propNetOutflowSats - origNetOutflowSats)).coerceAtLeast(0L)
+            require(senderPaidFeeSats <= senderFeeCapSats) {
+                "Sender Payjoin fee exceeds sanity cap"
+            }
+
+            val totalTxFeeSats = runCatching { proposalPsbt.fee().toLong() }.getOrNull()
+            val txid = tx.computeTxid().toString()
+            persistSilentPaymentRecipients(walletId, txid, emptyList())
+            secureStorage.saveTransactionSource(walletId, txid, BitcoinTxSource.PAYJOIN)
+            broadcastTransactionOrAlreadyKnown(client, tx)
+            markBroadcastTxUnconfirmedLocally(currentWallet, tx)
+            if (!label.isNullOrBlank()) {
+                saveBitcoinTransactionLabelIndexed(walletId, txid, label)
+            }
+            clearScriptHashCache()
+            PayjoinSenderBroadcastResult(
+                txid = txid,
+                senderFeeSats = senderPaidFeeSats,
+                totalTxFeeSats = totalTxFeeSats,
+            )
+        }
+
+    /**
+     * A Payjoin proposal may substitute the recipient output script (that is the point of
+     * BIP77) but it must still pay the invoiced amount. Output substitution can be
+     * explicitly disabled by the payee (`pjos=0`), which then pins the original script.
+     *
+     * Without this the sender only enforced a net-outflow ceiling, so a malicious payee
+     * could shrink the payment and return the balance as sender change (F1).
+     */
+    private fun verifyPayjoinProposalPaysRecipient(
+        currentWallet: Wallet,
+        proposalTx: Transaction,
+        recipientAddress: String,
+        recipientAmountSats: ULong,
+        disableOutputSubstitution: Boolean,
+    ) {
+        val requiredSats = recipientAmountSats.toLong().coerceAtLeast(0L)
+        val outputs = proposalTx.output()
+
+        val paidToCounterpartySats =
+            outputs
+                .filterNot { out -> runCatching { currentWallet.isMine(out.scriptPubkey) }.getOrDefault(false) }
+                .sumOf { it.value.toSat().toLong() }
+        require(paidToCounterpartySats >= requiredSats) {
+            "Payjoin proposal underpays the recipient"
+        }
+
+        if (disableOutputSubstitution) {
+            val recipientScriptBytes =
+                runCatching {
+                    Address(recipientAddress.trim(), currentWallet.network()).scriptPubkey().toBytes()
+                }.getOrNull()
+            // Fail closed: substitution disabled but the original script cannot be derived
+            // (e.g. an address on another network) - never wave the proposal through.
+            require(recipientScriptBytes != null) {
+                "Payjoin proposal recipient output cannot be verified"
+            }
+            val paidToOriginalScriptSats =
+                outputs
+                    .filter { out -> out.scriptPubkey.toBytes().contentEquals(recipientScriptBytes) }
+                    .sumOf { it.value.toSat().toLong() }
+            require(paidToOriginalScriptSats > 0L && paidToOriginalScriptSats >= requiredSats) {
+                "Payjoin proposal moved the recipient output although output substitution is disabled"
+            }
+        }
+    }
+
+    private suspend fun broadcastPayjoinFallbackBytes(
+        walletId: String,
+        rawTxBytes: ByteArray,
+        label: String?,
+    ): String =
+        withContext(Dispatchers.IO) {
+            val activeWalletId = secureStorage.getActiveWalletId()
+            require(activeWalletId == walletId) { localizedString(R.string.send_error_wallet_changed) }
+            val currentWallet =
+                synchronized(loadedWalletStateLock) {
+                    if (loadedWalletId == walletId) wallet else null
+                } ?: throw IllegalStateException("Wallet not initialized")
+            val client = electrumClient ?: throw IllegalStateException("Not connected to Electrum server")
+            val tx = Transaction(rawTxBytes)
+            val txid = tx.computeTxid().toString()
+            persistSilentPaymentRecipients(walletId, txid, emptyList())
+            broadcastTransactionOrAlreadyKnown(client, tx)
+            markBroadcastTxUnconfirmedLocally(currentWallet, tx)
+            if (!label.isNullOrBlank()) {
+                saveBitcoinTransactionLabelIndexed(walletId, txid, label)
+            }
+            clearScriptHashCache()
+            txid
+        }
+
+    private fun notifyPayjoinSyncedTransactions(
+        walletId: String,
+        currentWallet: Wallet,
+        onlyTxids: Set<String>? = null,
+    ) {
+        val synced =
+            runCatching {
+                currentWallet.transactions().mapNotNull { canonical ->
+                    val txid = canonical.transaction.computeTxid().toString()
+                    if (onlyTxids != null && txid !in onlyTxids) return@mapNotNull null
+                    SyncedChainTx(
+                        txid = txid,
+                        rawBytes = canonical.transaction.serialize(),
+                        isConfirmed = canonical.chainPosition is ChainPosition.Confirmed,
+                    )
+                }
+            }.getOrDefault(emptyList())
+        if (synced.isNotEmpty()) {
+            payjoinManager.onWalletTransactionsSynced(walletId, synced)
         }
     }
 

@@ -374,7 +374,7 @@ class ClnRestClient : LightningNodeBackend {
     ): Unit =
         withContext(Dispatchers.IO) {
             val cleanPubkey = pubkey.trim()
-            require(cleanPubkey.matches(Regex("(?i)[0-9a-f]{66}"))) { "Invalid peer pubkey" }
+            require(cleanPubkey.matches(PUBKEY_HEX_REGEX)) { "Invalid peer pubkey" }
             // Accept both bare "host:port" and full "pubkey@host:port" input.
             val cleanHost = host?.trim()?.substringAfter("@")?.trim().orEmpty()
             val id =
@@ -383,9 +383,8 @@ class ClnRestClient : LightningNodeBackend {
                 } else {
                     cleanPubkey
                 }
-            // clnrest connect: {id} where id may be "pubkey@host:port".
+            // clnrest connect - {id} where id may be "pubkey@host:port".
             rpc("connect", JSONObject().put("id", id), retry = false)
-            Unit
         }
 
     override suspend fun disconnectPeer(
@@ -402,12 +401,11 @@ class ClnRestClient : LightningNodeBackend {
                 }
             runCatching { rpc("disconnect", body, retry = false) }
                 .recoverCatching { e ->
-                    // Older CLN disconnect takes positional force — retry bare id when
+                    // Older CLN disconnect takes positional force - retry bare id when
                     // the node rejects the force flag but has no channels.
                     if (force) rpc("disconnect", JSONObject().put("id", cleanPubkey), retry = false)
                     else throw e
                 }
-            Unit
         }
 
     override suspend fun openChannel(
@@ -421,10 +419,10 @@ class ClnRestClient : LightningNodeBackend {
     ): String =
         withContext(Dispatchers.IO) {
             val cleanPubkey = pubkey.trim()
-            require(cleanPubkey.matches(Regex("(?i)[0-9a-f]{66}"))) { "Invalid peer pubkey" }
+            require(cleanPubkey.matches(PUBKEY_HEX_REGEX)) { "Invalid peer pubkey" }
             require(amountSats > 0) { "Channel capacity must be positive" }
-            // Peer-connect step: lets opens target peers we are not connected to yet.
-            // Best-effort — CLN connect is idempotent for known peers, and a failed
+            // Peer-connect step - lets opens target peers we are not connected to yet.
+            // Best-effort - CLN connect is idempotent for known peers, and a failed
             // dial still falls through to fundchannel for the node's verdict.
             peerHost?.trim()?.takeIf { it.isNotBlank() }?.let { host ->
                 runCatching { connectPeer(cleanPubkey, host) }
@@ -476,7 +474,7 @@ class ClnRestClient : LightningNodeBackend {
                                 .feeRateToSatPerKwu(rate)
                                 .toLong()
                                 .coerceAtLeast(1L)
-                        put("feerange", org.json.JSONArray().put("${satPerKw}perkw").put("${satPerKw}perkw"))
+                        put("feerange", JSONArray().put("${satPerKw}perkw").put("${satPerKw}perkw"))
                     }
                 }
             val response = rpc("close", body, retry = false)
@@ -501,12 +499,11 @@ class ClnRestClient : LightningNodeBackend {
                     put("id", target)
                     put("feebase", baseFeeMsat)
                     put("feeppm", feeRatePpm)
-                    // NOTE: cltvDelta is LND-only (time_lock_delta). CLN's
+                    // NOTE - cltvDelta is LND-only (time_lock_delta). CLN's
                     // `enforcedelay` is seconds-to-delay-enforcement, not the
-                    // CLTV delta, so it must not be mapped — leave it default.
+                    // CLTV delta, so it must not be mapped - leave it default.
                 }
             rpc("setchannel", body, retry = false)
-            Unit
         }
 
     override suspend fun listPayments(limit: Int): List<LightningNodePayment> =
@@ -592,7 +589,7 @@ class ClnRestClient : LightningNodeBackend {
                             inv.optString("bolt11").ifBlank {
                                 inv.optString("bolt12").ifBlank { null }
                             },
-                        // description only — do not use invoice label (ibis-…) as memo.
+                        // description only - do not use invoice label (ibis-…) as memo.
                         memo = inv.optString("description").ifBlank { null },
                         destination = null,
                     )
@@ -750,10 +747,10 @@ class ClnRestClient : LightningNodeBackend {
                         spentSats += owned.amountSats
                     }
 
-                    // Net wallet delta: credits − draws. Zero-net txs (e.g. pure watches) skipped.
+                    // Net wallet delta - credits − draws. Zero-net txs (e.g. pure watches) skipped.
                     val amountSats = receivedSats - spentSats
                     if (amountSats == 0L && receivedSats == 0L && spentSats == 0L) {
-                        // No ownership signal — skip rather than mis-label counterparty amounts.
+                        // No ownership signal - skip rather than mis-label counterparty amounts.
                         continue
                     }
 
@@ -885,7 +882,7 @@ class ClnRestClient : LightningNodeBackend {
                     if (status != null) {
                         for (j in 0 until status.length()) {
                             val line = status.optString(j)
-                            Regex("""\b([0-9a-fA-F]{64})\b""").findAll(line).forEach { match ->
+                            TXID_HEX_IN_TEXT_REGEX.findAll(line).forEach { match ->
                                 addTxid(match.groupValues[1])
                             }
                         }
@@ -938,7 +935,7 @@ class ClnRestClient : LightningNodeBackend {
                 )
         }
         if (fullSpentFunds != null) {
-            // Authoritative full ownership map: replace sticky memory so spent outs
+            // Authoritative full ownership map - replace sticky memory so spent outs
             // don't create permanent double-count risk after confirmations settle.
             knownOwnedOutpoints.clear()
             knownOwnedOutpoints.putAll(map)
@@ -958,7 +955,7 @@ class ClnRestClient : LightningNodeBackend {
         return funds
     }
 
-    /** Available for L1 spend: not spent/immature, and not reserved by an in-flight withdraw. */
+    /** Available for L1 spend - not spent/immature, and not reserved by an in-flight withdraw. */
     private fun isClnOutputSpendable(out: JSONObject): Boolean {
         val status = out.optString("status").lowercase()
         if (
@@ -1149,8 +1146,8 @@ class ClnRestClient : LightningNodeBackend {
         }
 
     /**
-     * CLN `feerate`: `Nperkb` where N = sat/kB ≈ sat/vB * 1000.
-     * Fractional sat/vB becomes a non-integer perkb only after rounding — use
+     * CLN `feerate` - `Nperkb` where N = sat/kB ≈ sat/vB * 1000.
+     * Fractional sat/vB becomes a non-integer perkb only after rounding - use
      * milli-kw (`Nperkw`) when available so 0.5 sat/vB → 125perkw.
      */
     private fun putClnFeerate(
@@ -1163,7 +1160,7 @@ class ClnRestClient : LightningNodeBackend {
                 .feeRateToSatPerKwu(satPerVbyte)
                 .toLong()
                 .coerceAtLeast(1L)
-        // Prefer perkw (sat/kWU) — exact match for our kwu conversion (1 sat/vB = 250).
+        // Prefer perkw (sat/kWU) - exact match for our kwu conversion (1 sat/vB = 250).
         body.put("feerate", "${satPerKw}perkw")
     }
 
@@ -1182,7 +1179,7 @@ class ClnRestClient : LightningNodeBackend {
                     }
                     put("label", label)
                     // CLN requires a description field; only put user memo when explicitly set.
-                    // Never invent a default ("Ibis Wallet") — empty string = no memo to payee.
+                    // Never invent a default ("Ibis Wallet") - empty string = no memo to payee.
                     val memo = description?.trim()?.takeIf { it.isNotBlank() }
                     put("description", memo.orEmpty())
                     put("expiry", 3600)
@@ -1194,7 +1191,7 @@ class ClnRestClient : LightningNodeBackend {
                 paymentRequest = bolt11,
                 paymentHash = response.optString("payment_hash").ifBlank { null },
                 amountSats = amountSats,
-                // App memo is only the user-supplied text — not CLN label (ibis-…).
+                // App memo is only the user-supplied text - not CLN label (ibis-…).
                 description = description?.trim()?.takeIf { it.isNotBlank() },
                 expirySeconds = 3600,
             )
@@ -1235,7 +1232,7 @@ class ClnRestClient : LightningNodeBackend {
                     .trim()
             // The repository passes amount only for zero-amount invoices/offers.
             val payAmountSats = amountSats?.takeIf { it > 0L }
-            // Fee budget for fixed invoices: resolve amount when the caller omitted it.
+            // Fee budget for fixed invoices - resolve amount when the caller omitted it.
             val routingAmountSats =
                 payAmountSats
                     ?: runCatching { decodeInvoice(request).amountSats }.getOrNull()
@@ -1244,7 +1241,7 @@ class ClnRestClient : LightningNodeBackend {
             val isBolt12 =
                 request.startsWith("lno", ignoreCase = true) ||
                     request.startsWith("lni", ignoreCase = true)
-            // BOLT12 offers/invoices: xpay fetches offer invoices and pays. pay() is bolt11-only.
+            // BOLT12 offers/invoices - xpay fetches offer invoices and pays. pay() is bolt11-only.
             if (isBolt12) {
                 val xpayBody =
                     JSONObject().apply {
@@ -1258,7 +1255,7 @@ class ClnRestClient : LightningNodeBackend {
                 val response = rpc("xpay", xpayBody)
                 return@withContext parsePaymentResponse(response)
             }
-            // BOLT11: pay uses bolt11; xpay uses invstring (rejects bolt11).
+            // BOLT11 - pay uses bolt11; xpay uses invstring (rejects bolt11).
             val payBody =
                 JSONObject().apply {
                     put("bolt11", request)
@@ -1280,7 +1277,7 @@ class ClnRestClient : LightningNodeBackend {
             val response =
                 runCatching { rpc("pay", payBody) }
                     .recoverCatching { payError ->
-                        // Only fall back when pay is unavailable / wrong shape — not on
+                        // Only fall back when pay is unavailable / wrong shape - not on
                         // real routing failures (those should surface once, cleanly).
                         if (!isMissingRpcMethodError(payError, "pay")) {
                             throw payError
@@ -1300,10 +1297,10 @@ class ClnRestClient : LightningNodeBackend {
                 throw IllegalStateException("Payment still in progress")
             else -> {
                 val err = response.optString("error").ifBlank { response.optString("message") }
-                throw IllegalStateException(err.ifBlank { "Payment failed: $status" })
+                throw IllegalStateException(err.ifBlank { "Payment failed - $status" })
             }
         }
-        // Proof of payment required — without preimage a failed/partial pay can look like success.
+        // Proof of payment required - without preimage a failed/partial pay can look like success.
         val preimage =
             response.optString("payment_preimage").ifBlank {
                 response.optString("preimage")
@@ -1343,7 +1340,7 @@ class ClnRestClient : LightningNodeBackend {
                     .removePrefix("LIGHTNING:")
                     .trim()
             require(request.isNotBlank()) { "BOLT12 offer is required" }
-            // Prefer leave-as-offer: prepare only needs decode. Pay uses xpay(invstring=offer).
+            // Prefer leave-as-offer - prepare only needs decode. Pay uses xpay(invstring=offer).
             // fetchinvoice is optional and hits the remote over onion messages.
             val decodedOffer =
                 runCatching { decodeInvoice(request) }
@@ -1365,7 +1362,7 @@ class ClnRestClient : LightningNodeBackend {
         }
 
     /**
-     * Optional explicit invoice fetch for offers. Prefer [payInvoice] with the raw offer —
+     * Optional explicit invoice fetch for offers. Prefer [payInvoice] with the raw offer -
      * modern CLN xpay fetches gracefully. amount_msat only when the offer itself is amountless.
      */
     suspend fun fetchBolt12InvoiceRemote(
@@ -1383,7 +1380,7 @@ class ClnRestClient : LightningNodeBackend {
             val offerAmount =
                 runCatching { decodeInvoice(request).amountSats }.getOrNull()?.takeIf { it > 0L }
             val finalAmount = offerAmount ?: amountSats?.takeIf { it > 0L }
-            if (finalAmount == null || finalAmount <= 0L) {
+            if (finalAmount == null) {
                 throw IllegalArgumentException(
                     "This BOLT12 offer requires an amount. Enter the amount, then review again.",
                 )
@@ -1391,7 +1388,7 @@ class ClnRestClient : LightningNodeBackend {
             val body =
                 JSONObject().apply {
                     put("offer", request)
-                    // amount_msat only for amountless offers — remotes often fail when
+                    // amount_msat only for amountless offers - remotes often fail when
                     // amount is re-supplied on a fixed-amount offer.
                     if (offerAmount == null) {
                         put("amount_msat", finalAmount * 1000L)
@@ -1478,7 +1475,7 @@ class ClnRestClient : LightningNodeBackend {
                         .post(params.toString().toRequestBody(JSON_MEDIA))
                         .build()
                 http.newCall(request).execute().use { response ->
-                    val responseBody = response.body?.stringWithLimit(InputLimits.LARGE_JSON_BYTES).orEmpty()
+                    val responseBody = response.body.stringWithLimit(InputLimits.LARGE_JSON_BYTES).orEmpty()
                     if (!response.isSuccessful) {
                         throw IllegalStateException(
                             extractError(responseBody, response.code, "/v1/$method"),
@@ -1497,12 +1494,12 @@ class ClnRestClient : LightningNodeBackend {
                 }
             }
         }
-        throw lastError ?: IllegalStateException("Request failed: /v1/$method")
+        throw lastError ?: IllegalStateException("Request failed - /v1/$method")
     }
 
     private fun parseRpcBody(body: String): JSONObject {
         val json = JSONObject(body.ifBlank { "{}" })
-        // Some gateways wrap as { result: {...}, error: ... }
+        // Some gateways wrap as { result - {...}, error - ... }
         if (json.has("error") && !json.isNull("error")) {
             val err = json.opt("error")
             val message =
@@ -1586,27 +1583,27 @@ class ClnRestClient : LightningNodeBackend {
          * Resolve the `close`/`setchannel` target for a listed channel.
          * Prefers short_channel_id (`BxTxO`) → 64-hex channel_id → 66-hex peer
          * pubkey. Skips synthetic list fallbacks (`channel-$i`) and funding
-         * txids, which the node rejects — those fall through to the peer id.
+         * txids, which the node rejects - those fall through to the peer id.
          */
         internal fun clnChannelTarget(channel: LightningNodeChannel): String? {
             // short_channel_id (BxTxO) is the most precise selector.
             channel.shortChannelId?.trim()
-                ?.takeIf { it.matches(Regex("\\d+x\\d+x\\d+")) }
+                ?.takeIf { it.matches(SHORT_CHANNEL_ID_REGEX) }
                 ?.let { return it }
-            // 64-hex channel_id — but not when it is really the funding txid
+            // 64-hex channel_id - but not when it is really the funding txid
             // used as a list fallback (the node rejects funding txids here).
             val fundingTxid = channel.fundingTxid?.trim()
             channel.shortChannelId?.trim()
-                ?.takeIf { it.matches(Regex("(?i)[0-9a-f]{64}")) && !it.equals(fundingTxid, ignoreCase = true) }
+                ?.takeIf { it.matches(TXID_HEX_REGEX) && !it.equals(fundingTxid, ignoreCase = true) }
                 ?.let { return it }
             val idCandidate = channel.id.trim()
-            if (idCandidate.matches(Regex("(?i)[0-9a-f]{64}")) &&
+            if (idCandidate.matches(TXID_HEX_REGEX) &&
                 !idCandidate.equals(fundingTxid, ignoreCase = true)
             ) {
                 return idCandidate
             }
-            if (idCandidate.matches(Regex("\\d+x\\d+x\\d+"))) return idCandidate
-            // Never fall back to the peer pubkey: CLN treats it as "the channel
+            if (idCandidate.matches(SHORT_CHANNEL_ID_REGEX)) return idCandidate
+            // Never fall back to the peer pubkey - CLN treats it as "the channel
             // with this peer", which may close/alter the wrong channel.
             return null
         }
@@ -1618,6 +1615,10 @@ class ClnRestClient : LightningNodeBackend {
         private const val TOR_RPC_SECONDS = 45L
         private const val FUNDS_CACHE_TTL_MS = 15_000L
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private val TXID_HEX_REGEX = Regex("(?i)[0-9a-f]{64}")
+        private val PUBKEY_HEX_REGEX = Regex("(?i)[0-9a-f]{66}")
+        private val SHORT_CHANNEL_ID_REGEX = Regex("\\d+x\\d+x\\d+")
+        private val TXID_HEX_IN_TEXT_REGEX = Regex("""\b([0-9a-fA-F]{64})\b""")
 
         private fun mapPayStatus(status: String): LightningNodePaymentStatus =
             when (status.lowercase()) {
@@ -1690,7 +1691,7 @@ class ClnRestClient : LightningNodeBackend {
             return buildString {
                 append("HTTP $code")
                 if (path.isNotBlank()) append(" $path")
-                if (detail != null) append(": $detail")
+                if (detail != null) append(" - $detail")
             }.let { cleanPaymentError(it) }
         }
 
@@ -1729,8 +1730,8 @@ class ClnRestClient : LightningNodeBackend {
                     .removePrefix("Failed:")
                     .removePrefix("failed:")
                     .trim()
-            // Strip clnrest wrapping like "HTTP 500 /v1/xpay: Failed: …"
-            val colonIdx = msg.indexOf(": ")
+            // Strip clnrest wrapping like "HTTP 500 /v1/xpay - Failed - …"
+            val colonIdx = msg.indexOf(" - ")
             if (
                 colonIdx > 0 &&
                 (

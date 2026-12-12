@@ -9,6 +9,7 @@ import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.model.DecodedLightningNodeInvoice
 import github.aeonbtc.ibiswallet.data.model.KeychainType
 import github.aeonbtc.ibiswallet.data.model.LightningNodeChannel
+import github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState
 import github.aeonbtc.ibiswallet.data.model.LightningNodeConfig
 import github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionTestPhase
 import github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionTestResult
@@ -58,7 +59,7 @@ class LightningNodeRepository(
         /**
          * History depth for LN payments and on-chain txs.
          * Enough for normal node history; initial load stays fast via parallel RPCs.
-         * (Not infinite — LND honours max_payments; CLN trims after fetch.)
+         * (Not infinite - LND honours max_payments; CLN trims after fetch.)
          */
         private const val HISTORY_LIMIT = 200
     }
@@ -113,10 +114,10 @@ class LightningNodeRepository(
     val peersLoading: StateFlow<Boolean> = _peersLoading.asStateFlow()
 
     private val _channelOpState =
-        MutableStateFlow<github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState>(
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Idle,
+        MutableStateFlow<LightningNodeChannelOperationState>(
+            LightningNodeChannelOperationState.Idle,
         )
-    val channelOpState: StateFlow<github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState> =
+    val channelOpState: StateFlow<LightningNodeChannelOperationState> =
         _channelOpState.asStateFlow()
 
     private val _loadedWalletId = MutableStateFlow<String?>(null)
@@ -130,7 +131,7 @@ class LightningNodeRepository(
 
     /**
      * Min relay fee (sat/vB) from the connected node's chain backend.
-     * Null when disconnected / NWC / query failed — UI falls back to Electrum rate.
+     * Null when disconnected / NWC / query failed - UI falls back to Electrum rate.
      */
     private val _onchainMinFeeRate = MutableStateFlow<Double?>(null)
     val onchainMinFeeRate: StateFlow<Double?> = _onchainMinFeeRate.asStateFlow()
@@ -143,7 +144,7 @@ class LightningNodeRepository(
         _peers.value = emptyList()
         _peersLoading.value = false
         _channelOpState.value =
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Idle
+            LightningNodeChannelOperationState.Idle
         _onchainMinFeeRate.value = null
         _walletState.value =
             LightningNodeWalletState(
@@ -206,7 +207,7 @@ class LightningNodeRepository(
     suspend fun loadWallet(walletId: String) =
         mutex.withLock {
             withContext(Dispatchers.IO) {
-                // Still the requested wallet and already live — refresh only.
+                // Still the requested wallet and already live - refresh only.
                 if (_loadedWalletId.value == walletId && backend != null && _isConnected.value) {
                     refreshStateUnlocked()
                     return@withContext
@@ -246,7 +247,7 @@ class LightningNodeRepository(
                                 if (secureStorage.lightningNodeRestoreNeedsConfirm(walletId)) {
                                     "Confirm Lightning Node connection after restore"
                                 } else {
-                                    "Not connected — set up Lightning Node in Layer 2"
+                                    "Not connected - set up Lightning Node in Layer 2"
                                 },
                             connectionType = config.type,
                             host = config.host.ifBlank { null },
@@ -338,7 +339,7 @@ class LightningNodeRepository(
                             isSyncing = true,
                             lastSyncTimestamp = System.currentTimeMillis(),
                         )
-                    // Best-effort enrichment — LN history, on-chain, min-relay in parallel.
+                    // Best-effort enrichment - LN history, on-chain, min-relay in parallel.
                     try {
                         val payments =
                             coroutineScope {
@@ -417,7 +418,7 @@ class LightningNodeRepository(
                 _peers.value = emptyList()
                 _peersLoading.value = false
                 _channelOpState.value =
-                    github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Idle
+                    LightningNodeChannelOperationState.Idle
                 _isConnected.value = false
                 _isConnecting.value = false
                 resetSendState()
@@ -447,13 +448,13 @@ class LightningNodeRepository(
                 _peers.value = emptyList()
                 _peersLoading.value = false
                 _channelOpState.value =
-                    github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Idle
+                    LightningNodeChannelOperationState.Idle
                 if (targetId.isNullOrBlank()) {
                     _loadedWalletId.value = null
                     _walletState.value = LightningNodeWalletState(isInitialized = true)
                     return@withContext
                 }
-                // A superseding load/switch already pointed elsewhere — leave that alone.
+                // A superseding load/switch already pointed elsewhere - leave that alone.
                 val currentId = _loadedWalletId.value
                 if (currentId != null && currentId != targetId) {
                     return@withContext
@@ -474,7 +475,7 @@ class LightningNodeRepository(
         _peers.value = emptyList()
         _peersLoading.value = false
         _channelOpState.value =
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Idle
+            LightningNodeChannelOperationState.Idle
         _walletState.value =
             LightningNodeWalletState(
                 walletId = walletId,
@@ -704,22 +705,22 @@ class LightningNodeRepository(
 
     fun resetChannelOpState() {
         _channelOpState.value =
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Idle
+            LightningNodeChannelOperationState.Idle
     }
 
     private fun channelOpWorking(message: String) {
         _channelOpState.value =
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Working(message)
+            LightningNodeChannelOperationState.Working(message)
     }
 
     private fun channelOpSuccess(message: String) {
         _channelOpState.value =
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Success(message)
+            LightningNodeChannelOperationState.Success(message)
     }
 
     private fun channelOpError(message: String) {
         _channelOpState.value =
-            github.aeonbtc.ibiswallet.data.model.LightningNodeChannelOperationState.Error(message)
+            LightningNodeChannelOperationState.Error(message)
     }
 
     suspend fun connectPeer(
@@ -902,7 +903,7 @@ class LightningNodeRepository(
                 // TimeoutCancellationException is a CancellationException; convert before it
                 // escapes and wipes the test UI without a Failure payload.
                 if (
-                    e is kotlinx.coroutines.CancellationException &&
+                    e is CancellationException &&
                     e !is kotlinx.coroutines.TimeoutCancellationException
                 ) {
                     throw e
@@ -912,10 +913,10 @@ class LightningNodeRepository(
                     when {
                         raw.contains("HTTP request to an HTTPS server", ignoreCase = true) ||
                             raw.contains("http request to an https", ignoreCase = true) ->
-                            "$raw — HTTPS and HTTP both failed"
+                            "$raw - HTTPS and HTTP both failed"
                         raw.contains("timed out", ignoreCase = true) ||
                             raw.contains("timeout", ignoreCase = true) ->
-                            "$raw. For NWC: confirm the URI is active, relays are reachable, and Tor is off for clearnet Alby relays."
+                            "$raw. For NWC - confirm the URI is active, relays are reachable, and Tor is off for clearnet Alby relays."
                         else -> raw
                     }
                 LightningNodeConnectionTestResult.Failure(hint)
@@ -1194,7 +1195,7 @@ class LightningNodeRepository(
     }
 
     private fun formatSatsDisplay(sats: Long): String =
-        "%,d sats".format(java.util.Locale.US, sats)
+        "%,d sats".format(Locale.US, sats)
 
     suspend fun sendPrepared() {
         val preview = _sendState.value as? LightningNodeSendState.Preview
@@ -1202,10 +1203,10 @@ class LightningNodeRepository(
             _sendState.value = LightningNodeSendState.Error("Nothing to send")
             return
         }
-        // Re-check expiry at pay time: a preview left open past the invoice
+        // Re-check expiry at pay time - a preview left open past the invoice
         // expiry must not be broadcast (replay of a stale invoice).
         if (isPreviewInvoiceExpired(preview)) {
-            _sendState.value = LightningNodeSendState.Error("Invoice expired — request a new one")
+            _sendState.value = LightningNodeSendState.Error("Invoice expired - request a new one")
             return
         }
         val client = backend
@@ -1269,7 +1270,7 @@ class LightningNodeRepository(
         runCatching { github.aeonbtc.ibiswallet.util.bolt11InvoiceExpiresAtMs(preview.paymentRequest) }
             .getOrNull()
             ?.let { return System.currentTimeMillis() >= it }
-        // Fallback: relative expiry from decode time when the absolute path is unavailable.
+        // Fallback - relative expiry from decode time when the absolute path is unavailable.
         val expiry = preview.expirySeconds ?: return false
         if (expiry <= 0) return false
         return System.currentTimeMillis() - preview.preparedAtMs >= expiry * 1000L
@@ -1416,7 +1417,7 @@ class LightningNodeRepository(
                 val outpoint =
                     resolveBumpOutpoint(parentTxid)
                         ?: throw IllegalStateException(
-                            "No wallet UTXO found for this transaction — cannot fee-bump",
+                            "No wallet UTXO found for this transaction - cannot fee-bump",
                         )
                 val budget =
                     outpoint.amountSats.toLong().let { value ->
@@ -1510,7 +1511,7 @@ class LightningNodeRepository(
         _onchainState.value = previous.copy(isSyncing = true, error = null)
         // Balance alone is enough to mark L1 available; history/utxos are best-effort so a
         // permissions/list/network failure does not blank the entire on-chain layer.
-        // Fetch in parallel — sequential UTXO + history was the dominant LAN/Tor lag.
+        // Fetch in parallel - sequential UTXO + history was the dominant LAN/Tor lag.
         val (balanceResult, txsResult, utxosResult) =
             coroutineScope {
                 val balanceDeferred = async { runCatching { client.getOnchainBalanceDetails() } }
@@ -1597,9 +1598,9 @@ class LightningNodeRepository(
     }
 
     private fun mergeStablePaymentTimestamps(
-        previous: List<github.aeonbtc.ibiswallet.data.model.LightningNodePayment>,
-        refreshed: List<github.aeonbtc.ibiswallet.data.model.LightningNodePayment>,
-    ): List<github.aeonbtc.ibiswallet.data.model.LightningNodePayment> {
+        previous: List<LightningNodePayment>,
+        refreshed: List<LightningNodePayment>,
+    ): List<LightningNodePayment> {
         val previousById = previous.associateBy { it.id }
         return refreshed
             .map { payment ->
@@ -1614,9 +1615,9 @@ class LightningNodeRepository(
 
     /**
      * LND has no full BDK-style address index. Build All Addresses tabs from:
-     * - Receive: addresses generated via NewAddress in-session (minus those already used)
-     * - Change: empty (not exposed remotely)
-     * - Used: addresses seen on UTXOs / on-chain tx destinations
+     * - Receive - addresses generated via NewAddress in-session (minus those already used)
+     * - Change - empty (not exposed remotely)
+     * - Used - addresses seen on UTXOs / on-chain tx destinations
      */
     private fun buildOnchainAddressCatalogs(
         revealedReceive: List<String>,

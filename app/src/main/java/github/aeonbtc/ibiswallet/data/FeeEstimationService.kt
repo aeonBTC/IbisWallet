@@ -18,7 +18,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Service for fetching fee rate estimates from mempool.space-compatible APIs
- * (mempool.space, bitview.space, custom instances).
+ * (mempool.space, rbitcoin.space, custom instances).
  */
 class FeeEstimationService {
     companion object {
@@ -26,7 +26,7 @@ class FeeEstimationService {
         private const val PRECISE_ENDPOINT = "/api/v1/fees/precise"
         private const val RECOMMENDED_ENDPOINT = "/api/v1/fees/recommended"
         private const val TOR_PROXY_HOST = "127.0.0.1"
-        // Connect is short — broken IPv6 routes used to burn the full 30s before A records.
+        // Connect is short - broken IPv6 routes used to burn the full 30s before A records.
         private const val CONNECT_TIMEOUT_SECONDS = 10L
         private const val TIMEOUT_SECONDS = 20L
         private const val TOR_TIMEOUT_SECONDS = 30L
@@ -55,11 +55,11 @@ class FeeEstimationService {
                         ),
                     )
                 builder.proxy(proxy)
-                // Prevent local DNS resolution — send hostname through SOCKS5 proxy
+                // Prevent local DNS resolution - send hostname through SOCKS5 proxy
                 // so Tor resolves it at the exit node, avoiding DNS leaks.
                 builder.dns(SocksProxyHostnameDns)
             } else {
-                // Prefer A records — idle/broken IPv6 synth routes are common on mobile/Wi‑Fi.
+                // Prefer A records - idle/broken IPv6 synth routes are common on mobile/Wi‑Fi.
                 builder.dns(PreferIpv4Dns)
             }
 
@@ -112,7 +112,7 @@ class FeeEstimationService {
     ): Result<FeeEstimates> {
         return try {
             val url = "${baseUrl.trimEnd('/')}$endpoint"
-            if (BuildConfig.DEBUG) Log.d(TAG, "Fetching fees from: $url")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Fetching fees from - $url")
 
             val request =
                 Request.Builder()
@@ -124,7 +124,7 @@ class FeeEstimationService {
 
             response.use {
                 if (!it.isSuccessful) {
-                    return Result.failure(Exception("HTTP ${it.code}: ${it.message}"))
+                    return Result.failure(Exception("HTTP ${it.code} - ${it.message}"))
                 }
 
                 val body = it.body.stringWithLimit(InputLimits.SMALL_JSON_BYTES)

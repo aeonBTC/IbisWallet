@@ -22,7 +22,7 @@ internal object ArkBarkMappers {
     const val EXIT_CLAIM_IN_PROGRESS = "ClaimInProgress"
     const val EXIT_CLAIMED = "Claimed"
     const val EXIT_VTXO_ALREADY_SPENT = "VtxoAlreadySpent"
-    /** Terminal: an output the exit chain needed was swept on-chain (bark 0.8.0+). */
+    /** Terminal - an output the exit chain needed was swept on-chain (bark 0.8.0+). */
     const val EXIT_VTXO_SWEPT = "VtxoSwept"
     const val EXIT_CANCELED = "Canceled"
     /** Nested under Processing when CPFP child cannot be funded. */
@@ -40,7 +40,7 @@ internal object ArkBarkMappers {
         state.equals(VTXO_SPENDABLE, ignoreCase = true)
 
     /**
-     * Live for balance/drift/scan decisions: Spendable plus Locked (in-round /
+     * Live for balance/drift/scan decisions - Spendable plus Locked (in-round /
      * in-exit). Anything else (Spent, Exited) is mailbox-settled history and must
      * never justify trusting local state over the mailbox.
      */
@@ -105,8 +105,8 @@ internal object ArkBarkMappers {
             state.contains(EXIT_VTXO_SWEPT, ignoreCase = true)
 
     /**
-     * Claimed, canceled, already spent, or swept by the server — not an
-     * in-flight unilateral exit. Swept is terminal here: the exit chain can no
+     * Claimed, canceled, already spent, or swept by the server - not an
+     * in-flight unilateral exit. Swept is terminal here - the exit chain can no
      * longer complete, though a refresh of the (expired) VTXO may still work.
      */
     fun isTerminalExitLabel(state: String): Boolean =

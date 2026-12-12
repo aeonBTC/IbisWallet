@@ -4,29 +4,25 @@ import uniffi.bark.RecoveryBucket
 import uniffi.bark.RecoveryReport
 
 /**
- * Bark only runs the seed-mailbox scan on the [Wallet.open] that **creates** the local DB.
- * A cancelled first open can leave `db.sqlite` without imported VTXOs; reopening that file
- * with `skipRecovery=true` never scans again. ASP hydrate cannot invent those VTXOs.
+ * Seed-mailbox recovery policy for Bark sessions.
  *
- * [SCANNED_MARKER_NAME] is written only after a report is present and recovered VTXOs
- * are visible (or the scan recovered none). A reusable DB without a marker and without
- * cached funds is treated as a skeleton.
+ * Bark 0.9+ runs `start_recovery()` only on the [Wallet.open] that **creates** the
+ * local DB (`skipRecovery=false`), checkpoints the recovery action in SQLite before
+ * reading a single page, and resumes any unfinished recovery automatically on `sync()`.
+ *
+ * Consequently:
+ * - An existing initialized DB (`hasReusableDb=true`) is always reopened with
+ *   `skipRecovery=true` and updated via normal refresh (`reconnectServer` + `sync`).
+ *   It is never wiped or rescanned automatically on open.
+ * - A fresh DB (`hasReusableDb=false`) runs seed-mailbox recovery (`skipRecovery=false`)
+ *   when the wallet was loaded from a seed (import / backup restore / session rebuild),
+ *   and skips it (`skipRecovery=true`) for brand-new wallets generated in-app.
+ * - Any later mailbox rescan or session rebuild is strictly user-initiated from the
+ *   VTXO Management screen (Rescan Mailbox, Rebuild Session, or Ark DB import).
  */
 object ArkMailboxRecoveryPolicy {
     const val SCANNED_MARKER_NAME = "ibis-mailbox-scanned"
-
-    /**
-     * Minimum unexplained spendable-balance drop that justifies a cross-device
-     * drift rescan. Well above refresh/board fee noise; a same-device drain
-     * always leaves a negative movement, which vetoes instead.
-     */
-    const val CROSS_DEVICE_DRIFT_MIN_DROP_SATS = 5_000L
-
-    /** Consecutive stale-input send failures that prove persistent divergence. */
-    const val STALE_INPUT_RESCAN_STREAK = 2
-
-    /** Minimum gap between automatic mailbox rescans (monotonic ms). */
-    const val FORCED_RESCAN_COOLDOWN_MS = 3_600_000L
+    const val PENDING_MARKER_NAME = "ibis-mailbox-pending"
 
     /**
      * Bark 0.7.1 default gap limit (250) and Ibis' own key-restore ceiling (1024).
@@ -97,34 +93,22 @@ object ArkMailboxRecoveryPolicy {
         val foreign = mergeBucket(original.foreign, retry.foreign)
         val failed = mergeBucket(original.failed, retry.failed)
         val exited = mergeBucket(original.exited, retry.exited)
+        val notFound = mergeBucket(original.notFound, retry.notFound)
+        val abandoned = mergeBucket(original.abandoned, retry.abandoned)
         return RecoveryReport(
             recovered = recovered,
             skipped = skipped,
             foreign = foreign,
             failed = failed,
             exited = exited,
-            isComplete = failed.vtxoIds.isEmpty() && foreign.vtxoIds.isEmpty(),
+            notFound = notFound,
+            abandoned = abandoned,
+            // Matches bark's 0.9 definition: no undecided leftovers of any kind.
+            isComplete = failed.vtxoIds.isEmpty() &&
+                foreign.vtxoIds.isEmpty() &&
+                abandoned.vtxoIds.isEmpty(),
         )
     }
-
-    /**
-     * A non-destructive sidecar scan is safe to run whenever a reusable session
-     * DB has no completed-scan marker and cached funds say something may be
-     * hidden. Without cached funds the normal open already wipes and rescans an
-     * unmarked skeleton, so an extra automatic scan would only add latency.
-     */
-    fun shouldSidecarRescanUnmarkedDb(
-        hasReusableDb: Boolean,
-        hasMarker: Boolean,
-        cachedHasFunds: Boolean,
-        hasBlockingActivity: Boolean,
-        alreadyAttempted: Boolean,
-    ): Boolean =
-        hasReusableDb &&
-            !hasMarker &&
-            cachedHasFunds &&
-            !hasBlockingActivity &&
-            !alreadyAttempted
 
     /**
      * The sidecar may write the scanned marker only when the fresh mailbox scan
@@ -166,24 +150,36 @@ object ArkMailboxRecoveryPolicy {
         )
     }
 
+    /**
+     * An existing initialized Bark DB always skips open-time seed recovery unless the
+     * user explicitly forced a rebuild/rescan. Bark 0.9+ checkpoints an unfinished
+     * recovery inside `db.sqlite` and resumes it on regular `sync()`, so an existing
+     * DB never needs to be rescanned or wiped on open.
+     *
+     * A fresh DB (`hasReusableDb = false`) runs seed recovery unless [skipInitialScan]
+     * is set (freshly generated wallet with no prior seed history).
+     */
     fun canSkipMailboxRecovery(
         hasReusableDb: Boolean,
-        hasScannedMarker: Boolean,
-        cachedHasFunds: Boolean,
-        forceMailbox: Boolean,
-    ): Boolean =
-        hasReusableDb &&
-            !forceMailbox &&
-            (hasScannedMarker || cachedHasFunds)
+        hasScannedMarker: Boolean = false,
+        cachedHasFunds: Boolean = false,
+        forceMailbox: Boolean = false,
+        initialScanPending: Boolean = false,
+        skipInitialScan: Boolean = false,
+    ): Boolean {
+        if (forceMailbox) return false
+        return hasReusableDb || skipInitialScan
+    }
 
+    /** Ordinary opens never wipe an existing Bark DB; only explicit forced rebuilds may wipe. */
     fun shouldWipeForMailboxRescan(
         hasReusableDb: Boolean,
-        hasScannedMarker: Boolean,
-        cachedHasFunds: Boolean,
-    ): Boolean =
-        hasReusableDb && !hasScannedMarker && !cachedHasFunds
+        hasScannedMarker: Boolean = false,
+        cachedHasFunds: Boolean = false,
+        initialScanPending: Boolean = false,
+    ): Boolean = false
 
-    /** Wallet Management / recovered-but-not-applied: always recreate the session DB. */
+    /** Wallet Management / recovered-but-not-applied - always recreate the session DB. */
     fun shouldWipeForForcedMailboxRescan(hasReusableDb: Boolean): Boolean = hasReusableDb
 
     /**
@@ -218,7 +214,7 @@ object ArkMailboxRecoveryPolicy {
         hasReusableDb && (importedSpendableSats > 0L || importedHistoryHasFunds)
 
     /**
-     * Plaintext legacy zips always rescan even when fingerprint-bound: the
+     * Plaintext legacy zips always rescan even when fingerprint-bound - the
      * manifest fingerprint is a hint, not authentication. Only encrypted (GCM
      * auth passed) + bound imports may skip the scan. Unbound imports always
      * rescan.
@@ -256,7 +252,7 @@ object ArkMailboxRecoveryPolicy {
             )
 
     /**
-     * A failed scan ([scanFailed]) is never success — Bark 0.7.0 reports it via
+     * A failed scan ([scanFailed]) is never success - Bark 0.7.0 reports it via
      * `Wallet.recoveryStatus()` separately from a scan that never ran, so funds
      * may be missing until a retry succeeds.
      */
@@ -298,66 +294,10 @@ object ArkMailboxRecoveryPolicy {
     ): Boolean {
         if (!reportPresent) return false
         // An incomplete/failed scan must never mark the DB scanned, even when
-        // it recovered nothing — otherwise future opens skip the rescan.
+        // it recovered nothing - otherwise future opens skip the rescan.
         if (!isComplete) return false
         if (recoveredCount <= 0) return true
         return liveSpendableSats > 0L || liveVtxoCount > 0
     }
 
-    /**
-     * True when previously-known spendable VTXOs vanished without any local
-     * trace after a successful sync — the signature of another device spending
-     * (e.g. refreshing) this seed's funds. The local DB can neither mark the
-     * old outputs spent-with-replacement nor discover the new outputs, so the
-     * caller should rescan the seed mailbox (forceMailbox reopen).
-     *
-     * Vetoes: in-flight activity (pending exits/claims/boards/refreshes/sends),
-     * a new outgoing movement since the cache snapshot — a same-device drain
-     * always leaves one — and drops within fee noise.
-     */
-    fun shouldRescanForCrossDeviceDrift(
-        cachedSpendableIds: Collection<String>,
-        cachedSpendableSats: Long,
-        liveSpendableIds: Collection<String>,
-        liveSpendableSats: Long,
-        activeExitIds: Collection<String>,
-        claimableIds: Collection<String>,
-        locallyConsumedIds: Collection<String> = emptyList(),
-        hasNewOutgoingMovements: Boolean = false,
-        hasInflightActivity: Boolean = false,
-        minDropSats: Long = CROSS_DEVICE_DRIFT_MIN_DROP_SATS,
-    ): Boolean {
-        if (hasInflightActivity) return false
-        val cached =
-            cachedSpendableIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        if (cached.isEmpty()) return false
-        val accounted =
-            liveSpendableIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet() +
-                activeExitIds.map { it.trim() }.filter { it.isNotEmpty() } +
-                claimableIds.map { it.trim() }.filter { it.isNotEmpty() } +
-                locallyConsumedIds.map { it.trim() }.filter { it.isNotEmpty() }
-        if ((cached - accounted).isEmpty()) return false
-        if (cachedSpendableSats - liveSpendableSats <= minDropSats) return false
-        if (hasNewOutgoingMovements) return false
-        return true
-    }
-
-    /**
-     * True when a mailbox rescan may run automatically: proof of persistent
-     * divergence (repeated stale-input send failures the server keeps
-     * rejecting), no cooldown active, and nothing in flight that a session
-     * wipe could strand (pending exits/claims/boards/refreshes/sends).
-     */
-    fun shouldAutoRescanStaleSession(
-        staleStreak: Int,
-        cooldownElapsedMs: Long,
-        hasBlockingActivity: Boolean,
-        streakThreshold: Int = STALE_INPUT_RESCAN_STREAK,
-        cooldownMs: Long = FORCED_RESCAN_COOLDOWN_MS,
-    ): Boolean {
-        if (hasBlockingActivity) return false
-        if (staleStreak < streakThreshold) return false
-        if (cooldownElapsedMs < cooldownMs) return false
-        return true
-    }
 }

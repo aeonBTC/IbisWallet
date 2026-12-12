@@ -10,7 +10,7 @@ import java.util.Locale
 /**
  * HCE service that emulates an NFC Forum Type 4 Tag containing an NDEF message.
  * When another phone or NFC reader taps this device, it receives the NDEF payload
- * (a bitcoin: URI) as if it scanned a physical NFC tag.
+ * (a bitcoin - URI) as if it scanned a physical NFC tag.
  *
  * Implements the NFC Forum Type 4 Tag Operation specification:
  * 1. SELECT NDEF Tag Application (AID D2760000850101)
@@ -22,7 +22,7 @@ import java.util.Locale
 class NdefHostApduService : HostApduService() {
 
     companion object {
-        // Current NDEF payload — set by ReceiveScreen via the static setter
+        // Current NDEF payload - set by ReceiveScreen via the static setter
         @Volatile
         private var currentNdefMessage: ByteArray? = null
 
@@ -34,9 +34,9 @@ class NdefHostApduService : HostApduService() {
 
         // PSBT share payload for phone-to-phone handoff, armed explicitly from
         // a PSBT export screen. Takes precedence over the receive-URI payload
-        // while armed. Never armed implicitly: HCE is promiscuous (any nearby
-        // reader gets the payload), so a PSBT — which exposes the wallet's
-        // inputs and outputs — is only presented while the user holds the
+        // while armed. Never armed implicitly - HCE is promiscuous (any nearby
+        // reader gets the payload), so a PSBT - which exposes the wallet's
+        // inputs and outputs - is only presented while the user holds the
         // share screen, and disarmed on screen dispose, cancel, timeout, or
         // app lock.
         @Volatile

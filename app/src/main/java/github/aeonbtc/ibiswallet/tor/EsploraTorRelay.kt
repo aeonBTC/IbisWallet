@@ -19,7 +19,7 @@ import kotlin.concurrent.thread
  *
  * Bark's native HTTP client does not reliably pick up Android process env proxy
  * vars (ALL_PROXY) for UniFFI reqwest stacks, so onion Esplora fails with
- * local DNS errors. Same pattern as [BoltzTorRelay]: Bark talks clear HTTP to
+ * local DNS errors. Same pattern as the other Tor loopback relays - Bark talks clear HTTP to
  * 127.0.0.1; this process opens SOCKS5 to the onion host via [TorManager].
  *
  * Present base URL to Bark as `http://127.0.0.1:<port>/api` (matches public
@@ -37,6 +37,8 @@ class EsploraTorRelay(
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var boundPort: Int = -1
+
+    private val activeSockets: MutableSet<Socket> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     fun isRunning(): Boolean = running.get()
 
@@ -75,6 +77,8 @@ class EsploraTorRelay(
             serverSocket = null
             acceptThread = null
             boundPort = -1
+            activeSockets.toList().forEach(::closeQuietly)
+            activeSockets.clear()
         }
 
     private fun acceptLoop(server: ServerSocket) {
@@ -85,7 +89,7 @@ class EsploraTorRelay(
                 } catch (_: SocketException) {
                     break
                 } catch (error: IOException) {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "Accept failed: ${error.message}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Accept failed - ${error.message}")
                     continue
                 }
             thread(name = "EsploraTorRelay-conn", isDaemon = true) {
@@ -96,8 +100,10 @@ class EsploraTorRelay(
 
     private fun handleConnection(client: Socket) {
         var upstream: Socket? = null
+        activeSockets.add(client)
         try {
             upstream = openUpstream()
+            activeSockets.add(upstream)
             client.soTimeout = READ_TIMEOUT_MS
             upstream.soTimeout = READ_TIMEOUT_MS
 
@@ -116,15 +122,17 @@ class EsploraTorRelay(
                 output = upstreamSocket.getOutputStream(),
                 targetHostHeader = onionHost,
             )
-            // Short-lived REST: finish after backside pipe or timeout.
+            // Short-lived REST - finish after backside pipe or timeout.
             upstreamToClient.join(JOIN_TIMEOUT_MS)
         } catch (error: Exception) {
             if (BuildConfig.DEBUG) {
-                Log.w(TAG, "Connection failed: ${error.message}")
+                Log.w(TAG, "Connection failed - ${error.message}")
             }
         } finally {
             closeQuietly(client)
             upstream?.let(::closeQuietly)
+            activeSockets.remove(client)
+            upstream?.let(activeSockets::remove)
         }
     }
 
@@ -158,13 +166,8 @@ class EsploraTorRelay(
                 copyExactly(input, output, contentLength.toLong())
             }
             output.flush()
-            // HTTP/1.0 or Connection: close → single request.
-            if (headerText.contains("Connection: close", ignoreCase = true) ||
-                headerText.startsWith("GET ", ignoreCase = false) &&
-                !headerText.contains("HTTP/1.1")
-            ) {
-                // Keep reading pipelined HTTP/1.1 until EOF in outer loop.
-            }
+            // HTTP/1.0 or Connection: close ends when the client closes its
+            // socket, which readHeaders() reports as EOF.
         }
     }
 
@@ -200,8 +203,7 @@ class EsploraTorRelay(
 
     private fun readHeaders(input: InputStream): ByteArray? {
         val buffer = java.io.ByteArrayOutputStream()
-        var prev = 0
-        var state = 0 // 0: normal, 1: \r, 2: \r\n, 3: \r\n\r
+        var state = 0 // 0 - normal, 1 - \r, 2 - \r\n, 3 - \r\n\r
         while (true) {
             val b = input.read()
             if (b < 0) {
@@ -220,7 +222,6 @@ class EsploraTorRelay(
             if (buffer.size() > MAX_HEADER_BYTES) {
                 error("HTTP headers too large")
             }
-            prev = b
         }
     }
 
@@ -251,10 +252,6 @@ class EsploraTorRelay(
             output.write(buf, 0, n)
             remaining -= n
         }
-    }
-
-    private fun closeQuietly(socket: Socket) {
-        runCatching { socket.close() }
     }
 
     companion object {

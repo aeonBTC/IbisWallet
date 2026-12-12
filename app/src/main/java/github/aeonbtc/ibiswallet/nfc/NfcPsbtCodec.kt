@@ -37,7 +37,7 @@ object NfcPsbtCodec {
         psbtBytes.isNotEmpty() && psbtBytes.size <= MAX_PSBT_BYTES
 
     /**
-     * Build an NDEF message: [text label, sha256, psbt].
+     * Build an NDEF message - [text label, sha256, psbt].
      * @throws IllegalArgumentException when the payload is empty or oversized.
      */
     fun buildPsbtMessage(psbtBytes: ByteArray): ByteArray {
@@ -70,7 +70,7 @@ object NfcPsbtCodec {
      * from a base64 PSBT string. Same Coldcard-compatible framing as
      * [buildPsbtMessage], so the importing phone parses it with [parseMessage]
      * unchanged. Returns null when the input is blank, not valid base64, or
-     * oversized for NFC — callers must refuse to arm HCE sharing then.
+     * oversized for NFC - callers must refuse to arm HCE sharing then.
      */
     fun buildShareMessage(psbtBase64: String): ByteArray? {
         val trimmed = psbtBase64.trim()
@@ -93,7 +93,16 @@ object NfcPsbtCodec {
         data class Psbt(
             val bytes: ByteArray,
             val checksumVerified: Boolean,
-        ) : ParseResult
+        ) : ParseResult {
+            override fun equals(other: Any?): Boolean {
+                if (this === other) return true
+                if (other !is Psbt) return false
+                return bytes.contentEquals(other.bytes) &&
+                    checksumVerified == other.checksumVerified
+            }
+
+            override fun hashCode(): Int = 31 * bytes.contentHashCode() + checksumVerified.hashCode()
+        }
 
         data class Txn(
             val rawHex: String,
@@ -221,7 +230,22 @@ object NfcPsbtCodec {
         val tnf: Int,
         val type: ByteArray,
         val payload: ByteArray,
-    )
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is NdefRecordSpec) return false
+            return tnf == other.tnf &&
+                type.contentEquals(other.type) &&
+                payload.contentEquals(other.payload)
+        }
+
+        override fun hashCode(): Int {
+            var result = tnf
+            result = 31 * result + type.contentHashCode()
+            result = 31 * result + payload.contentHashCode()
+            return result
+        }
+    }
 
     private fun textPayload(text: String): ByteArray {
         val lang = "en".toByteArray(Charsets.US_ASCII)

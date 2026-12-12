@@ -16,6 +16,8 @@ data class ConnectivityKeepAliveSnapshot(
     val sparkConnected: Boolean = false,
     val arkConnected: Boolean = false,
     val arkUsesTor: Boolean = false,
+    val payjoinActive: Boolean = false,
+    val payjoinUsesTor: Boolean = false,
 ) {
     val hasAnyElectrumConnection: Boolean
         get() = bitcoinConnected || liquidConnected
@@ -24,7 +26,7 @@ data class ConnectivityKeepAliveSnapshot(
         get() = lightningConnected || sparkConnected || arkConnected
 
     val hasExternalTorRequirement: Boolean
-        get() = bitcoinExternalTorRequired || liquidExternalTorRequired
+        get() = bitcoinExternalTorRequired || liquidExternalTorRequired || (payjoinActive && payjoinUsesTor)
 
     val hasAnyTorRequirement: Boolean
         get() =
@@ -41,6 +43,7 @@ data class ConnectivityKeepAliveSnapshot(
                 (
                     hasAnyElectrumConnection ||
                         hasAnyLayer2Connection ||
+                        payjoinActive ||
                         hasExternalTorRequirement
                 )
 }
@@ -61,6 +64,8 @@ object ConnectivityKeepAlivePolicy {
     private var sparkConnected = false
     private var arkConnected = false
     private var arkUsesTor = false
+    private var payjoinActive = false
+    private var payjoinUsesTor = false
 
     fun updateForegroundConnectivityEnabled(
         context: Context,
@@ -144,6 +149,18 @@ object ConnectivityKeepAlivePolicy {
         }
     }
 
+    fun updatePayjoinState(
+        context: Context,
+        active: Boolean,
+        usesTor: Boolean,
+    ) {
+        synchronized(lock) {
+            payjoinActive = active
+            payjoinUsesTor = usesTor
+            syncForegroundServiceLocked(context)
+        }
+    }
+
     fun currentSnapshot(): ConnectivityKeepAliveSnapshot =
         synchronized(lock) {
             snapshotLocked()
@@ -170,7 +187,8 @@ object ConnectivityKeepAlivePolicy {
             (liquidConnected && liquidElectrumUsesTor) ||
                 liquidExternalTorRequired ||
                 (lightningConnected && lightningUsesTor) ||
-                (arkConnected && arkUsesTor)
+                (arkConnected && arkUsesTor) ||
+                (payjoinActive && payjoinUsesTor)
         }
 
     fun hasTorRequirementOutsideLiquid(): Boolean =
@@ -178,7 +196,8 @@ object ConnectivityKeepAlivePolicy {
             (bitcoinConnected && bitcoinElectrumUsesTor) ||
                 bitcoinExternalTorRequired ||
                 (lightningConnected && lightningUsesTor) ||
-                (arkConnected && arkUsesTor)
+                (arkConnected && arkUsesTor) ||
+                (payjoinActive && payjoinUsesTor)
         }
 
     private fun syncForegroundServiceLocked(context: Context) {
@@ -205,5 +224,7 @@ object ConnectivityKeepAlivePolicy {
             sparkConnected = sparkConnected,
             arkConnected = arkConnected,
             arkUsesTor = arkUsesTor,
+            payjoinActive = payjoinActive,
+            payjoinUsesTor = payjoinUsesTor,
         )
 }

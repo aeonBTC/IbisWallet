@@ -24,7 +24,7 @@ import javax.net.ssl.X509TrustManager
  * Accepts:
  * - PEM certificate / private-key blocks
  * - Zeus-style base64 of:
- *   `client_key: -----BEGIN...----- client_cert: ... ca_cert: ...`
+ *   `client_key - -----BEGIN...----- client_cert - ... ca_cert - ...`
  * - Whitespace-stripped blobs that decode to PEM or the Zeus text format
  *
   * clnrest docs use self-signed server certs and `Rune` for API auth; mTLS is optional
@@ -46,7 +46,7 @@ object TlsCertMaterial {
     /**
      * Apply trust (pin to the provided certs) + optional client identity for mTLS.
      *
-     * Always pins when certificates parse successfully — the provided material acts as
+     * Always pins when certificates parse successfully - the provided material acts as
      * the trust anchor (TOFU-style). Non-blank material that yields zero certs is a
      * hard error; callers must not fall open to trust-all.
      */
@@ -88,7 +88,7 @@ object TlsCertMaterial {
 
     fun shouldSkipHostnameVerification(hostname: String): Boolean {
         val host = hostname.trim().trim('[', ']')
-        // Only .onion skips: the onion address itself is the authentication.
+        // Only .onion skips - the onion address itself is the authentication.
         // localhost / IP literals keep HTTPS hostname verification so a pasted
         // CA cert cannot be replayed for a different host (pin-only would allow
         // any cert from that CA).
@@ -121,13 +121,13 @@ object TlsCertMaterial {
                 return normalizeNewlines(decoded)
             }
         }
-        // Raw PEM with accidental base64-only body missing headers: try decode全部 once more
+        // Raw PEM with accidental base64-only body missing headers - try decode全部 once more
         decodesToText(trimmed)?.let { decoded ->
             if (looksLikePem(decoded) || looksLikeZeusLabeledPem(decoded)) {
                 return normalizeNewlines(decoded)
             }
         }
-        // Not base64 / not PEM — still feed through PEM extractors (may fail empty)
+        // Not base64 / not PEM - still feed through PEM extractors (may fail empty)
         return normalizeNewlines(trimmed)
     }
 
@@ -230,7 +230,7 @@ object TlsCertMaterial {
             runCatching {
                 Base64.decode(pkcs8.replace("\\s".toRegex(), ""), Base64.DEFAULT)
             }.getOrNull() ?: return null
-        // PKCS#8 first; PKCS#1 RSA not supported without extra convert — try common algorithms
+        // PKCS#8 first; PKCS#1 RSA not supported without extra convert - try common algorithms
         return runCatching {
             KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(keyBytes))
         }.recoverCatching {
@@ -284,7 +284,7 @@ object TlsCertMaterial {
         return kmf.keyManagers
     }
 
-    // Only reachable via applyInsecureTrust: .onion hosts (address is the authentication) or an
+    // Only reachable via applyInsecureTrust - .onion hosts (address is the authentication) or an
     // explicit per-host insecure-transport acknowledgment.
     @SuppressLint("CustomX509TrustManager", "TrustAllX509TrustManager")
     private fun trustAllManager(): X509TrustManager =
@@ -302,5 +302,4 @@ object TlsCertMaterial {
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
 
-    private val IPV4_LITERAL = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 }

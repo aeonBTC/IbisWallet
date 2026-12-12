@@ -17,6 +17,10 @@ enum class AppLocale(
     GERMAN("de", "de"),
     JAPANESE("ja", "ja"),
     SIMPLIFIED_CHINESE("zh-CN", "zh-CN"),
+
+    // Indonesian. "in" is the legacy ISO 639 code Android still uses for the
+    // values-in resource folder, so both the stored value and the tag use it.
+    INDONESIAN("in", "in"),
     ;
 
     companion object {

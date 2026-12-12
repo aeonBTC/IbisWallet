@@ -6,7 +6,7 @@ package github.aeonbtc.ibiswallet.data.repository
  * A definitive error means Bark/the ASP rejected the supplied inputs before a
  * round existed (spent, invalid, expired, not refreshable). Keeping the local
  * participation in that case blocks every later refresh and even an
- * entire-wallet exit. Transport/unknown errors are ambiguous: the ASP may have
+ * entire-wallet exit. Transport/unknown errors are ambiguous - the ASP may have
  * accepted the participation, so the reservation must stay until round state or
  * the stale-participation recovery proves otherwise.
  */

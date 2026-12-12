@@ -12,7 +12,7 @@ import github.aeonbtc.ibiswallet.data.model.SparkExitTxStatus
  * Pure decision logic for Spark unilateral exits.
  *
  * The exit SDK calls need funding UTXOs whose signatures live in the witness
- * (native SegWit only). Key material never leaves the L1 wallet: funding
+ * (native SegWit only). Key material never leaves the L1 wallet - funding
  * inputs are always described as [CpfpFundingKind.Custom] with an upper-bound
  * weight, and signing happens through the BDK wallet PSBT path.
  */
@@ -21,11 +21,11 @@ object SparkUnilateralExitPolicy {
 
     /**
      * Floor (sat/vB). The Spark SDK prices exits at integer sat/vB only, so
-     * anything below 1 cannot be expressed — the floor reflects what the SDK
+     * anything below 1 cannot be expressed - the floor reflects what the SDK
      * supports, not network relay rules.
      *
-     * There is intentionally no ceiling: the SDK accepts any rate, and an
-     * emergency exit must be buildable at spike market rates — the quote
+     * There is intentionally no ceiling - the SDK accepts any rate, and an
+     * emergency exit must be buildable at spike market rates - the quote
      * review (recoverable vs. total fee in sats) is the real guardrail
      * against overpayment, not a rate cap.
      */
@@ -56,11 +56,11 @@ object SparkUnilateralExitPolicy {
         val hex = scriptPubkeyHex.trim().lowercase()
         if (hex.length % 2 != 0 || hex.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
         return when {
-            // OP_0 <20 bytes> — P2WPKH (22 bytes)
+            // OP_0 <20 bytes>: P2WPKH (22 bytes)
             hex.length == 44 && hex.startsWith("0014") -> FundingScriptClass.P2WPKH
-            // OP_0 <32 bytes> — P2WSH (custom signer path; weight is caller-provided)
+            // OP_0 <32 bytes>: P2WSH (custom signer path; weight is caller-provided)
             hex.length == 68 && hex.startsWith("0020") -> FundingScriptClass.P2WSH
-            // OP_1 <32 bytes> — P2TR keypath
+            // OP_1 <32 bytes>: P2TR keypath
             hex.length == 68 && hex.startsWith("5120") -> FundingScriptClass.P2TR
             else -> null
         }
@@ -82,11 +82,11 @@ object SparkUnilateralExitPolicy {
      */    const val EXIT_STATE_HEX_MAX_CHARS = 16 * 1024 * 1024
 
     /**
-     * Normalizes pasted/picked exit-state hex for import: strips surrounding
+     * Normalizes pasted/picked exit-state hex for import - strips surrounding
      * and embedded whitespace, then requires non-empty, even-length,
      * hex-only content within [EXIT_STATE_HEX_MAX_CHARS]. Returns the
      * canonical lowercase hex. Throws [IllegalArgumentException] naming the
-     * problem — fail before the SDK parses anything.
+     * problem - fail before the SDK parses anything.
      */
     fun normalizeExitStateHex(raw: String): String {
         val hex = raw.filterNot { it.isWhitespace() }.lowercase()
@@ -113,7 +113,7 @@ object SparkUnilateralExitPolicy {
     }
 
     /**
-     * Sanity filter for a fetched instant-claim quote: values must be
+     * Sanity filter for a fetched instant-claim quote - values must be
      * positive and internally consistent (credit + fee ≈ amount). Corrupt or
      * overflowing SDK numerics (coerced by [toLongSafe]-style parsing) must
      * hide the offer, never paint wrapped amounts.
@@ -130,11 +130,11 @@ object SparkUnilateralExitPolicy {
             creditSats + feeSats <= amountSats + amountSats / 100L
 
     /**
-     * Checksum-aware destination plausibility gate (network-agnostic: mainnet,
+     * Checksum-aware destination plausibility gate (network-agnostic - mainnet,
      * testnet, signet, regtest). Rejects empty input, silent-payment codes,
      * and anything that fails base58check/bech32 checksum verification.
      *
-     * This is the first layer only — callers must additionally verify the
+     * This is the first layer only - callers must additionally verify the
      * address against the L1 wallet network (BDK parse) before quoting, so a
      * testnet address can never fund a mainnet sweep.
      */
@@ -256,22 +256,22 @@ object SparkUnilateralExitPolicy {
         val liveByOutpoint = liveUtxos.associateBy { it.outpoint.lowercase() }
         for (input in funding) {
             if (input.txid.isBlank() || input.scriptPubkeyHex.isBlank() || input.valueSats <= 0L) {
-                return "Exit funding entry is malformed — re-pick funding"
+                return "Exit funding entry is malformed - re-pick funding"
             }
             if (classifyFundingScript(input.scriptPubkeyHex) == null) {
-                return "Funding ${input.txid}:${input.vout} is not native SegWit — re-pick funding"
+                return "Funding ${input.txid}:${input.vout} is not native SegWit - re-pick funding"
             }
             val outpoint = "${input.txid}:${input.vout}".lowercase()
             val live = liveByOutpoint[outpoint]
-                ?: return "Funding ${input.txid}:${input.vout} is no longer unspent — re-pick funding"
-            if (!live.isConfirmed) return "Funding ${input.txid}:${input.vout} is unconfirmed — re-pick funding"
-            if (live.isFrozen) return "Funding ${input.txid}:${input.vout} is frozen — re-pick funding"
+                ?: return "Funding ${input.txid}:${input.vout} is no longer unspent - re-pick funding"
+            if (!live.isConfirmed) return "Funding ${input.txid}:${input.vout} is unconfirmed - re-pick funding"
+            if (live.isFrozen) return "Funding ${input.txid}:${input.vout} is frozen - re-pick funding"
         }
         return null
     }
 
     sealed interface BroadcastReadiness {
-        /** SDK reports the step ready: broadcast it (with its CPFP package). */
+        /** SDK reports the step ready - broadcast it (with its CPFP package). */
         data object Ready : BroadcastReadiness
 
         data object AlreadyConfirmed : BroadcastReadiness
@@ -289,14 +289,14 @@ object SparkUnilateralExitPolicy {
         ) : BroadcastReadiness
 
         /**
-         * Chain service could not determine status. Do not broadcast blindly —
+         * Chain service could not determine status. Do not broadcast blindly -
          * refresh the exit once the chain service recovers.
          */
         data object Unknown : BroadcastReadiness
     }
 
     /**
-     * Broadcast gate, driven by the SDK-resolved status (`check_unilateral_exit`
+     * Broadcast gate, driven by the SDK-resolved status (`check_recover_funds`
      * accounts for `depends_on` and `csv_timelock_blocks` against the chain
      * tip, so the app never guesses ordering itself).
      */
@@ -311,8 +311,8 @@ object SparkUnilateralExitPolicy {
         }
 
     /**
-     * Chain-truth completion: an exit is complete only when every transaction
-     * reports chain-confirmed. There are no manual broadcast flags anymore —
+     * Chain-truth completion - an exit is complete only when every transaction
+     * reports chain-confirmed. There are no manual broadcast flags anymore -
      * resending a step is harmless, so completion never depends on UI clicks.
      */
     fun isExitComplete(txs: List<SparkExitTx>): Boolean =
@@ -320,7 +320,7 @@ object SparkUnilateralExitPolicy {
 
     /**
      * Summarizes the chain state read while preparing, for the quote card.
-     * Null when the chain has done nothing yet — callers omit the progress
+     * Null when the chain has done nothing yet - callers omit the progress
      * line instead of showing zeros. Unknown (unreadable) steps set the flag
      * but never inflate the on-chain count.
      */
@@ -340,7 +340,20 @@ object SparkUnilateralExitPolicy {
     }
 
     /**
-     * Quote→build binding: the build must consume the exact quote the user
+     * What reaches the destination before unspent funding change is added back:
+     * the recovered value less every fee taken from it (cooperative, refund,
+     * sweep). CPFP and fan-out fees come out of the funding UTXOs instead.
+     */
+    fun arrivalFloorSats(
+        recoverableValueSats: Long,
+        cooperativeFeeSats: Long,
+        refundFeeSats: Long,
+        sweepFeeSats: Long,
+    ): Long =
+        (recoverableValueSats - cooperativeFeeSats - refundFeeSats - sweepFeeSats).coerceAtLeast(0L)
+
+    /**
+     * Quote→build binding - the build must consume the exact quote the user
      * reviewed. A concurrent re-quote swapping the prepared response mid-build
      * must fail loudly instead of signing a non-reviewed set.
      */
@@ -353,9 +366,9 @@ object SparkUnilateralExitPolicy {
             reviewed.feeRateSatPerVb == prepared.feeRateSatPerVb
 
     /**
-     * Quote-coverage check: quoted gross leaf values should sum to the settled
+     * Quote-coverage check - quoted gross leaf values should sum to the settled
      * balance. Quotes are priced post-sync, so a material gap means Auto left
-     * leaves out — usually dust worth less than its own exit cost (the SDK
+     * leaves out - usually dust worth less than its own exit cost (the SDK
      * keeps a leaf only when its value exceeds that cost). Fees never cause a
      * gap (leaf values are gross), so anything beyond dust + 1% relative
      * margin is a real signal. Returns true when coverage looks complete (or
@@ -385,7 +398,7 @@ object SparkUnilateralExitPolicy {
     }
 
     /**
-     * Applies the guide's two rules: non-empty selection and recoverable
+     * Applies the guide's two rules - non-empty selection and recoverable
      * strictly above total fee (fan-out included).
      */
     fun evaluateQuote(
@@ -432,7 +445,7 @@ object SparkUnilateralExitPolicy {
      * Whether the user's funding selection satisfies the quoted requirement.
      * Single-UTXO mode needs exactly one UTXO covering the fan-out fee;
      * per-branch mode needs at least one UTXO per branch covering the summed
-     * total. Mirrors the build gate: an empty selection never passes.
+     * total. Mirrors the build gate - an empty selection never passes.
      */
     fun isFundingSelectionReady(
         selectedCount: Int,
@@ -451,7 +464,7 @@ object SparkUnilateralExitPolicy {
     }
 
     /**
-     * Repository build gate: derives the funding mode from the reviewed quote
+     * Repository build gate - derives the funding mode from the reviewed quote
      * (same rule the quote card uses) and enforces the selection requirement,
      * so a build can never proceed underfunded even if the UI gate is bypassed.
      */
@@ -460,6 +473,8 @@ object SparkUnilateralExitPolicy {
         selectedCount: Int,
         selectedTotalSats: Long,
     ): Boolean {
+        // Cooperative-only recoveries have no CPFP child - nothing to fund.
+        if (!quote.fundingRequired) return true
         val usePerBranch = preferPerBranchFunding(quote.recoverableValueSats, quote.totalFeeSats)
         return isFundingSelectionReady(
             selectedCount = selectedCount,

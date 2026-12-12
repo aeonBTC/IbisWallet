@@ -9,19 +9,32 @@ package github.aeonbtc.ibiswallet.data.model
 
 object ArkDefaults {
     const val SERVER_ADDRESS = "https://ark.second.tech"
-    /** Default Esplora for Ark — same operator as the ASP. */
+    /** Default Esplora for Ark - same operator as the ASP. */
     const val ESPLORA_ADDRESS = "https://mempool.second.tech/api"
     const val ESPLORA_MEMPOOL_SPACE = "https://mempool.space/api"
     const val ESPLORA_MEMPOOL_ONION =
         "http://mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion/api"
     const val USER_AGENT = "ibis-wallet/5.0"
 
-    /** Clearnet fallbacks only — onion is opt-in (needs Tor). Preferred first. */
+    /** Ark explorer pages are keyed by VTXO outpoint on rbitcoin.space. */
+    const val EXPLORER_URL = "https://rbitcoin.space"
+    const val EXPLORER_ONION =
+        "http://7zsiqhi2bnfvwxwpvxu7zfjqra7boz6xahhjaq3nr4dehepfgt2sjtqd.onion"
+
+    /**
+     * rbitcoin.space (same operator as the default ASP) also serves the mempool-style
+     * Esplora API under `/api`. The Tor variant is the explorer's hidden service - the
+     * base host alone returns the explorer UI, so `/api` is part of the Esplora base.
+     */
+    const val ESPLORA_RBITCOIN = "$EXPLORER_URL/api"
+    const val ESPLORA_RBITCOIN_ONION = "$EXPLORER_ONION/api"
+
+    /** Clearnet fallbacks only - onion is opt-in (needs Tor). Preferred first. */
     val ESPLORA_FALLBACKS: List<String> =
         listOf(
             ESPLORA_ADDRESS,
             ESPLORA_MEMPOOL_SPACE,
-            "https://mempool.emzy.de/api",
+            ESPLORA_RBITCOIN,
         )
 }
 
@@ -30,7 +43,8 @@ enum class ArkEsploraPreset(
     val id: String,
     val label: String,
     val url: String,
-    val requiresTor: Boolean = false,
+    /** Tor mirror picked by the inline toggle - never listed as its own option. */
+    val isOnionVariant: Boolean = false,
 ) {
     SECOND_TECH(
         id = "second_tech",
@@ -46,12 +60,18 @@ enum class ArkEsploraPreset(
         id = "mempool_onion",
         label = "mempool.space (Onion)",
         url = ArkDefaults.ESPLORA_MEMPOOL_ONION,
-        requiresTor = true,
+        isOnionVariant = true,
     ),
-    MEMPOOL_EMZY(
-        id = "mempool_emzy",
-        label = "mempool.emzy.de",
-        url = "https://mempool.emzy.de/api",
+    RBITCOIN_SPACE(
+        id = "rbitcoin_space",
+        label = "rbitcoin.space",
+        url = ArkDefaults.ESPLORA_RBITCOIN,
+    ),
+    RBITCOIN_ONION(
+        id = "rbitcoin_onion",
+        label = "rbitcoin.space (Onion)",
+        url = ArkDefaults.ESPLORA_RBITCOIN_ONION,
+        isOnionVariant = true,
     ),
     ;
 
@@ -60,6 +80,22 @@ enum class ArkEsploraPreset(
             val normalized = url.trim().trimEnd('/').lowercase()
             return entries.firstOrNull { it.url.trimEnd('/').lowercase() == normalized }
         }
+
+        /** Tor mirror of a clearnet preset, or null when that endpoint has no onion. */
+        fun onionVariantOf(preset: ArkEsploraPreset?): ArkEsploraPreset? =
+            when (preset) {
+                MEMPOOL_SPACE -> MEMPOOL_ONION
+                RBITCOIN_SPACE -> RBITCOIN_ONION
+                else -> null
+            }
+
+        /** Clearnet preset behind an onion preset (identity for everything else). */
+        fun clearnetOf(preset: ArkEsploraPreset?): ArkEsploraPreset? =
+            when (preset) {
+                MEMPOOL_ONION -> MEMPOOL_SPACE
+                RBITCOIN_ONION -> RBITCOIN_SPACE
+                else -> preset
+            }
     }
 }
 
@@ -71,9 +107,9 @@ data class ArkServerConfig(
 data class ArkWalletState(
     val walletId: String? = null,
     val isInitialized: Boolean = false,
-    /** Balance sync spinner — mailbox, ASP hydrate, refresh. Not the connection pill. */
+    /** Balance sync spinner - mailbox, ASP hydrate, refresh. Not the connection pill. */
     val isSyncing: Boolean = false,
-    /** Connection pill — ASP / session liveness only. */
+    /** Connection pill - ASP / session liveness only. */
     val isConnected: Boolean = false,
     val isConnecting: Boolean = false,
     val fingerprint: String? = null,
@@ -87,7 +123,7 @@ data class ArkWalletState(
      * Sats in VTXOs that cannot be sent out-of-round until refreshed (expired or
      * at the server's exit-depth limit). bark 0.8.0+ excludes these from
      * [spendableSats], so they are tracked separately to keep them in
-     * [totalSats] — they are owned and still refreshable/exit-able.
+     * [totalSats] - they are owned and still refreshable/exit-able.
      */
     val needsRefreshSats: Long = 0,
     /** Sats locked in an outgoing arkoor payment that has not completed yet. */
@@ -107,7 +143,7 @@ data class ArkWalletState(
     val expiringSoonVtxos: List<ArkVtxo> = emptyList(),
     /**
      * Live VTXOs at or past expiry height that the server can sweep.
-     * Per Bark docs they remain spendable/exitable until swept or forfeited —
+     * Per Bark docs they remain spendable/exitable until swept or forfeited -
      * cooperative refresh may still succeed, unilateral exit is guaranteed.
      */
     val expiredVtxos: List<ArkVtxo> = emptyList(),
@@ -132,6 +168,27 @@ data class ArkWalletState(
     val pendingRefreshVtxoIds: List<String> = emptyList(),
     /** Scheduled height for [pendingRefreshVtxoIds] when using height-priced delegated refresh. */
     val pendingRefreshScheduledHeight: Int? = null,
+    /**
+     * True when a refresh participation is tracked but does not expose its input
+     * ids yet (restored scheduled round - Bark only locks them when it starts).
+     * Re-refresh is blocked and the stale-participation recovery stays reachable.
+     * Transient - never cached.
+     */
+    val pendingRefreshUntargetedRound: Boolean = false,
+    /**
+     * VTXO ids backed by a board whose funding tx has not yet reached the ASP's
+     * required confirmations. Bark keeps them [ArkVtxo.state] `Locked`, so they are
+     * never spendable/refreshable/exit-eligible - the UI labels them as boarding
+     * instead of the generic locked ("pending round") copy.
+     */
+    val pendingBoardVtxoIds: List<String> = emptyList(),
+    /**
+     * In-progress boards with their live Ark-Esplora confirmation depth. Empty
+     * when nothing is boarding. Transient - never cached (depth would go stale).
+     */
+    val pendingBoards: List<ArkPendingBoard> = emptyList(),
+    /** Ark Esplora actually used for the pending-board depth in this paint. */
+    val activeEsploraUrl: String? = null,
     val currentAddress: String? = null,
     val serverAddress: String? = null,
     val lastSyncTimestamp: Long = 0,
@@ -139,12 +196,14 @@ data class ArkWalletState(
     val backupConfigured: Boolean = false,
     /**
      * True after this session successfully hydrated balance/history from the ASP
-     * (refreshServer + sync / mailbox). Local Bark DB and SecureStorage cache are
+     * (reconnectServer + sync / mailbox). Local Bark DB and SecureStorage cache are
      * paint-only until this is true. External arkdb backups are disaster-only.
      */
     val aspHydrated: Boolean = false,
     /** ASP min board (deposit) amount from [uniffi.bark.ArkInfo.minBoardAmountSats]; null until known. */
     val minBoardAmountSats: Long? = null,
+    /** ASP max VTXO amount from [uniffi.bark.ArkInfo.maxVtxoAmountSats]; null when the server sets no cap. */
+    val maxVtxoAmountSats: Long? = null,
     /**
      * ASP required on-chain confirmations before a deposit can board
      * ([uniffi.bark.ArkInfo.requiredBoardConfirmations]); null until known.
@@ -157,18 +216,18 @@ data class ArkWalletState(
     val exitDeltaBlocks: Int? = null,
     /**
      * ASP round cadence in seconds ([uniffi.bark.ArkInfo.roundIntervalSecs]);
-     * null until known. Operator-configured — when the next round runs.
+     * null until known. Operator-configured - when the next round runs.
      */
     val roundIntervalSecs: Long? = null,
     /**
      * Exited VTXO ids the seed-mailbox scan reported but this session cannot find
      * live, progressing, or claimed. Restore the database backup to manage them.
-     * Transient: recomputed every refresh, never cached.
+     * Transient - recomputed every refresh, never cached.
      */
     val unrecoveredExitIds: List<String> = emptyList(),
     /**
      * True when SecureStorage holds a pre-broadcast/signed claim journal.
-     * Transient: recomputed from sealed storage on every refresh, never cached.
+     * Transient - recomputed from sealed storage on every refresh, never cached.
      * Drives the explicit "discard saved claim" recovery action.
      */
     val pendingClaimPresent: Boolean = false,
@@ -178,7 +237,7 @@ data class ArkWalletState(
 
     /**
      * Header balance. Spendable + pending-in-round should be disjoint; during a refresh round
-     * Bark can list the same VTXO in both — cap that pair by the live VTXO sum.
+     * Bark can list the same VTXO in both - cap that pair by the live VTXO sum.
      */
     val totalSats: Long
         get() {
@@ -188,7 +247,7 @@ data class ArkWalletState(
             val lockedAndSpendable = spendable + needsRefresh + inRound
             val vtxoSum = vtxos.sumOf { it.amountSats.coerceAtLeast(0L) }
             val offchainCore =
-                if (vtxoSum > 0L && lockedAndSpendable > vtxoSum) {
+                if (vtxoSum in 1L until lockedAndSpendable) {
                     vtxoSum
                 } else {
                     lockedAndSpendable
@@ -203,11 +262,11 @@ data class ArkWalletState(
                 onchainTotalSats
         }
 
-    /** Due for refresh now — Bark [getVtxosToRefresh] (~144 blocks before expiry on mainnet). */
+    /** Due for refresh now - Bark [getVtxosToRefresh] (~216 blocks before expiry on mainnet). */
     val needsRefresh: Boolean
         get() = vtxosToRefresh.isNotEmpty()
 
-    /** Recommended soon — not due yet, but nearing the refresh window. */
+    /** Recommended soon - not due yet, but nearing the refresh window. */
     val refreshSoon: Boolean
         get() =
             !needsRefresh &&
@@ -226,7 +285,7 @@ data class ArkWalletState(
     val hasClaimableExits: Boolean
         get() = claimableExitVtxos.isNotEmpty()
 
-    /** Expired-but-unswept VTXOs still held live — refresh may still work, exit is guaranteed. */
+    /** Expired-but-unswept VTXOs still held live - refresh may still work, exit is guaranteed. */
     val hasExpiredVtxos: Boolean
         get() = expiredVtxos.isNotEmpty()
 
@@ -236,7 +295,7 @@ data class ArkWalletState(
     val hasInboundDeposit: Boolean
         get() = onchainTotalSats > 0L || pendingBoardSats > 0L
 
-    /** Funds, VTXOs, movements, or exits — anything that warrants an Ark DB backup. */
+    /** Funds, VTXOs, movements, or exits - anything that warrants an Ark DB backup. */
     val hasVtxoActivity: Boolean
         get() =
             totalSats > 0L ||
@@ -245,10 +304,10 @@ data class ArkWalletState(
                 exitVtxos.isNotEmpty()
 
     companion object {
-        /** Near-expiry scan window (~1 day); aligns with Bark mainnet refresh threshold. */
-        const val EXPIRING_SOON_THRESHOLD_BLOCKS: Int = 144
+        /** Near-expiry scan window (~1.5 days); aligns with Bark 0.9.1 mainnet refresh threshold (216). */
+        const val EXPIRING_SOON_THRESHOLD_BLOCKS: Int = 216
 
-        /** “Recommended” banner: blocks until refresh becomes due. */
+        /** “Recommended” banner - blocks until refresh becomes due. */
         const val REFRESH_SOON_BLOCKS: Int = 72
     }
 }
@@ -280,6 +339,12 @@ data class ArkMovement(
     val onchainFeeSats: Long? = null,
     /** Bark-created board transaction, distinct from the external funding transaction. */
     val boardTxid: String? = null,
+    /**
+     * For a manual (two-tx) board: the on-chain deposit tx that funded the board.
+     * The deposit is painted as its own "Received" row and this board movement is
+     * titled "Boarded". Null for single-tx (Swap) boards.
+     */
+    val boardFundingTxid: String? = null,
     /** Confirmations of the external transaction paying the Bark deposit address. */
     val fundingConfirmations: Int? = null,
     /** Actual confirmations of [boardTxid], fetched from the active Ark Esplora. */
@@ -308,7 +373,7 @@ data class ArkExitClaimHistory(
 /**
  * Durable pre-broadcast claim attempt. Written before `signExitClaimInputs` returns
  * control to the network so a crash between sign and history-save never loses the
- * txid — it is derivable from [signedHex] and reconciled on the next load.
+ * txid - it is derivable from [signedHex] and reconciled on the next load.
  */
 data class ArkPendingClaim(
     val vtxoIds: List<String>,
@@ -362,6 +427,41 @@ data class ArkVtxo(
     val registered: Boolean = false,
 )
 
+/**
+ * In-progress board (on-chain BTC being swept into a VTXO). Bark keeps the VTXO
+ * `Locked` and only registers it once this transaction reaches the ASP's
+ * required confirmations. A manual board has two transactions - the deposit and
+ * this board tx - and only this one counts for the ASP threshold.
+ */
+data class ArkPendingBoard(
+    val txid: String,
+    val vtxoId: String,
+    val amountSats: Long,
+    /**
+     * Confirmed depth from the active Ark Esplora. Null when it could not be
+     * checked (provider unreachable) - never conflate that with 0.
+     */
+    val confirmations: Int?,
+    val requiredConfirmations: Int,
+) {
+    val hasRequiredConfirmations: Boolean
+        get() = confirmations != null && confirmations >= requiredConfirmations
+}
+
+/**
+ * Manual (two-tx) board pairing: the on-chain deposit that funded the board and
+ * the board tx that swept it into a VTXO. Swap boards are single-tx (the board tx
+ * is the funding tx) and are never recorded here.
+ */
+data class ArkBoardFunding(
+    val fundingTxid: String,
+    val fundingVout: Int,
+    val boardTxid: String,
+    val amountSats: Long,
+    val depositAddress: String? = null,
+    val createdAt: String,
+)
+
 data class ArkExitVtxo(
     val vtxoId: String,
     val amountSats: Long,
@@ -399,6 +499,137 @@ data class ArkEmergencyExitFeeQuote(
     val isQuoting: Boolean,
     val quotedAtMs: Long = System.currentTimeMillis(),
 )
+
+/**
+ * One VTXO whose unilateral exit still has transactions awaiting confirmation,
+ * from Bark `Wallet.remainingExitTransactions` (bark-ffi 0.27+/bark 0.8.1+).
+ * [txids] is in broadcast order (parents first) and is empty once the whole
+ * chain has confirmed.
+ */
+data class ArkRemainingExit(
+    val vtxoId: String,
+    val txids: List<String>,
+)
+
+/** A consensus-encoded exit transaction. [txHex] is signed data - never log it. */
+data class ArkExitTransaction(
+    val txid: String,
+    val txHex: String,
+)
+
+/**
+ * Read-only snapshot of the exit transactions Bark still needs confirmed,
+ * so the user can see what is outstanding and broadcast it elsewhere if
+ * needed. Process-lifetime UI state only - nothing here is persisted, and
+ * nothing in it is ever signed again.
+ */
+data class ArkRemainingExitTransactions(
+    val vtxoIds: List<String>,
+    val exits: List<ArkRemainingExit>,
+    val transactions: List<ArkExitTransaction>,
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val loadedAtMs: Long = System.currentTimeMillis(),
+) {
+    /** Broadcast-order txids for [vtxoId]; empty when its chain is confirmed. */
+    fun txidsFor(vtxoId: String): List<String> =
+        exits.firstOrNull { it.vtxoId == vtxoId }?.txids.orEmpty()
+
+    /** Hex of [txid], null when Bark did not include it in this snapshot. */
+    fun txHexFor(txid: String): String? =
+        transactions.firstOrNull { it.txid == txid }?.txHex
+
+    /** Every unconfirmed transaction across the requested VTXOs, parents first. */
+    val pendingTxids: List<String> get() = exits.flatMap { it.txids }
+}
+
+/** How much of a presigned exit chain Bark could fund and sign. */
+enum class ArkPresignedExitStatus {
+    /** Every package is signed - broadcast completes once [ArkPresignedExit.exitedInWave] confirms. */
+    FULLY_SIGNED,
+
+    /** Confirmed on-chain funds ran out mid-chain; [ArkPresignedExit.lastWave] holds the last signed package. */
+    PARTIALLY_SIGNED,
+
+    /** No package could be funded. */
+    UNSIGNED,
+}
+
+/**
+ * One VTXO's presigned exit chain from Bark `Wallet.presignEmergencyExit`
+ * (bark-ffi 0.27+/bark 0.8.1+). [unsignedTxs] is the unfunded tail in broadcast
+ * order - it still needs funding before it can be broadcast.
+ */
+data class ArkPresignedExit(
+    val vtxoId: String,
+    val status: ArkPresignedExitStatus,
+    val exitedInWave: Int? = null,
+    val lastWave: Int? = null,
+    val totalFeeSats: Long? = null,
+    val feeRateSatPerVb: Long? = null,
+    val unsignedTxs: List<ArkExitTransaction> = emptyList(),
+)
+
+/**
+ * One `(exit, child)` package. The exit tx is zero-fee, so it can never relay
+ * alone: both txs go out together (`submitpackage`), and [packageFeeSats] pays
+ * for the pair.
+ */
+data class ArkPresignedExitPackage(
+    val vtxoId: String,
+    val exit: ArkExitTransaction,
+    val childTxid: String,
+    val childTxHex: String,
+    val packageFeeSats: Long,
+)
+
+/**
+ * One broadcast step. Every package of a wave goes out together and must
+ * confirm before the next wave; [inMempool] txs confirm with this wave.
+ */
+data class ArkPresignedWave(
+    val index: Int,
+    val packages: List<ArkPresignedExitPackage>,
+    val inMempool: List<ArkExitTransaction> = emptyList(),
+)
+
+/**
+ * Self-contained emergency-exit broadcast plan. Signed data only - nothing here
+ * is a secret, but the hex is never logged. Persisted per wallet so it survives
+ * a restart; regenerating is cheap and invalidates nothing.
+ *
+ * Presigning reveals the onchain change addresses the children pay to and
+ * reserves no funds, so any later onchain spend can invalidate the unfunded
+ * tail. A child Bark broadcast itself after presigning conflicts with the
+ * presigned one on the same anchor - whichever confirms wins.
+ */
+data class ArkPresignedExitPlan(
+    val vtxoIds: List<String>,
+    val chainTipHeight: Int?,
+    val feeRateSatPerVb: Long,
+    val generatedAtMs: Long = System.currentTimeMillis(),
+    val exits: List<ArkPresignedExit> = emptyList(),
+    val waves: List<ArkPresignedWave> = emptyList(),
+    val isSigning: Boolean = false,
+    val error: String? = null,
+) {
+    val packageCount: Int get() = waves.sumOf { it.packages.size }
+
+    val fullySignedCount: Int
+        get() = exits.count { it.status == ArkPresignedExitStatus.FULLY_SIGNED }
+
+    /** True when at least one package or mempool transaction can be broadcast now. */
+    val hasBroadcastableWork: Boolean get() = packageCount > 0 || waves.any { it.inMempool.isNotEmpty() }
+
+    /**
+     * The plan no longer matches the wallet: the chain moved, or a VTXO it was
+     * signed for is no longer spendable / exiting.
+     */
+    fun isStale(chainTipHeight: Int?, liveVtxoIds: Set<String>): Boolean =
+        generatedAtMs <= 0L ||
+            (this.chainTipHeight != null && chainTipHeight != null && this.chainTipHeight != chainTipHeight) ||
+            vtxoIds.any { it !in liveVtxoIds }
+}
 
 sealed interface ArkSendState {
     data object Idle : ArkSendState
@@ -464,6 +695,8 @@ sealed interface ArkReceiveState {
         val amountSats: Long? = null,
         val feeSats: Long = 0,
         val paymentHash: String? = null,
+        /** Unix seconds the BOLT11 invoice stops being payable. */
+        val expiresAtSecs: Long? = null,
     ) : ArkReceiveState
 
     data class Paid(
@@ -489,7 +722,7 @@ sealed interface ArkTransferState {
      */
     data class BoardFundingInfo(
         val address: String,
-        val keypairIndex: UInt,
+        val userPubkey: String,
         val expiryHeight: UInt,
     )
 
@@ -498,13 +731,13 @@ sealed interface ArkTransferState {
         val feeSats: Long?,
         val netAmountSats: Long?,
         val boardAll: Boolean,
-        /** Bark funding target: single-tx board funding address, or legacy on-chain deposit. */
+        /** Bark funding target - single-tx board funding address, or legacy on-chain deposit. */
         val bitcoinDepositAddress: String? = null,
         /** sat/vB inferred from fee when weight is known; otherwise null. */
         val feeRateSatPerVb: Double? = null,
         val grossAmountSats: Long? = null,
         /**
-         * Present for single-tx boards: funding destination + echo-back scalars
+         * Present for single-tx boards - funding destination + echo-back scalars
          * for `boardPsbt`. Null means legacy 2-tx (fund deposit, board later).
          */
         val boardFunding: BoardFundingInfo? = null,
@@ -619,6 +852,19 @@ sealed interface ArkLifecycleState {
     ) : ArkLifecycleState
 }
 
+/**
+ * Last mailbox rescan result, persisted per wallet so the Manage VTXOs screen
+ * keeps the card and its scan time across screen exits and process restarts.
+ */
+data class ArkMailboxRescanSnapshot(
+    val timestampMs: Long,
+    val success: Boolean,
+    val recovered: Int,
+    val skipped: Int,
+    val failed: Int,
+    val detail: String,
+)
+
 sealed class ArkEvent {
     data class PaymentReceived(
         val amountSats: Long,
@@ -632,7 +878,7 @@ sealed class ArkEvent {
         val autoStarted: Boolean = false,
     ) : ArkEvent()
 
-    /** Refresh recommended: approaching the due window, not expired yet. */
+    /** Refresh recommended - approaching the due window, not expired yet. */
     data class RefreshSoon(
         val vtxoCount: Int,
         val blocksRemaining: Int? = null,
@@ -673,24 +919,19 @@ sealed class ArkEvent {
     ) : ArkEvent()
 
     /**
-     * Post-sync drift check found previously-known spendable VTXOs vanished
-     * without local trace (another device moved this seed's funds). A mailbox
-     * rescan was triggered to converge; [vanishedCount] is informational.
-     */
-    data class CrossDeviceDriftRescan(
-        val vanishedCount: Int,
-    ) : ArkEvent()
-
-    /** A mailbox rescan started (manual or after repeated stale-input proof). */
-    data object MailboxRescanStarted : ArkEvent()
-
-    /**
      * A mailbox rescan was refused (wipe skipped) to protect in-flight
-     * activity — pending refresh round, exit, board, or Lightning flow.
+     * activity - pending refresh round, exit, board, or Lightning flow.
      */
     data class MailboxRescanBlocked(
         val message: String,
     ) : ArkEvent()
+
+    /**
+     * A cached receive address failed seed-ownership verification and was
+     * replaced. The old address belonged to another seed, so payments to it
+     * cannot be recovered by this wallet.
+     */
+    data object ForeignReceiveAddressRejected : ArkEvent()
 
     data object ArkDbExported : ArkEvent()
 
@@ -700,7 +941,7 @@ sealed class ArkEvent {
         val message: String,
     ) : ArkEvent()
 
-    /** Silent-friendly: auto snapshot written after VTXO activity. */
+    /** Silent-friendly - auto snapshot written after VTXO activity. */
     data class ArkDbAutoBackedUp(
         val info: ArkAutoDbBackupInfo,
     ) : ArkEvent()

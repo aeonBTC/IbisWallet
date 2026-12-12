@@ -1,5 +1,6 @@
 package github.aeonbtc.ibiswallet.data.repository
 
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -60,7 +61,7 @@ internal class ArkNativeOperations {
                     "Other Ark native operations are still running"
                 }
             }
-            while (mutex.withLock { (counts[owner] ?: 0) > retained }) delay(25)
+            while (mutex.withLock { (counts[owner] ?: 0) > retained }) delay(25.milliseconds)
             return withContext(NonCancellable) { block() }
         } finally {
             withContext(NonCancellable) { mutex.withLock { paused.remove(owner) } }

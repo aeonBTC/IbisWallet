@@ -8,6 +8,7 @@ import github.aeonbtc.ibiswallet.data.model.SideSwapPegTx
 import github.aeonbtc.ibiswallet.data.model.SideSwapServerStatus
 import github.aeonbtc.ibiswallet.data.model.SideSwapWalletInfo
 import github.aeonbtc.ibiswallet.util.SecureLog
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,18 +31,18 @@ import kotlin.coroutines.resumeWithException
 /**
  * Client for SideSwap API over WebSocket.
  *
- * Wire format: standard JSON-RPC 2.0 with snake_case method names.
- *   Request:  {"id": N, "method": "method_name", "params": <params_or_null>}
- *   Response: {"id": N, "result": {...}} or {"id": N, "error": {...}}
- *   Push:     {"method": "method_name", "params": {...}} (no id)
+ * Wire format - standard JSON-RPC 2.0 with snake_case method names.
+ *   Request -  {"id": N, "method": "method_name", "params": <params_or_null>}
+ *   Response - {"id": N, "result": {...}} or {"id": N, "error": {...}}
+ *   Push -     {"method": "method_name", "params": {...}} (no id)
  *
- * Endpoint: wss://api.sideswap.io/json-rpc-ws
- * Fee: ~0.1% service fee for peg-in/peg-out.
+ * Endpoint - wss://api.sideswap.io/json-rpc-ws
+ * Fee - ~0.1% service fee for peg-in/peg-out.
  *
  * Available methods (per https://sideswap.io/docs/):
- *   server_status (params: null) — min amounts & fee percentages
- *   peg (params: {peg_in, recv_addr}) — create peg-in/peg-out order
- *   peg_status (params: {peg_in, order_id}) — query peg status
+ *   server_status (params - null) - min amounts & fee percentages
+ *   peg (params - {peg_in, recv_addr}) - create peg-in/peg-out order
+ *   peg_status (params - {peg_in, order_id}) - query peg status
  */
 class SideSwapApiClient(
     private val httpClient: OkHttpClient,
@@ -124,12 +125,12 @@ class SideSwapApiClient(
     }
 
     private fun handleMessage(text: String) {
-        if (BuildConfig.DEBUG) Log.d(TAG, "Received: $text")
+        if (BuildConfig.DEBUG) Log.d(TAG, "Received - $text")
         try {
             val json = JSONObject(text)
 
-            // JSON-RPC 2.0: {"id": N, "result": {...}} or {"id": N, "error": {...}}
-            // Also handles notifications: {"method": "...", "params": {...}} (no id)
+            // JSON-RPC 2.0 - {"id": N, "result": {...}} or {"id": N, "error": {...}}
+            // Also handles notifications - {"method": "...", "params": {...}} (no id)
             if (json.has("method") && !json.has("id")) {
                 // Server-push notification
                 val method = json.getString("method")
@@ -145,7 +146,7 @@ class SideSwapApiClient(
                 val error = json.optJSONObject("error")
                 if (error != null) {
                     val message = error.optString("message", "Unknown SideSwap error")
-                    SecureLog.w(TAG, "SideSwap request failed: $message")
+                    SecureLog.w(TAG, "SideSwap request failed - $message")
                     callback(Result.failure(Exception(SIDESWAP_REQUEST_FAILED_MESSAGE)))
                 } else {
                     callback(Result.success(json.optJSONObject("result") ?: JSONObject()))
@@ -153,23 +154,23 @@ class SideSwapApiClient(
                 return
             }
 
-            // id=null error (e.g. malformed request) — fail any single pending request
+            // id=null error (e.g. malformed request) - fail any single pending request
             if (json.has("error") && json.isNull("id")) {
                 val error = json.getJSONObject("error")
                 val message = error.optString("message", "SideSwap error")
                 SecureLog.e(
                     TAG,
-                    "SideSwap error (no id): $message",
+                    "SideSwap error (no id) - $message",
                     releaseMessage = "SideSwap server returned an error",
                 )
                 failAllPending(Exception(SIDESWAP_REQUEST_FAILED_MESSAGE))
                 return
             }
 
-            if (BuildConfig.DEBUG) Log.w(TAG, "Unhandled SideSwap message: ${text.take(200)}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Unhandled SideSwap message - ${text.take(200)}")
         } catch (e: Exception) {
             if (BuildConfig.DEBUG) {
-                Log.e(TAG, "Failed to parse SideSwap message: ${e.message}\nRaw: ${text.take(300)}")
+                Log.e(TAG, "Failed to parse SideSwap message - ${e.message}\nRaw - ${text.take(300)}")
             }
             failAllPending(Exception(SIDESWAP_RESPONSE_FAILED_MESSAGE, e))
         } catch (e: StackOverflowError) {
@@ -190,13 +191,13 @@ class SideSwapApiClient(
 
     /**
      * Build and send a JSON-RPC 2.0 request with a 30s timeout.
-     * Format: {"id": N, "method": "method_name", "params": <params>}
+     * Format - {"id": N, "method": "method_name", "params": <params>}
      *
      * Method names use snake_case per SideSwap API docs:
      * server_status, peg, peg_status, etc.
      */
     private suspend fun rpcCall(method: String, params: Any?): JSONObject =
-        withTimeout(30_000L) {
+        withTimeout(30_000L.milliseconds) {
             suspendCancellableCoroutine { cont ->
                 val id = requestId.getAndIncrement()
 
@@ -216,7 +217,7 @@ class SideSwapApiClient(
                 cont.invokeOnCancellation { pendingRequests.remove(id) }
 
                 val msgStr = message.toString()
-                if (BuildConfig.DEBUG) Log.d(TAG, "Sending: $msgStr")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Sending - $msgStr")
                 val sent = webSocket?.send(msgStr) ?: false
                 if (!sent) {
                     pendingRequests.remove(id)
@@ -232,7 +233,7 @@ class SideSwapApiClient(
     /** Fetch server status including min amounts, fee percentages, and fee rates */
     suspend fun getServerStatus(): SideSwapServerStatus {
         ensureConnected()
-        // server_status takes null params (NOT empty object — that causes an error)
+        // server_status takes null params (NOT empty object - that causes an error)
         val result = rpcCall("server_status", null)
 
         // Parse fastest BTC fee rate (blocks=2) from bitcoin_fee_rates array
@@ -254,7 +255,7 @@ class SideSwapApiClient(
         )
     }
 
-    // ── Peg-In: BTC → L-BTC ──
+    // ── Peg-In - BTC → L-BTC ──
 
     /**
      * Create a peg-in order. Returns a BTC address to send funds to.
@@ -274,7 +275,7 @@ class SideSwapApiClient(
         )
     }
 
-    // ── Peg-Out: L-BTC → BTC ──
+    // ── Peg-Out - L-BTC → BTC ──
 
     /**
      * Create a peg-out order. Returns a Liquid address to send L-BTC to.
@@ -351,7 +352,7 @@ class SideSwapApiClient(
                 val params = JSONObject().apply { put("value", value) }
                 rpcCall("subscribe_value", params)
             } catch (e: Exception) {
-                SecureLog.e(TAG, "Failed to subscribe to $value: ${e.message}", e)
+                SecureLog.e(TAG, "Failed to subscribe to $value - ${e.message}", e)
             }
         }
     }
@@ -366,15 +367,15 @@ class SideSwapApiClient(
                 rpcCall("unsubscribe_value", params)
             } catch (e: Exception) {
                 if (e.message == SIDESWAP_WEBSOCKET_NOT_CONNECTED_MESSAGE) return
-                SecureLog.w(TAG, "Failed to unsubscribe from $value: ${e.message}", e)
+                SecureLog.w(TAG, "Failed to unsubscribe from $value - ${e.message}", e)
             }
         }
     }
 
     /**
      * Parse `subscribed_value` notification.
-     * Format: {"value": {"PegInWalletBalance": {"available": 184900000}}}
-     *    or:  {"value": {"PegInMinAmount": {"min_amount": 1286}}}
+     * Format - {"value": {"PegInWalletBalance": {"available": 184900000}}}
+     *    or -  {"value": {"PegInMinAmount": {"min_amount": 1286}}}
      */
     private fun handleSubscribedValue(params: JSONObject) {
         try {
@@ -397,11 +398,11 @@ class SideSwapApiClient(
             )
 
             if (updated != current) {
-                if (BuildConfig.DEBUG) Log.d(TAG, "Wallet info updated: $updated")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Wallet info updated - $updated")
                 _walletInfo.value = updated
             }
         } catch (e: Exception) {
-            SecureLog.e(TAG, "Failed to parse subscribed_value: ${e.message}", e)
+            SecureLog.e(TAG, "Failed to parse subscribed_value - ${e.message}", e)
         }
     }
 

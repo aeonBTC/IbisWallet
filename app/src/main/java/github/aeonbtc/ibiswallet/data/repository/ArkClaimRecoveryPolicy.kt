@@ -5,7 +5,7 @@ package github.aeonbtc.ibiswallet.data.repository
  *
  * The journal is written before broadcast. Discarding it is safe only when the
  * transaction is provably not on-chain and every journaled exit output is still
- * claimable. Any uncertainty keeps the journal: re-signing over a transaction
+ * claimable. Any uncertainty keeps the journal - re-signing over a transaction
  * that may already have been accepted can strand the claim.
  */
 object ArkClaimRecoveryPolicy {

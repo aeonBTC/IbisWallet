@@ -49,7 +49,7 @@ data class LightningNodeConfig(
       * [acknowledgedInsecure] on save; auth decisions use [acknowledgedInsecure].
       */
      val useTls: Boolean = false,
-     /** Legacy: trust-all TLS when no cert is pasted. New UI never sets this. */
+     /** Legacy - trust-all TLS when no cert is pasted. New UI never sets this. */
      val allowInsecureTls: Boolean = false,
      /**
      * Explicit per-host acknowledgment that credentials may travel over
@@ -80,13 +80,13 @@ data class LightningNodeConfig(
 
     /**
      * Effective TLS follows the user's [useTls] preference.
-     * A pasted cert is only a pin when TLS is on — it must not force TLS=
+     * A pasted cert is only a pin when TLS is on - it must not force TLS=
      * true when the user explicitly chose plain HTTP.
      */
     val tlsEnabled: Boolean
         get() = useTls
 
-    /** Tor is only valid for .onion LND/CLN hosts or NWC relays — never clearnet-over-Tor. */
+    /** Tor is only valid for .onion LND/CLN hosts or NWC relays - never clearnet-over-Tor. */
     fun requiresOnionTor(): Boolean {
         val normalizedHost = host.trim().lowercase()
         val hostOnion = normalizedHost.endsWith(".onion") || normalizedHost.contains(".onion:")
@@ -102,7 +102,7 @@ data class LightningNodeConfig(
     }
 
     /**
-     * Single explicit candidate — no trust-all/plaintext probing. Callers fail
+     * Single explicit candidate - no trust-all/plaintext probing. Callers fail
      * closed (before any credential use) unless the transport is authenticated:
      * pinned cert, trust-all TLS ([acknowledgedInsecure]), or `.onion` over Tor.
      */
@@ -112,7 +112,7 @@ data class LightningNodeConfig(
     fun isOnionHost(): Boolean = host.trim().endsWith(".onion", ignoreCase = true)
 
     /**
-     * True when this config may carry credentials: Tor onion, pinned-cert TLS,
+     * True when this config may carry credentials - Tor onion, pinned-cert TLS,
      * or an explicitly acknowledged insecure transport on clearnet.
      */
     fun isCredentialTransportAuthorized(): Boolean {
@@ -136,8 +136,8 @@ data class LightningNodeConfig(
 
     /**
      * Non-secret connection detail for wallet lists (labeled like seed meta lines).
-     * LND/CLN → Server: host (port is [listPortLine])
-     * NWC → Relay: first relay (+N)
+     * LND/CLN → Server - host (port is [listPortLine])
+     * NWC → Relay - first relay (+N)
      * Long hostnames (especially .onion) are shortened to fit compact cards.
      *
      * Pass localized [copy] from UI so labels follow the active locale.
@@ -188,7 +188,7 @@ data class LightningNodeConfig(
             LightningNodeConnectionType.NONE -> copy.serverNotConfigured
         }
 
-    /** LND/CLN: Port: N on its own list line. */
+    /** LND/CLN - Port - N on its own list line. */
     fun listPortLine(copy: LightningNodeListCopy = LightningNodeListCopy.English): String? =
         when (type) {
             LightningNodeConnectionType.LND_REST,
@@ -221,8 +221,8 @@ data class LightningNodeConfig(
 
     /**
      * Extra list meta (like fingerprint on seed wallets). No secrets.
-     * NWC → Pubkey: truncated key (+ Address: lud16 if present).
-     * LND/CLN → Mode: HTTP / SSL / SSL pin (separate from Server).
+     * NWC → Pubkey - truncated key (+ Address - lud16 if present).
+     * LND/CLN → Mode - HTTP / SSL / SSL pin (separate from Server).
      */
     fun listMetaLine(copy: LightningNodeListCopy = LightningNodeListCopy.English): String? =
         when (type) {
@@ -283,17 +283,17 @@ data class LightningNodeListCopy(
     companion object {
         val English =
             LightningNodeListCopy(
-                serverFormat = "Server: %1\$s",
-                serverNotConfigured = "Server: Not configured",
-                portFormat = "Port: %1\$d",
-                relayFormat = "Relay: %1\$s",
+                serverFormat = "Server - %1\$s",
+                serverNotConfigured = "Server - Not configured",
+                portFormat = "Port - %1\$d",
+                relayFormat = "Relay - %1\$s",
                 configured = "Configured",
                 notConfigured = "Not configured",
-                modeHttp = "Mode: HTTP",
-                modeSsl = "Mode: SSL",
-                modeSslPin = "Mode: SSL pin",
-                pubkeyFormat = "Pubkey: %1\$s",
-                addressFormat = "Address: %1\$s",
+                modeHttp = "Mode - HTTP",
+                modeSsl = "Mode - SSL",
+                modeSslPin = "Mode - SSL pin",
+                pubkeyFormat = "Pubkey - %1\$s",
+                addressFormat = "Address - %1\$s",
             )
     }
 }
@@ -336,7 +336,7 @@ data class LightningNodeChannel(
 ) {
     /**
      * Outpoint usable for LND close, derived from [channelPoint] or [id].
-     * Returns null when the output index is unknown — callers must refuse
+     * Returns null when the output index is unknown - callers must refuse
      * rather than guess `:0`, which could address a foreign outpoint.
      */
     fun closeOutpoint(): String? {
@@ -486,7 +486,7 @@ data class LightningNodeWalletState(
     val error: String? = null,
 ) {
     /**
-     * Human-readable node target for status copy: alias, host, truncated pubkey, or type label.
+     * Human-readable node target for status copy - alias, host, truncated pubkey, or type label.
      */
     fun displayTarget(): String {
         nodeAlias?.trim()?.takeIf { it.isNotBlank() }?.let { return it }
@@ -597,7 +597,7 @@ sealed interface LightningNodeConnectionTestResult {
     data class Success(
         val info: LightningNodeInfo,
         val balance: LightningNodeBalance,
-        /** True when connect used HTTPS while the user left TLS off — save as a speed hint. */
+        /** True when connect used HTTPS while the user left TLS off - save as a speed hint. */
         val preferSessionTls: Boolean = false,
     ) : LightningNodeConnectionTestResult
 

@@ -10,10 +10,10 @@ import java.nio.charset.StandardCharsets
 /**
  * Parses connect-QR payloads used by remote Lightning node wallets.
  *
- * - LND: `lndconnect://host:port?macaroon=<b64url>&cert=<b64url DER>`
- * - CLN: `clnrest+https://host:port?rune=...&certs=...`, legacy `clnrest://...`,
+ * - LND - `lndconnect://host:port?macaroon=<b64url>&cert=<b64url DER>`
+ * - CLN - `clnrest+https://host:port?rune=...&certs=...`, legacy `clnrest://...`,
  *   or Zeus/Umbrel variants
- * - NWC: `nostr+walletconnect://...`
+ * - NWC - `nostr+walletconnect://...`
  * - Optional JSON envelopes and percent/base64 wrapping (dense connection QRs)
  */
 object LightningNodeConnectionUriParser {
@@ -25,7 +25,7 @@ object LightningNodeConnectionUriParser {
     fun parse(raw: String): ParseResult {
         val seed = raw.trim().trim('\uFEFF')
         require(seed.isNotBlank()) { "Empty QR payload" }
-        // Common mis-scan: TLS cert field QR alone (Zeus / Umbrel "REST TLS Certs")
+        // Common mis-scan - TLS cert field QR alone (Zeus / Umbrel "REST TLS Certs")
         val looksLikeCertOnly =
             seed.contains("BEGIN CERTIFICATE") ||
                 seed.contains("BEGIN PRIVATE KEY") ||
@@ -45,7 +45,7 @@ object LightningNodeConnectionUriParser {
                 )
         if (looksLikeCertOnly) {
             throw IllegalArgumentException(
-                "This looks like TLS cert data — scan the Connection URL QR (clnrest+/lndconnect), not the certs field",
+                "This looks like TLS cert data - scan the Connection URL QR (clnrest+/lndconnect), not the certs field",
             )
         }
 
@@ -60,7 +60,7 @@ object LightningNodeConnectionUriParser {
         }
         throw lastError
             ?: IllegalArgumentException(
-                "Unsupported connection QR — expect clnrest+, lndconnect, or nostr+walletconnect",
+                "Unsupported connection QR - expect clnrest+, lndconnect, or nostr+walletconnect",
             )
     }
 
@@ -103,11 +103,11 @@ object LightningNodeConnectionUriParser {
         add(seed.replace("clnrest+ ", "clnrest+", ignoreCase = true))
         add(seed.replace("clnrest +", "clnrest+", ignoreCase = true))
         add(seed.replace("CLNREST+", "clnrest+", ignoreCase = true))
-        // Some QRs omit `+https` and for ee only path: clnrest://host:port?...
+        // Some QRs omit `+https` and for ee only path - clnrest://host:port?...
         if (seed.contains("clnrest", ignoreCase = true) && !seed.contains("clnrest+", ignoreCase = true) &&
             !seed.contains("clnrest://", ignoreCase = true)
         ) {
-            // rare: "clnrest host:port?..."
+            // rare - "clnrest host:port?..."
             add(seed.replaceFirst(Regex("(?i)clnrest\\s+"), "clnrest://"))
         }
         return out.toList()
@@ -203,7 +203,7 @@ object LightningNodeConnectionUriParser {
             lower.contains("clnrest+") ||
                 lower.contains("clnrest://") ||
                 lower.contains("c-lightning-rest") ||
-                // Umbrel-style: host:port?rune=... without scheme
+                // Umbrel-style - host:port?rune=... without scheme
                 (
                     lower.contains("rune=") &&
                         !lower.contains("macaroon=") &&
@@ -221,7 +221,7 @@ object LightningNodeConnectionUriParser {
                 parseNwc(cleaned)
             else ->
                 throw IllegalArgumentException(
-                    "Unsupported connection QR — expect clnrest+, lndconnect, or nostr+walletconnect",
+                    "Unsupported connection QR - expect clnrest+, lndconnect, or nostr+walletconnect",
                 )
         }
     }
@@ -383,7 +383,7 @@ object LightningNodeConnectionUriParser {
                 ?.trim()
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalArgumentException(
-                    "clnrest rune missing — use the Connection URL QR that includes ?rune=…",
+                    "clnrest rune missing - use the Connection URL QR that includes ?rune=…",
                 )
         // Zeus packs client_key + client_cert + ca_cert (often space-separated labels) as base64.
         // Prefer explicit multi-part fields if present; fall back to single certs blob.
@@ -426,7 +426,7 @@ object LightningNodeConnectionUriParser {
     }
 
     private fun parseHostPort(authority: String): Pair<String, Int?> {
-        var auth =
+        val auth =
             authority
                 .trim()
                 .removePrefix("https://")
@@ -452,7 +452,7 @@ object LightningNodeConnectionUriParser {
             }
         }
 
-        // host:port — onion/host may contain no other colons
+        // host:port - onion/host may contain no other colons
         val colon = auth.lastIndexOf(':')
         if (colon > 0) {
             val maybePort = auth.substring(colon + 1).substringBefore('/').toIntOrNull()
@@ -474,7 +474,7 @@ object LightningNodeConnectionUriParser {
                 map[decodeQueryComponent(part)] = ""
             } else {
                 val key = decodeQueryComponent(part.substring(0, eq))
-                // rest after first = — preserves = padding in macaroons/runes/base64
+                // rest after first =: preserves = padding in macaroons/runes/base64
                 val value = decodeQueryComponent(part.substring(eq + 1))
                 if (key.isNotBlank()) {
                     map[key] = value
@@ -499,12 +499,12 @@ object LightningNodeConnectionUriParser {
     }
 
     /**
-     * Decode judiciously: keep `+` as `+` (base64 / runes) rather than space.
+     * Decode judiciously - keep `+` as `+` (base64 / runes) rather than space.
      * Also accept already-decoded values with raw spaces (Zeus labeled PEM bundles).
      */
     private fun decodeQueryComponent(value: String): String {
         if (value.isEmpty()) return value
-        // Already looks like Zeus cert label or PEM — leave alone (may still percent-decode
+        // Already looks like Zeus cert label or PEM - leave alone (may still percent-decode
         // percent sequences if present).
         val plusSafe = value.replace("+", "%2B")
         return runCatching {

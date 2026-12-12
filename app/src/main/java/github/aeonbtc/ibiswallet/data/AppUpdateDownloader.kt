@@ -1,5 +1,7 @@
 package github.aeonbtc.ibiswallet.data
 
+import android.content.Context
+import android.os.storage.StorageManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -62,8 +64,10 @@ private class ApkTooLargeException : IOException("APK too large")
  * can never overlap the next one on the same file).
  */
 class AppUpdateDownloader(
+    context: Context,
     private val client: OkHttpClient = defaultClient(),
 ) {
+    private val appContext = context.applicationContext
     suspend fun download(
         apkUrl: String,
         destFile: File,
@@ -88,7 +92,7 @@ class AppUpdateDownloader(
     ): File =
         coroutineScope {
             var resumeFrom = if (destFile.isFile) destFile.length() else 0L
-            if (expectedBytes > 0L && resumeFrom > expectedBytes) {
+            if (expectedBytes in 1L until resumeFrom) {
                 destFile.delete()
                 resumeFrom = 0L
             }
@@ -205,8 +209,15 @@ class AppUpdateDownloader(
     private fun ensureFreeSpace(destFile: File, remainingBytes: Long) {
         val parent = destFile.parentFile ?: return
         parent.mkdirs()
-        val usableSpace = parent.usableSpace
-        if (usableSpace > 0L && usableSpace < remainingBytes + FREE_SPACE_MARGIN_BYTES) {
+        // getAllocatableBytes includes cache the platform can clear for us and
+        // avoids rejecting a download that would fit after cache eviction.
+        val allocatableBytes =
+            runCatching {
+                val storageManager = appContext.getSystemService(StorageManager::class.java)
+                val volumeId = storageManager.getUuidForPath(parent)
+                storageManager.getAllocatableBytes(volumeId)
+            }.getOrElse { return }
+        if (allocatableBytes < remainingBytes + FREE_SPACE_MARGIN_BYTES) {
             throw IOException("Not enough storage")
         }
     }
@@ -224,7 +235,7 @@ class AppUpdateDownloader(
                 .addNetworkInterceptor { chain ->
                     val request = chain.request()
                     if (!isAllowedUpdateDownloadUrl(request.url)) {
-                        throw IOException("Blocked update download host: ${request.url.host}")
+                        throw IOException("Blocked update download host - ${request.url.host}")
                     }
                     chain.proceed(request)
                 }

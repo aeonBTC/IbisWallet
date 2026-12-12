@@ -66,9 +66,9 @@ object ArkUnilateralExitPolicy {
     }
 
     /**
-     * True when a VTXO is at or past the chain tip: the server gained its sweep
+     * True when a VTXO is at or past the chain tip - the server gained its sweep
      * path. Per Bark docs the VTXO remains spendable/exitable until swept or
-     * forfeited — refresh no longer applies, unilateral exit is the way out.
+     * forfeited - refresh no longer applies, unilateral exit is the way out.
      */
     fun isExpired(expiryHeight: Int, chainTipHeight: Int?): Boolean {
         if (chainTipHeight == null) return false
@@ -76,11 +76,11 @@ object ArkUnilateralExitPolicy {
     }
 
     /**
-     * Exit-eligible ids: Bark [spendableVtxos] plus live expired-but-unswept
-     * VTXOs (which Bark may already exclude from spendable — cooperative
+     * Exit-eligible ids - Bark [spendableVtxos] plus live expired-but-unswept
+     * VTXOs (which Bark may already exclude from spendable - cooperative
      * refresh may still accept them, but exit is the guaranteed path).
      * Minus [excluded] (e.g. refresh-round-locked) ids.
-     * Order: spendable first, then expired.
+     * Order - spendable first, then expired.
      */
     fun exitEligibleIds(
         spendableVtxoIds: Collection<String>,
@@ -129,7 +129,7 @@ object ArkUnilateralExitPolicy {
         if (!onchainWalletPresent) {
             return StartExitPlan.Error(StartExitError.ONCHAIN_WALLET_UNAVAILABLE)
         }
-        // VTXOs already submitted to a refresh round are locked by that round —
+        // VTXOs already submitted to a refresh round are locked by that round -
         // unilateral exit must not touch them (same rule as re-refresh). Strict:
         // any pending id in the start set refuses the whole start, never a
         // silent subset.
@@ -170,7 +170,7 @@ object ArkUnilateralExitPolicy {
         if (spendable.isEmpty()) {
             return StartExitPlan.Error(StartExitError.NO_SPENDABLE_VTXOS)
         }
-        // Empty selection with entireWallet=false: fall through to all spendable and
+        // Empty selection with entireWallet=false - fall through to all spendable and
         // still report entireWallet=true (repository startUnilateralExit).
         return StartExitPlan.Selected(
             vtxoIds = spendable,
@@ -237,105 +237,6 @@ object ArkUnilateralExitPolicy {
         }.getOrDefault(false)
     }
 
-    /**
-     * Checksum-aware mainnet address validation (bech32/bech32m + base58check).
-     * Mirrors SendScreen rules without Android UI dependencies.
-     */
-    private fun validateMainnetClaimAddressChecksum(address: String): Boolean {
-        val trimmed = address.trim()
-        val lower = trimmed.lowercase()
-        return when {
-            lower.startsWith("sp1") -> false // silent payments not usable for exit claim
-            trimmed.startsWith("1") || trimmed.startsWith("3") ->
-                validateBase58Check(trimmed)
-            lower.startsWith("bc1q") -> validateBech32(trimmed, bech32m = false)
-            lower.startsWith("bc1p") -> validateBech32(trimmed, bech32m = true)
-            else -> false
-        }
-    }
-
-    private fun validateBase58Check(address: String): Boolean {
-        if (address.length !in 25..35) return false
-        val alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-        if (address.any { it !in alphabet }) return false
-        return runCatching {
-            val decoded = decodeBase58(address)
-            if (decoded.size < 25) return false
-            val payload = decoded.copyOfRange(0, decoded.size - 4)
-            val checksum = decoded.copyOfRange(decoded.size - 4, decoded.size)
-            val digest = java.security.MessageDigest.getInstance("SHA-256")
-            val hash1 = digest.digest(payload)
-            val hash2 = digest.digest(hash1)
-            checksum.contentEquals(hash2.copyOfRange(0, 4))
-        }.getOrDefault(false)
-    }
-
-    private fun decodeBase58(input: String): ByteArray {
-        val alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-        var num = java.math.BigInteger.ZERO
-        val base = java.math.BigInteger.valueOf(58)
-        for (ch in input) {
-            val idx = alphabet.indexOf(ch)
-            require(idx >= 0)
-            num = num.multiply(base).add(java.math.BigInteger.valueOf(idx.toLong()))
-        }
-        val bytes = num.toByteArray()
-        // Preserve leading zeros (1 → 0x00)
-        var leading = 0
-        for (ch in input) {
-            if (ch == '1') leading++ else break
-        }
-        val stripped =
-            if (bytes.isNotEmpty() && bytes[0] == 0.toByte()) {
-                bytes.copyOfRange(1, bytes.size)
-            } else {
-                bytes
-            }
-        return ByteArray(leading) + stripped
-    }
-
-    private fun validateBech32(
-        address: String,
-        bech32m: Boolean,
-    ): Boolean {
-        val charset = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
-        val lower = address.lowercase()
-        if (address != lower && address != address.uppercase()) return false
-        val sep = lower.lastIndexOf('1')
-        if (sep < 1 || sep + 7 > lower.length || lower.length > 90) return false
-        val hrp = lower.take(sep)
-        if (hrp != "bc") return false
-        val dataPart = lower.substring(sep + 1)
-        val values = IntArray(dataPart.length)
-        for (i in dataPart.indices) {
-            val idx = charset.indexOf(dataPart[i])
-            if (idx < 0) return false
-            values[i] = idx
-        }
-        fun polymod(vals: IntArray): Int {
-            val gen = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
-            var chk = 1
-            for (v in vals) {
-                val top = chk ushr 25
-                chk = ((chk and 0x1ffffff) shl 5) xor v
-                for (i in 0 until 5) {
-                    if (((top ushr i) and 1) == 1) chk = chk xor gen[i]
-                }
-            }
-            return chk
-        }
-        fun hrpExpand(h: String): IntArray {
-            val ret = IntArray(h.length * 2 + 1)
-            for (i in h.indices) ret[i] = h[i].code ushr 5
-            ret[h.length] = 0
-            for (i in h.indices) ret[h.length + 1 + i] = h[i].code and 31
-            return ret
-        }
-        val expanded = hrpExpand(hrp) + values
-        val expected = if (bech32m) 0x2bc830a3 else 1
-        return polymod(expanded) == expected
-    }
-
     fun planClaimPrepare(
         walletLoaded: Boolean,
         destinationAddress: String,
@@ -386,7 +287,7 @@ object ArkUnilateralExitPolicy {
      * Ledger amount for a claim history/journal row. Prefers the live query at
      * execute time; falls back to the preview-time total so a failed query
      * never persists a 0-sats claim for a real broadcast. Fail-open to 0 only
-     * when both are missing — the txid (recorded separately) stays trackable.
+     * when both are missing - the txid (recorded separately) stays trackable.
      */
     fun resolveClaimLedgerAmount(
         liveAmountSats: Long?,
@@ -397,7 +298,7 @@ object ArkUnilateralExitPolicy {
             ?: 0L
 
     /**
-     * UI: Exit selected enabled when at least one selected id is currently spendable.
+     * UI - Exit selected enabled when at least one selected id is currently spendable.
      * Prevents claimable/stale ids left in selection from enabling start.
      */
     fun canStartSelectedExit(
@@ -413,7 +314,7 @@ object ArkUnilateralExitPolicy {
     fun canStartEntireExit(spendableVtxoIds: Collection<String>): Boolean =
         spendableVtxoIds.any { it.trim().isNotEmpty() }
 
-    /** UI: claim quote needs a non-blank destination (format checked in [planClaimPrepare]). */
+    /** UI - claim quote needs a non-blank destination (format checked in [planClaimPrepare]). */
     fun canQuoteClaim(destinationAddress: String): Boolean = destinationAddress.trim().isNotEmpty()
 
     /** Whether pending exits still need Push while some others are already claimable. */
@@ -463,13 +364,40 @@ object ArkUnilateralExitPolicy {
         lockedExitIds: Collection<String>,
         exitStates: Map<String, String>,
         activeExitIds: Collection<String>,
+    ): List<String> = orphanExitLockIds(lockedExitIds, exitStates, activeExitIds)
+
+    /**
+     * Exit-holder locks that may be released.
+     *
+     * Terminal exits (claimed/canceled/already-spent/swept) never need the lock.
+     * With [includeUnknown], ids absent from [exitStates] are released too: a
+     * lock only becomes orphaned when a start locked the VTXOs and failed before
+     * anything was registered, and the caller holds [EXIT_LOCK_HOLDER_ID]'s
+     * operation mutex with a freshly read exit list, so no start can be between
+     * lock and registration. Releasing these is what keeps an aborted start from
+     * leaving a VTXO permanently unspendable/unrefreshable/unexitable.
+     */
+    fun orphanExitLockIds(
+        lockedExitIds: Collection<String>,
+        exitStates: Map<String, String>,
+        activeExitIds: Collection<String>,
+        includeUnknown: Boolean = false,
     ): List<String> {
         val active = activeExitIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         return lockedExitIds
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .filter { id ->
-                id !in active && exitStates[id]?.let(ArkBarkMappers::isTerminalExitLabel) == true
+                if (id in active) {
+                    false
+                } else {
+                    val state = exitStates[id]
+                    if (state != null) {
+                        ArkBarkMappers.isTerminalExitLabel(state)
+                    } else {
+                        includeUnknown
+                    }
+                }
             }
             .distinct()
     }
@@ -500,9 +428,9 @@ object ArkUnilateralExitPolicy {
             .toList()
 
     /**
-     * Conservative pre-start CPFP budget: 2x total exit transaction weight at the
+     * Conservative pre-start CPFP budget - 2x total exit transaction weight at the
      * given rate, rounded up. The doubling covers the CPFP child package on top of
-     * the exit chain itself. It is a single-shot total — unlike Bark's native
+     * the exit chain itself. It is a single-shot total - unlike Bark's native
      * `fundable` walk it cannot detect the serial-funding stall (each bump's change
      * must confirm before funding the next), so every push re-estimates the
      * remaining walk and the shortfall gate re-checks there.
@@ -556,7 +484,7 @@ object ArkUnilateralExitPolicy {
     /**
      * Whether the authoritative quote blocks exit start (known-unfundable).
      *
-     * bark 0.8.0 dropped `fundable` from the estimate: it is now a deterministic
+     * bark 0.8.0 dropped `fundable` from the estimate - it is now a deterministic
      * funding target (broadcast leg incl. fee margin) that the caller compares
      * against its on-chain balance. Prefer that comparison whenever
      * [confirmedOnchainSats] is known (always for our gates); fall back to the
@@ -577,7 +505,7 @@ object ArkUnilateralExitPolicy {
 
     /**
      * Shortfall of the authoritative broadcast leg against confirmed on-chain
-     * funds. Null when the quote is missing/incomplete — fail-open like the
+     * funds. Null when the quote is missing/incomplete - fail-open like the
      * manual estimate gate.
      */
     fun emergencyExitBroadcastShortfallSats(
@@ -590,10 +518,10 @@ object ArkUnilateralExitPolicy {
     }
 
     /**
-     * Lower-bound unilateral-exit completion estimate in blocks: one confirmation per
+     * Lower-bound unilateral-exit completion estimate in blocks - one confirmation per
      * exit-tree level ([maxExitDepth], levels confirm sequentially), plus the ASP exit
      * timelock ([exitDeltaBlocks], Bark `vtxoExitDelta`), plus the final claim
-     * confirmation. Assumes each transaction confirms promptly — congestion or low
+     * confirmation. Assumes each transaction confirms promptly - congestion or low
      * fees add on top. Null when the ASP delay is unknown.
      */
     fun estimateExitCompletionBlocks(
@@ -606,7 +534,7 @@ object ArkUnilateralExitPolicy {
     }
 
     /**
-     * Bitcoin txid for signed transaction bytes: double-SHA256, byte-reversed, hex.
+     * Bitcoin txid for signed transaction bytes - double-SHA256, byte-reversed, hex.
      * Lets the claim journal record the txid even if `broadcastTx` throws after the
      * network accepted the transaction. Null on malformed input.
      */

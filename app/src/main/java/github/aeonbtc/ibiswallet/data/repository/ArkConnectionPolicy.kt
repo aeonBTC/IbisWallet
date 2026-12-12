@@ -5,7 +5,7 @@ package github.aeonbtc.ibiswallet.data.repository
  *
  * Bark exposes no connection-state callback and every repository call site
  * swallows transport errors, so liveness is inferred from consecutive
- * sync/hydrate outcomes: [nextFailureStreak] tracks them, [shouldMarkDisconnected]
+ * sync/hydrate outcomes - [nextFailureStreak] tracks them, [shouldMarkDisconnected]
  * flips the pill only after a sustained outage (single Tor blips recover), and
  * [shouldAutoReconnect] gates exactly one silent reload per outage episode.
  */

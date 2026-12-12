@@ -84,17 +84,17 @@ data class SilentPaymentHistoryItem(
  * termination, Tor SOCKS5) and ElectrumFeatureService (relay fee, verbose tx)
  * into a single class with three upstream connections:
  *
- * 1. **Bridge connection** — Bidirectional stream copy (preserves client batching)
+ * 1. **Bridge connection**: Bidirectional stream copy (preserves client batching)
  *    with line-level interception for cacheable Electrum methods:
- *    - `blockchain.scripthash.get_history`: cache hits served instantly when
+ *    - `blockchain.scripthash.get_history` - cache hits served instantly when
  *      validated by a pre-subscribed script hash status
- *    - BDK→Server: cache hits served instantly without forwarding
- *    - Server→BDK: responses cached in SQLite for future hits
+ *    - BDK→Server - cache hits served instantly without forwarding
+ *    - Server→BDK - responses cached in SQLite for future hits
  *
- * 2. **Direct query connection** — Separate socket for verbose tx queries and
+ * 2. **Direct query connection**: Separate socket for verbose tx queries and
  *    relay fee queries. Lazy-initialized, reused across calls.
  *
- * 3. **Subscription connection** — Dedicated socket for `blockchain.scripthash.subscribe`
+ * 3. **Subscription connection**: Dedicated socket for `blockchain.scripthash.subscribe`
  *    and `blockchain.headers.subscribe`. A long-running listener coroutine reads
  *    server push notifications and emits them via [notifications] flow. This is
  *    how the app detects incoming payments, confirmations, and new blocks in
@@ -160,6 +160,7 @@ class CachingElectrumProxy(
     private const val MAX_ELECTRUM_LINE_CHARS = 8 * 1024 * 1024
         private const val TOR_CONNECT_RETRIES = 3
         private const val TOR_RETRY_DELAY_MS = 2000L
+        private const val MAX_UPSTREAM_ERROR_CHARS = 160
         /**
          * Fallback when Electrum relayfee is unavailable (LN-only wallets, offline bootstrap).
          * Mainnet minrelay is commonly sub-sat; 0.1 allows 0.1 / 0.5 sat/vB entry without
@@ -186,7 +187,6 @@ class CachingElectrumProxy(
          *  If no data arrives in this window (not even a block header),
          *  we ping the server to verify it's still alive. */
         private const val SUB_SOCKET_TIMEOUT_MS = 300_000
-
         /** Read timeout applied to the direct socket during ping() only (8s).
          *  Shorter than the heartbeat coroutine timeout (10s) so readLine()
          *  completes and releases directLock before the coroutine is cancelled. */
@@ -220,7 +220,18 @@ class CachingElectrumProxy(
     private var preConnectedSocket: Socket? = null
     @Volatile     private var bridgeSoTimeoutOverride: Int? = null
 
-    // Reader-keyed remainder buffer: a socket read can contain many
+    /**
+     * Message from the most recent failed upstream dial (e.g. "Connection
+     * refused"). BDK only ever sees this process close the loopback socket, so
+     * connect callers read this to report the real transport cause instead of
+     * a meaningless "Connection reset by peer". Cleared by a successful dial.
+     */
+    @Volatile private var lastUpstreamError: String? = null
+
+    /** Last upstream dial failure, or null when the last dial succeeded. */
+    fun lastUpstreamError(): String? = lastUpstreamError
+
+    // Reader-keyed remainder buffer - a socket read can contain many
     // newline-delimited JSON-RPC responses, and the tail must survive until the
     // next call. Keyed by reader (not thread) because direct-socket calls may
     // resume on a different IO thread between invocations.
@@ -254,10 +265,15 @@ class CachingElectrumProxy(
     private var subHandshakeDone = false
     private var subListenerJob: Job? = null
 
+    // Definitive server.features SP answer for this upstream server, resolved
+    // once per proxy by supportsSilentPayments(). Null means "not asked or the
+    // query failed", so callers retry instead of caching a transient error.
+    @Volatile private var silentPaymentsCapability: Boolean? = null
+
     @Volatile private var subListenerPaused = false
 
     // Push notifications received while the listener is paused for
-    // subscribeAdditionalScriptHashes — dispatched after the pause ends.
+    // subscribeAdditionalScriptHashes - dispatched after the pause ends.
     private val pausedPushNotifications = java.util.concurrent.ConcurrentLinkedQueue<JSONObject>()
 
     // Acknowledgement state for additional script-hash subscriptions. The
@@ -265,6 +281,10 @@ class CachingElectrumProxy(
     // these fields let the writer wait until the server has actually answered
     // instead of assuming a fire-and-forget write succeeded.
     private val pendingAdditionalSubscriptionIds = ConcurrentHashMap<Int, String>()
+    /** Label-bearing SP subscribes awaiting a JSON-RPC error response (true = rejected). */
+    private val pendingSilentPaymentSubscribeIds =
+        ConcurrentHashMap<Int, java.util.concurrent.atomic.AtomicBoolean>()
+    private val SP_SUBSCRIBE_RESPONSE_TIMEOUT_MS = 2_500L
     private val pendingAdditionalSubscriptionResults = ConcurrentHashMap<String, String>()
     @Volatile private var pendingAdditionalSubscriptionLatch: CountDownLatch? = null
     private val ADDITIONAL_SUBSCRIBE_ACK_TIMEOUT_MS = 3_000L
@@ -325,7 +345,7 @@ class CachingElectrumProxy(
 
     @Synchronized
     fun stop() {
-        // Wrapped: a logging failure must never abort teardown and leak the
+        // Wrapped - a logging failure must never abort teardown and leak the
         // listening socket / bridge job.
         if (BuildConfig.DEBUG) runCatching { Log.d(TAG, "${roleTag("lifecycle")} Stopping proxy") }
         isRunning = false
@@ -349,6 +369,7 @@ class CachingElectrumProxy(
         pendingTxGetRequests.clear()
         pendingHistoryRequests.clear()
         validScriptHashStatuses.clear()
+        silentPaymentsCapability = null
         scope.cancel()
     }
 
@@ -411,7 +432,7 @@ class CachingElectrumProxy(
                     }
                     bridgeConnections(client, target)
                 } catch (_: SocketTimeoutException) {
-                    // Accept timeout — loop
+                    // Accept timeout - loop
                 } catch (e: CancellationException) {
                     // Expected when stop() cancels bridgeJob.
                     throw e
@@ -449,7 +470,7 @@ class CachingElectrumProxy(
      * Both directions use smart flush (only when no more data is immediately
      * available), which batches small writes into fewer Tor circuit sends.
      *
-     * A completed bridge session is expected: BDK/LWK may open a local TCP
+     * A completed bridge session is expected - BDK/LWK may open a local TCP
      * session for one sync or query burst, close it, then reconnect later.
      */
     private suspend fun bridgeConnections(
@@ -459,7 +480,7 @@ class CachingElectrumProxy(
         pendingTxGetRequests.clear()
         pendingHistoryRequests.clear()
 
-        // Synchronized writer for BDK — both directions may write to it
+        // Synchronized writer for BDK - both directions may write to it
         // (cache-hit responses from clientToServer, forwarded from serverToClient)
         val bdkOutput = client.getOutputStream()
         val bdkWriteLock = ReentrantLock()
@@ -542,7 +563,7 @@ class CachingElectrumProxy(
                     // Try to serve cacheable Electrum requests from cache
                     val cacheResponse = tryServFromCache(json)
                     if (cacheResponse != null) {
-                        // Cache hit — respond directly to BDK, don't forward to server
+                        // Cache hit - respond directly to BDK, don't forward to server
                         val responseBytes = (cacheResponse + "\n").toByteArray()
                         bdkWriteLock.withLock {
                             bdkOutput.write(responseBytes)
@@ -561,8 +582,8 @@ class CachingElectrumProxy(
                 serverBuffered.write(bytes)
                 totalBytes += bytes.size
 
-                // Smart flush: only flush when BDK has no more data ready.
-                // This preserves batching — if BDK sent 500 lines, we write
+                // Smart flush - only flush when BDK has no more data ready.
+                // This preserves batching - if BDK sent 500 lines, we write
                 // them all before flushing once.
                 if (!bdkReader.ready()) {
                     serverBuffered.flush()
@@ -572,14 +593,14 @@ class CachingElectrumProxy(
             if (BuildConfig.DEBUG) {
                 Log.w(
                     TAG,
-                    "${roleTag("bridge")} Local client read timed out unexpectedly, total bytes: $totalBytes",
+                    "${roleTag("bridge")} Local client read timed out unexpectedly, total bytes - $totalBytes",
                 )
             }
         } catch (_: SocketException) {
-            if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("bridge")} Local client socket closed, total bytes: $totalBytes")
+            if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("bridge")} Local client socket closed, total bytes - $totalBytes")
         } catch (e: IOException) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "${roleTag("bridge")} Local client IO error: ${e.message}, total bytes: $totalBytes")
+                Log.d(TAG, "${roleTag("bridge")} Local client IO error - ${e.message}, total bytes - $totalBytes")
             }
         }
         try {
@@ -617,7 +638,7 @@ class CachingElectrumProxy(
                 val bytes = (safeLine + "\n").toByteArray()
                 bdkWriteLock.withLock {
                     bdkOutput.write(bytes)
-                    // Smart flush: only when no more server data is ready
+                    // Smart flush - only when no more server data is ready
                     if (!serverReader.ready()) {
                         bdkOutput.flush()
                     }
@@ -628,14 +649,14 @@ class CachingElectrumProxy(
             if (BuildConfig.DEBUG) {
                 Log.w(
                     TAG,
-                    "${roleTag("bridge")} Upstream read timed out after ${soTimeoutMs}ms, total bytes: $totalBytes",
+                    "${roleTag("bridge")} Upstream read timed out after ${soTimeoutMs}ms, total bytes - $totalBytes",
                 )
             }
         } catch (_: SocketException) {
-            if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("bridge")} Upstream socket closed, total bytes: $totalBytes")
+            if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("bridge")} Upstream socket closed, total bytes - $totalBytes")
         } catch (e: IOException) {
             if (BuildConfig.DEBUG) {
-                Log.d(TAG, "${roleTag("bridge")} Upstream IO error: ${e.message}, total bytes: $totalBytes")
+                Log.d(TAG, "${roleTag("bridge")} Upstream IO error - ${e.message}, total bytes - $totalBytes")
             }
         }
         bdkWriteLock.withLock {
@@ -704,7 +725,7 @@ class CachingElectrumProxy(
                     // getRawTx already verifies the stored hex against the txid
                     // (and evicts mismatches), so do not hash it a second time.
                     val cachedHex = electrumCache.getRawTx(txid) ?: return null
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Cache HIT: tx $txid")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Cache HIT - tx $txid")
                     JSONObject().apply {
                         put("jsonrpc", "2.0")
                         put("id", json.opt("id"))
@@ -719,10 +740,10 @@ class CachingElectrumProxy(
                     val cachedHistory = electrumCache.getHistory(scriptHash, status) ?: return null
                     if (electrumHistoryStatus(JSONArray(cachedHistory)) != status) {
                         electrumCache.deleteHistory(scriptHash)
-                        if (BuildConfig.DEBUG) Log.w(TAG, "Cache DROP: history $scriptHash failed status verification")
+                        if (BuildConfig.DEBUG) Log.w(TAG, "Cache DROP - history $scriptHash failed status verification")
                         return null
                     }
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Cache HIT: history $scriptHash")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Cache HIT - history $scriptHash")
                     JSONObject().apply {
                         put("jsonrpc", "2.0")
                         put("id", json.opt("id"))
@@ -791,7 +812,7 @@ class CachingElectrumProxy(
 
                 // putRawTx performs the poison check before inserting.
                 electrumCache.putRawTx(txid, hex)
-                if (BuildConfig.DEBUG) Log.d(TAG, "Cache STORE: tx $txid (${hex.length / 2} bytes)")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Cache STORE - tx $txid (${hex.length / 2} bytes)")
                 return
             }
 
@@ -799,11 +820,11 @@ class CachingElectrumProxy(
             val status = validScriptHashStatuses[scriptHash] ?: return
             val result = json.optJSONArray("result") ?: return
             if (electrumHistoryStatus(result) != status) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Cache SKIP: history $scriptHash response failed status verification")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Cache SKIP - history $scriptHash response failed status verification")
                 return
             }
             electrumCache.putHistory(scriptHash, status, result.toString())
-            if (BuildConfig.DEBUG) Log.d(TAG, "Cache STORE: history $scriptHash (${result.length()} entries)")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Cache STORE - history $scriptHash (${result.length()} entries)")
         } catch (_: Exception) {
         }
     }
@@ -844,7 +865,7 @@ class CachingElectrumProxy(
 
             return performDirectHandshakeLocked(newWriter, newReader)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("direct")} Failed to create connection: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("direct")} Failed to create connection - ${e.message}")
             return false
         }
     }
@@ -859,7 +880,7 @@ class CachingElectrumProxy(
             if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("direct")} Handshake completed")
             true
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("direct")} Handshake failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("direct")} Handshake failed - ${e.message}")
             false
         }
     }
@@ -904,7 +925,7 @@ class CachingElectrumProxy(
     }
 
     /**
-     * Bounded replacement for [BufferedReader.readLine]: a malicious or broken peer
+     * Bounded replacement for [BufferedReader.readLine] - a malicious or broken peer
      * could emit a single line of arbitrary size (no newline) to exhaust app memory,
      * so every Electrum socket read is capped at [MAX_ELECTRUM_LINE_CHARS].
      */
@@ -937,7 +958,7 @@ class CachingElectrumProxy(
 
     /**
      * Subscribe to script hashes via the direct query connection.
-     * Pipelined: sends all requests in one flush, reads all responses.
+     * Pipelined - sends all requests in one flush, reads all responses.
      */
     fun subscribeScriptHashes(scriptHashes: List<String>): Map<String, String?> {
         if (scriptHashes.isEmpty()) return emptyMap()
@@ -990,7 +1011,7 @@ class CachingElectrumProxy(
                 }
                 results
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Script hash subscribe failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Script hash subscribe failed - ${e.message}")
                 closeDirectConnectionLocked()
                 emptyMap()
             }
@@ -1009,23 +1030,23 @@ class CachingElectrumProxy(
             if (currentStatuses.size < cachedStatuses.size) return true
             for ((scriptHash, cachedStatus) in cachedStatuses) {
                 if (currentStatuses[scriptHash] != cachedStatus) {
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Script hash change: $scriptHash")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Script hash change - $scriptHash")
                     return true
                 }
             }
             return false
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "Script hash check failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "Script hash check failed - ${e.message}")
             return true
         }
     }
 
     /**
-     * Lightweight health check: sends `server.ping` on the direct query socket.
+     * Lightweight health check - sends `server.ping` on the direct query socket.
      * Returns true if the server responded, false if the connection is dead.
      *
      * Uses tryLock so that if another operation (sync, verbose tx fetch)
-     * is actively using the direct socket, ping returns true immediately —
+     * is actively using the direct socket, ping returns true immediately -
      * lock contention proves the connection is alive. A tighter socket read
      * timeout ensures readLine() completes and
      * releases the lock before the heartbeat coroutine timeout fires,
@@ -1037,7 +1058,7 @@ class CachingElectrumProxy(
         allowReconnect: Boolean = true,
     ): Boolean {
         // If we can't acquire the lock, someone else is actively using the
-        // direct socket — the connection is alive by definition.
+        // direct socket - the connection is alive by definition.
         if (!directLock.tryLock(lockTimeoutMs, TimeUnit.MILLISECONDS)) {
             if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("direct")} Ping skipped because socket is busy; treating as alive")
             return true
@@ -1062,7 +1083,7 @@ class CachingElectrumProxy(
                     )
                 return response != null
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("direct")} Ping failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("direct")} Ping failed - ${e.message}")
                 closeDirectConnectionLocked()
                 return false
             } finally {
@@ -1088,7 +1109,13 @@ class CachingElectrumProxy(
     fun isSubscriptionAlive(): Boolean =
         subLock.withLock {
             val socket = subSocket
-            subHandshakeDone &&
+            // The listener job is the authoritative liveness signal. After an
+            // EOF or a failed liveness ping the listener exits without closing
+            // the socket, and Socket.isConnected() keeps reporting true for a
+            // peer-closed connection - a reference-only check would make callers
+            // skip the re-subscribe and silently lose push notifications.
+            subListenerJob?.isActive == true &&
+                subHandshakeDone &&
                 socket != null &&
                 !socket.isClosed &&
                 socket.isConnected &&
@@ -1125,7 +1152,7 @@ class CachingElectrumProxy(
 
             return performSubHandshakeLocked(newWriter, newReader)
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Failed to create connection: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Failed to create connection - ${e.message}")
             return false
         }
     }
@@ -1140,7 +1167,7 @@ class CachingElectrumProxy(
             if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("subscription")} Handshake completed")
             true
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Handshake failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Handshake failed - ${e.message}")
             false
         }
     }
@@ -1160,7 +1187,7 @@ class CachingElectrumProxy(
     fun startSubscriptions(scriptHashes: List<String>): Map<String, String?> {
         return subLock.withLock {
             // A previous listener may still be blocked in readLine() (blocking
-            // IO is not cancellable by coroutine cancel). Tear it down first —
+            // IO is not cancellable by coroutine cancel). Tear it down first -
             // two concurrent readers split the stream mid-line, which corrupts
             // JSON parsing and kills the subscription with EOF.
             if (subListenerJob?.isActive == true) {
@@ -1197,7 +1224,7 @@ class CachingElectrumProxy(
                             }
                         }
                     } catch (e: Exception) {
-                        if (BuildConfig.DEBUG) Log.w(TAG, "Failed to parse header subscribe response: ${e.message}")
+                        if (BuildConfig.DEBUG) Log.w(TAG, "Failed to parse header subscribe response - ${e.message}")
                     }
                 }
 
@@ -1254,7 +1281,7 @@ class CachingElectrumProxy(
 
                 results
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Setup failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Setup failed - ${e.message}")
                 closeSubConnectionLocked()
                 emptyMap()
             }
@@ -1278,7 +1305,7 @@ class CachingElectrumProxy(
         if (unique.isEmpty()) return emptyMap()
         if (subListenerJob?.isActive != true) return emptyMap()
 
-        // Serialize with start/stop and SP subscription writes: all of them share
+        // Serialize with start/stop and SP subscription writes - all of them share
         // the single subscription socket and the pause flag.
         return subLock.withLock {
             if (subListenerJob?.isActive != true) return@withLock emptyMap()
@@ -1291,7 +1318,7 @@ class CachingElectrumProxy(
             pendingAdditionalSubscriptionResults.clear()
             pendingAdditionalSubscriptionLatch = latch
 
-            // Pause the listener — it consumes our subscription responses while
+            // Pause the listener - it consumes our subscription responses while
             // this flag is set. Push notifications arriving during the pause are
             // buffered (Electrum only notifies on change, so dropping one misses
             // a payment).
@@ -1320,7 +1347,7 @@ class CachingElectrumProxy(
                 if (BuildConfig.DEBUG) {
                     Log.d(
                         TAG,
-                        "${roleTag("subscription")} Additional subscribe: " +
+                        "${roleTag("subscription")} Additional subscribe - " +
                             "${unique.size - latch.count}/${unique.size} acknowledged",
                     )
                 }
@@ -1332,7 +1359,7 @@ class CachingElectrumProxy(
                 }
                 confirmed
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Additional subscription failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Additional subscription failed - ${e.message}")
                 emptyMap()
             } finally {
                 subListenerPaused = false
@@ -1349,13 +1376,20 @@ class CachingElectrumProxy(
     }
 
     /**
-     * Tri-state SP capability: true/false from a definitive `server.features`
+     * Tri-state SP capability - true/false from a definitive `server.features`
      * answer, null when the query itself failed (socket hiccup, timeout).
      * Callers must keep previous state on null so a transient failure does
      * not flap the receive-screen warning.
+     *
+     * A definitive answer is cached for the lifetime of this proxy: the
+     * capability belongs to the upstream server (one proxy per server), and
+     * the refresh paths call this on every sync.
      */
     fun supportsSilentPayments(): Boolean? {
+        silentPaymentsCapability?.let { return it }
         return directLock.withLock {
+            // Another caller may have resolved it while we waited for the lock.
+            silentPaymentsCapability?.let { return@withLock it }
             if (!ensureDirectConnectionLocked()) return@withLock null
             val writer = directWriter ?: return@withLock null
             val reader = directReader ?: return@withLock null
@@ -1370,7 +1404,7 @@ class CachingElectrumProxy(
                 val json = JSONObject(response)
                 if (json.has("error") && !json.isNull("error")) {
                     if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "server.features error: ${json.opt("error")}")
+                        Log.w(TAG, "server.features error - ${json.opt("error")}")
                     }
                     return@withLock null
                 }
@@ -1378,9 +1412,9 @@ class CachingElectrumProxy(
                 if (BuildConfig.DEBUG) {
                     Log.d(TAG, "server.features silent_payments=${result.opt("silent_payments")}")
                 }
-                silentPaymentsAdvertised(result)
+                silentPaymentsAdvertised(result).also { silentPaymentsCapability = it }
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Silent payments features query failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Silent payments features query failed - ${e.message}")
                 null
             }
         }
@@ -1396,7 +1430,7 @@ class CachingElectrumProxy(
                         versions.optString(i, "") == "0"
                 }
             is Number -> versions.toInt() == 0
-            // Exact match only: a substring check would treat a future
+            // Exact match only - a substring check would treat a future
             // version "10" as advertising v0 support.
             is String -> versions.trim() == "0"
             else -> false
@@ -1419,7 +1453,7 @@ class CachingElectrumProxy(
                 continue
             }
             if (json.has("error") && !json.isNull("error")) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "server.version error: ${json.opt("error")}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "server.version error - ${json.opt("error")}")
                 return false
             }
             return json.has("result") && !json.isNull("result")
@@ -1453,36 +1487,52 @@ class CachingElectrumProxy(
         scanPrivateKeyHex: String,
         spendPublicKeyHex: String,
         startHeight: Int,
+        labels: List<Int> = emptyList(),
     ): Boolean =
-        // Serialize with additional script-hash subscriptions: both write on the
+        // Serialize with additional script-hash subscriptions - both write on the
         // single subscription socket and toggle the same pause flag.
         subLock.withLock {
             val writer = subWriter ?: return@withLock false
             val socket = subSocket ?: return@withLock false
             if (socket.isClosed || !socket.isConnected) return@withLock false
-            // Fire-and-forget on purpose: the subscription socket has a single
-            // long-running reader (the notification listener). Reading a response
-            // here would race it for lines and corrupt both streams. Frigate
-            // confirms via push notifications, which the listener dispatches.
+            // A label-bearing subscribe is only useful if the server accepts the
+            // labels array (Frigate rejects it above maxLabels and non-Frigate
+            // servers reject the unknown params). Correlate the response for
+            // that one case so a rejection can fall back to an unlabeled scan
+            // instead of silently never receiving.
+            val requestId = subRequestId++
+            val rejectionFlag = java.util.concurrent.atomic.AtomicBoolean(false)
+            if (labels.isNotEmpty()) {
+                pendingSilentPaymentSubscribeIds[requestId] = rejectionFlag
+            }
             subListenerPaused = true
             try {
                 val req =
                     electrumRequest(
-                        subRequestId++,
+                        requestId,
                         "blockchain.silentpayments.subscribe",
                         JSONArray().apply {
                             put(scanPrivateKeyHex)
                             put(spendPublicKeyHex)
                             put(startHeight)
+                            if (labels.isNotEmpty()) put(JSONArray().apply { labels.forEach { put(it) } })
                         },
                     )
                 writer.println(req.toString())
                 writer.flush()
+                if (labels.isNotEmpty()) {
+                    val deadline = System.currentTimeMillis() + SP_SUBSCRIBE_RESPONSE_TIMEOUT_MS
+                    while (!rejectionFlag.get() && System.currentTimeMillis() < deadline) {
+                        Thread.sleep(25)
+                    }
+                    return@withLock !rejectionFlag.get()
+                }
                 true
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) Log.w(TAG, "Silent payments subscribe failed")
                 false
             } finally {
+                pendingSilentPaymentSubscribeIds.remove(requestId)
                 subListenerPaused = false
                 while (true) {
                     val buffered = pausedPushNotifications.poll() ?: break
@@ -1521,11 +1571,11 @@ class CachingElectrumProxy(
      * Reads lines from the subscription socket and dispatches push
      * notifications to the [_notifications] flow.
      *
-     * IMPORTANT: The listener does NOT hold [subLock] during readLine().
+     * IMPORTANT - The listener does NOT hold [subLock] during readLine().
      * The subscription socket uses a long read timeout (5 minutes), then
      * verifies liveness with [ping()]. Holding the lock during readLine() would
      * still deadlock stop(). Instead, coordination with
-     * [subscribeAdditionalScriptHashes] uses [subListenerPaused]: the writer
+     * [subscribeAdditionalScriptHashes] uses [subListenerPaused] - the writer
      * sets this flag, sends requests, and waits for this listener to consume
      * and acknowledge each response before unpausing.
      */
@@ -1536,13 +1586,13 @@ class CachingElectrumProxy(
             scope.launch {
                 if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("subscription")} Notification listener started")
                 try {
-                    while (isActive && isRunning) {
+                    notificationLoop@ while (isActive && isRunning) {
                         val line =
                             withContext(Dispatchers.IO) {
                                 try {
                                     reader.readLineBounded()
                                 } catch (_: SocketTimeoutException) {
-                                    // No data in SUB_SOCKET_TIMEOUT_MS — verify connection
+                                    // No data in SUB_SOCKET_TIMEOUT_MS - verify connection
                                     // is alive with a lightweight ping on the direct socket.
                                     if (BuildConfig.DEBUG) {
                                         Log.d(
@@ -1555,7 +1605,7 @@ class CachingElectrumProxy(
                                         if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("subscription")} Ping OK, upstream still alive")
                                         return@withContext "" // blank line = continue
                                     } else {
-                                        // Server is dead — emit ConnectionLost
+                                        // Server is dead - emit ConnectionLost
                                         if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Ping failed; emitting ConnectionLost")
                                         _notifications.tryEmit(ElectrumNotification.ConnectionLost)
                                         return@withContext null
@@ -1578,7 +1628,7 @@ class CachingElectrumProxy(
                         if (subListenerPaused) {
                             // subscribeAdditionalScriptHashes is writing on this socket and
                             // its responses are consumed here. Genuine push notifications
-                            // must NOT be dropped — Electrum only notifies on CHANGE, so a
+                            // must NOT be dropped - Electrum only notifies on CHANGE, so a
                             // discarded notification is a permanently missed payment event.
                             // Buffer and dispatch them after the pause ends.
                             runCatching {
@@ -1587,6 +1637,13 @@ class CachingElectrumProxy(
                                     pausedPushNotifications.add(json)
                                 } else {
                                     val id = json.optInt("id", -1)
+                                    val spRejection = pendingSilentPaymentSubscribeIds[id]
+                                    if (spRejection != null) {
+                                        if (json.has("error") && !json.isNull("error")) {
+                                            spRejection.set(true)
+                                        }
+                                        continue@notificationLoop
+                                    }
                                     val scriptHash = pendingAdditionalSubscriptionIds.remove(id)
                                     if (scriptHash != null) {
                                         if (!json.has("error") || json.isNull("error")) {
@@ -1602,7 +1659,7 @@ class CachingElectrumProxy(
                                     }
                                 }
                             }
-                            continue
+                            continue@notificationLoop
                         }
 
                         // Drain anything buffered during a previous pause (belt-and-braces;
@@ -1619,13 +1676,13 @@ class CachingElectrumProxy(
                             }
                             // Non-push lines (stale responses) are silently ignored
                         } catch (e: Exception) {
-                            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Failed to parse notification: ${e.message}")
+                            if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Failed to parse notification - ${e.message}")
                         }
                     }
                 } catch (_: CancellationException) {
                     // Normal cancellation
                 } catch (e: Exception) {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Notification listener error: ${e.message}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "${roleTag("subscription")} Notification listener error - ${e.message}")
                 }
                 if (BuildConfig.DEBUG) Log.d(TAG, "${roleTag("subscription")} Notification listener stopped")
             }
@@ -1663,7 +1720,7 @@ class CachingElectrumProxy(
                         validScriptHashStatuses[scriptHash] = status
                     }
                     _notifications.tryEmit(ElectrumNotification.ScriptHashChanged(scriptHash, status))
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Push: script hash changed $scriptHash")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "Push - script hash changed $scriptHash")
                 }
             }
             "blockchain.headers.subscribe" -> {
@@ -1678,7 +1735,7 @@ class CachingElectrumProxy(
                     val hex = headerObj.optString("hex", "")
                     if (height > 0) {
                         _notifications.tryEmit(ElectrumNotification.NewBlockHeader(height, hex))
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Push: new block at height $height")
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Push - new block at height $height")
                     }
                 }
             }
@@ -1703,7 +1760,7 @@ class CachingElectrumProxy(
                 )
             }
             is JSONObject -> {
-                // Frigate sends named params: {"subscription": {...}, "progress": x, "history": [...]}
+                // Frigate sends named params - {"subscription": {...}, "progress": x, "history": [...]}
                 val subscription = params.optJSONObject("subscription") ?: return null
                 val address = subscription.optString("address", "")
                 if (address.isBlank()) return null
@@ -1753,7 +1810,7 @@ class CachingElectrumProxy(
         // 2. Cancel the coroutine job (in case it's at a suspension point)
         subListenerJob?.cancel()
         subListenerJob = null
-        // 3. Clean up references (safe now — listener has exited or will exit)
+        // 3. Clean up references (safe now - listener has exited or will exit)
         subWriter = null
         subReader = null
         subSocket = null
@@ -1801,7 +1858,7 @@ class CachingElectrumProxy(
                 }
                 totalReceived
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Pipeline tx fetch failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Pipeline tx fetch failed - ${e.message}")
                 closeDirectConnectionLocked()
                 totalReceived
             }
@@ -1904,7 +1961,7 @@ class CachingElectrumProxy(
     data class AddressTxInfo(
         val netAmountSats: Long, // Positive = received, negative = spent
         val timestamp: Long?, // Unix timestamp from blocktime/time field, null if unconfirmed
-        val counterpartyAddress: String? = null, // For sends: recipient address; for receives: sender is unknown
+        val counterpartyAddress: String? = null, // For sends - recipient address; for receives - sender is unknown
         val feeSats: Long? = null, // Transaction fee in sats (if determinable)
     )
 
@@ -1965,7 +2022,7 @@ class CachingElectrumProxy(
                     continue
                 }
 
-                // Fall back: fetch the previous tx and look up the referenced vout
+                // Fall back - fetch the previous tx and look up the referenced vout
                 val prevTxid = vin.optString("txid", "")
                 val prevVoutIdx = vin.optInt("vout", -1)
                 if (prevTxid.isBlank() || prevVoutIdx < 0) continue
@@ -1999,7 +2056,7 @@ class CachingElectrumProxy(
             }
         }
 
-        // Calculate fee: sum(vin values) - sum(vout values)
+        // Calculate fee - sum(vin values) - sum(vout values)
         var totalVoutValue = 0L
         if (vouts != null) {
             for (i in 0 until vouts.length()) {
@@ -2115,7 +2172,7 @@ class CachingElectrumProxy(
                     val resultTxid = result.optString("txid")
                     if (!resultTxid.equals(txid, ignoreCase = true)) {
                         if (BuildConfig.DEBUG) {
-                            Log.w(TAG, "Verbose tx response txid mismatch for $txid — discarding")
+                            Log.w(TAG, "Verbose tx response txid mismatch for $txid - discarding")
                         }
                         return@withLock null
                     }
@@ -2124,7 +2181,7 @@ class CachingElectrumProxy(
                 }
                 result
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Verbose tx query failed for $txid: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Verbose tx query failed for $txid - ${e.message}")
                 closeDirectConnectionLocked()
                 null
             }
@@ -2186,10 +2243,10 @@ class CachingElectrumProxy(
                 val minFeeRate = relayFeeBtcPerKb * BTC_PER_KB_TO_SAT_PER_VB
                 if (minFeeRate !in 0.01..100.0) return@withLock DEFAULT_MIN_FEE_RATE
 
-                if (BuildConfig.DEBUG) Log.d(TAG, "Server relay fee: $relayFeeBtcPerKb BTC/kB = $minFeeRate sat/vB")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Server relay fee - $relayFeeBtcPerKb BTC/kB = $minFeeRate sat/vB")
                 minFeeRate
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Relay fee query failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Relay fee query failed - ${e.message}")
                 closeDirectConnectionLocked()
                 DEFAULT_MIN_FEE_RATE
             }
@@ -2221,7 +2278,7 @@ class CachingElectrumProxy(
                 val unconfirmed = result.optLong("unconfirmed", 0L)
                 Pair(confirmed, unconfirmed)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Script hash balance query failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Script hash balance query failed - ${e.message}")
                 closeDirectConnectionLocked()
                 null
             }
@@ -2258,7 +2315,7 @@ class CachingElectrumProxy(
                 }
                 history
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Script hash history query failed: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Script hash history query failed - ${e.message}")
                 closeDirectConnectionLocked()
                 null
             }
@@ -2291,7 +2348,7 @@ class CachingElectrumProxy(
                     }
                 parseBlockHeaderTimestamp(hex)
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Block header query failed for $height: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Block header query failed for $height - ${e.message}")
                 closeDirectConnectionLocked()
                 null
             }
@@ -2334,7 +2391,7 @@ class CachingElectrumProxy(
                 cache?.putRawTx(txid, hex)
                 hex
             } catch (e: Exception) {
-                if (BuildConfig.DEBUG) Log.w(TAG, "Raw tx query failed for $txid: ${e.message}")
+                if (BuildConfig.DEBUG) Log.w(TAG, "Raw tx query failed for $txid - ${e.message}")
                 closeDirectConnectionLocked()
                 null
             }
@@ -2407,11 +2464,13 @@ class CachingElectrumProxy(
                     }
                 val result = if (useSsl) wrapWithSsl(rawSocket) else rawSocket
                 rawSocket = null // Ownership transferred to caller (or SSLSocket wraps it with autoClose)
+                lastUpstreamError = null
                 return result
             } catch (e: SocketException) {
                 closeQuietly(rawSocket)
+                lastUpstreamError = describeDialFailure(e)
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "${roleTag(role)} Connection attempt $attempt/$maxAttempts failed: ${e.message}")
+                    Log.w(TAG, "${roleTag(role)} Connection attempt $attempt/$maxAttempts failed - ${e.message}")
                 }
                 if (attempt < maxAttempts) {
                     try {
@@ -2420,8 +2479,9 @@ class CachingElectrumProxy(
                         return null
                     }
                 }
-            } catch (_: SocketTimeoutException) {
+            } catch (e: SocketTimeoutException) {
                 closeQuietly(rawSocket)
+                lastUpstreamError = describeDialFailure(e)
                 if (BuildConfig.DEBUG) {
                     Log.w(
                         TAG,
@@ -2437,12 +2497,18 @@ class CachingElectrumProxy(
                 }
             } catch (e: Exception) {
                 closeQuietly(rawSocket)
+                lastUpstreamError = describeDialFailure(e)
                 if (BuildConfig.DEBUG) Log.e(TAG, "${roleTag(role)} Failed to create target connection", e)
                 return null
             }
         }
         return null
     }
+
+    /** Bounded, human-readable text for the last dial failure. */
+    private fun describeDialFailure(error: Exception): String =
+        (error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName)
+            .take(MAX_UPSTREAM_ERROR_CHARS)
 
     /**
      * Create a trust-all SSLSocketFactory for .onion connections.

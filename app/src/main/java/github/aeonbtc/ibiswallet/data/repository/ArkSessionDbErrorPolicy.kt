@@ -1,9 +1,9 @@
 package github.aeonbtc.ibiswallet.data.repository
 
 /**
- * Bark session SQLite lives under cacheDir and can vanish while the native handle
- * is still open (emulator cache eviction, OS trim). Those errors are local — not
- * ASP/Esplora — and must not be classified as transient network failures.
+ * Bark session SQLite lives under filesDir but can still vanish if the user
+ * clears app data or a legacy cache copy is removed. Those errors are local -
+ * not ASP/Esplora - and must not be classified as transient network failures.
  */
 object ArkSessionDbErrorPolicy {
     const val MAX_AUTO_REOPENS = 3

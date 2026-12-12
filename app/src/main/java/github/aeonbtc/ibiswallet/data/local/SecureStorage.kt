@@ -12,34 +12,26 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import github.aeonbtc.ibiswallet.data.local.SecureStorage.ClearClipboardMode.DISABLED
 import github.aeonbtc.ibiswallet.data.model.AddressType
+import github.aeonbtc.ibiswallet.data.model.ArkDefaults
 import github.aeonbtc.ibiswallet.data.model.ArkExitClaimHistory
 import github.aeonbtc.ibiswallet.data.model.ArkPendingClaim
 import github.aeonbtc.ibiswallet.data.model.ArkRecoveredOnchainDeposit
 import github.aeonbtc.ibiswallet.data.model.ArkExitVtxo
+import github.aeonbtc.ibiswallet.data.model.ArkMailboxRescanSnapshot
 import github.aeonbtc.ibiswallet.data.model.ArkMovement
 import github.aeonbtc.ibiswallet.data.model.ArkVtxo
 import github.aeonbtc.ibiswallet.data.model.ArkWalletState
-import github.aeonbtc.ibiswallet.data.model.BoltzChainFundingPreview
-import github.aeonbtc.ibiswallet.data.model.BoltzChainSwapDraft
-import github.aeonbtc.ibiswallet.data.model.BoltzChainSwapDraftState
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundKeySource
-import github.aeonbtc.ibiswallet.data.model.BoltzSubmarineRefundState
 import github.aeonbtc.ibiswallet.data.model.ElectrumConfig
 import github.aeonbtc.ibiswallet.data.model.EstimatedSwapTerms
 import github.aeonbtc.ibiswallet.data.model.Layer2Provider
 import github.aeonbtc.ibiswallet.data.model.LightningNodeConfig
 import github.aeonbtc.ibiswallet.data.model.LightningNodeConnectionType
-import github.aeonbtc.ibiswallet.data.model.LightningPaymentBackend
 import github.aeonbtc.ibiswallet.data.model.LiquidSwapDetails
 import github.aeonbtc.ibiswallet.data.model.LiquidSwapTxRole
 import github.aeonbtc.ibiswallet.data.model.LiquidTxSource
 import github.aeonbtc.ibiswallet.data.model.MultisigCosigner
 import github.aeonbtc.ibiswallet.data.model.MultisigScriptType
 import github.aeonbtc.ibiswallet.data.model.MultisigWalletConfig
-import github.aeonbtc.ibiswallet.data.model.PendingLightningInvoiceSession
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentPhase
-import github.aeonbtc.ibiswallet.data.model.PendingLightningPaymentSession
-import github.aeonbtc.ibiswallet.data.model.PendingLightningReceive
 import github.aeonbtc.ibiswallet.data.model.PendingSwapPhase
 import github.aeonbtc.ibiswallet.data.model.PendingSwapSession
 import github.aeonbtc.ibiswallet.data.model.PsbtSessionStatus
@@ -47,6 +39,7 @@ import github.aeonbtc.ibiswallet.data.model.PsbtSigningSession
 import github.aeonbtc.ibiswallet.data.model.SeedFormat
 import github.aeonbtc.ibiswallet.data.model.SparkExitBranchFunding
 import github.aeonbtc.ibiswallet.data.model.SparkExitFundingUtxo
+import github.aeonbtc.ibiswallet.data.model.SparkExitLeafMethod
 import github.aeonbtc.ibiswallet.data.model.SparkExitQuote
 import github.aeonbtc.ibiswallet.data.model.SparkExitQuotedLeaf
 import github.aeonbtc.ibiswallet.data.model.SparkExitTx
@@ -95,7 +88,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Thrown when the device's fingerprint enrollment changed since biometric unlock
-     * was armed and a PIN wrap exists to fall back to. Nothing is deleted — the PIN
+     * was armed and a PIN wrap exists to fall back to. Nothing is deleted - the PIN
      * unlock path re-arms the biometric baseline.
      */
     class BiometricEnrollmentChangedException :
@@ -297,7 +290,7 @@ class SecureStorage private constructor(private val context: Context) {
                     pin = pin,
                 )
             } else {
-                // Installs from before the spend-master scheme have no wrap — enroll
+                // Installs from before the spend-master scheme have no wrap - enroll
                 // on first unlock (the PIN hash match in verifyPin already proved
                 // knowledge). Throws instead of minting a random master if orphaned
                 // encrypted secrets exist.
@@ -308,7 +301,7 @@ class SecureStorage private constructor(private val context: Context) {
                 )
             }
         if (getSecurityMethod() == SecurityMethod.BIOMETRIC) {
-            // PIN fallback after a fingerprint enrollment change: the user proved
+            // PIN fallback after a fingerprint enrollment change - the user proved
             // PIN knowledge, so re-baseline the tripwire to the current fingerprints.
             BiometricCrypto.armTripwire()
         }
@@ -413,7 +406,7 @@ class SecureStorage private constructor(private val context: Context) {
     fun unlockSpendSecretsWithDuressPin(pin: String) {
         val duressWalletId = getDuressWalletId()
         if (readWrappedSecret(KEY_SPEND_MASTER_DURESS_WRAPPED) == null) {
-            // Legacy install (pre spend-master scheme): mint a duress master and wrap
+            // Legacy install (pre spend-master scheme) - mint a duress master and wrap
             // the decoy's plaintext secrets under it; real-wallet secrets stay untouched.
             if (duressWalletId == null) {
                 spendSecretKey = null
@@ -454,19 +447,19 @@ class SecureStorage private constructor(private val context: Context) {
             BiometricCrypto.TripwireStatus.UNKNOWN ->
                 throw BiometricTripwireUnavailableException()
             BiometricCrypto.TripwireStatus.CHANGED -> {
-                // Fail closed on first sighting: an attacker-enrolled fingerprint must
-                // never silently unlock, even for biometric-only wallets with no PIN
-                // fallback. The first blocked attempt sets a one-shot warning flag;
-                // a second attempt after the user has seen the warning may proceed
-                // via [consumeBiometricEnrollmentWarning] + explicit re-baseline.
-                val alreadyWarned = securePrefs.getBoolean(KEY_BIOMETRIC_ENROLLMENT_WARNING, false)
-                if (!alreadyWarned) {
-                    secureEdit { putBoolean(KEY_BIOMETRIC_ENROLLMENT_WARNING, true) }
+                val hasPinFallback =
+                    hasPinCode() && readWrappedSecret(KEY_SPEND_MASTER_PIN_WRAPPED) != null
+                if (hasPinFallback && !isDuressEnabled()) {
+                    // A PIN fallback exists (and the lock screen accepts the real PIN
+                    // when duress is disabled) - strictly block biometric unlock until
+                    // the user authenticates with their PIN, which re-arms the tripwire.
                     throw BiometricEnrollmentChangedException()
                 }
-                // alreadyWarned == true: fall through to the decrypt below so a
-                // legitimate user who acknowledged the dialog is not bricked.
-                // The successful unlock at the end re-arms the tripwire baseline.
+                // Biometric-only user (no PIN fallback) or duress enabled (real PIN is
+                // hidden on the duress lock screen, so blocking biometric would brick
+                // the real wallet) - never brick funds with no fallback. Set the
+                // one-shot warning flag so a post-unlock warning dialog is shown.
+                secureEdit { putBoolean(KEY_BIOMETRIC_ENROLLMENT_WARNING, true) }
             }
             BiometricCrypto.TripwireStatus.OK -> Unit
         }
@@ -478,7 +471,7 @@ class SecureStorage private constructor(private val context: Context) {
                 } catch (e: Exception) {
                     // The biometric key no longer matches this wrap (e.g. a legacy key
                     // killed by a fingerprint enrollment change). NEVER delete the wrap
-                    // here — it is the only copy of the encrypted spend master, and a
+                    // here - it is the only copy of the encrypted spend master, and a
                     // transient Keystore failure must not turn into permanent data loss.
                     throw IllegalStateException(
                         "Biometric key changed; disable and re-enable biometric unlock in Security settings",
@@ -496,7 +489,7 @@ class SecureStorage private constructor(private val context: Context) {
                             // Wallet secrets exist that are wrapped under a master we can
                             // no longer unwrap (biometric wrap gone, no PIN wrap). Minting
                             // a random master here would make the app look unlocked while
-                            // every secret is unreadable — fail loudly instead.
+                            // every secret is unreadable - fail loudly instead.
                             throw IllegalStateException(
                                 "Wallet secrets are still encrypted but the biometric key is unavailable; restore wallets from backup",
                             )
@@ -514,6 +507,7 @@ class SecureStorage private constructor(private val context: Context) {
                 newMaster
             }
         spendSecretKey = master
+        clearPinLockoutState()
         clearPreviousPinWrapAfterUnlock()
         // Baseline the tripwire to the current enrollment on every successful
         // biometric unlock (also arms it for installs upgrading from older versions).
@@ -550,7 +544,7 @@ class SecureStorage private constructor(private val context: Context) {
         val master =
             spendSecretKey
                 ?: if (getSecurityMethod() == SecurityMethod.NONE && !hasEncryptedSpendSecrets()) {
-                    // Enrolling from a no-security state: secrets are still plaintext,
+                    // Enrolling from a no-security state - secrets are still plaintext,
                     // so mint the master that migrateLegacySpendSecrets() wraps them under.
                     randomSpendSecretKey()
                 } else {
@@ -569,6 +563,54 @@ class SecureStorage private constructor(private val context: Context) {
         migrateLegacySpendSecrets()
     }
 
+    /**
+     * True when a biometric spend-master wrap exists, i.e. biometric unlock is
+     * enrolled. This is the authoritative marker: PIN and biometric can both be
+     * enabled at once, and biometric stays the primary method while enrolled.
+     */
+    fun hasBiometricEnrollment(): Boolean =
+        readWrappedSecret(KEY_SPEND_MASTER_BIOMETRIC_WRAPPED) != null
+
+    /**
+     * Remove biometric unlock while keeping the PIN lock. The Android Keystore
+     * key is deliberately left in place - deleting or recreating it is what
+     * orphans wraps, and an unused key is harmless.
+     */
+    fun disableBiometricLock() {
+        requireNotDuressSession("disable biometric unlock")
+        if (!hasPinCode()) {
+            throw IllegalStateException("A PIN code must remain enabled to disable biometric unlock")
+        }
+        secureEdit {
+            remove(KEY_SPEND_MASTER_BIOMETRIC_WRAPPED)
+            remove(KEY_BIOMETRIC_ENROLLMENT_WARNING)
+            remove(KEY_BIOMETRIC_SPEND_CONFIRM_ENABLED)
+            putString(KEY_SECURITY_METHOD, SecurityMethod.PIN.name)
+        }
+        BiometricCrypto.disarmTripwire()
+    }
+
+    /**
+     * Remove the PIN lock while keeping biometric unlock. The spend master stays
+     * wrapped under the biometric key, so the PIN hash and PIN wrap are both
+     * dropped and biometric becomes the primary method. Also clears Wipe PIN
+     * (entered on the lock-screen PIN pad) and Spend PIN.
+     */
+    fun disablePinLock() {
+        requireNotDuressSession("disable the PIN")
+        if (!hasBiometricEnrollment()) {
+            throw IllegalStateException("Biometric unlock must remain enabled to disable the PIN")
+        }
+        clearPinForDisable()
+        clearWipePin()
+        secureEdit {
+            remove(KEY_SPEND_MASTER_PIN_WRAPPED)
+            remove(KEY_SPEND_MASTER_PIN_SALT)
+            remove(KEY_SPEND_PIN_ENABLED)
+            putString(KEY_SECURITY_METHOD, SecurityMethod.BIOMETRIC.name)
+        }
+    }
+
     private fun unlockOrCreateSpendMaster(
         wrappedKey: String,
         saltKey: String,
@@ -583,7 +625,7 @@ class SecureStorage private constructor(private val context: Context) {
                 // The existing wrap was made under a DIFFERENT PIN (PIN rotated while
                 // biometric kept the old wrap). PIN setup always runs in an unlocked
                 // session, so re-wrap the live master under the new PIN instead of
-                // crashing and leaving hash=new/wrap=old — a state where no PIN works.
+                // crashing and leaving hash=new/wrap=old - a state where no PIN works.
                 val sessionMaster =
                     spendSecretKey
                         ?: throw IllegalStateException("Spend master wrap does not match this PIN", e)
@@ -600,7 +642,7 @@ class SecureStorage private constructor(private val context: Context) {
             val master =
                 spendSecretKey
                     ?: if (hasEncryptedSpendSecrets()) {
-                        // Secrets exist under a master no wrap can recover — fail loudly
+                        // Secrets exist under a master no wrap can recover - fail loudly
                         // instead of minting a random master and opening an empty wallet.
                         throw IllegalStateException("Spend master wrap missing while encrypted secrets exist")
                     } else {
@@ -649,7 +691,7 @@ class SecureStorage private constructor(private val context: Context) {
         securePrefs.getBoolean(KEY_DURESS_MASTER_ISOLATED, false)
 
     /**
-     * Duress sessions only hold the decoy master: the real wallet's secrets stay
+     * Duress sessions only hold the decoy master - the real wallet's secrets stay
      * encrypted under the real master. Any write that re-keys wraps or migrates
      * every wallet under the session master would brick the real wallet, so it
      * must be refused while isolation is active. The Security screen also hides
@@ -675,7 +717,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Atomically mint a duress spend master, wrap it under the duress PIN, re-encrypt
-     * the decoy wallet's secrets from the real master, and mark isolation — a single
+     * the decoy wallet's secrets from the real master, and mark isolation - a single
      * synchronous commit so a process kill cannot leave a partially migrated decoy.
      */
     private fun isolateDuressWalletSecrets(
@@ -756,18 +798,6 @@ class SecureStorage private constructor(private val context: Context) {
             )
     }
 
-    private fun reencryptWalletSpendSecrets(
-        walletId: String,
-        fromKey: ByteArray,
-        toKey: ByteArray,
-    ) {
-        walletSpendSecretKeys(walletId).forEach { key ->
-            val value = securePrefs.getString(key, null) ?: return@forEach
-            computeReencryptedValue(value, fromKey = fromKey, toKey = toKey, key = key)
-                ?.let { wrapped -> secureEdit { putString(key, wrapped) } }
-        }
-    }
-
     private fun getOrCreateSpendMasterSalt(key: String): ByteArray {
         securePrefs.getString(key, null)?.let { return Base64.decode(it, Base64.NO_WRAP) }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -792,7 +822,16 @@ class SecureStorage private constructor(private val context: Context) {
     private data class WrappedSecret(
         val iv: ByteArray,
         val ciphertext: ByteArray,
-    )
+    ) {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is WrappedSecret) return false
+            return iv.contentEquals(other.iv) &&
+                ciphertext.contentEquals(other.ciphertext)
+        }
+
+        override fun hashCode(): Int = 31 * iv.contentHashCode() + ciphertext.contentHashCode()
+    }
 
     private fun readWrappedSecret(key: String): WrappedSecret? {
         val raw = securePrefs.getString(key, null) ?: return null
@@ -890,7 +929,7 @@ class SecureStorage private constructor(private val context: Context) {
                 decryptWithRawKey(payload, rawKey).toString(Charsets.UTF_8)
             } catch (_: Exception) {
                 // Corrupt payload or wrong session key (e.g. orphaned after a biometric
-                // key loss): treat the secret as unavailable instead of crashing.
+                // key loss) - treat the secret as unavailable instead of crashing.
                 null
             }
         }
@@ -931,7 +970,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     private fun migrateSpendSecretsToPlaintext() {
         val rawKey = spendSecretKey ?: return
-        // Phase 1: decrypt everything into memory. Abort without touching disk
+        // Phase 1 - decrypt everything into memory. Abort without touching disk
         // when any value fails (e.g. duress master vs real-wallet ciphertext),
         // so a failure can never leave partial plaintext + deleted PIN hash.
         val plaintexts = mutableMapOf<String, String>()
@@ -961,7 +1000,7 @@ class SecureStorage private constructor(private val context: Context) {
                 }
             }
         }
-        // Phase 2: every value decrypted — now write plaintext and drop the wraps.
+        // Phase 2 - every value decrypted - now write plaintext and drop the wraps.
         secureEdit {
             plaintexts.forEach { (key, plaintext) -> putString(key, plaintext) }
             remove(KEY_SPEND_MASTER_PIN_WRAPPED)
@@ -1061,7 +1100,6 @@ class SecureStorage private constructor(private val context: Context) {
         val txSwapDetails: Map<String, LiquidSwapDetails>,
         val txRecipients: Map<String, String>,
         val txFeeDetails: Map<String, LiquidTxFeeDetails>,
-        val pendingLightningReceives: List<PendingLightningReceive>,
     )
 
     data class LiquidTxFeeDetails(
@@ -1142,13 +1180,17 @@ class SecureStorage private constructor(private val context: Context) {
                 put("createdAt", wallet.createdAt)
                 wallet.masterFingerprint?.let { put("masterFingerprint", it) }
                 put("seedFormat", wallet.seedFormat.name)
-                put("gapLimit", wallet.gapLimit)
+                put("gapLimit", wallet.gapLimit.coerceIn(1, StoredWallet.MAX_GAP_LIMIT))
+                wallet.birthdayHeight?.takeIf { it > 0 }?.let { put("birthdayHeight", it) }
                 put("policyType", wallet.policyType.name)
                 put("walletKind", wallet.walletKind.name)
                 wallet.multisigThreshold?.let { put("multisigThreshold", it) }
                 wallet.multisigTotalCosigners?.let { put("multisigTotalCosigners", it) }
                 wallet.multisigScriptType?.let { put("multisigScriptType", it.name) }
                 wallet.localCosignerFingerprint?.let { put("localCosignerFingerprint", it) }
+                if (wallet.localCosignerFingerprints.isNotEmpty()) {
+                    put("localCosignerFingerprints", org.json.JSONArray(wallet.localCosignerFingerprints))
+                }
             }
 
         putPrivateString("${KEY_WALLET_PREFIX}${wallet.id}", walletJson.toString())
@@ -1160,6 +1202,15 @@ class SecureStorage private constructor(private val context: Context) {
         if (getActiveWalletId() == null) {
             setActiveWalletId(wallet.id)
         }
+    }
+
+    /** Store or clear the wallet birthday height. */
+    fun setWalletBirthdayHeight(
+        walletId: String,
+        height: Int?,
+    ) {
+        val wallet = getWalletMetadata(walletId) ?: return
+        saveWalletMetadata(wallet.copy(birthdayHeight = height?.takeIf { it > 0 }))
     }
 
     /**
@@ -1221,7 +1272,10 @@ class SecureStorage private constructor(private val context: Context) {
                         if (it == "null" || it.isBlank()) null else it
                     },
                 seedFormat = seedFormat,
-                gapLimit = jsonObject.optInt("gapLimit", StoredWallet.DEFAULT_GAP_LIMIT),
+                gapLimit =
+                    jsonObject
+                        .optInt("gapLimit", StoredWallet.DEFAULT_GAP_LIMIT)
+                        .coerceIn(1, StoredWallet.MAX_GAP_LIMIT),
                 policyType = policyType,
                 multisigThreshold =
                     jsonObject.takeIf { it.has("multisigThreshold") }?.optInt("multisigThreshold"),
@@ -1230,7 +1284,33 @@ class SecureStorage private constructor(private val context: Context) {
                 multisigScriptType = multisigScriptType,
                 localCosignerFingerprint =
                     jsonObject.optString("localCosignerFingerprint", "").ifBlank { null },
+                // Prefer the full list; older installs only stored the first fingerprint.
+                localCosignerFingerprints = run {
+                    val listed =
+                        runCatching {
+                            val array = jsonObject.optJSONArray("localCosignerFingerprints")
+                            if (array == null) {
+                                emptyList()
+                            } else {
+                                (0 until array.length())
+                                    .mapNotNull { index ->
+                                        array.optString(index, "").takeIf { it.isNotBlank() }
+                                    }
+                                    .distinct()
+                            }
+                        }.getOrDefault(emptyList())
+                    val legacy = jsonObject.optString("localCosignerFingerprint", "").takeIf { it.isNotBlank() }
+                    when {
+                        listed.isNotEmpty() -> listed
+                        legacy != null -> listOf(legacy)
+                        else -> emptyList()
+                    }
+                },
                 walletKind = walletKind,
+                birthdayHeight =
+                    jsonObject
+                        .optInt("birthdayHeight", 0)
+                        .takeIf { it > 0 },
             )
         } catch (_: Exception) {
             null
@@ -1266,7 +1346,11 @@ class SecureStorage private constructor(private val context: Context) {
         newAddressType: AddressType? = null,
     ): Boolean {
         val wallet = getWalletMetadata(walletId) ?: return false
-        var updated = wallet.copy(name = newName, gapLimit = newGapLimit)
+        var updated =
+            wallet.copy(
+                name = newName,
+                gapLimit = newGapLimit.coerceIn(1, StoredWallet.MAX_GAP_LIMIT),
+            )
         if (wallet.isWatchOnly && newFingerprint != null) {
             updated = updated.copy(masterFingerprint = newFingerprint.ifBlank { null })
         }
@@ -1356,6 +1440,16 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     /**
+     * True when a mnemonic is stored for [walletId]. Existence only - never decrypts,
+     * so it is safe to call while the spend session is locked and cheap enough for
+     * list rendering. xprv/WIF/watch-only wallets return false.
+     */
+    fun hasMnemonic(walletId: String): Boolean =
+        synchronized(spendSecretKeyLock) {
+            getPrivateString("${KEY_MNEMONIC_PREFIX}$walletId", null) != null
+        }
+
+    /**
      * Delete mnemonic for a specific wallet
      */
     fun deleteMnemonic(walletId: String) {
@@ -1399,7 +1493,7 @@ class SecureStorage private constructor(private val context: Context) {
         ) {
             return null
         }
-        // Plain ESP value: wrap only true private material once unlocked.
+        // Plain ESP value - wrap only true private material once unlocked.
         if (spendSecretKey != null && BitcoinUtils.isExtendedPrivateKeyMaterial(value)) {
             putSpendSecret(storageKey, value)
             return value
@@ -2026,6 +2120,9 @@ class SecureStorage private constructor(private val context: Context) {
             remove("${KEY_ARK_ADDRESS_PREFIX}$walletId")
             remove("${KEY_ARK_USED_ADDRESS_PREFIX}$walletId")
             remove("${KEY_ARK_ADDRESS_FP_PREFIX}$walletId")
+            remove("${KEY_ARK_ADDRESS_VERIFIED_PREFIX}$walletId")
+            remove("${KEY_ARK_MAILBOX_RESCAN_PREFIX}$walletId")
+            remove("${KEY_ARK_SKIP_INITIAL_MAILBOX_SCAN_PREFIX}$walletId")
             remove("${KEY_ARK_MAX_REVEALED_KEY_INDEX_PREFIX}$walletId")
             remove("${KEY_ARK_ONCHAIN_DEPOSIT_ADDRESS_PREFIX}$walletId")
             remove("${KEY_ARK_ONCHAIN_DEPOSIT_ADDRESS_HISTORY_PREFIX}$walletId")
@@ -2051,10 +2148,6 @@ class SecureStorage private constructor(private val context: Context) {
             remove("${KEY_NOTIFIED_LIQUID_TXIDS_PREFIX}$walletId")
             remove("${KEY_NOTIFIED_LIQUID_TXIDS_BASELINE_PREFIX}$walletId")
             remove("${KEY_PENDING_SWAP_PREFIX}$walletId")
-            remove("${KEY_BOLTZ_CHAIN_SWAP_DRAFT_PREFIX}$walletId")
-            remove("${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}$walletId")
-            remove("${KEY_PENDING_BOLTZ_LIGHTNING_PAYMENT_PREFIX}$walletId")
-            remove(boltzSessionNextIndexKey(walletId))
             remove(liquidScriptHashStatusBlobKey(walletId))
             remove(liquidScriptHashStatusIndexKey(walletId))
             removeWalletScopedRegularPrefs(this, walletId)
@@ -2065,10 +2158,7 @@ class SecureStorage private constructor(private val context: Context) {
             remove("${KEY_NOTIFIED_LIQUID_TXIDS_PREFIX}$walletId")
             remove("${KEY_NOTIFIED_LIQUID_TXIDS_BASELINE_PREFIX}$walletId")
             remove("${KEY_PENDING_SWAP_PREFIX}$walletId")
-            remove("${KEY_BOLTZ_CHAIN_SWAP_DRAFT_PREFIX}$walletId")
-            remove("${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}$walletId")
-            remove("${KEY_PENDING_BOLTZ_LIGHTNING_PAYMENT_PREFIX}$walletId")
-            remove(boltzSessionNextIndexKey(walletId))
+            remove("${KEY_PAYJOIN_DB_KEY_PREFIX}$walletId")
             remove(liquidScriptHashStatusBlobKey(walletId))
             remove(liquidScriptHashStatusIndexKey(walletId))
             removeWalletScopedSecurePrefs(this, walletId)
@@ -2116,10 +2206,15 @@ class SecureStorage private constructor(private val context: Context) {
         "${KEY_TX_SOURCE_PREFIX}${walletId}_",
         "${KEY_TX_SWAP_DETAILS_PREFIX}${walletId}_",
         "${KEY_TX_SILENT_PAYMENT_PREFIX}${walletId}_",
+        "${KEY_PAYJOIN_DB_KEY_PREFIX}$walletId",
         "${KEY_SP_UTXOS_PREFIX}$walletId",
         "${KEY_SP_PENDING_PREFIX}$walletId",
         "${KEY_SP_SCAN_HEIGHT_PREFIX}$walletId",
         "${KEY_SP_RECEIVE_MODE_PREFIX}$walletId",
+        "${KEY_SP_LABEL_REGISTRY_PREFIX}$walletId",
+        "${KEY_SP_SCAN_GENERATION_PREFIX}$walletId",
+        "${KEY_SP_RECEIVE_TOUCHED_PREFIX}$walletId",
+        "${KEY_SP_SCAN_DISCLOSURE_PREFIX}$walletId",
         "${KEY_LIQUID_TX_LABEL_PREFIX}${walletId}_",
         "${KEY_SPARK_TX_LABEL_PREFIX}${walletId}_",
         "${KEY_ARK_MOVEMENT_LABEL_PREFIX}${walletId}_",
@@ -2142,11 +2237,6 @@ class SecureStorage private constructor(private val context: Context) {
         "${KEY_LIQUID_TX_RECIPIENT_PREFIX}${walletId}_",
         "${KEY_LIQUID_TX_FEE_DETAILS_PREFIX}${walletId}_",
         "${KEY_LIQUID_SCRIPT_HASH_STATUS_ENTRY_PREFIX}${walletId}_",
-        "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX}${walletId}_",
-        "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX}${walletId}_",
-        "${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}${walletId}_",
-        "${KEY_PENDING_SWAP_SNAPSHOT_PREFIX}${walletId}_",
-        "${KEY_BOLTZ_CHAIN_SWAP_SNAPSHOT_PREFIX}${walletId}_",
         "${KEY_PENDING_PSBT_LABEL_PREFIX}${walletId}_",
         "${KEY_PSBT_SIGNING_SESSION_PREFIX}${walletId}_",
         "${KEY_TX_FIRST_SEEN_PREFIX}${walletId}_",
@@ -2159,7 +2249,7 @@ class SecureStorage private constructor(private val context: Context) {
         "${KEY_SPARK_EXIT_FUNDING_PREFIX}$walletId",
         "${KEY_SPARK_EXIT_BACKUP_PATH_PREFIX}$walletId",
         "${KEY_SPARK_EXIT_BACKUP_STALE_PREFIX}$walletId",
-        // Ark durable state: movement journal, pre-broadcast claim (signedHex/txid),
+        // Ark durable state - movement journal, pre-broadcast claim (signedHex/txid),
         // and recovered-txid set. Without these a same-ID wallet could resurrect
         // stale signed claims or journal rows after delete.
         "${KEY_ARK_MOVEMENT_JOURNAL_PREFIX}$walletId",
@@ -2410,6 +2500,41 @@ class SecureStorage private constructor(private val context: Context) {
         }
     }
 
+    // ==================== Ark Explorer Settings ====================
+
+    fun getArkExplorer(): String {
+        val stored = regularPrefs.getString(KEY_ARK_EXPLORER, ARK_EXPLORER_RBITCOIN) ?: ARK_EXPLORER_RBITCOIN
+        return when (stored) {
+            ARK_EXPLORER_DISABLED,
+            ARK_EXPLORER_RBITCOIN,
+            ARK_EXPLORER_RBITCOIN_ONION,
+            ARK_EXPLORER_CUSTOM -> stored
+            else -> ARK_EXPLORER_RBITCOIN
+        }
+    }
+
+    fun setArkExplorer(explorer: String) {
+        regularPrefs.edit { putString(KEY_ARK_EXPLORER, explorer) }
+    }
+
+    fun getCustomArkExplorerUrl(): String? {
+        return getPrivateString(KEY_ARK_EXPLORER_CUSTOM_URL, null)
+    }
+
+    fun setCustomArkExplorerUrl(url: String) {
+        putPrivateString(KEY_ARK_EXPLORER_CUSTOM_URL, url)
+    }
+
+    fun getArkExplorerUrl(): String {
+        return when (getArkExplorer()) {
+            ARK_EXPLORER_DISABLED -> ""
+            ARK_EXPLORER_RBITCOIN -> ArkDefaults.EXPLORER_URL
+            ARK_EXPLORER_RBITCOIN_ONION -> ArkDefaults.EXPLORER_ONION
+            ARK_EXPLORER_CUSTOM -> getCustomArkExplorerUrl()?.trim()?.trimEnd('/').orEmpty()
+            else -> ""
+        }
+    }
+
     // ==================== Fee Estimation Settings ====================
 
     /**
@@ -2417,7 +2542,18 @@ class SecureStorage private constructor(private val context: Context) {
      * Default is OFF (manual entry only)
      */
     fun getFeeSource(): String {
-        return regularPrefs.getString(KEY_FEE_SOURCE, FEE_SOURCE_OFF) ?: FEE_SOURCE_OFF
+        val stored = regularPrefs.getString(KEY_FEE_SOURCE, FEE_SOURCE_OFF) ?: FEE_SOURCE_OFF
+        return when (stored) {
+            FEE_SOURCE_OFF,
+            FEE_SOURCE_MEMPOOL,
+            FEE_SOURCE_MEMPOOL_ONION,
+            FEE_SOURCE_RBITCOIN,
+            FEE_SOURCE_RBITCOIN_ONION,
+            FEE_SOURCE_ELECTRUM,
+            FEE_SOURCE_CUSTOM -> stored
+            // Removed sources fall back to Off instead of a source with no endpoint.
+            else -> FEE_SOURCE_OFF
+        }
     }
 
     /**
@@ -2437,7 +2573,8 @@ class SecureStorage private constructor(private val context: Context) {
             FEE_SOURCE_OFF -> null
             FEE_SOURCE_MEMPOOL -> "https://mempool.space"
             FEE_SOURCE_MEMPOOL_ONION -> "http://mempoolhqx4isw62xs7abwphsq7ldayuidyx2v2oethdhhj6mlo2r6ad.onion"
-            FEE_SOURCE_BITVIEW -> "https://bitview.space"
+            FEE_SOURCE_RBITCOIN -> ArkDefaults.EXPLORER_URL
+            FEE_SOURCE_RBITCOIN_ONION -> ArkDefaults.EXPLORER_ONION
             FEE_SOURCE_ELECTRUM -> null // Electrum uses the connected client, not a URL
             FEE_SOURCE_CUSTOM -> getCustomFeeSourceUrl()?.ifBlank { null }
             else -> null
@@ -2503,16 +2640,55 @@ class SecureStorage private constructor(private val context: Context) {
         regularPrefs.edit { putLong(KEY_DUST_MAX_SATS, sats.coerceIn(1L, DustPolicy.MAX_CUSTOM_DUST_SATS)) }
     }
 
-    /** Exclude suspected dust from automatic coin selection. Default on. */
-    fun getDustExcludeFromAutoSelect(): Boolean = regularPrefs.getBoolean(KEY_DUST_EXCLUDE_AUTO, true)
+    /**
+     * Master dust-protection switch - flags suspected dust, excludes it from
+     * automatic coin selection, and surfaces spend warnings. Default on.
+     */
+    fun getDustProtectionEnabled(): Boolean = regularPrefs.getBoolean(KEY_DUST_PROTECTION_ENABLED, true)
 
-    fun setDustExcludeFromAutoSelect(enabled: Boolean) {
-        regularPrefs.edit { putBoolean(KEY_DUST_EXCLUDE_AUTO, enabled) }
+    fun setDustProtectionEnabled(enabled: Boolean) {
+        regularPrefs.edit { putBoolean(KEY_DUST_PROTECTION_ENABLED, enabled) }
+    }
+
+    /** Async Payjoin v2 (BIP77) master switch. Default on. */
+    fun isPayjoinEnabled(): Boolean = regularPrefs.getBoolean(KEY_PAYJOIN_ENABLED, true)
+
+    fun setPayjoinEnabled(enabled: Boolean) {
+        regularPrefs.edit { putBoolean(KEY_PAYJOIN_ENABLED, enabled) }
+    }
+
+    /** Route Payjoin OHTTP and directory bootstrap traffic over Tor. Default off. */
+    fun isPayjoinTorEnabled(): Boolean = regularPrefs.getBoolean(KEY_PAYJOIN_USE_TOR, false)
+
+    fun setPayjoinTorEnabled(enabled: Boolean) {
+        regularPrefs.edit { putBoolean(KEY_PAYJOIN_USE_TOR, enabled) }
+    }
+
+    /**
+     * Per-wallet 256-bit AES-GCM key protecting persisted Payjoin session events
+     * at rest in `<filesDir>/payjoin/<walletId>.db`. Stored in EncryptedSharedPreferences
+     * and wiped with the wallet.
+     */
+    @Synchronized
+    fun getOrCreatePayjoinDbKey(walletId: String): ByteArray {
+        val prefKey = "${KEY_PAYJOIN_DB_KEY_PREFIX}$walletId"
+        val existing = securePrefs.getString(prefKey, null)
+        if (!existing.isNullOrBlank()) {
+            val decoded = runCatching { Base64.decode(existing, Base64.NO_WRAP) }.getOrNull()
+            if (decoded != null && decoded.size == 32) {
+                return decoded
+            }
+        }
+        val fresh = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+        secureEdit {
+            putString(prefKey, Base64.encodeToString(fresh, Base64.NO_WRAP))
+        }
+        return fresh
     }
 
     /**
      * Get whether NFC tap-to-read/share is enabled in the app.
-     * Defaults to false — user must opt in via Settings.
+     * Defaults to false - user must opt in via Settings.
      */
     fun isNfcEnabled(): Boolean {
         return regularPrefs.getBoolean(KEY_NFC_ENABLED, false)
@@ -2707,31 +2883,12 @@ class SecureStorage private constructor(private val context: Context) {
 
     // ==================== Layer 2 External Services ====================
 
-    fun getBoltzApiSource(): String {
-        return regularPrefs.getString(KEY_BOLTZ_API_SOURCE, BOLTZ_API_DISABLED) ?: BOLTZ_API_DISABLED
-    }
-
-    fun setBoltzApiSource(source: String) {
-        regularPrefs.edit { putString(KEY_BOLTZ_API_SOURCE, source) }
-    }
-
     fun getSideSwapApiSource(): String {
         return regularPrefs.getString(KEY_SIDESWAP_API_SOURCE, SIDESWAP_API_DISABLED) ?: SIDESWAP_API_DISABLED
     }
 
     fun setSideSwapApiSource(source: String) {
         regularPrefs.edit { putString(KEY_SIDESWAP_API_SOURCE, source) }
-    }
-
-    fun getPreferredSwapService(): SwapService {
-        val storedValue = regularPrefs.getString(KEY_PREFERRED_SWAP_SERVICE, SwapService.BOLTZ.name)
-        return storedValue
-            ?.let { value -> SwapService.entries.firstOrNull { it.name == value } }
-            ?: SwapService.BOLTZ
-    }
-
-    fun setPreferredSwapService(service: SwapService) {
-        regularPrefs.edit { putString(KEY_PREFERRED_SWAP_SERVICE, service.name) }
     }
 
     // ==================== Address Labels ====================
@@ -3016,7 +3173,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * True when a persisted SP record exists but parses to no destinations and is
-     * not the known non-SP empty marker. A corrupt record must fail closed —
+     * not the known non-SP empty marker. A corrupt record must fail closed -
      * callers block the RBF instead of broadcasting a stale-key replacement.
      */
     fun isSilentPaymentRecordCorrupt(
@@ -3093,6 +3250,7 @@ class SecureStorage private constructor(private val context: Context) {
                         spendTimestamp = obj.optLong("spendTimestamp", 0L).takeIf { it > 0L },
                         spendHeight = obj.optInt("spendHeight", 0),
                         timestamp = obj.optLong("timestamp", 0L).takeIf { it > 0L },
+                        label = obj.optInt("label", -1).takeIf { it >= 0 },
                     )
                 }
             }.getOrDefault(emptyList())
@@ -3123,13 +3281,66 @@ class SecureStorage private constructor(private val context: Context) {
                             .put("spendAddress", utxo.spendAddress)
                             .put("spendTimestamp", utxo.spendTimestamp)
                             .put("spendHeight", utxo.spendHeight)
-                            .put("timestamp", utxo.timestamp),
+                            .put("timestamp", utxo.timestamp)
+                            .put("label", utxo.label ?: -1),
                     )
                 }
             }
         val raw = payload.toString()
         putPrivateString("${KEY_SP_UTXOS_PREFIX}$walletId", raw)
         silentPaymentUtxosCache = raw to utxos
+    }
+
+    // ==================== Silent Payments labels (BIP-352 m) ====================
+
+    fun getSilentPaymentLabels(walletId: String): List<github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel> {
+        val raw = getPrivateString("${KEY_SP_LABEL_REGISTRY_PREFIX}$walletId", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val obj = arr.getJSONObject(i)
+                github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel(
+                    label = obj.getInt("label"),
+                    name = obj.getString("name"),
+                    address = obj.getString("address"),
+                    createdAt = obj.optLong("createdAt", 0L),
+                )
+            }.sortedBy { it.label }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveSilentPaymentLabels(
+        walletId: String,
+        labels: List<github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel>,
+    ) {
+        val payload =
+            JSONArray().apply {
+                labels.sortedBy { it.label }.forEach { label ->
+                    put(
+                        JSONObject()
+                            .put("label", label.label)
+                            .put("name", label.name)
+                            .put("address", label.address)
+                            .put("createdAt", label.createdAt),
+                    )
+                }
+            }
+        putPrivateString("${KEY_SP_LABEL_REGISTRY_PREFIX}$walletId", payload.toString())
+    }
+
+    fun saveSilentPaymentLabel(
+        walletId: String,
+        label: github.aeonbtc.ibiswallet.data.model.SilentPaymentLabel,
+    ) {
+        val all = getSilentPaymentLabels(walletId).filterNot { it.label == label.label } + label
+        saveSilentPaymentLabels(walletId, all)
+    }
+
+    fun deleteSilentPaymentLabel(
+        walletId: String,
+        label: Int,
+    ) {
+        saveSilentPaymentLabels(walletId, getSilentPaymentLabels(walletId).filterNot { it.label == label })
     }
 
     fun getSilentPaymentPendingItems(walletId: String): List<github.aeonbtc.ibiswallet.data.model.SilentPaymentPendingItem> {
@@ -3648,7 +3859,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Remembers a Spark native token (BTKN) for the wallet so the receive
-     * screen can offer it — including its invoice mode — before any balance
+     * screen can offer it - including its invoice mode - before any balance
      * exists. Identifiers are public-by-design; metadata rides along so chips
      * render without a lookup. Implausible ids are refused, never stored.
      */
@@ -3702,6 +3913,7 @@ class SecureStorage private constructor(private val context: Context) {
             listOf(
                 state.identityPubkey,
                 state.balanceSats,
+                state.recoverableFundsSats,
                 state.lightningAddress,
                 state.tokenBalances,
                 visiblePayments,
@@ -3713,6 +3925,7 @@ class SecureStorage private constructor(private val context: Context) {
                 .put("walletId", walletId)
                 .put("identityPubkey", state.identityPubkey ?: JSONObject.NULL)
                 .put("balanceSats", state.balanceSats)
+                .put("recoverableFundsSats", state.recoverableFundsSats)
                 .put("lightningAddress", state.lightningAddress ?: JSONObject.NULL)
                 .put("lastSyncTimestamp", state.lastSyncTimestamp)
                 .put(
@@ -3765,6 +3978,7 @@ class SecureStorage private constructor(private val context: Context) {
                         json.optString("identityPubkey")
                     },
                 balanceSats = json.optLong("balanceSats", 0L),
+                recoverableFundsSats = json.optLong("recoverableFundsSats", 0L),
                 tokenBalances = json.optJSONArray("tokenBalances").toSparkTokenBalances(),
                 payments = json.optJSONArray("payments").toSparkPayments().filterNot { it.id in hiddenIds },
                 unclaimedDeposits = json.optJSONArray("unclaimedDeposits")
@@ -3793,12 +4007,17 @@ class SecureStorage private constructor(private val context: Context) {
     // multi-day exit (timelocks mature over days). Stored as JSON alongside
     // the wallet id; broadcast itself stays manual.
     //
-    // Schema v2 (Breez 0.25+): carries the SDK-native snapshot needed to
-    // rebuild a `UnilateralExitResponse` for `check_unilateral_exit` (fee
+    // Schema v2 (Breez 0.25+) - carries the SDK-native snapshot needed to
+    // rebuild a `RecoverFundsResponse` for `check_recover_funds` (fee
     // split, per-tx heights, SDK funding inputs via the funding list), plus
-    // the UI quote context. Progress is chain truth from `check` — there are
+    // the UI quote context. Breez 0.27 fields (cooperativeFeeSats,
+    // refundFeeSats, per-leaf method, fundingRequired) are additive - a
+    // snapshot written by 0.26 reads back with safe defaults (all leaves
+    // unilateral, no cooperative/refund fee, funding inferred), so an exit
+    // in progress survives the upgrade without a schema bump. Progress is
+    // chain truth from `check` - there are
     // no manual broadcast flags. Anything without `"version": 2` is a legacy
-    // (0.23) set: it cannot be checked, so it is surfaced as rebuild-required
+    // (0.23) set - it cannot be checked, so it is surfaced as rebuild-required
     // rather than painted as progress (a 0.25 rebuild resumes from chain
     // state, so nothing is lost).
 
@@ -3817,15 +4036,24 @@ class SecureStorage private constructor(private val context: Context) {
                 .put("fanoutFeeSats", quote.fanoutFeeSats)
                 .put("cpfpFeeSats", quote.cpfpFeeSats)
                 .put("sweepFeeSats", quote.sweepFeeSats)
+                .put("cooperativeFeeSats", quote.cooperativeFeeSats)
+                .put("refundFeeSats", quote.refundFeeSats)
+                .put("fundingRequired", quote.fundingRequired)
                 .put("singleUtxoFundingSats", quote.singleUtxoFundingSats)
                 .put(
                     "leafIds",
                     JSONArray().apply { quote.leafIds.forEach { put(it) } },
-                )                .put(
+                )
+                .put(
                     "leaves",
                     JSONArray().apply {
                         quote.leaves.forEach { leaf ->
-                            put(JSONObject().put("leafId", leaf.leafId).put("valueSats", leaf.valueSats))
+                            put(
+                                JSONObject()
+                                    .put("leafId", leaf.leafId)
+                                    .put("valueSats", leaf.valueSats)
+                                    .put("method", leaf.method.name),
+                            )
                         }
                     },
                 )
@@ -3846,8 +4074,8 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Returns the persisted v2 exit snapshot, or null when absent, corrupt,
-     * or legacy (pre-0.25 schema — see [hasLegacySparkExitTxSet]). Legacy sets
-     * are never painted as progress: they cannot be checked and must be
+     * or legacy (pre-0.25 schema - see [hasLegacySparkExitTxSet]). Legacy sets
+     * are never painted as progress - they cannot be checked and must be
      * rebuilt under the 0.25 planner, which resumes from chain state.
      */
     fun getSparkExitTxSet(walletId: String): Pair<SparkExitQuote, List<SparkExitTx>>? {
@@ -3855,22 +4083,7 @@ class SecureStorage private constructor(private val context: Context) {
         return runCatching {
             val json = JSONObject(raw)
             if (json.optInt("version", 0) != SPARK_EXIT_TXSET_VERSION) return null
-            val quote =
-                SparkExitQuote(
-                    leafIds = json.optJSONArray("leafIds")?.toNonEmptyStringList().orEmpty(),
-                    leaves =
-                        json.optJSONArray("leaves")?.toSparkExitQuotedLeaves().orEmpty(),
-                    recoverableValueSats = json.optLong("recoverableValueSats", 0L),
-                    totalFeeSats = json.optLong("totalFeeSats", 0L),
-                    fanoutFeeSats = json.optLong("fanoutFeeSats", 0L),
-                    singleUtxoFundingSats = json.optLong("singleUtxoFundingSats", 0L),
-                    perBranchFunding =
-                        json.optJSONArray("perBranchFunding")?.toSparkExitBranchFunding().orEmpty(),
-                    feeRateSatPerVb = json.optLong("feeRateSatPerVb", 0L),
-                    destination = json.optString("destination", ""),
-                    cpfpFeeSats = json.optLong("cpfpFeeSats", 0L),
-                    sweepFeeSats = json.optLong("sweepFeeSats", 0L),
-                )
+            val quote = json.toSparkExitQuoteSnapshot()
             val txs = json.optJSONArray("txs")?.toSparkExitTxs().orEmpty()
             quote to txs
         }.getOrNull()
@@ -3893,20 +4106,9 @@ class SecureStorage private constructor(private val context: Context) {
     fun peekSparkExitQuoteAnyVersion(walletId: String): SparkExitQuote? {
         val raw = getPrivateString("${KEY_SPARK_EXIT_TXSET_PREFIX}$walletId", null) ?: return null
         return runCatching {
-            val json = JSONObject(raw)
-            SparkExitQuote(
-                leafIds = json.optJSONArray("leafIds")?.toNonEmptyStringList().orEmpty(),
-                leaves = json.optJSONArray("leaves")?.toSparkExitQuotedLeaves().orEmpty(),
-                recoverableValueSats = json.optLong("recoverableValueSats", 0L),
-                totalFeeSats = json.optLong("totalFeeSats", 0L),
-                fanoutFeeSats = json.optLong("fanoutFeeSats", 0L),
-                singleUtxoFundingSats = json.optLong("singleUtxoFundingSats", 0L),
-                perBranchFunding = json.optJSONArray("perBranchFunding")?.toSparkExitBranchFunding().orEmpty(),
-                feeRateSatPerVb = json.optLong("feeRateSatPerVb", 0L),
-                destination = json.optString("destination", ""),
-                cpfpFeeSats = json.optLong("cpfpFeeSats", 0L),
-                sweepFeeSats = json.optLong("sweepFeeSats", 0L),
-            ).takeIf { it.leafIds.isNotEmpty() && it.destination.isNotBlank() }
+            JSONObject(raw)
+                .toSparkExitQuoteSnapshot()
+                .takeIf { it.leafIds.isNotEmpty() && it.destination.isNotBlank() }
         }.getOrNull()
     }
 
@@ -3922,7 +4124,7 @@ class SecureStorage private constructor(private val context: Context) {
     // The L1 UTXOs that funded the built exit set. Persisted separately from
     // the tx set (same wallet-id scope) so a fee-bump rebuild after process
     // death or navigation can reuse them when the UI passes an empty
-    // selection. Stale entries are harmless: a spent funding input fails at
+    // selection. Stale entries are harmless - a spent funding input fails at
     // SDK build/sign time and the user re-picks funding.
 
     fun saveSparkExitFunding(
@@ -3987,11 +4189,47 @@ class SecureStorage private constructor(private val context: Context) {
     private fun JSONArray.toNonEmptyStringList(): List<String> =
         (0 until length()).map { optString(it, "") }.filter { it.isNotEmpty() }
 
+    /**
+     * Reads a persisted exit quote. Fields added by Breez 0.27 are optional so
+     * snapshots written by 0.26 load with safe defaults (see the schema note).
+     */
+    private fun JSONObject.toSparkExitQuoteSnapshot(): SparkExitQuote {
+        val singleUtxo = optLong("singleUtxoFundingSats", 0L)
+        val perBranch = optJSONArray("perBranchFunding")?.toSparkExitBranchFunding().orEmpty()
+        return SparkExitQuote(
+            leafIds = optJSONArray("leafIds")?.toNonEmptyStringList().orEmpty(),
+            leaves = optJSONArray("leaves")?.toSparkExitQuotedLeaves().orEmpty(),
+            recoverableValueSats = optLong("recoverableValueSats", 0L),
+            totalFeeSats = optLong("totalFeeSats", 0L),
+            fanoutFeeSats = optLong("fanoutFeeSats", 0L),
+            singleUtxoFundingSats = singleUtxo,
+            perBranchFunding = perBranch,
+            feeRateSatPerVb = optLong("feeRateSatPerVb", 0L),
+            destination = optString("destination", ""),
+            cpfpFeeSats = optLong("cpfpFeeSats", 0L),
+            sweepFeeSats = optLong("sweepFeeSats", 0L),
+            cooperativeFeeSats = optLong("cooperativeFeeSats", 0L),
+            refundFeeSats = optLong("refundFeeSats", 0L),
+            fundingRequired =
+                if (has("fundingRequired")) {
+                    optBoolean("fundingRequired", true)
+                } else {
+                    singleUtxo > 0L || perBranch.isNotEmpty()
+                },
+        )
+    }
+
     private fun JSONArray.toSparkExitQuotedLeaves(): List<SparkExitQuotedLeaf> =
         (0 until length()).mapNotNull { i ->
             runCatching {
                 val o = getJSONObject(i)
-                SparkExitQuotedLeaf(o.getString("leafId"), o.optLong("valueSats", 0L))
+                SparkExitQuotedLeaf(
+                    leafId = o.getString("leafId"),
+                    valueSats = o.optLong("valueSats", 0L),
+                    method =
+                        runCatching { SparkExitLeafMethod.valueOf(o.optString("method", "UNILATERAL")) }
+                            .getOrDefault(SparkExitLeafMethod.UNILATERAL),
+                )
             }.getOrNull()
         }
 
@@ -4043,7 +4281,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     // ---- Spark exit-state backup (opaque SDK blob, MB-scale) ----
     //
-    // Kept as a private file — too large and too sensitive for the JSON
+    // Kept as a private file - too large and too sensitive for the JSON
     // backup. Only the path + staleness flag live in SecureStorage.
 
     fun setSparkExitBackupPath(
@@ -4115,6 +4353,7 @@ class SecureStorage private constructor(private val context: Context) {
                 state.expiredVtxos,
                 state.exitVtxos,
                 state.claimableExitVtxos,
+                state.pendingBoardVtxoIds,
             ).hashCode()
         if (arkStateCacheSignatures[walletId] == signature) return
         val json =
@@ -4188,6 +4427,7 @@ class SecureStorage private constructor(private val context: Context) {
                         state.claimableExitVtxos.forEach { put(arkExitVtxoToJson(it)) }
                     },
                 )
+                .put("pendingBoardVtxoIds", JSONArray(state.pendingBoardVtxoIds))
         putPrivateString("${KEY_ARK_WALLET_STATE_CACHE_PREFIX}$walletId", json.toString())
         arkStateCacheSignatures[walletId] = signature
     }
@@ -4227,6 +4467,7 @@ class SecureStorage private constructor(private val context: Context) {
                 expiredVtxos = json.optJSONArray("expiredVtxos").toArkVtxos(),
                 exitVtxos = json.optJSONArray("exitVtxos").toArkExitVtxos(),
                 claimableExitVtxos = json.optJSONArray("claimableExitVtxos").toArkExitVtxos(),
+                pendingBoardVtxoIds = json.optJSONArray("pendingBoardVtxoIds").toStringList(),
                 hasPendingExits = json.optBoolean("hasPendingExits", false),
                 nextRefreshHeight =
                     if (json.isNull("nextRefreshHeight")) {
@@ -4288,7 +4529,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Serialize movements for Ark DB zip sidecars ([ArkWalletDataPack] history entry).
-     * Mailbox recovery does not restore history — external backups must carry this.
+     * Mailbox recovery does not restore history - external backups must carry this.
      */
     fun encodeArkMovementsForBackup(movements: List<ArkMovement>): String {
         val array = JSONArray()
@@ -4325,6 +4566,7 @@ class SecureStorage private constructor(private val context: Context) {
             .put("outputVtxoIds", JSONArray(movement.outputVtxoIds))
             .put("onchainFeeSats", movement.onchainFeeSats ?: JSONObject.NULL)
             .put("boardTxid", movement.boardTxid ?: JSONObject.NULL)
+            .put("boardFundingTxid", movement.boardFundingTxid ?: JSONObject.NULL)
             .put("fundingConfirmations", movement.fundingConfirmations ?: JSONObject.NULL)
             .put("boardConfirmations", movement.boardConfirmations ?: JSONObject.NULL)
             .put(
@@ -4423,6 +4665,12 @@ class SecureStorage private constructor(private val context: Context) {
                                 null
                             } else {
                                 it.optString("boardTxid").takeIf { v -> v.isNotBlank() }
+                            },
+                        boardFundingTxid =
+                            if (it.isNull("boardFundingTxid")) {
+                                null
+                            } else {
+                                it.optString("boardFundingTxid").takeIf { v -> v.isNotBlank() }
                             },
                         fundingConfirmations =
                             if (it.isNull("fundingConfirmations")) {
@@ -4738,16 +4986,7 @@ class SecureStorage private constructor(private val context: Context) {
                 put("refundAddress", details.refundAddress)
                 put("sendAmountSats", details.sendAmountSats)
                 put("expectedReceiveAmountSats", details.expectedReceiveAmountSats)
-                put("paymentInput", details.paymentInput)
-                put("resolvedPaymentInput", details.resolvedPaymentInput)
-                put("invoice", details.invoice)
                 put("status", details.status)
-                put("failureReason", details.failureReason)
-                put("timeoutBlockHeight", details.timeoutBlockHeight)
-                put("refundPublicKey", details.refundPublicKey)
-                put("claimPublicKey", details.claimPublicKey)
-                put("swapTree", details.swapTree)
-                put("blindingKey", details.blindingKey)
             }
         putPrivateString(key, json.toString(), commit = true)
     }
@@ -4770,16 +5009,7 @@ class SecureStorage private constructor(private val context: Context) {
                 put("refundAddress", details.refundAddress)
                 put("sendAmountSats", details.sendAmountSats)
                 put("expectedReceiveAmountSats", details.expectedReceiveAmountSats)
-                put("paymentInput", details.paymentInput)
-                put("resolvedPaymentInput", details.resolvedPaymentInput)
-                put("invoice", details.invoice)
                 put("status", details.status)
-                put("failureReason", details.failureReason)
-                put("timeoutBlockHeight", details.timeoutBlockHeight)
-                put("refundPublicKey", details.refundPublicKey)
-                put("claimPublicKey", details.claimPublicKey)
-                put("swapTree", details.swapTree)
-                put("blindingKey", details.blindingKey)
             }
         putPrivateString(key, json.toString(), commit = true)
     }
@@ -4801,51 +5031,6 @@ class SecureStorage private constructor(private val context: Context) {
         return getLiquidMetadataSnapshot(walletId).txSwapDetails
     }
 
-    /**
-     * Persist pending Lightning-to-Liquid receive metadata until the final txid is known.
-     */
-    fun savePendingLightningReceive(
-        walletId: String,
-        swapId: String,
-        claimAddress: String,
-        label: String,
-    ) {
-        putPrivateString(
-            "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX}${walletId}_$swapId",
-            claimAddress,
-            commit = true,
-        )
-        putPrivateString(
-            "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX}${walletId}_$swapId",
-            label,
-            commit = true,
-        )
-    }
-
-    /**
-     * Get pending Lightning receive metadata for a specific swap.
-     */
-    fun getPendingLightningReceive(
-        walletId: String,
-        swapId: String,
-    ): PendingLightningReceive? {
-        val addressKey = "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX}${walletId}_$swapId"
-        val claimAddress = getPrivateString(addressKey, null) ?: return null
-        val labelKey = "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX}${walletId}_$swapId"
-        return PendingLightningReceive(
-            swapId = swapId,
-            claimAddress = claimAddress,
-            label = getPrivateString(labelKey, "") ?: "",
-        )
-    }
-
-    /**
-     * Get all pending Lightning receive metadata for a wallet.
-     */
-    fun getAllPendingLightningReceives(walletId: String): List<PendingLightningReceive> {
-        return getLiquidMetadataSnapshot(walletId).pendingLightningReceives
-    }
-
     private fun parseLiquidSwapDetails(raw: String): LiquidSwapDetails? {
         return runCatching {
             val json = JSONObject(raw)
@@ -4859,19 +5044,7 @@ class SecureStorage private constructor(private val context: Context) {
                 refundAddress = json.optString("refundAddress").takeIf { it.isNotBlank() },
                 sendAmountSats = json.optLong("sendAmountSats", 0L),
                 expectedReceiveAmountSats = json.optLong("expectedReceiveAmountSats", 0L),
-                paymentInput = json.optString("paymentInput").takeIf { it.isNotBlank() },
-                resolvedPaymentInput = json.optString("resolvedPaymentInput").takeIf { it.isNotBlank() },
-                invoice = json.optString("invoice").takeIf { it.isNotBlank() },
                 status = json.optString("status").takeIf { it.isNotBlank() },
-                failureReason = json.optString("failureReason").takeIf { it.isNotBlank() },
-                timeoutBlockHeight =
-                    json.optInt("timeoutBlockHeight").takeIf {
-                        !json.isNull("timeoutBlockHeight")
-                    },
-                refundPublicKey = json.optString("refundPublicKey").takeIf { it.isNotBlank() },
-                claimPublicKey = json.optString("claimPublicKey").takeIf { it.isNotBlank() },
-                swapTree = json.optString("swapTree").takeIf { it.isNotBlank() },
-                blindingKey = json.optString("blindingKey").takeIf { it.isNotBlank() },
             )
         }.getOrNull()
     }
@@ -4899,16 +5072,12 @@ class SecureStorage private constructor(private val context: Context) {
         val txSwapPrefix = "${KEY_LIQUID_TX_SWAP_DETAILS_PREFIX}${walletId}_"
         val txRecipientPrefix = "${KEY_LIQUID_TX_RECIPIENT_PREFIX}${walletId}_"
         val txFeeDetailsPrefix = "${KEY_LIQUID_TX_FEE_DETAILS_PREFIX}${walletId}_"
-        val pendingAddressPrefix = "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX}${walletId}_"
-        val pendingLabelPrefix = "${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX}${walletId}_"
 
         val txLabels = mutableMapOf<String, String>()
         val txSources = mutableMapOf<String, LiquidTxSource>()
         val txSwapDetails = mutableMapOf<String, LiquidSwapDetails>()
         val txRecipients = mutableMapOf<String, String>()
         val txFeeDetails = mutableMapOf<String, LiquidTxFeeDetails>()
-        val pendingAddresses = mutableMapOf<String, String>()
-        val pendingLabels = mutableMapOf<String, String>()
 
         privateStringsWithPrefixes(
             listOf(
@@ -4917,8 +5086,6 @@ class SecureStorage private constructor(private val context: Context) {
                 txSwapPrefix,
                 txRecipientPrefix,
                 txFeeDetailsPrefix,
-                pendingAddressPrefix,
-                pendingLabelPrefix,
             ),
         ).forEach { (key, value) ->
             when {
@@ -4953,13 +5120,6 @@ class SecureStorage private constructor(private val context: Context) {
                     txFeeDetails[txid] = details
                 }
 
-                key.startsWith(pendingAddressPrefix) -> {
-                    pendingAddresses[key.removePrefix(pendingAddressPrefix)] = value
-                }
-
-                key.startsWith(pendingLabelPrefix) -> {
-                    pendingLabels[key.removePrefix(pendingLabelPrefix)] = value
-                }
             }
         }
 
@@ -4969,46 +5129,7 @@ class SecureStorage private constructor(private val context: Context) {
             txSwapDetails = txSwapDetails,
             txRecipients = txRecipients,
             txFeeDetails = txFeeDetails,
-            pendingLightningReceives =
-                pendingAddresses.map { (swapId, claimAddress) ->
-                    PendingLightningReceive(
-                        swapId = swapId,
-                        claimAddress = claimAddress,
-                        label = pendingLabels[swapId].orEmpty(),
-                    )
-                },
         )
-    }
-
-    /**
-     * Delete pending Lightning receive metadata for a specific swap.
-     */
-    fun deletePendingLightningReceive(
-        walletId: String,
-        swapId: String,
-    ) {
-        removePrivateValue("${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX}${walletId}_$swapId", commit = true)
-        removePrivateValue("${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX}${walletId}_$swapId", commit = true)
-    }
-
-    /**
-     * Delete any pending Lightning receive metadata that targets a claim address.
-     */
-    fun deletePendingLightningReceivesByClaimAddress(
-        walletId: String,
-        claimAddress: String,
-    ) {
-        val matchingSwapIds =
-            getAllPendingLightningReceives(walletId)
-                .filter { it.claimAddress == claimAddress }
-                .map { it.swapId }
-
-        if (matchingSwapIds.isEmpty()) return
-
-        matchingSwapIds.forEach { swapId ->
-            removePrivateValue("${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX}${walletId}_$swapId", commit = true)
-            removePrivateValue("${KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX}${walletId}_$swapId", commit = true)
-        }
     }
 
     fun savePendingSwap(
@@ -5023,14 +5144,6 @@ class SecureStorage private constructor(private val context: Context) {
             JSONArray(swaps.sortedByDescending { it.createdAt }.map(::pendingSwapToJson)).toString(),
             commit = true,
         )
-        val snapshotKey = pendingSwapSnapshotKey(walletId, pendingSwap.swapId)
-        secureEdit(commit = true) {
-            if (pendingSwap.boltzSnapshot.isNullOrBlank()) {
-                remove(snapshotKey)
-            } else {
-                putString(snapshotKey, pendingSwap.boltzSnapshot)
-            }
-        }
     }
 
     fun getPendingSwaps(walletId: String): List<PendingSwapSession> {
@@ -5059,10 +5172,6 @@ class SecureStorage private constructor(private val context: Context) {
         swapId: String? = null,
     ) {
         if (swapId == null) {
-            val swaps = getPendingSwaps(walletId)
-            secureEdit(commit = true) {
-                swaps.forEach { remove(pendingSwapSnapshotKey(walletId, it.swapId)) }
-            }
             removePrivateValue("${KEY_PENDING_SWAP_PREFIX}$walletId", commit = true)
             return
         }
@@ -5077,77 +5186,6 @@ class SecureStorage private constructor(private val context: Context) {
                 commit = true,
             )
         }
-        secureEdit(commit = true) {
-            remove(pendingSwapSnapshotKey(walletId, swapId))
-        }
-    }
-
-    fun saveBoltzChainSwapDraft(
-        walletId: String,
-        draft: BoltzChainSwapDraft,
-    ) {
-        val drafts = getBoltzChainSwapDrafts(walletId).toMutableList()
-        drafts.removeAll { it.draftId == draft.draftId }
-        drafts.add(draft.copy(snapshot = null))
-        putPrivateString(
-            "${KEY_BOLTZ_CHAIN_SWAP_DRAFT_PREFIX}$walletId",
-            JSONArray(drafts.sortedByDescending { it.updatedAt }.map(::boltzChainSwapDraftToJson)).toString(),
-            commit = true,
-        )
-        secureEdit(commit = true) {
-            val key = boltzChainSwapSnapshotKey(walletId, draft.draftId)
-            if (draft.snapshot.isNullOrBlank()) {
-                remove(key)
-            } else {
-                putString(key, draft.snapshot)
-            }
-        }
-    }
-
-    fun getBoltzChainSwapDrafts(walletId: String): List<BoltzChainSwapDraft> {
-        val raw = getPrivateString("${KEY_BOLTZ_CHAIN_SWAP_DRAFT_PREFIX}$walletId", null) ?: return emptyList()
-        return try {
-            val array = JSONArray(raw)
-            buildList {
-                for (index in 0 until array.length()) {
-                    val json = array.optJSONObject(index) ?: continue
-                    parseBoltzChainSwapDraft(walletId, json)?.let(::add)
-                }
-            }.sortedByDescending { it.updatedAt }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    fun getBoltzChainSwapDraftBySwapId(
-        walletId: String,
-        swapId: String,
-    ): BoltzChainSwapDraft? {
-        return getBoltzChainSwapDrafts(walletId).firstOrNull { it.swapId == swapId }
-    }
-
-    fun getBoltzSessionNextIndex(walletId: String): Int? {
-        val key = boltzSessionNextIndexKey(walletId)
-        if (securePrefs.contains(key)) return securePrefs.getInt(key, -1).takeIf { it >= 0 }
-        if (!regularPrefs.contains(key)) return null
-        val legacy = regularPrefs.getInt(key, -1).takeIf { it >= 0 }
-        secureEdit(commit = true) {
-            if (legacy == null) remove(key) else putInt(key, legacy)
-        }
-        regularPrefs.edit(commit = true) { remove(key) }
-        return legacy
-    }
-
-    fun setBoltzSessionNextIndex(walletId: String, nextIndex: Int?) {
-        val key = boltzSessionNextIndexKey(walletId)
-        secureEdit(commit = true) {
-            if (nextIndex == null || nextIndex < 0) {
-                remove(key)
-            } else {
-                putInt(key, nextIndex)
-            }
-        }
-        regularPrefs.edit(commit = true) { remove(key) }
     }
 
     private fun pendingSwapToJson(pendingSwap: PendingSwapSession): JSONObject {
@@ -5169,14 +5207,10 @@ class SecureStorage private constructor(private val context: Context) {
             put("phase", pendingSwap.phase.name)
             put("status", pendingSwap.status)
             put("fundingLiquidFeeRate", pendingSwap.fundingLiquidFeeRate)
-            put("boltzOrderAmountSats", pendingSwap.boltzOrderAmountSats)
-            put("boltzVerifiedRecipientAmountSats", pendingSwap.boltzVerifiedRecipientAmountSats)
-            put("boltzMaxOrderAmountVerified", pendingSwap.boltzMaxOrderAmountVerified)
             put("actualFundingFeeSats", pendingSwap.actualFundingFeeSats)
             put("actualFundingTxVBytes", pendingSwap.actualFundingTxVBytes)
             put("fundingTxid", pendingSwap.fundingTxid)
             put("settlementTxid", pendingSwap.settlementTxid)
-            put("isEstimate", pendingSwap.isEstimate)
         }
     }
 
@@ -5227,15 +5261,6 @@ class SecureStorage private constructor(private val context: Context) {
                     }.getOrDefault(PendingSwapPhase.REVIEW),
                 status = json.optString("status", ""),
                 fundingLiquidFeeRate = json.optDouble("fundingLiquidFeeRate", 0.0),
-                boltzOrderAmountSats =
-                    json.optLong("boltzOrderAmountSats").takeIf {
-                        !json.isNull("boltzOrderAmountSats")
-                    },
-                boltzVerifiedRecipientAmountSats =
-                    json.optLong("boltzVerifiedRecipientAmountSats").takeIf {
-                        !json.isNull("boltzVerifiedRecipientAmountSats")
-                    },
-                boltzMaxOrderAmountVerified = json.optBoolean("boltzMaxOrderAmountVerified", false),
                 actualFundingFeeSats =
                     json.optLong("actualFundingFeeSats").takeIf {
                         !json.isNull("actualFundingFeeSats")
@@ -5252,115 +5277,6 @@ class SecureStorage private constructor(private val context: Context) {
                     json.optString("settlementTxid", "").takeIf {
                         it.isNotBlank() && !json.isNull("settlementTxid")
                     },
-                boltzSnapshot =
-                    securePrefs.getString(
-                        pendingSwapSnapshotKey(walletId, json.getString("swapId")),
-                        null,
-                    ),
-                isEstimate = json.optBoolean("isEstimate", false),
-            )
-        }.getOrNull()
-    }
-
-    private fun boltzChainSwapDraftToJson(draft: BoltzChainSwapDraft): JSONObject {
-        return JSONObject().apply {
-            put("draftId", draft.draftId)
-            put("requestKey", draft.requestKey)
-            put("direction", draft.direction.name)
-            put("sendAmount", draft.sendAmount)
-            put("orderAmountSats", draft.orderAmountSats)
-            put("maxOrderAmountVerified", draft.maxOrderAmountVerified)
-            put("usesMaxAmount", draft.usesMaxAmount)
-            put("selectedFundingOutpoints", JSONArray(draft.selectedFundingOutpoints))
-            put("estimatedTerms", estimatedTermsToJson(draft.estimatedTerms))
-            put("fundingLiquidFeeRate", draft.fundingLiquidFeeRate)
-            put("bitcoinAddress", draft.bitcoinAddress)
-            put("liquidAddress", draft.liquidAddress)
-            put("swapId", draft.swapId)
-            put("depositAddress", draft.depositAddress)
-            put("receiveAddress", draft.receiveAddress)
-            put("refundAddress", draft.refundAddress)
-            put("state", draft.state.name)
-            put("fundingPreview", fundingPreviewToJson(draft.fundingPreview))
-            put("fundingTxid", draft.fundingTxid)
-            put("settlementTxid", draft.settlementTxid)
-            put("lastError", draft.lastError)
-            put("createdAt", draft.createdAt)
-            put("updatedAt", draft.updatedAt)
-            put("reviewExpiresAt", draft.reviewExpiresAt)
-        }
-    }
-
-    private fun parseBoltzChainSwapDraft(
-        walletId: String,
-        json: JSONObject,
-    ): BoltzChainSwapDraft? {
-        return runCatching {
-            val draftId = json.getString("draftId")
-            BoltzChainSwapDraft(
-                draftId = draftId,
-                requestKey = json.optString("requestKey", draftId),
-                direction = SwapDirection.valueOf(json.getString("direction")),
-                sendAmount = json.getLong("sendAmount"),
-                orderAmountSats = json.optLong("orderAmountSats", json.getLong("sendAmount")),
-                maxOrderAmountVerified = json.optBoolean("maxOrderAmountVerified", false),
-                usesMaxAmount = json.optBoolean("usesMaxAmount", false),
-                selectedFundingOutpoints =
-                    json.optJSONArray("selectedFundingOutpoints")?.let { array ->
-                        buildList {
-                            for (index in 0 until array.length()) {
-                                array.optString(index)
-                                    .takeIf { it.isNotBlank() }
-                                    ?.let(::add)
-                            }
-                        }
-                    } ?: emptyList(),
-                estimatedTerms = parseEstimatedTerms(json.optJSONObject("estimatedTerms")),
-                fundingLiquidFeeRate = json.optDouble("fundingLiquidFeeRate", 0.0),
-                bitcoinAddress = json.optString("bitcoinAddress", ""),
-                liquidAddress =
-                    json.optString("liquidAddress", "").takeIf {
-                        it.isNotBlank() && !json.isNull("liquidAddress")
-                    },
-                swapId =
-                    json.optString("swapId", "").takeIf {
-                        it.isNotBlank() && !json.isNull("swapId")
-                    },
-                depositAddress =
-                    json.optString("depositAddress", "").takeIf {
-                        it.isNotBlank() && !json.isNull("depositAddress")
-                    },
-                receiveAddress =
-                    json.optString("receiveAddress", "").takeIf {
-                        it.isNotBlank() && !json.isNull("receiveAddress")
-                    },
-                refundAddress =
-                    json.optString("refundAddress", "").takeIf {
-                        it.isNotBlank() && !json.isNull("refundAddress")
-                    },
-                state =
-                    runCatching {
-                        BoltzChainSwapDraftState.valueOf(
-                            json.optString("state", BoltzChainSwapDraftState.CREATING.name),
-                        )
-                    }.getOrDefault(BoltzChainSwapDraftState.CREATING),
-                fundingPreview = parseFundingPreview(json.optJSONObject("fundingPreview")),
-                fundingTxid =
-                    json.optString("fundingTxid", "").takeIf {
-                        it.isNotBlank() && !json.isNull("fundingTxid")
-                    },
-                settlementTxid =
-                    json.optString("settlementTxid", "").takeIf {
-                        it.isNotBlank() && !json.isNull("settlementTxid")
-                    },
-                lastError =
-                    json.optString("lastError", "").takeIf {
-                        it.isNotBlank() && !json.isNull("lastError")
-                    },
-                createdAt = json.optLong("createdAt", System.currentTimeMillis()),
-                updatedAt = json.optLong("updatedAt", System.currentTimeMillis()),
-                reviewExpiresAt = json.optLong("reviewExpiresAt", 0L),
-                snapshot = securePrefs.getString(boltzChainSwapSnapshotKey(walletId, draftId), null),
             )
         }.getOrNull()
     }
@@ -5381,6 +5297,8 @@ class SecureStorage private constructor(private val context: Context) {
             put("minAmount", estimatedTerms.minAmount)
             put("maxAmount", estimatedTerms.maxAmount)
             put("estimatedTime", estimatedTerms.estimatedTime)
+            estimatedTerms.fundingChangeSats?.let { put("fundingChangeSats", it) }
+            estimatedTerms.fundingChangeAddress?.let { put("fundingChangeAddress", it) }
         }
     }
 
@@ -5401,295 +5319,17 @@ class SecureStorage private constructor(private val context: Context) {
             minAmount = estimatedJson.optLong("minAmount", 0L),
             maxAmount = estimatedJson.optLong("maxAmount", 0L),
             estimatedTime = estimatedJson.optString("estimatedTime", ""),
-        )
-    }
-
-    private fun fundingPreviewToJson(preview: BoltzChainFundingPreview?): JSONObject? {
-        if (preview == null) return null
-        return JSONObject().apply {
-            put("feeSats", preview.feeSats)
-            put("txVBytes", preview.txVBytes)
-            put("effectiveFeeRate", preview.effectiveFeeRate)
-            put("verifiedRecipientAmountSats", preview.verifiedRecipientAmountSats)
-            put("error", preview.error)
-        }
-    }
-
-    private fun parseFundingPreview(json: JSONObject?): BoltzChainFundingPreview? {
-        if (json == null) return null
-        return BoltzChainFundingPreview(
-            feeSats = json.optLong("feeSats", 0L),
-            txVBytes = json.optDouble("txVBytes", 0.0),
-            effectiveFeeRate = json.optDouble("effectiveFeeRate", 0.0),
-            verifiedRecipientAmountSats = json.optLong("verifiedRecipientAmountSats", 0L),
-            error =
-                json.optString("error", "").takeIf {
-                    it.isNotBlank() && !json.isNull("error")
+            fundingChangeSats =
+                estimatedJson.optLong("fundingChangeSats").takeIf {
+                    !estimatedJson.isNull("fundingChangeSats") && it > 0L
+                },
+            fundingChangeAddress =
+                estimatedJson.optString("fundingChangeAddress", "").takeIf {
+                    it.isNotBlank() && !estimatedJson.isNull("fundingChangeAddress")
                 },
         )
     }
 
-    private fun pendingSwapSnapshotKey(walletId: String, swapId: String): String =
-        "${KEY_PENDING_SWAP_SNAPSHOT_PREFIX}${walletId}_$swapId"
-
-    private fun boltzChainSwapSnapshotKey(walletId: String, draftId: String): String =
-        "${KEY_BOLTZ_CHAIN_SWAP_SNAPSHOT_PREFIX}${walletId}_$draftId"
-
-    private fun boltzSessionNextIndexKey(walletId: String): String =
-        "${KEY_BOLTZ_SESSION_NEXT_INDEX_PREFIX}$walletId"
-
-    fun savePendingLightningInvoiceSession(
-        walletId: String,
-        session: PendingLightningInvoiceSession,
-    ) {
-        putPrivateString(pendingLightningInvoiceSessionKey(walletId, session.swapId), session.toJson(), commit = true)
-    }
-
-    fun getPendingLightningInvoiceSession(walletId: String): PendingLightningInvoiceSession? {
-        return getPendingLightningInvoiceSessions(walletId).maxByOrNull { it.createdAt }
-    }
-
-    fun getPendingLightningInvoiceSession(
-        walletId: String,
-        swapId: String,
-    ): PendingLightningInvoiceSession? {
-        migrateLegacyPendingLightningInvoiceSession(walletId)
-        return getPrivateString(pendingLightningInvoiceSessionKey(walletId, swapId), null)
-            ?.let(::parsePendingLightningInvoiceSession)
-    }
-
-    fun getPendingLightningInvoiceSessions(walletId: String): List<PendingLightningInvoiceSession> {
-        migrateLegacyPendingLightningInvoiceSession(walletId)
-        val prefix = "${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}${walletId}_"
-        return privateKeysWithPrefix(prefix)
-            .mapNotNull { key -> getPrivateString(key, null)?.let(::parsePendingLightningInvoiceSession) }
-            .distinctBy { it.swapId }
-            .sortedByDescending { it.createdAt }
-    }
-
-    fun deletePendingLightningInvoiceSession(
-        walletId: String,
-        swapId: String? = null,
-    ) {
-        if (swapId != null) {
-            removePrivateValue(pendingLightningInvoiceSessionKey(walletId, swapId), commit = true)
-            return
-        }
-        removePrivateValue("${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}$walletId", commit = true)
-        privateKeysWithPrefix("${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}${walletId}_")
-            .forEach { key -> removePrivateValue(key, commit = true) }
-    }
-
-    private fun migrateLegacyPendingLightningInvoiceSession(walletId: String) {
-        val legacyKey = "${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}$walletId"
-        val legacyRaw = getPrivateString(legacyKey, null) ?: return
-        val legacySession = parsePendingLightningInvoiceSession(legacyRaw) ?: run {
-            removePrivateValue(legacyKey, commit = true)
-            return
-        }
-        putPrivateString(pendingLightningInvoiceSessionKey(walletId, legacySession.swapId), legacySession.toJson(), commit = true)
-        removePrivateValue(legacyKey, commit = true)
-    }
-
-    private fun pendingLightningInvoiceSessionKey(
-        walletId: String,
-        swapId: String,
-    ): String = "${KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX}${walletId}_$swapId"
-
-    private fun PendingLightningInvoiceSession.toJson(): String {
-        return JSONObject().apply {
-            put("swapId", swapId)
-            put("snapshot", snapshot)
-            put("invoice", invoice)
-            put("amountSats", amountSats)
-            put("createdAt", createdAt)
-            if (expiresAtMs != null) {
-                put("expiresAtMs", expiresAtMs)
-            }
-        }.toString()
-    }
-
-    private fun parsePendingLightningInvoiceSession(raw: String): PendingLightningInvoiceSession? {
-        return try {
-            val json = JSONObject(raw)
-            PendingLightningInvoiceSession(
-                swapId = json.getString("swapId"),
-                snapshot = json.getString("snapshot"),
-                invoice = json.optString("invoice"),
-                amountSats = json.optLong("amountSats", 0L),
-                createdAt = json.optLong("createdAt", System.currentTimeMillis()),
-                expiresAtMs =
-                    if (json.has("expiresAtMs") && !json.isNull("expiresAtMs")) {
-                        json.optLong("expiresAtMs").takeIf { it > 0L }
-                    } else {
-                        null
-                    },
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    fun savePendingLightningPaymentSession(
-        walletId: String,
-        session: PendingLightningPaymentSession,
-    ) {
-        val json =
-            JSONObject().apply {
-                put("swapId", session.swapId)
-                put("backend", session.backend.name)
-                put("requestKey", session.requestKey)
-                put("paymentInput", session.paymentInput)
-                put("lockupAddress", session.lockupAddress)
-                put("lockupAmountSats", session.lockupAmountSats)
-                put("refundAddress", session.refundAddress)
-                put("snapshot", session.snapshot)
-                put("requestedAmountSats", session.requestedAmountSats)
-                put("resolvedPaymentInput", session.resolvedPaymentInput)
-                put("fetchedInvoice", session.fetchedInvoice)
-                put("refundPublicKey", session.refundPublicKey)
-                put("paymentAmountSats", session.paymentAmountSats)
-                put("swapFeeSats", session.swapFeeSats)
-                put("createdAt", session.createdAt)
-                put("phase", session.phase.name)
-                put("status", session.status)
-                put("fundingTxid", session.fundingTxid)
-                put("boltzClaimPublicKey", session.boltzClaimPublicKey)
-                put("timeoutBlockHeight", session.timeoutBlockHeight)
-                put("swapTree", session.swapTree)
-                put("blindingKey", session.blindingKey)
-                put("refundKeySource", session.refundKeySource.name)
-                put("refundKeyPath", session.refundKeyPath)
-                put("refundKeyIndex", session.refundKeyIndex)
-                put("lockupTxid", session.lockupTxid)
-                put("lockupTransactionHex", session.lockupTransactionHex)
-                put("refundState", session.refundState.name)
-                put("refundTxid", session.refundTxid)
-                put("refundError", session.refundError)
-                put("refundLastAttemptAt", session.refundLastAttemptAt)
-            }.toString()
-        putPrivateString("${KEY_PENDING_BOLTZ_LIGHTNING_PAYMENT_PREFIX}$walletId", json, commit = true)
-    }
-
-    fun getPendingLightningPaymentSession(walletId: String): PendingLightningPaymentSession? {
-        val raw = getPrivateString("${KEY_PENDING_BOLTZ_LIGHTNING_PAYMENT_PREFIX}$walletId", null) ?: return null
-        return try {
-            val json = JSONObject(raw)
-            PendingLightningPaymentSession(
-                swapId = json.getString("swapId"),
-                backend = runCatching {
-                    LightningPaymentBackend.valueOf(
-                        json.optString("backend", LightningPaymentBackend.LWK_PREPARE_PAY.name),
-                    )
-                }.getOrDefault(LightningPaymentBackend.LWK_PREPARE_PAY),
-                requestKey = json.optString("requestKey", json.getString("swapId")),
-                paymentInput = json.optString("paymentInput", json.optString("invoice")),
-                lockupAddress = json.getString("lockupAddress"),
-                lockupAmountSats = json.getLong("lockupAmountSats"),
-                refundAddress = json.optString("refundAddress", ""),
-                snapshot =
-                    json.optString("snapshot", "").takeIf {
-                        it.isNotBlank() && !json.isNull("snapshot")
-                    },
-                requestedAmountSats =
-                    json.optLong("requestedAmountSats").takeIf {
-                        !json.isNull("requestedAmountSats")
-                    },
-                resolvedPaymentInput =
-                    json.optString("resolvedPaymentInput", "").takeIf {
-                        it.isNotBlank() && !json.isNull("resolvedPaymentInput")
-                    },
-                fetchedInvoice =
-                    json.optString("fetchedInvoice", "").takeIf {
-                        it.isNotBlank() && !json.isNull("fetchedInvoice")
-                    },
-                refundPublicKey =
-                    json.optString("refundPublicKey", "").takeIf {
-                        it.isNotBlank() && !json.isNull("refundPublicKey")
-                    },
-                paymentAmountSats = json.optLong("paymentAmountSats", 0L),
-                swapFeeSats = json.optLong("swapFeeSats", 0L),
-                createdAt = json.optLong("createdAt", System.currentTimeMillis()),
-                phase = runCatching {
-                    PendingLightningPaymentPhase.valueOf(
-                        json.optString("phase", PendingLightningPaymentPhase.PREPARED.name),
-                    )
-                }.getOrDefault(PendingLightningPaymentPhase.PREPARED),
-                status = json.optString("status", ""),
-                fundingTxid =
-                    json.optString("fundingTxid", "").takeIf {
-                        it.isNotBlank() && !json.isNull("fundingTxid")
-                    },
-                boltzClaimPublicKey =
-                    json.optString("boltzClaimPublicKey", "").takeIf {
-                        it.isNotBlank() && !json.isNull("boltzClaimPublicKey")
-                    },
-                timeoutBlockHeight =
-                    json.optInt("timeoutBlockHeight", -1).takeIf {
-                        it >= 0 && !json.isNull("timeoutBlockHeight")
-                    },
-                swapTree =
-                    json.optString("swapTree", "").takeIf {
-                        it.isNotBlank() && !json.isNull("swapTree")
-                    },
-                blindingKey =
-                    json.optString("blindingKey", "").takeIf {
-                        it.isNotBlank() && !json.isNull("blindingKey")
-                    },
-                refundKeySource = runCatching {
-                    BoltzSubmarineRefundKeySource.valueOf(
-                        json.optString("refundKeySource", BoltzSubmarineRefundKeySource.WALLET_SEED.name),
-                    )
-                }.getOrDefault(BoltzSubmarineRefundKeySource.WALLET_SEED),
-                refundKeyPath =
-                    json.optString("refundKeyPath", "").takeIf {
-                        it.isNotBlank() && !json.isNull("refundKeyPath")
-                    },
-                refundKeyIndex =
-                    json.optInt("refundKeyIndex", -1).takeIf {
-                        it >= 0 && !json.isNull("refundKeyIndex")
-                    },
-                lockupTxid =
-                    json.optString("lockupTxid", "").takeIf {
-                        it.isNotBlank() && !json.isNull("lockupTxid")
-                    },
-                lockupTransactionHex =
-                    json.optString("lockupTransactionHex", "").takeIf {
-                        it.isNotBlank() && !json.isNull("lockupTransactionHex")
-                    },
-                refundState = runCatching {
-                    BoltzSubmarineRefundState.valueOf(
-                        json.optString("refundState", BoltzSubmarineRefundState.NONE.name),
-                    )
-                }.getOrDefault(BoltzSubmarineRefundState.NONE),
-                refundTxid =
-                    json.optString("refundTxid", "").takeIf {
-                        it.isNotBlank() && !json.isNull("refundTxid")
-                    },
-                refundError =
-                    json.optString("refundError", "").takeIf {
-                        it.isNotBlank() && !json.isNull("refundError")
-                    },
-                refundLastAttemptAt =
-                    json.optLong("refundLastAttemptAt", -1L).takeIf {
-                        it >= 0L && !json.isNull("refundLastAttemptAt")
-                    },
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    fun deletePendingLightningPaymentSession(walletId: String) {
-        removePrivateValue("${KEY_PENDING_BOLTZ_LIGHTNING_PAYMENT_PREFIX}$walletId", commit = true)
-    }
-
-    // ==================== Transaction First-Seen Timestamps ====================
-
-    /**
-     * Get the first-seen timestamp for a pending transaction.
-     * Returns null if not stored yet.
-     */
     fun getTxFirstSeen(
         walletId: String,
         txid: String,
@@ -5841,10 +5481,19 @@ class SecureStorage private constructor(private val context: Context) {
      */
     fun getSecurityMethod(): SecurityMethod {
         val method = securePrefs.getString(KEY_SECURITY_METHOD, SecurityMethod.NONE.name)
-        return try {
-            SecurityMethod.valueOf(method ?: SecurityMethod.NONE.name)
-        } catch (_: IllegalArgumentException) {
-            SecurityMethod.NONE
+        val stored =
+            try {
+                SecurityMethod.valueOf(method ?: SecurityMethod.NONE.name)
+            } catch (_: IllegalArgumentException) {
+                SecurityMethod.NONE
+            }
+        // A biometric wrap is the authoritative "biometric unlock enabled" marker.
+        // PIN and biometric can both be enabled; biometric stays the primary method
+        // (auto-prompt with the PIN pad as fallback) whenever it is enrolled.
+        return if (stored != SecurityMethod.BIOMETRIC && hasBiometricEnrollment()) {
+            SecurityMethod.BIOMETRIC
+        } else {
+            stored
         }
     }
 
@@ -5873,6 +5522,12 @@ class SecureStorage private constructor(private val context: Context) {
                 remove(KEY_BIOMETRIC_ENROLLMENT_WARNING)
                 remove(KEY_SPEND_MASTER_PIN_WRAPPED_PREV)
                 remove(KEY_SPEND_MASTER_PIN_SALT_PREV)
+                // Never leave a biometric wrap behind: getSecurityMethod() treats
+                // its presence as "biometric enrolled", so a stale wrap would keep
+                // reporting BIOMETRIC after security was disabled.
+                remove(KEY_SPEND_MASTER_BIOMETRIC_WRAPPED)
+                remove(KEY_SPEND_PIN_ENABLED)
+                remove(KEY_BIOMETRIC_SPEND_CONFIRM_ENABLED)
             }
         }
         secureEdit { putString(KEY_SECURITY_METHOD, method.name) }
@@ -5906,7 +5561,7 @@ class SecureStorage private constructor(private val context: Context) {
                 ),
             )
         // Preserve the old wrap for one recovery window. Both hash and wrap are
-        // written in a single commit: a kill can leave either the complete old
+        // written in a single commit - a kill can leave either the complete old
         // state or the complete new state, never new-hash + old-wrap.
         val previousWrap = securePrefs.getString(KEY_SPEND_MASTER_PIN_WRAPPED, null)
         val previousWrapSalt = securePrefs.getString(KEY_SPEND_MASTER_PIN_SALT, null)
@@ -5951,7 +5606,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Verify if the provided PIN matches the stored PIN hash.
-     * Implements rate limiting: locks out after MAX_PIN_ATTEMPTS with exponential backoff.
+     * Implements rate limiting - locks out after MAX_PIN_ATTEMPTS with exponential backoff.
      * Returns false if locked out.
      */
     fun verifyPin(pin: String): Boolean {
@@ -5961,7 +5616,7 @@ class SecureStorage private constructor(private val context: Context) {
         val storedHash = securePrefs.getString(KEY_PIN_CODE, null) ?: return false
         val storedSaltStr = securePrefs.getString(KEY_PIN_SALT, null)
 
-        // Migration: if no salt exists, this is an old plaintext PIN
+        // Migration - if no salt exists, this is an old plaintext PIN
         if (storedSaltStr == null) {
             val matches =
                 java.security.MessageDigest.isEqual(
@@ -5998,13 +5653,13 @@ class SecureStorage private constructor(private val context: Context) {
     /**
      * True while a PIN lockout is active.
      *
-     * Same boot: active if the wall-clock deadline is still in the future OR the
+     * Same boot - active if the wall-clock deadline is still in the future OR the
      * monotonic duration has not elapsed (so moving the device clock forward cannot
      * alone clear the lockout).
      *
-     * After reboot: elapsedRealtime resets and the stored set-elapsed from the
+     * After reboot - elapsedRealtime resets and the stored set-elapsed from the
      * previous boot is meaningless. The wall-clock deadline still applies, and a
-     * reboot combined with clock rollback cannot shorten it: when a reboot is
+     * reboot combined with clock rollback cannot shorten it - when a reboot is
      * detected while failed attempts are at/above the rate-limit threshold, a
      * bounded grace wall deadline is re-armed. Treating a negative
      * (elapsed - setElapsed) as "still locked" forever would brick the real PIN,
@@ -6022,18 +5677,15 @@ class SecureStorage private constructor(private val context: Context) {
         val wallActive = nowWall < lockoutUntil
         // Monotonic arm is only valid within the same boot (elapsed must be >= setElapsed).
         val monotonicActive =
-            setElapsed >= 0 &&
-                nowElapsed >= setElapsed &&
+            setElapsed in 0L..nowElapsed &&
                 nowElapsed - setElapsed < duration
 
         if (!wallActive && !monotonicActive && setElapsed >= 0 && nowElapsed < setElapsed) {
-            // Stale monotonic keys from a previous boot — drop them so prefs stay clean.
+            // Stale monotonic keys from a previous boot - drop them so prefs stay clean.
             secureEdit(commit = true) {
                 remove(KEY_PIN_LOCKOUT_SET_ELAPSED)
                 remove(KEY_PIN_LOCKOUT_DURATION)
-                if (nowWall >= lockoutUntil) {
-                    remove(KEY_PIN_LOCKOUT_UNTIL)
-                }
+                remove(KEY_PIN_LOCKOUT_UNTIL)
             }
         }
 
@@ -6059,6 +5711,16 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     /**
+     * Record a failed PIN attempt on the shared rate-limit / auto-wipe counter
+     * when no real PIN hash exists (e.g. biometric-only mode). Ensures lock-screen
+     * keypad attempts still count toward rate limiting and auto-wipe.
+     */
+    fun recordFailedPinAttemptFromLockScreen() {
+        if (isPinLockedOut()) return
+        recordFailedPinAttempt()
+    }
+
+    /**
      * Increment the shared failed-attempt counter and arm the exponential-backoff
      * lockout when MAX_PIN_ATTEMPTS is reached. Uses synchronous commits so the
      * counter/lockout survive an immediate process kill (relevant for auto-wipe).
@@ -6068,7 +5730,7 @@ class SecureStorage private constructor(private val context: Context) {
         secureEdit(commit = true) { putInt(KEY_PIN_FAILED_ATTEMPTS, attempts) }
 
         if (attempts >= MAX_PIN_ATTEMPTS) {
-            // Exponential backoff: 30s, 60s, 120s, 240s, ...
+            // Exponential backoff - 30s, 60s, 120s, 240s, ...
             val lockoutMs = 30_000L * (1L shl (attempts - MAX_PIN_ATTEMPTS).coerceAtMost(6))
             secureEdit(commit = true) {
                 putLong(KEY_PIN_LOCKOUT_UNTIL, System.currentTimeMillis() + lockoutMs)
@@ -6100,6 +5762,11 @@ class SecureStorage private constructor(private val context: Context) {
      */
     fun clearPin() {
         requireNotDuressIsolated("clear the PIN")
+        clearPinForDisable()
+    }
+
+    private fun clearPinForDisable() {
+        requireNotDuressSession("clear the PIN")
         secureEdit {
             remove(KEY_PIN_CODE)
             remove(KEY_PIN_SALT)
@@ -6119,7 +5786,7 @@ class SecureStorage private constructor(private val context: Context) {
      * to ensure the duress PIN differs from the real PIN.
      */
     /**
-     * True when an unlock PIN hash exists — even if biometric is the active method.
+     * True when an unlock PIN hash exists - even if biometric is the active method.
      * The PIN is kept as the biometric recovery path, so wipe/duress PIN collision
      * checks must run whenever this is true, not only in PIN mode.
      */
@@ -6128,7 +5795,7 @@ class SecureStorage private constructor(private val context: Context) {
     fun pinMatchesCurrent(pin: String): Boolean {
         if (pin.isEmpty()) return false
         val storedHash = securePrefs.getString(KEY_PIN_CODE, null) ?: return false
-        // Legacy: unhashed PIN — constant-time compare to prevent timing attacks
+        // Legacy - unhashed PIN - constant-time compare to prevent timing attacks
         val storedSaltStr =
             securePrefs.getString(KEY_PIN_SALT, null)
                 ?: return java.security.MessageDigest.isEqual(
@@ -6148,7 +5815,7 @@ class SecureStorage private constructor(private val context: Context) {
     ): ByteArray {
         // Platform BouncyCastle rejects empty PBKDF2 passwords with
         // IllegalArgumentException("password empty") wrapped as
-        // InvalidKeySpecException — an uncaught crash on the UI thread
+        // InvalidKeySpecException - an uncaught crash on the UI thread
         // (e.g. calculator "=" with empty rawInput probing cloak/wipe codes).
         // Empty input can never match a real hash, so fail closed here.
         if (pin.isEmpty()) return ByteArray(0)
@@ -6204,11 +5871,11 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     fun setLastBackgroundInstant() {
-        // Security-relevant timestamp: commit synchronously so a process kill right
+        // Security-relevant timestamp - commit synchronously so a process kill right
         // after backgrounding cannot lose it and fail the lock check open.
         regularPrefs.edit(commit = true) {
             putLong(KEY_LAST_BACKGROUND_TIME, System.currentTimeMillis())
-            putLong(KEY_LAST_BACKGROUND_ELAPSED, android.os.SystemClock.elapsedRealtime())
+            putLong(KEY_LAST_BACKGROUND_ELAPSED, SystemClock.elapsedRealtime())
         }
     }
 
@@ -6218,10 +5885,10 @@ class SecureStorage private constructor(private val context: Context) {
         if (lastWall <= 0L) return false
         val lastElapsed = regularPrefs.getLong(KEY_LAST_BACKGROUND_ELAPSED, -1L)
         val nowWall = System.currentTimeMillis()
-        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        val nowElapsed = SystemClock.elapsedRealtime()
         val wallElapsed = nowWall - lastWall
         val monotonicElapsed =
-            if (lastElapsed >= 0 && nowElapsed >= lastElapsed) nowElapsed - lastElapsed else null
+            if (lastElapsed in 0L..nowElapsed) nowElapsed - lastElapsed else null
         return wallElapsed >= timeoutMs || (monotonicElapsed != null && monotonicElapsed >= timeoutMs)
     }
 
@@ -6252,7 +5919,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * When to wipe the system clipboard.
-     * Default is [DISABLED].
+     * A user who never touched the setting clears it on app close.
      */
     enum class ClearClipboardMode {
         DISABLED,
@@ -6275,7 +5942,7 @@ class SecureStorage private constructor(private val context: Context) {
         val stored = securePrefs.getString(KEY_CLEAR_CLIPBOARD_MODE, null)
         if (stored != null) {
             return runCatching { ClearClipboardMode.valueOf(stored) }
-                .getOrDefault(ClearClipboardMode.WHEN_MINIMIZED)
+                .getOrDefault(ClearClipboardMode.ON_APP_CLOSE)
         }
         // Migrate legacy boolean keys only when explicitly stored.
         val legacyEnabled =
@@ -6289,9 +5956,9 @@ class SecureStorage private constructor(private val context: Context) {
         return if (legacyEnabled) {
             ClearClipboardMode.ON_LOCK_AND_CLOSE
         } else {
-            // Safer default: clear app-copied secrets when backgrounded even if
-            // the user never opened the clipboard setting.
-            ClearClipboardMode.WHEN_MINIMIZED
+            // Clear app-copied secrets when the app closes, even if the user
+            // never opened the clipboard setting.
+            ClearClipboardMode.ON_APP_CLOSE
         }
     }
 
@@ -6304,14 +5971,14 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     /** True when any clear-clipboard behavior is enabled. */
-    fun getClearClipboard(): Boolean = getClearClipboardMode() != ClearClipboardMode.DISABLED
+    fun getClearClipboard(): Boolean = getClearClipboardMode() != DISABLED
 
     fun setClearClipboard(enabled: Boolean) {
         setClearClipboardMode(
             if (enabled) {
-                ClearClipboardMode.ON_LOCK_AND_CLOSE
+                ClearClipboardMode.ON_APP_CLOSE
             } else {
-                ClearClipboardMode.DISABLED
+                DISABLED
             },
         )
     }
@@ -6450,7 +6117,7 @@ class SecureStorage private constructor(private val context: Context) {
      * Save the duress PIN code (hashed with PBKDF2 + random salt, same scheme as real PIN)
      */
     fun saveDuressPin(pin: String) {
-        // Validate preconditions BEFORE writing anything — a failure must not leave
+        // Validate preconditions BEFORE writing anything - a failure must not leave
         // a dormant duress PIN hash on disk.
         val duressWalletId =
             getDuressWalletId()
@@ -6473,7 +6140,7 @@ class SecureStorage private constructor(private val context: Context) {
      * Verify if the provided PIN matches the stored duress PIN hash.
      * Shares lockout counters with the real PIN to prevent double-attempt attacks.
      *
-     * Uniform lockout: when a rate-limit lockout is active, even a correct duress
+     * Uniform lockout - when a rate-limit lockout is active, even a correct duress
      * PIN returns false so an observer cannot distinguish real/duress/wipe PINs
      * by lockout behavior. Callers surface a single generic locked-out message.
      */
@@ -6495,9 +6162,9 @@ class SecureStorage private constructor(private val context: Context) {
         if (matches) {
             // Duress entry is gated by the lockout check above, but a successful
             // entry must not zero the failed-attempt counter that auto-wipe and
-            // rate limiting depend on — only clear the active deadlines.
+            // rate limiting depend on - only clear the active deadlines.
             clearPinLockoutDeadlines()
-            // Never report success when the session unlock failed — a null session
+            // Never report success when the session unlock failed - a null session
             // makes the decoy fail to load, which callers treat as "decoy missing".
             return runCatching { unlockSpendSecretsWithDuressPin(pin) }.isSuccess
         }
@@ -6617,7 +6284,10 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     /**
-     * Check if wipe PIN is configured and enabled.
+     * Check if wipe PIN is configured and enabled. The UI only offers it while a
+     * PIN lock exists (it is entered on the lock-screen PIN pad), but an already
+     * configured code stays live - disarming a coercion escape hatch silently
+     * would be worse than leaving it reachable.
      */
     fun isWipePinEnabled(): Boolean {
         return securePrefs.getBoolean(KEY_WIPE_PIN_ENABLED, false) &&
@@ -6627,9 +6297,9 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * Verify if the provided PIN matches the stored wipe PIN hash.
-     * Uniform lockout: returns false while a rate-limit lockout is active so
+     * Uniform lockout - returns false while a rate-limit lockout is active so
      * wipe/duress/real PINs are indistinguishable by lockout behavior.
-     * Does not unlock spend secrets — success means wipe, not access.
+     * Does not unlock spend secrets - success means wipe, not access.
      */
     fun verifyWipePin(pin: String): Boolean {
         if (pin.isEmpty()) return false
@@ -6710,6 +6380,156 @@ class SecureStorage private constructor(private val context: Context) {
         return constantTimeEquals(inputHash, storedHashBytes)
     }
 
+    enum class LockPinResult {
+        REAL,
+        DURESS,
+        WIPE,
+        WRONG,
+        LOCKED_OUT,
+        /** Real hash matched but the spend-master unwrap failed. No failure recorded. */
+        REAL_UNLOCK_FAILED,
+        /** Duress hash matched but the spend-master unwrap failed. No failure recorded. */
+        DURESS_UNLOCK_FAILED,
+    }
+
+    /**
+     * One side-effect-free lock-screen probe that always costs exactly one
+     * PBKDF2 derivation: unconfigured or corrupt slots hash against a dummy
+     * salt and never match, so configured features and disallowed slots do
+     * not change the work performed for an entry.
+     */
+    private fun probeLockPinSlot(
+        pin: String,
+        hashKey: String,
+        saltKey: String,
+    ): Boolean {
+        val effectivePin = pin.ifEmpty { "0" }
+        val storedHash = securePrefs.getString(hashKey, null)
+        val storedSaltStr = securePrefs.getString(saltKey, null)
+        if (storedHash == null || storedSaltStr == null) {
+            hashPin(effectivePin, ByteArray(16))
+            return false
+        }
+        val salt = runCatching { Base64.decode(storedSaltStr, Base64.NO_WRAP) }.getOrNull()
+        val expected = runCatching { Base64.decode(storedHash, Base64.NO_WRAP) }.getOrNull()
+        if (salt == null || expected == null) {
+            hashPin(effectivePin, ByteArray(16))
+            return false
+        }
+        val inputHash = hashPin(effectivePin, salt)
+        return pin.isNotEmpty() && constantTimeEquals(inputHash, expected)
+    }
+
+    /**
+     * Real-PIN probe for [verifyLockPin]. Returns whether the PIN matched and
+     * whether that match was the legacy plaintext form, which the caller
+     * migrates through [savePin] exactly like [verifyPin] does. The plaintext
+     * compare still pays one dummy derivation so the probe count is uniform.
+     */
+    private fun probeLockRealPin(pin: String): Pair<Boolean, Boolean> {
+        val storedHash = securePrefs.getString(KEY_PIN_CODE, null)
+        if (storedHash == null) {
+            hashPin(pin.ifEmpty { "0" }, ByteArray(16))
+            return false to false
+        }
+        if (securePrefs.getString(KEY_PIN_SALT, null) == null) {
+            hashPin(pin.ifEmpty { "0" }, ByteArray(16))
+            val matches =
+                pin.isNotEmpty() &&
+                    java.security.MessageDigest.isEqual(
+                        storedHash.toByteArray(Charsets.UTF_8),
+                        pin.toByteArray(Charsets.UTF_8),
+                    )
+            return matches to matches
+        }
+        return probeLockPinSlot(pin, KEY_PIN_CODE, KEY_PIN_SALT) to false
+    }
+
+    /** Dummy wrap derivation so failure/wipe/lockout paths cost like an unwrap. */
+    private fun runDummyWrapDerivation(pin: String) {
+        runCatching { deriveSpendWrappingKey(pin.ifEmpty { "0" }, ByteArray(16)) }
+    }
+
+    /**
+     * Verify one lock-screen PIN entry across all PIN types in a single call.
+     *
+     * Equal work: every path performs exactly four PBKDF2 derivations - one
+     * probe per slot (real, duress, wipe; dummy hash when a slot is absent,
+     * corrupt, or not allowed at this pad) plus one wrap derivation (the real
+     * unwrap, or a dummy on the wipe/wrong/lockout paths). Entry type,
+     * configured features, and success vs failure therefore do not change
+     * the derivation count. One-time exceptions: a legacy plaintext PIN
+     * match migrates via [savePin], and legacy spend-secret migration inside
+     * an unwrap only runs on the first unlock after that migration exists.
+     *
+     * Counter semantics mirror the old probe-then-verify routing: probes are
+     * side-effect free, a wrong entry records exactly one shared failed
+     * attempt, correct real/duress/wipe entries record none (duress clears
+     * only lockout deadlines, never the counter auto-wipe depends on), and an
+     * active lockout blocks every PIN type uniformly.
+     */
+    fun verifyLockPin(
+        pin: String,
+        allowRealPin: Boolean,
+        allowDuressPin: Boolean,
+    ): LockPinResult {
+        if (pin.isEmpty()) {
+            repeat(4) { hashPin("0", ByteArray(16)) }
+            return LockPinResult.WRONG
+        }
+        val lockedOut = isPinLockedOut()
+        val (matchesReal, legacyRealMatch) = probeLockRealPin(pin)
+        val matchesDuress = probeLockPinSlot(pin, KEY_DURESS_PIN_CODE, KEY_DURESS_PIN_SALT)
+        val matchesWipe = probeLockPinSlot(pin, KEY_WIPE_PIN_CODE, KEY_WIPE_PIN_SALT)
+        return when (
+            LockPinPolicy.decide(
+                lockedOut = lockedOut,
+                allowRealPin = allowRealPin,
+                allowDuressPin = allowDuressPin,
+                matchesReal = matchesReal,
+                matchesDuress = matchesDuress,
+                matchesWipe = matchesWipe,
+            )
+        ) {
+            LockPinPolicy.Decision.LOCKED_OUT -> {
+                runDummyWrapDerivation(pin)
+                LockPinResult.LOCKED_OUT
+            }
+            LockPinPolicy.Decision.REAL ->
+                if (legacyRealMatch) {
+                    if (runCatching { savePin(pin) }.isSuccess) {
+                        LockPinResult.REAL
+                    } else {
+                        LockPinResult.REAL_UNLOCK_FAILED
+                    }
+                } else {
+                    clearPinLockoutState()
+                    if (runCatching { unlockSpendSecretsWithPin(pin) }.isSuccess) {
+                        LockPinResult.REAL
+                    } else {
+                        LockPinResult.REAL_UNLOCK_FAILED
+                    }
+                }
+            LockPinPolicy.Decision.DURESS -> {
+                clearPinLockoutDeadlines()
+                if (runCatching { unlockSpendSecretsWithDuressPin(pin) }.isSuccess) {
+                    LockPinResult.DURESS
+                } else {
+                    LockPinResult.DURESS_UNLOCK_FAILED
+                }
+            }
+            LockPinPolicy.Decision.WIPE -> {
+                runDummyWrapDerivation(pin)
+                LockPinResult.WIPE
+            }
+            LockPinPolicy.Decision.WRONG -> {
+                recordFailedPinAttempt()
+                runDummyWrapDerivation(pin)
+                LockPinResult.WRONG
+            }
+        }
+    }
+
     /**
      * Clear wipe PIN configuration.
      */
@@ -6726,21 +6546,42 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * When enabled, spends require re-entering the unlock PIN before signing/broadcast.
-     * Uses the unlock PIN hash — no separate spend secret is stored.
+     * Uses the unlock PIN hash - no separate spend secret is stored. Requires a PIN
+     * code; biometric can be enabled alongside it and the PIN pad is the fallback.
      */
     fun isSpendPinEnabled(): Boolean {
-        return securePrefs.getBoolean(KEY_SPEND_PIN_ENABLED, false) &&
-            getSecurityMethod() == SecurityMethod.PIN &&
-            securePrefs.getString(KEY_PIN_CODE, null) != null
+        return securePrefs.getBoolean(KEY_SPEND_PIN_ENABLED, false) && hasPinCode()
     }
 
     fun setSpendPinEnabled(enabled: Boolean) {
-        secureEdit { putBoolean(KEY_SPEND_PIN_ENABLED, enabled) }
+        secureEdit {
+            putBoolean(KEY_SPEND_PIN_ENABLED, enabled)
+            // Exactly one spend confirmation: PIN and biometric are mutually exclusive.
+            if (enabled) remove(KEY_BIOMETRIC_SPEND_CONFIRM_ENABLED)
+        }
+    }
+
+    // ==================== Biometric Spend Confirmation ====================
+
+    /**
+     * When enabled, spends require biometric authentication before signing/broadcast.
+     * Requires biometric enrollment; mutually exclusive with Spend PIN.
+     */
+    fun isBiometricSpendConfirmEnabled(): Boolean {
+        return securePrefs.getBoolean(KEY_BIOMETRIC_SPEND_CONFIRM_ENABLED, false) &&
+            hasBiometricEnrollment()
+    }
+
+    fun setBiometricSpendConfirmEnabled(enabled: Boolean) {
+        secureEdit {
+            putBoolean(KEY_BIOMETRIC_SPEND_CONFIRM_ENABLED, enabled)
+            if (enabled) remove(KEY_SPEND_PIN_ENABLED)
+        }
     }
 
     /**
      * Wipe all wallet data from secure and regular prefs.
-     * Removes all mnemonics, keys, metadata, settings — everything.
+     * Removes all mnemonics, keys, metadata, settings - everything.
      * Also deletes the Android Keystore MasterKey, the biometric unlock key,
      * and the underlying SharedPreferences files to eliminate forensic
      * artifacts of prior wallet use.
@@ -6980,13 +6821,22 @@ class SecureStorage private constructor(private val context: Context) {
         const val LIQUID_EXPLORER_BLOCKSTREAM = "LIQUID_EXPLORER_BLOCKSTREAM"
         const val LIQUID_EXPLORER_CUSTOM = "LIQUID_EXPLORER_CUSTOM"
 
+        // Ark explorer settings
+        private const val KEY_ARK_EXPLORER = "ark_explorer"
+        private const val KEY_ARK_EXPLORER_CUSTOM_URL = "ark_explorer_custom_url"
+        const val ARK_EXPLORER_DISABLED = "ARK_EXPLORER_DISABLED"
+        const val ARK_EXPLORER_RBITCOIN = "ARK_EXPLORER_RBITCOIN"
+        const val ARK_EXPLORER_RBITCOIN_ONION = "ARK_EXPLORER_RBITCOIN_ONION"
+        const val ARK_EXPLORER_CUSTOM = "ARK_EXPLORER_CUSTOM"
+
         // Fee estimation settings
         private const val KEY_FEE_SOURCE = "fee_source"
         private const val KEY_FEE_SOURCE_CUSTOM_URL = "fee_source_custom_url"
         const val FEE_SOURCE_OFF = "OFF"
         const val FEE_SOURCE_MEMPOOL = "MEMPOOL_SPACE"
         const val FEE_SOURCE_MEMPOOL_ONION = "MEMPOOL_ONION"
-        const val FEE_SOURCE_BITVIEW = "BITVIEW"
+        const val FEE_SOURCE_RBITCOIN = "RBITCOIN"
+        const val FEE_SOURCE_RBITCOIN_ONION = "RBITCOIN_ONION"
         const val FEE_SOURCE_ELECTRUM = "ELECTRUM_SERVER"
         const val FEE_SOURCE_CUSTOM = "CUSTOM"
 
@@ -7007,12 +6857,7 @@ class SecureStorage private constructor(private val context: Context) {
                 source == PRICE_SOURCE_YADIO
 
         // Layer 2 external service settings
-        private const val KEY_BOLTZ_API_SOURCE = "boltz_api_source"
         private const val KEY_SIDESWAP_API_SOURCE = "sideswap_api_source"
-        private const val KEY_PREFERRED_SWAP_SERVICE = "preferred_swap_service"
-        const val BOLTZ_API_DISABLED = "BOLTZ_DISABLED"
-        const val BOLTZ_API_CLEARNET = "BOLTZ_CLEARNET"
-        const val BOLTZ_API_TOR = "BOLTZ_TOR"
         const val SIDESWAP_API_CLEARNET = "SIDESWAP_CLEARNET"
         const val SIDESWAP_API_TOR = "SIDESWAP_TOR"
         const val SIDESWAP_API_DISABLED = "SIDESWAP_DISABLED"
@@ -7028,6 +6873,7 @@ class SecureStorage private constructor(private val context: Context) {
         private const val KEY_TX_SWAP_DETAILS_PREFIX = "tx_swap_details_"
         private const val KEY_TX_SILENT_PAYMENT_PREFIX = "tx_silent_payment_"
         private const val KEY_SP_UTXOS_PREFIX = "sp_utxos_"
+        private const val KEY_SP_LABEL_REGISTRY_PREFIX = "sp_labels_"
         private const val KEY_SP_PENDING_PREFIX = "sp_pending_"
         private const val KEY_SP_SCAN_HEIGHT_PREFIX = "sp_scan_height_"
         private const val KEY_SP_SCAN_GENERATION_PREFIX = "sp_scan_generation_"
@@ -7059,16 +6905,8 @@ class SecureStorage private constructor(private val context: Context) {
         private const val KEY_LIQUID_TX_SWAP_DETAILS_PREFIX = "liquid_tx_swap_details_"
         private const val KEY_LIQUID_TX_RECIPIENT_PREFIX = "liquid_tx_recipient_"
         private const val KEY_LIQUID_TX_FEE_DETAILS_PREFIX = "liquid_tx_fee_details_"
-        private const val KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_ADDRESS_PREFIX = "pending_liquid_ln_receive_address_"
-        private const val KEY_PENDING_LIQUID_LIGHTNING_RECEIVE_LABEL_PREFIX = "pending_liquid_ln_receive_label_"
         private const val KEY_PENDING_SWAP_PREFIX = "pending_swap_"
-        private const val KEY_PENDING_SWAP_SNAPSHOT_PREFIX = "pending_swap_snapshot_"
-        private const val KEY_BOLTZ_CHAIN_SWAP_DRAFT_PREFIX = "boltz_chain_swap_draft_"
-        private const val KEY_BOLTZ_CHAIN_SWAP_SNAPSHOT_PREFIX = "boltz_chain_swap_snapshot_"
-        private const val KEY_BOLTZ_SESSION_NEXT_INDEX_PREFIX = "boltz_session_next_index_"
-        private const val KEY_PENDING_BOLTZ_LIGHTNING_INVOICE_PREFIX = "pending_boltz_ln_invoice_"
-        private const val KEY_PENDING_BOLTZ_LIGHTNING_PAYMENT_PREFIX = "pending_boltz_ln_payment_"
-        private const val KEY_LIQUID_SCRIPT_HASH_STATUS_INDEX_PREFIX = "liquid_script_hash_status_index_"
+                                private const val KEY_LIQUID_SCRIPT_HASH_STATUS_INDEX_PREFIX = "liquid_script_hash_status_index_"
         private const val KEY_LIQUID_SCRIPT_HASH_STATUS_ENTRY_PREFIX = "liquid_script_hash_status_entry_"
         private const val LIQUID_SCRIPT_HASH_STATUS_NULL_SENTINEL = "__NULL__"
 
@@ -7085,7 +6923,10 @@ class SecureStorage private constructor(private val context: Context) {
         private const val KEY_REQUIRE_COIN_CONTROL = "require_coin_control"
         private const val KEY_CONSOLIDATE_CHANGE = "consolidate_change"
         private const val KEY_DUST_MAX_SATS = "dust_max_sats"
-        private const val KEY_DUST_EXCLUDE_AUTO = "dust_exclude_auto"
+        private const val KEY_DUST_PROTECTION_ENABLED = "dust_protection_enabled"
+        private const val KEY_PAYJOIN_ENABLED = "payjoin_enabled"
+        private const val KEY_PAYJOIN_USE_TOR = "payjoin_use_tor"
+        private const val KEY_PAYJOIN_DB_KEY_PREFIX = "payjoin_db_key_"
 
         // NFC broadcasting
         private const val KEY_NFC_ENABLED = "nfc_enabled"
@@ -7138,6 +6979,7 @@ class SecureStorage private constructor(private val context: Context) {
         private const val KEY_WIPE_PIN_LENGTH = "wipe_pin_length"
         private const val KEY_WIPE_PIN_ENABLED = "wipe_pin_enabled"
         private const val KEY_SPEND_PIN_ENABLED = "spend_pin_enabled"
+        private const val KEY_BIOMETRIC_SPEND_CONFIRM_ENABLED = "biometric_spend_confirm_enabled"
 
         // Cloak mode
         private const val KEY_CLOAK_MODE_ENABLED = "cloak_mode_enabled"
@@ -7197,10 +7039,20 @@ class SecureStorage private constructor(private val context: Context) {
         /**
          * Seed fingerprint bound to the current Ark receive address at mint time.
          * Guards against ever displaying an address minted under a different seed
-         * (wrong-wallet cache, restored-over prefs): such an address receives into
-         * a mailbox this wallet never polls — silent fund stranding.
+         * (wrong-wallet cache, restored-over prefs) - such an address receives into
+         * a mailbox this wallet never polls - silent fund stranding.
          */
         private const val KEY_ARK_ADDRESS_FP_PREFIX = "ark_receive_address_fp_"
+        /**
+         * Address this install has proven derives from the wallet seed.
+         * Per-address (unlike the wallet fingerprint) so a stale or foreign
+         * cached address is re-verified instead of trusted forever.
+         */
+        private const val KEY_ARK_ADDRESS_VERIFIED_PREFIX = "ark_receive_address_verified_"
+        /** Last mailbox rescan result + timestamp, per wallet. */
+        private const val KEY_ARK_MAILBOX_RESCAN_PREFIX = "ark_mailbox_rescan_"
+        /** True when wallet was freshly generated in-app and needs no initial seed-mailbox scan. */
+        private const val KEY_ARK_SKIP_INITIAL_MAILBOX_SCAN_PREFIX = "ark_skip_initial_mailbox_scan_"
         private const val KEY_ARK_ONCHAIN_DEPOSIT_ADDRESS_PREFIX = "ark_onchain_deposit_address_"
         private const val KEY_ARK_ONCHAIN_DEPOSIT_ADDRESS_HISTORY_PREFIX =
             "ark_onchain_deposit_address_history_"
@@ -7225,6 +7077,7 @@ class SecureStorage private constructor(private val context: Context) {
         private const val KEY_ARK_FUNDING_TXIDS_PREFIX = "ark_funding_txids_"
         private const val KEY_ARK_ONCHAIN_RECOVER_SUPPRESS_PREFIX = "ark_onchain_recover_suppress_"
         private const val KEY_ARK_RECOVERED_ONCHAIN_DEPOSIT_PREFIX = "ark_recovered_onchain_deposit_"
+        private const val KEY_ARK_BOARD_FUNDING_PREFIX = "ark_board_funding_"
         private const val KEY_ARK_RECOVERED_TXIDS_PREFIX = "ark_recovered_txids_"
         private const val KEY_LN_NODE_TYPE_PREFIX = "ln_node_type_"
         private const val KEY_LN_NODE_HOST_PREFIX = "ln_node_host_"
@@ -7290,7 +7143,7 @@ class SecureStorage private constructor(private val context: Context) {
     /**
      * When true, Ark auto-runs **ASP-delegated** VTXO refresh for due notes while the wallet
      * session is live (fee-capped). Same [refreshVtxosDelegated] path as one-tap / lifecycle.
-     * Off by default — opt-in only. Does not run with wallet closed / process dead.
+     * Off by default - opt-in only. Does not run with wallet closed / process dead.
      */
     fun isArkAutoDelegatedRefreshEnabled(): Boolean =
         regularPrefs.getBoolean(KEY_ARK_AUTO_DELEGATED_REFRESH, false)
@@ -7301,7 +7154,7 @@ class SecureStorage private constructor(private val context: Context) {
 
     /**
      * When true, confirmed Bark on-chain deposits that meet the ASP minimum are boarded
-     * automatically (boardAll). Off by default — deposits stay on-chain until the user boards
+     * automatically (boardAll). Off by default - deposits stay on-chain until the user boards
      * (or auto-board is enabled). Never boards while a unilateral exit is pending.
      */
     fun isArkAutoBoardEnabled(): Boolean =
@@ -7378,7 +7231,7 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     /**
-     * One-shot: next Ark auto-backup observation baselines only (no external write).
+     * One-shot - next Ark auto-backup observation baselines only (no external write).
      * Set after Ark DB import/restore so reloads don't re-export the same snapshot.
      */
     fun markArkAutoDbBackupSuppressOnce(walletId: String) {
@@ -7434,6 +7287,9 @@ class SecureStorage private constructor(private val context: Context) {
         regularPrefs.edit {
             putBoolean("${KEY_LIQUID_ENABLED_PREFIX}$walletId", enabled)
             if (enabled) {
+                // Match the other providers: enabling per-wallet also enables the global
+                // Liquid toggle, otherwise the center rail bounces back to Balance (F3).
+                putBoolean(KEY_LAYER2_ENABLED, true)
                 putBoolean("${KEY_SPARK_ENABLED_PREFIX}$walletId", false)
                 putBoolean("${KEY_LIGHTNING_NODE_ENABLED_PREFIX}$walletId", false)
                 putBoolean("${KEY_ARK_ENABLED_PREFIX}$walletId", false)
@@ -7486,6 +7342,19 @@ class SecureStorage private constructor(private val context: Context) {
     fun isArkEnabledForWallet(walletId: String): Boolean =
         regularPrefs.getBoolean("${KEY_ARK_ENABLED_PREFIX}$walletId", false)
 
+    fun isArkSkipInitialMailboxScan(walletId: String): Boolean =
+        regularPrefs.getBoolean("${KEY_ARK_SKIP_INITIAL_MAILBOX_SCAN_PREFIX}$walletId", false)
+
+    fun setArkSkipInitialMailboxScan(walletId: String, skip: Boolean) {
+        regularPrefs.edit {
+            if (skip) {
+                putBoolean("${KEY_ARK_SKIP_INITIAL_MAILBOX_SCAN_PREFIX}$walletId", true)
+            } else {
+                remove("${KEY_ARK_SKIP_INITIAL_MAILBOX_SCAN_PREFIX}$walletId")
+            }
+        }
+    }
+
     fun setArkEnabledForWallet(walletId: String, enabled: Boolean) {
         regularPrefs.edit {
             putBoolean("${KEY_ARK_ENABLED_PREFIX}$walletId", enabled)
@@ -7529,7 +7398,7 @@ class SecureStorage private constructor(private val context: Context) {
     }
 
     /**
-     * One-time migration marker: earlier builds restored the Spark on-chain
+     * One-time migration marker - earlier builds restored the Spark on-chain
      * deposit address from backup input. Clear that cache once so an address
      * planted by a crafted backup is never served as a receive address.
      */
@@ -7603,6 +7472,56 @@ class SecureStorage private constructor(private val context: Context) {
         regularPrefs.edit { putString("${KEY_ARK_ADDRESS_PREFIX}$walletId", address.trim()) }
     }
 
+    /** Drop a cached Ark address whose seed ownership could not be proven. */
+    fun clearArkReceiveAddress(walletId: String) {
+        regularPrefs.edit {
+            remove("${KEY_ARK_ADDRESS_PREFIX}$walletId")
+            remove("${KEY_ARK_ADDRESS_FP_PREFIX}$walletId")
+            remove("${KEY_ARK_ADDRESS_VERIFIED_PREFIX}$walletId")
+        }
+    }
+
+    /**
+     * Last mailbox rescan snapshot. Diagnostic state, not a user setting -
+     * intentionally excluded from full backup export (restoring an old scan
+     * result would claim a scan time that never happened on this install).
+     */
+    fun getArkMailboxRescanSnapshot(walletId: String): ArkMailboxRescanSnapshot? =
+        runCatching {
+            val raw =
+                regularPrefs.getString("${KEY_ARK_MAILBOX_RESCAN_PREFIX}$walletId", null)
+                    ?: return null
+            val json = JSONObject(raw)
+            ArkMailboxRescanSnapshot(
+                timestampMs = json.optLong("timestampMs", 0L),
+                success = json.optBoolean("success", false),
+                recovered = json.optInt("recovered", 0),
+                skipped = json.optInt("skipped", 0),
+                failed = json.optInt("failed", 0),
+                detail = json.optString("detail", ""),
+            ).takeIf { it.timestampMs > 0L }
+        }.getOrNull()
+
+    fun setArkMailboxRescanSnapshot(
+        walletId: String,
+        snapshot: ArkMailboxRescanSnapshot,
+    ) {
+        if (walletId.isBlank() || snapshot.timestampMs <= 0L) return
+        runCatching {
+            val json =
+                JSONObject()
+                    .put("timestampMs", snapshot.timestampMs)
+                    .put("success", snapshot.success)
+                    .put("recovered", snapshot.recovered)
+                    .put("skipped", snapshot.skipped)
+                    .put("failed", snapshot.failed)
+                    .put("detail", snapshot.detail)
+            regularPrefs.edit {
+                putString("${KEY_ARK_MAILBOX_RESCAN_PREFIX}$walletId", json.toString())
+            }
+        }
+    }
+
     fun getUsedArkReceiveAddresses(walletId: String): Set<String> =
         readAddressSet("${KEY_ARK_USED_ADDRESS_PREFIX}$walletId")
 
@@ -7646,9 +7565,28 @@ class SecureStorage private constructor(private val context: Context) {
     /**
      * Seed fingerprint the current Ark receive address was minted under, or null
      * when never recorded (pre-recording installs adopt on next verify).
-     * Deliberately excluded from full backup: it is only meaningful alongside the
+     * Deliberately excluded from full backup - it is only meaningful alongside the
      * live address cache (also not backed up); fresh installs mint fresh and record.
      */
+    /**
+     * Address this install has proven derives from the wallet seed. Lets the
+     * ownership scan run once per address instead of on every wallet load.
+     * Cleared with the receive address.
+     */
+    fun getArkVerifiedReceiveAddress(walletId: String): String? =
+        runCatching {
+            regularPrefs.getString("${KEY_ARK_ADDRESS_VERIFIED_PREFIX}$walletId", null)
+                ?.trim()?.takeIf { it.isNotEmpty() }
+        }.getOrNull()
+
+    fun setArkVerifiedReceiveAddress(walletId: String, address: String) {
+        val value = address.trim()
+        if (walletId.isBlank() || value.isEmpty()) return
+        runCatching {
+            regularPrefs.edit { putString("${KEY_ARK_ADDRESS_VERIFIED_PREFIX}$walletId", value) }
+        }
+    }
+
     fun getArkReceiveAddressSeedFp(walletId: String): String? =
         runCatching {
             regularPrefs.getString("${KEY_ARK_ADDRESS_FP_PREFIX}$walletId", null)
@@ -7804,8 +7742,19 @@ class SecureStorage private constructor(private val context: Context) {
     fun getLayer2ProviderForWallet(walletId: String): Layer2Provider {
         val stored = regularPrefs.getString("${KEY_LAYER2_PROVIDER_PREFIX}$walletId", null)
         val parsed = stored?.let { runCatching { Layer2Provider.valueOf(it) }.getOrNull() }
+        // Only honor the stored provider while its per-wallet flag agrees - a desynced
+        // stored value (e.g. from a storage-only restore) must not mask the derivation below.
+        val parsedMatchesFlags =
+            when (parsed) {
+                Layer2Provider.ARK -> isArkEnabledForWallet(walletId)
+                Layer2Provider.LIGHTNING -> isLightningNodeEnabledForWallet(walletId)
+                Layer2Provider.SPARK -> isSparkEnabledForWallet(walletId)
+                Layer2Provider.LIQUID ->
+                    isLiquidEnabledForWallet(walletId) || isLiquidWatchOnly(walletId)
+                Layer2Provider.NONE, null -> false
+            }
         return when {
-            parsed != null && parsed != Layer2Provider.NONE -> parsed
+            parsed != null && parsed != Layer2Provider.NONE && parsedMatchesFlags -> parsed
             isArkEnabledForWallet(walletId) -> Layer2Provider.ARK
             isLightningNodeEnabledForWallet(walletId) -> Layer2Provider.LIGHTNING
             isSparkEnabledForWallet(walletId) -> Layer2Provider.SPARK
@@ -7824,6 +7773,9 @@ class SecureStorage private constructor(private val context: Context) {
                 provider == Layer2Provider.LIGHTNING,
             )
             putBoolean("${KEY_ARK_ENABLED_PREFIX}$walletId", provider == Layer2Provider.ARK)
+            if (provider == Layer2Provider.LIQUID) {
+                putBoolean(KEY_LAYER2_ENABLED, true)
+            }
             if (provider == Layer2Provider.SPARK) {
                 putBoolean(KEY_SPARK_LAYER2_ENABLED, true)
             }
@@ -8045,7 +7997,7 @@ class SecureStorage private constructor(private val context: Context) {
     /**
      * Append-only history journal per wallet. Bark movement ids are per-DB row ids,
      * so any session-DB recreation (forced rescan wipe, cache eviction, import)
-     * restarts the id space — without this journal a fresh id space plus a bare-id
+     * restarts the id space - without this journal a fresh id space plus a bare-id
      * union would evict previously painted rows. Merge/cap policy lives in
      * [ArkDepositPolicy]/repository; storage stays a dumb JSON slot reusing the
      * backup movement codec.
@@ -8178,7 +8130,7 @@ class SecureStorage private constructor(private val context: Context) {
     /**
      * Durable pre-broadcast claim attempt. Written before sign returns so a crash
      * between sign and history-save never loses the txid; reconciled on next load.
-     * At most one pending claim per wallet — a new prepare overwrites the old.
+     * At most one pending claim per wallet - a new prepare overwrites the old.
      */
     fun getArkPendingClaim(walletId: String): ArkPendingClaim? {
         if (walletId.isBlank()) return null
@@ -8390,6 +8342,65 @@ class SecureStorage private constructor(private val context: Context) {
         putPrivateString("${KEY_ARK_RECOVERED_ONCHAIN_DEPOSIT_PREFIX}$walletId", json.toString())
     }
 
+    /**
+     * Manual (two-tx) board pairings: deposit tx and the board tx that swept it.
+     * Swap boards are single-tx and never recorded. Bounded, newest last.
+     */
+    fun getArkBoardFundings(walletId: String): List<github.aeonbtc.ibiswallet.data.model.ArkBoardFunding> {
+        val raw = getPrivateString("${KEY_ARK_BOARD_FUNDING_PREFIX}$walletId", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length()) { index -> array.optJSONObject(index) }
+                .mapNotNull { json ->
+                    json?.let {
+                        github.aeonbtc.ibiswallet.data.model.ArkBoardFunding(
+                            fundingTxid = it.optString("fundingTxid").trim().lowercase(),
+                            fundingVout = it.optInt("fundingVout", 0).coerceAtLeast(0),
+                            boardTxid = it.optString("boardTxid").trim().lowercase(),
+                            amountSats = it.optLong("amountSats", 0L).coerceAtLeast(0L),
+                            depositAddress =
+                                it.optString("depositAddress").takeIf { a -> a.isNotBlank() },
+                            createdAt = it.optString("createdAt"),
+                        )
+                    }
+                }
+                .filter { it.fundingTxid.length == 64 && it.boardTxid.length == 64 }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveArkBoardFunding(
+        walletId: String,
+        funding: github.aeonbtc.ibiswallet.data.model.ArkBoardFunding,
+    ) {
+        if (walletId.isBlank()) return
+        val key = funding.boardTxid.trim().lowercase()
+        if (key.length != 64) return
+        val items =
+            (
+                getArkBoardFundings(walletId).filterNot { it.boardTxid == key } + funding
+            ).takeLast(100)
+        val json =
+            JSONArray().apply {
+                items.forEach { item ->
+                    put(
+                        JSONObject()
+                            .put("fundingTxid", item.fundingTxid)
+                            .put("fundingVout", item.fundingVout)
+                            .put("boardTxid", item.boardTxid)
+                            .put("amountSats", item.amountSats)
+                            .put("depositAddress", item.depositAddress ?: JSONObject.NULL)
+                            .put("createdAt", item.createdAt),
+                    )
+                }
+            }
+        putPrivateString("${KEY_ARK_BOARD_FUNDING_PREFIX}$walletId", json.toString())
+    }
+
+    fun clearArkBoardFundings(walletId: String) {
+        if (walletId.isBlank()) return
+        removePrivateValue("${KEY_ARK_BOARD_FUNDING_PREFIX}$walletId")
+    }
+
     fun clearArkExitClaimHistory(walletId: String) {
         if (walletId.isBlank()) return
         removePrivateValue("${KEY_ARK_EXIT_CLAIM_HISTORY_PREFIX}$walletId")
@@ -8590,7 +8601,7 @@ class SecureStorage private constructor(private val context: Context) {
         }
     }
 
-    /** Authoritative per-wallet Ark scrub: every Ark key so delete/wipe never resurrects state. */
+    /** Authoritative per-wallet Ark scrub - every Ark key so delete/wipe never resurrects state. */
     fun clearAllArkWalletData(walletId: String) {
         if (walletId.isBlank()) return
         clearArkWalletStateCache(walletId)
@@ -8604,6 +8615,9 @@ class SecureStorage private constructor(private val context: Context) {
         runCatching { regularPrefs.edit { remove("${KEY_ARK_ADDRESS_PREFIX}$walletId") } }
         runCatching { regularPrefs.edit { remove("${KEY_ARK_USED_ADDRESS_PREFIX}$walletId") } }
         runCatching { regularPrefs.edit { remove("${KEY_ARK_ADDRESS_FP_PREFIX}$walletId") } }
+        runCatching { regularPrefs.edit { remove("${KEY_ARK_ADDRESS_VERIFIED_PREFIX}$walletId") } }
+        runCatching { regularPrefs.edit { remove("${KEY_ARK_MAILBOX_RESCAN_PREFIX}$walletId") } }
+        runCatching { regularPrefs.edit { remove("${KEY_ARK_SKIP_INITIAL_MAILBOX_SCAN_PREFIX}$walletId") } }
         runCatching { regularPrefs.edit { remove("${KEY_ARK_MAX_REVEALED_KEY_INDEX_PREFIX}$walletId") } }
         runCatching { regularPrefs.edit { remove("${KEY_ARK_ONCHAIN_DEPOSIT_ADDRESS_PREFIX}$walletId") } }
         runCatching {
@@ -8615,6 +8629,7 @@ class SecureStorage private constructor(private val context: Context) {
         runCatching { regularPrefs.edit { remove("${KEY_ARK_ONCHAIN_RECOVER_SUPPRESS_PREFIX}$walletId") } }
         runCatching { removePrivateValue("${KEY_ARK_RECOVERED_ONCHAIN_DEPOSIT_PREFIX}$walletId") }
         runCatching { removePrivateValue("${KEY_ARK_RECOVERED_TXIDS_PREFIX}$walletId") }
+        runCatching { removePrivateValue("${KEY_ARK_BOARD_FUNDING_PREFIX}$walletId") }
         runCatching {
             privateStringsWithPrefix("${KEY_ARK_MOVEMENT_LABEL_PREFIX}${walletId}_").keys
                 .forEach { removePrivateValue(it) }
@@ -8667,7 +8682,7 @@ class SecureStorage private constructor(private val context: Context) {
             if (hasUseTlsKey) {
                 regularPrefs.getBoolean("${KEY_LN_NODE_USE_TLS_PREFIX}$walletId", false)
             } else {
-                // Legacy: null use_tls key → derive from cert / old allowInsecure flag.
+                // Legacy - null use_tls key → derive from cert / old allowInsecure flag.
                 // TLS is off by default for all LN connection types.
                 when {
                     tlsCertPem.isNotBlank() -> true
@@ -8677,20 +8692,11 @@ class SecureStorage private constructor(private val context: Context) {
             }
         val preferSessionTls =
             regularPrefs.getBoolean("${KEY_LN_NODE_PREFER_SESSION_TLS_PREFIX}$walletId", false)
-        val tlsPolicyV2 =
-            regularPrefs.getBoolean("${KEY_LN_NODE_TLS_POLICY_V2_PREFIX}$walletId", false)
-        val effectiveAllowInsecure =
-            when {
-                tlsPolicyV2 -> allowInsecureTls
-                useTls && tlsCertPem.isBlank() -> true
-                hasAllowInsecureKey -> allowInsecureTls
-                else -> !useTls
-            }
-        // Explicit acknowledgment is never inferred from legacy flags: pre-fix
+        // Explicit acknowledgment is never inferred from legacy flags - pre-fix
         // installs that silently probed trust-all/cleartext must re-pin or
         // re-acknowledge before credentials travel again. Onion hosts do not
         // need it (Tor authenticates the endpoint). The legacy mirror field
-        // follows the ack only — never an inferred-true value.
+        // follows the ack only - never an inferred-true value.
         val acknowledgedInsecure =
             if (regularPrefs.contains("${KEY_LN_NODE_ACK_INSECURE_PREFIX}$walletId")) {
                 regularPrefs.getBoolean("${KEY_LN_NODE_ACK_INSECURE_PREFIX}$walletId", false)
@@ -8817,10 +8823,17 @@ class SecureStorage private constructor(private val context: Context) {
 
     /** Per-wallet Liquid gap limit (derivation index for fullScanToIndex) */
     fun getLiquidGapLimit(walletId: String): Int =
-        regularPrefs.getInt("${KEY_LIQUID_GAP_LIMIT_PREFIX}$walletId", StoredWallet.DEFAULT_GAP_LIMIT)
+        regularPrefs
+            .getInt("${KEY_LIQUID_GAP_LIMIT_PREFIX}$walletId", StoredWallet.DEFAULT_GAP_LIMIT)
+            .coerceIn(1, StoredWallet.MAX_GAP_LIMIT)
 
     fun setLiquidGapLimit(walletId: String, gapLimit: Int) {
-        regularPrefs.edit { putInt("${KEY_LIQUID_GAP_LIMIT_PREFIX}$walletId", gapLimit) }
+        regularPrefs.edit {
+            putInt(
+                "${KEY_LIQUID_GAP_LIMIT_PREFIX}$walletId",
+                gapLimit.coerceIn(1, StoredWallet.MAX_GAP_LIMIT),
+            )
+        }
     }
 
     /** Active layer per wallet (persisted across restarts) */

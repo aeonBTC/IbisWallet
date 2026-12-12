@@ -24,6 +24,7 @@ import github.aeonbtc.ibiswallet.util.Bip329LabelNetwork
 import github.aeonbtc.ibiswallet.util.Bip329LabelScope
 import github.aeonbtc.ibiswallet.util.Bip329Labels
 import github.aeonbtc.ibiswallet.util.SecureLog
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -43,7 +45,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = ArkRepository(application, secureStorage)
     private val torManager = TorManager.getInstance(application)
 
-    /** Shared singleton Tor state — drives the Settings onion indicator. */
+    /** Shared singleton Tor state - drives the Settings onion indicator. */
     val torState: StateFlow<TorState> = torManager.torState
 
     val arkState = repository.arkState
@@ -52,7 +54,10 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     val transferState = repository.transferState
     val lifecycleState = repository.lifecycleState
     val mailboxRescanBlocked = repository.mailboxRescanBlocked
+    val lastMailboxRescan = repository.lastMailboxRescan
     val emergencyExitFeeQuote = repository.emergencyExitFeeQuote
+    val remainingExitTransactions = repository.remainingExitTransactions
+    val presignedExitPlan = repository.presignedExitPlan
     val events = repository.events
     val arkMovementLabels = repository.arkMovementLabels
     val arkAddressLabels = repository.arkAddressLabels
@@ -79,7 +84,16 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         MutableStateFlow(secureStorage.getArkAutoDbBackupFolderUri())
     val autoDbBackupFolderUri: StateFlow<String?> = _autoDbBackupFolderUri.asStateFlow()
 
-    private val _autoDbBackupLastMs = MutableStateFlow(0L)
+    private val _autoDbBackupLastMs =
+        MutableStateFlow(
+            // Seed from the persisted value so the first composition after a cold
+            // start (e.g. an APK update) already knows the last successful backup
+            // instead of rendering "no backup" until the SAF scan finishes.
+            secureStorage.getActiveWalletId()
+                ?.let { secureStorage.getArkAutoDbBackupLastMs(it) }
+                ?.coerceAtLeast(0L)
+                ?: 0L,
+        )
     val autoDbBackupLastMs: StateFlow<Long> = _autoDbBackupLastMs.asStateFlow()
 
     private val _latestAutoDbBackup = MutableStateFlow<ArkAutoDbBackupInfo?>(null)
@@ -96,7 +110,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     val dbBackupProtectionRevision: StateFlow<Long> = _dbBackupProtectionRevision.asStateFlow()
 
     /**
-     * Process-lifetime only: wallet IDs for which the Ark DB backup popup was dismissed.
+     * Process-lifetime only - wallet IDs for which the Ark DB backup popup was dismissed.
      * Cleared on process death so the alert can show again on next app launch.
      */
     private val _backupAlertDismissedWalletIds = MutableStateFlow<Set<String>>(emptySet())
@@ -104,7 +118,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         _backupAlertDismissedWalletIds.asStateFlow()
 
     /**
-     * Process-lifetime only: per-wallet epoch-ms until which the VTXO refresh
+     * Process-lifetime only - per-wallet epoch-ms until which the VTXO refresh
      * popup stays snoozed. Unlike backup dismiss (gone for the session), a due
      * refresh re-nags after the snooze lapses so expiry can't be slept through.
      */
@@ -121,6 +135,12 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     private val _arkEsploraAddress = MutableStateFlow(secureStorage.getArkEsploraAddress())
     val arkEsploraAddress: StateFlow<String> = _arkEsploraAddress.asStateFlow()
 
+    private val _arkExplorer = MutableStateFlow(secureStorage.getArkExplorer())
+    val arkExplorer: StateFlow<String> = _arkExplorer.asStateFlow()
+
+    private val _arkExplorerUrl = MutableStateFlow(secureStorage.getArkExplorerUrl())
+    val arkExplorerUrl: StateFlow<String> = _arkExplorerUrl.asStateFlow()
+
     private val _isRecoveringOnchain = MutableStateFlow(false)
     val isRecoveringOnchain: StateFlow<Boolean> = _isRecoveringOnchain.asStateFlow()
 
@@ -132,6 +152,8 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     private var pendingWalletLoadId: String? = null
     private var heartbeatJob: Job? = null
     private var maintenanceJob: Job? = null
+    /** Tracked preview job; dismissing Preparing must really cancel it. */
+    private var prepareJob: Job? = null
     /** Monotonic ms of the last silent auto-reconnect (cooldown in [ArkConnectionPolicy]). */
     private var lastAutoReconnectElapsedMs: Long = 0L
     private var isAppInBackground = false
@@ -163,8 +185,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                     startMaintenanceLoop()
                     if (isArkConnected.value) {
                         startHeartbeat()
-                        startMaintenanceLoop()
-                        // Full validate, not bare maintenance: hydrate exercises the
+                        // Full validate, not bare maintenance - hydrate exercises the
                         // transport and the failure streak flips a dead session so
                         // the auto-reconnect below can reload it.
                         validateSession()
@@ -192,7 +213,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
-        // Silent reconnect: the repository flips connected=false after sustained
+        // Silent reconnect - the repository flips connected=false after sustained
         // transport failure. Reload once per episode (cooldown-guarded) instead of
         // leaving the session wedged until the next manual refresh.
         viewModelScope.launch {
@@ -272,13 +293,25 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     private fun refreshAutoDbBackupMeta(walletId: String?) {
         autoDbBackupMetaJob?.cancel()
         if (walletId.isNullOrBlank()) {
+            // Cold start / wallet switch: the Ark session may not be loaded yet, but
+            // the active wallet's last successful backup timestamp is already on
+            // disk. Resolve the active wallet right away instead of zeroing the
+            // metadata - this ran as a reset on every launch, so the backup-required
+            // popup fired before the real metadata arrived (visible after an update).
+            val activeWalletId = secureStorage.getActiveWalletId()
+            if (!activeWalletId.isNullOrBlank()) {
+                refreshAutoDbBackupMeta(activeWalletId)
+                return
+            }
             _autoDbBackupLastMs.value = 0L
             _latestAutoDbBackup.value = null
             _autoDbBackupLoading.value = false
             return
         }
-        // SAF folder scan blocks: run off Main and paint a spinner meanwhile.
-        // Stale results are dropped — only the currently visible wallet paints.
+        // Cheap persisted value first - the SAF scan below can take a moment.
+        _autoDbBackupLastMs.value = secureStorage.getArkAutoDbBackupLastMs(walletId)
+        // SAF folder scan blocks - run off Main and paint a spinner meanwhile.
+        // Stale results are dropped - only the currently visible wallet paints.
         _autoDbBackupLoading.value = true
         autoDbBackupMetaJob =
             viewModelScope.launch(Dispatchers.IO) {
@@ -320,7 +353,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     fun isArkEsploraOnion(): Boolean = arkEsploraUsesTor()
 
     /**
-     * Start Tor up front when the configured Esplora is .onion — mirroring
+     * Start Tor up front when the configured Esplora is .onion - mirroring
      * `WalletViewModel.ensureTorReadyForBitcoin`. Tor used to start only deep
      * inside `ArkRepository.resolveBarkEsploraEndpoint`, so picking onion in
      * Settings with no wallet loaded (or any early load return) never started
@@ -334,18 +367,18 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
             val msg =
                 if (torState.value.status == TorStatus.ERROR) {
-                    "Tor failed to start: ${torState.value.statusMessage}"
+                    "Tor failed to start - ${torState.value.statusMessage}"
                 } else {
                     appContext.getString(R.string.ark_error_tor_bootstrap_timeout)
                 }
-            SecureLog.w(TAG, "Ark Tor bootstrap failed: $msg")
+            SecureLog.w(TAG, "Ark Tor bootstrap failed - $msg")
             val failedId = loadedWalletId.value ?: pendingWalletLoadId
             if (!failedId.isNullOrBlank()) {
                 repository.markLoadFailed(walletId = failedId, message = msg)
             }
             return false
         }
-        delay(TOR_POST_BOOTSTRAP_DELAY_MS)
+        delay(TOR_POST_BOOTSTRAP_DELAY_MS.milliseconds)
         return true
     }
 
@@ -364,7 +397,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         maintenanceJob =
             viewModelScope.launch {
                 while (true) {
-                    delay(MAINTENANCE_INTERVAL_MS)
+                    delay(MAINTENANCE_INTERVAL_MS.milliseconds)
                     if (loadedWalletId.value == null) break
                     if (isAppInBackground && !isBackgroundKeepAliveActive()) break
                     runCatching { repository.maintenance() }
@@ -382,7 +415,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Foreground return re-validates the transport with a full refresh probe.
-     * Hydrate alone can mask refreshServer degradation (sync success heals the
+     * Hydrate alone can mask reconnectServer degradation (sync success heals the
      * pill), so when the pill already flipped to disconnected, reload instead
      * of re-hydrating a dead session. Expiry-critical VTXOs cannot wait for the
      * 3-strike background window. */
@@ -393,7 +426,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                 .onFailure { error ->
                     if (error is CancellationException) throw error
                 }
-            // Full probe done: if transport flipped to disconnected, reload now
+            // Full probe done - if transport flipped to disconnected, reload now
             // (foreground, user-visible) instead of waiting for maintenance ticks.
             if (!isArkConnected.value && !walletId.isNullOrBlank() &&
                 walletId == secureStorage.getActiveWalletId()
@@ -416,7 +449,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         if (pendingWalletLoadId == walletId && walletLifecycleJob?.isActive == true) {
             return
         }
-        // Already live for this wallet — avoid disconnect/reconnect churn.
+        // Already live for this wallet - avoid disconnect/reconnect churn.
         if (
             pendingWalletLoadId == null &&
             loadedWalletId.value == walletId &&
@@ -427,7 +460,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
         val visibleWalletId = pendingWalletLoadId ?: loadedWalletId.value ?: arkState.value.walletId
         if (visibleWalletId != walletId) {
-            // Immediate retarget: never leave previous wallet balances on screen.
+            // Immediate retarget - never leave previous wallet balances on screen.
             repository.beginConnecting(walletId)
             resetArkUiState()
         }
@@ -439,10 +472,10 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                 try {
                     previous?.cancelAndJoinForWalletSwitch(previousWalletId, walletId)
                     if (pendingWalletLoadId != walletId) {
-                        // Stale job after switch: do not load a superseded walletId.
+                        // Stale job after switch - do not load a superseded walletId.
                         return@launch
                     }
-                    // Onion Esplora needs Tor before Bark can dial it — start here
+                    // Onion Esplora needs Tor before Bark can dial it - start here
                     // (not deep in the repo open path) so an early load return or a
                     // fresh Settings pick still bootstraps Tor visibly.
                     if (!ensureTorReadyForArk()) {
@@ -502,6 +535,34 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * Rebuild the off-chain Bark session (seed-mailbox recovery) while keeping
+     * the on-chain BDK DB and app-side history. Mirrors an uninstall/reimport
+     * without wiping the wallet.
+     */
+    fun rebuildOffChainSession(walletId: String) {
+        if (walletId != secureStorage.getActiveWalletId()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                unloadArkWalletAndAwait()
+                repository.rebuildOffChainSession(walletId)
+                withContext(Dispatchers.Main.immediate) { loadArkWallet(walletId) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                repository.markLoadFailed(
+                    walletId = walletId,
+                    message =
+                        e.message?.takeIf { it.isNotBlank() }
+                            ?: appContext.getString(R.string.ark_error_load_failed),
+                )
+                // The unload already succeeded - reattach so a refused rebuild
+                // (pending exit / busy native call) does not leave Ark offline.
+                withContext(Dispatchers.Main.immediate) { loadArkWallet(walletId) }
+            }
+        }
+    }
+
     suspend fun deleteWalletData(walletId: String) {
         repository.deleteWalletData(walletId)
         _arkEnabledWallets.value =
@@ -531,9 +592,17 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                 loadArkWallet(walletId)
                 return@launch
             }
-            runCatching { repository.refreshState() }
+            runCatching { repository.refreshState(maxWaitMs = ARK_REFRESH_WAIT_MS) }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
+                    repository.emitArkEvent(
+                        ArkEvent.RefreshFailed(
+                            message =
+                                error.message?.takeIf { it.isNotBlank() }
+                                    ?: appContext.getString(R.string.ark_error_session_busy),
+                            automatic = false,
+                        ),
+                    )
                 }
         }
     }
@@ -543,7 +612,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         walletId: String,
         forceMailbox: Boolean = false,
     ) {
-        // Same active-wallet invariant as loadArkWallet: never pull a background wallet's
+        // Same active-wallet invariant as loadArkWallet - never pull a background wallet's
         // Bark session in (it would evict the selected wallet). Sync it after selecting it.
         if (walletId != secureStorage.getActiveWalletId()) {
             if (loadedWalletId.value == walletId || pendingWalletLoadId == walletId) {
@@ -590,7 +659,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { repository.runMailboxRecoveryFullSync() }
                         .onFailure { error ->
                             if (error is CancellationException) throw error
-                            SecureLog.w(TAG, "Ark mailbox recovery full sync failed: ${error.message}")
+                            SecureLog.w(TAG, "Ark mailbox recovery full sync failed - ${error.message}")
                         }
                 } finally {
                     if (walletLifecycleJob === coroutineContext[Job]) {
@@ -607,7 +676,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Manual Rescan button: non-destructive sidecar merge into the live
+     * Manual Rescan button - non-destructive sidecar merge into the live
      * session (never wipes). Safe to run mid-round; blocked-round and
      * limbo outputs are picked up here automatically once the ASP announces
      * them (Bark delegated-refresh recovery).
@@ -621,7 +690,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                 runCatching { repository.sidecarMailboxRescan(walletId) }
                     .onFailure { error ->
                         if (error is CancellationException) throw error
-                        SecureLog.w(TAG, "Ark sidecar rescan failed: ${error.message}")
+                        SecureLog.w(TAG, "Ark sidecar rescan failed - ${error.message}")
                     }
             } finally {
                 if (_dbTransferInProgress.value == ArkDbTransferProgress.RESCANNING) {
@@ -661,17 +730,61 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         useAllFunds: Boolean = false,
         label: String? = null,
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.prepareSend(destination, amountSats, useAllFunds, label)
-        }
+        prepareJob?.cancel()
+        prepareJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    awaitArkSessionForSend()
+                    repository.prepareSend(destination, amountSats, useAllFunds, label)
+                } finally {
+                    if (prepareJob === coroutineContext[Job]) prepareJob = null
+                }
+            }
     }
 
     fun prepareSendMany(
         recipients: List<Pair<String, Long>>,
         label: String? = null,
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            repository.prepareSendMany(recipients, label)
+        prepareJob?.cancel()
+        prepareJob =
+            viewModelScope.launch(Dispatchers.IO) {
+                try {
+                    awaitArkSessionForSend()
+                    repository.prepareSendMany(recipients, label)
+                } finally {
+                    if (prepareJob === coroutineContext[Job]) prepareJob = null
+                }
+            }
+    }
+
+    /** Cancel an in-flight preview; this also releases a session-lock wait. */
+    fun cancelPrepareSend() {
+        prepareJob?.cancel()
+        prepareJob = null
+        repository.resetSendState()
+    }
+
+    /**
+     * A send started while the session is unloaded (for example an Esplora change
+     * is re-opening Bark) used to fail immediately with "wallet not loaded". Kick
+     * the load and wait for it to attach so the only visible delay is the reconnect.
+     * Bounded - a real load failure still surfaces through the repository error.
+     */
+    private suspend fun awaitArkSessionForSend() {
+        if (!isArkLayer2Enabled.value) return
+        val active = secureStorage.getActiveWalletId() ?: return
+        if (loadedWalletId.value == active) return
+        loadArkWallet(active)
+        val attached =
+            withTimeoutOrNull(ARK_SEND_WAIT_FOR_LOAD_MS.milliseconds) {
+                loadedWalletId.first { it == active }
+            }
+        if (attached == null) {
+            SecureLog.w(
+                TAG,
+                "Ark send waited ${ARK_SEND_WAIT_FOR_LOAD_MS}ms for the session - still unloaded",
+            )
         }
     }
 
@@ -701,7 +814,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         repository.markBoardFundingFailed(message)
     }
 
-    /** L1 funding broadcast finished — complete transfer UI and defer Bark board. */
+    /** L1 funding broadcast finished - complete transfer UI and defer Bark board. */
     fun completeLayer1Funding(fundingTxid: String) {
         repository.completeLayer1Funding(fundingTxid)
     }
@@ -715,7 +828,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         funding: ArkTransferState.BoardFundingInfo,
     ): Result<String> = repository.boardSingleTxFunding(signedPsbtBase64, funding)
 
-    /** Single-tx board funding broadcast finished — complete transfer UI, track board. */
+    /** Single-tx board funding broadcast finished - complete transfer UI, track board. */
     fun completeSingleTxBoard(fundingTxid: String) {
         repository.completeSingleTxBoard(fundingTxid)
     }
@@ -846,18 +959,18 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun executeOffboard() {
+    fun executeOffboard(label: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
-            repository.executeOffboard()
+            repository.executeOffboard(label)
         }
     }
 
     fun prepareRefresh(vtxoIds: List<String> = emptyList()) {
-        // Sync paint of RefreshPreview (selected ids) — do not hop to IO first.
+        // Sync paint of RefreshPreview (selected ids) - do not hop to IO first.
         repository.prepareRefresh(vtxoIds)
     }
 
-    /** User recovery: drop refresh reservations Bark proves idle. */
+    /** User recovery - drop refresh reservations Bark proves idle. */
     fun clearStaleRefreshParticipations() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { repository.clearStaleRefreshParticipations() }
@@ -867,7 +980,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** User recovery: discard a claim journal that was never accepted and is not on-chain. */
+    /** User recovery - discard a claim journal that was never accepted and is not on-chain. */
     fun discardPendingClaimIfSafe() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { repository.discardPendingClaimIfSafe() }
@@ -877,12 +990,48 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Exit review: debounced authoritative Bark exit-cost quote for the selection. */
+    /** Exit review - debounced authoritative Bark exit-cost quote for the selection. */
     fun refreshEmergencyExitFeeQuote(vtxoIds: List<String>) {
         repository.refreshEmergencyExitFeeQuote(vtxoIds)
     }
 
-    /** Lifecycle confirm — prefers ASP-delegated (same path as auto opt-in). */
+    /** Exit card - read-only list of the exit txs Bark still needs confirmed. */
+    fun loadRemainingExitTransactions(vtxoIds: List<String>) {
+        repository.loadRemainingExitTransactions(vtxoIds)
+    }
+
+    fun clearRemainingExitTransactions() {
+        repository.clearRemainingExitTransactions()
+    }
+
+    /**
+     * Sign a presigned emergency-exit plan for [vtxoIds] (call behind spend
+     * auth). Nothing is broadcast - the plan is exported and executed by hand.
+     */
+    fun presignUnilateralExit(vtxoIds: List<String>) {
+        repository.presignUnilateralExit(vtxoIds)
+    }
+
+    fun clearPresignedExitPlan() {
+        repository.clearPresignedExitPlan()
+    }
+
+    /** Current plan document (for the clipboard); null when nothing is signed. */
+    fun presignedExitPlanJson(): String? = repository.presignedExitPlanJson()
+
+    /** Writes the current plan document to a user-picked file. */
+    suspend fun exportPresignedExitPlanToUri(uri: Uri) {
+        withContext(Dispatchers.IO) {
+            val json = repository.presignedExitPlanJson()
+                ?: throw IllegalStateException("No presigned exit plan to export")
+            appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(json.toByteArray(Charsets.UTF_8))
+                out.flush()
+            } ?: throw IllegalStateException("Could not write the selected file")
+        }
+    }
+
+    /** Lifecycle confirm - prefers ASP-delegated (same path as auto opt-in). */
     fun executeRefresh(delegated: Boolean = true, useScheduled: Boolean = true) {
         viewModelScope.launch(Dispatchers.IO) {
             repository.executeRefresh(delegated = delegated, useScheduled = useScheduled)
@@ -890,7 +1039,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Balance one-tap: ASP-delegated refresh of due VTXOs (shared helper with auto refresh).
+     * Balance one-tap - ASP-delegated refresh of due VTXOs (shared helper with auto refresh).
      * Non-delegated only as fallback inside the repository if delegated fails.
      */
     fun quickRefreshVtxos() {
@@ -902,7 +1051,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Review dialogs: refresh the live CPFP rate so the fee preview matches spend. */
+    /** Review dialogs - refresh the live CPFP rate so the fee preview matches spend. */
     fun refreshExitFeeRate() {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { repository.refreshExitFeeRate() }
@@ -987,7 +1136,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
             }
             _dbTransferInProgress.value = ArkDbTransferProgress.EXPORTING
             try {
-                // Zip while loaded — session dir is deleted on unload.
+                // Zip while loaded - session dir is deleted on unload.
                 val bytes = repository.exportWalletDataZipBytes(id)
                     ?: throw Exception(appContext.getString(R.string.ark_db_export_empty))
                 appContext.contentResolver.openOutputStream(uri)?.use { out ->
@@ -999,7 +1148,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Ark DB export failed: ${e.message}")
+                SecureLog.w(TAG, "Ark DB export failed - ${e.message}")
                 repository.emitArkEvent(
                     ArkEvent.ArkDbTransferFailed(
                         e.message?.takeIf { it.isNotBlank() }
@@ -1037,14 +1186,14 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
                     throw Exception(appContext.getString(R.string.ark_db_import_empty))
                 }
                 repository.importWalletDataZipBytes(id, bytes)
-                // File install is done — clear spinner before Bark reopen/ASP sync.
+                // File install is done - clear spinner before Bark reopen/ASP sync.
                 _dbTransferInProgress.value = null
                 repository.emitArkEvent(ArkEvent.ArkDbImported)
                 loadArkWallet(id)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Ark DB import failed: ${e.message}")
+                SecureLog.w(TAG, "Ark DB import failed - ${e.message}")
                 repository.emitArkEvent(
                     ArkEvent.ArkDbTransferFailed(
                         e.message?.takeIf { it.isNotBlank() }
@@ -1064,7 +1213,20 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     private fun resetArkUiState() {
         repository.resetSendState()
         repository.resetReceiveState()
-        repository.resetTransferState()
+        // A provider switch for the still-active wallet must not discard a prepared or
+        // running board/offboard (F1). Wallet switches reset because the loaded wallet
+        // no longer matches the active one by the time this runs; the explicit Reset
+        // buttons call repository.resetTransferState directly and still clear it.
+        val preserveTransfer =
+            loadedWalletId.value == secureStorage.getActiveWalletId() &&
+                transferState.value.let { state ->
+                    state is ArkTransferState.BoardPreview ||
+                        state is ArkTransferState.OffboardPreview ||
+                        state is ArkTransferState.InProgress
+                }
+        if (!preserveTransfer) {
+            repository.resetTransferState()
+        }
         repository.resetLifecycleState()
         _sendDraft.value = SendScreenDraft()
     }
@@ -1232,7 +1394,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                SecureLog.w(TAG, "Ark auto DB restore failed: ${e.message}")
+                SecureLog.w(TAG, "Ark auto DB restore failed - ${e.message}")
                 repository.emitArkEvent(
                     ArkEvent.ArkDbTransferFailed(
                         e.message?.takeIf { it.isNotBlank() }
@@ -1246,7 +1408,6 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setArkEnabledForWallet(walletId: String, enabled: Boolean) {
-        val firstEnable = enabled && !isArkEnabledForWallet(walletId)
         if (enabled) {
             secureStorage.setArkLayer2Enabled(true)
             _isArkLayer2Enabled.value = true
@@ -1258,10 +1419,8 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
             _arkEnabledWallets.value.toMutableMap().apply {
                 put(walletId, enabled)
             }
-        if (!enabled && loadedWalletId.value == walletId) {
+        if (!enabled && (loadedWalletId.value == walletId || pendingWalletLoadId == walletId)) {
             unloadArkWallet()
-        } else if (firstEnable) {
-            fullSyncMailboxRecovery(walletId, forceMailbox = true)
         } else if (enabled) {
             loadArkWallet(walletId)
         }
@@ -1271,7 +1430,6 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         secureStorage.getLayer2ProviderForWallet(walletId)
 
     fun setLayer2ProviderForWallet(walletId: String, provider: Layer2Provider) {
-        val firstEnable = provider == Layer2Provider.ARK && !isArkEnabledForWallet(walletId)
         secureStorage.setLayer2ProviderForWallet(walletId, provider)
         if (provider == Layer2Provider.ARK) {
             _isArkLayer2Enabled.value = true
@@ -1282,19 +1440,32 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
             _arkEnabledWallets.value.toMutableMap().apply {
                 put(walletId, provider == Layer2Provider.ARK)
             }
-        if (firstEnable) {
-            fullSyncMailboxRecovery(walletId, forceMailbox = true)
-        } else if (provider == Layer2Provider.ARK) {
+        if (provider == Layer2Provider.ARK) {
             loadArkWallet(walletId)
+        } else if (loadedWalletId.value == walletId || pendingWalletLoadId == walletId) {
+            unloadArkWallet()
         }
     }
 
     fun getArkServerAddress(): String = secureStorage.getArkServerAddress()
 
+    fun setArkExplorer(explorer: String) {
+        secureStorage.setArkExplorer(explorer)
+        _arkExplorer.value = secureStorage.getArkExplorer()
+        _arkExplorerUrl.value = secureStorage.getArkExplorerUrl()
+    }
+
+    fun getArkCustomExplorerUrl(): String = secureStorage.getCustomArkExplorerUrl().orEmpty()
+
+    fun setArkCustomExplorerUrl(url: String) {
+        secureStorage.setCustomArkExplorerUrl(url)
+        _arkExplorerUrl.value = secureStorage.getArkExplorerUrl()
+    }
+
     fun setArkServerAddress(address: String) {
         val normalized = github.aeonbtc.ibiswallet.util.ArkEndpointValidator.normalize(address)
         if (!github.aeonbtc.ibiswallet.util.ArkEndpointValidator.isValid(normalized)) return
-        // Bark always opens Network.BITCOIN: a testnet ASP paired with a mainnet
+        // Bark always opens Network.BITCOIN - a testnet ASP paired with a mainnet
         // Esplora can never open, so refuse to save the mismatch at the source.
         val currentEsplora = secureStorage.getArkEsploraAddress()
         if (!github.aeonbtc.ibiswallet.util.ArkEndpointValidator.isConsistentPair(normalized, currentEsplora)) return
@@ -1338,7 +1509,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         secureStorage.setArkEsploraAddress(normalized)
         _arkEsploraAddress.value = secureStorage.getArkEsploraAddress()
         syncForegroundConnectivityPolicy()
-        // Start Tor immediately on an onion pick — even with no wallet loaded yet —
+        // Start Tor immediately on an onion pick - even with no wallet loaded yet -
         // so the Settings indicator leaves DISCONNECTED instead of implying Tor runs.
         if (isArkEsploraOnion()) {
             viewModelScope.launch(Dispatchers.IO) {
@@ -1347,8 +1518,31 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         }
         val walletId = loadedWalletId.value ?: pendingWalletLoadId
         if (walletId != null && isArkLayer2Enabled.value) {
-            viewModelScope.launch(Dispatchers.IO) {
-                repository.unloadWallet()
+            reloadArkWallet(walletId)
+        }
+    }
+
+    /**
+     * Re-open the live Ark session after an endpoint change.
+     *
+     * Goes through the ViewModel lifecycle instead of calling
+     * `repository.unloadWallet()` + [loadArkWallet] directly: that path left the
+     * previous [walletLifecycleJob] active, so [loadArkWallet] returned early on
+     * its "load already pending" guard and the wallet stayed unloaded (Send then
+     * failed with "wallet not loaded"). Here the prior job is cancelled and
+     * joined first, so the reload always attaches the new Esplora.
+     */
+    fun reloadArkWallet(walletId: String) {
+        if (walletId != secureStorage.getActiveWalletId()) return
+        SecureLog.w(TAG, "Ark endpoint change - reloading session for $walletId")
+        val previous = walletLifecycleJob
+        val previousWalletId = pendingWalletLoadId ?: loadedWalletId.value
+        pendingWalletLoadId = null
+        walletLifecycleJob = null
+        viewModelScope.launch(Dispatchers.IO) {
+            previous?.cancelAndJoinForWalletSwitch(previousWalletId, walletId)
+            repository.unloadWallet()
+            withContext(Dispatchers.Main.immediate) {
                 loadArkWallet(walletId)
             }
         }
@@ -1380,6 +1574,8 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         _autoDbBackupFolderUri.value = secureStorage.getArkAutoDbBackupFolderUri()
         refreshAutoDbBackupMeta(loadedWalletId.value ?: secureStorage.getActiveWalletId())
         _arkEsploraAddress.value = secureStorage.getArkEsploraAddress()
+        _arkExplorer.value = secureStorage.getArkExplorer()
+        _arkExplorerUrl.value = secureStorage.getArkExplorerUrl()
         _arkEnabledWallets.value =
             secureStorage.getWalletIds().associateWith { walletId ->
                 ArkRestoredSettings.isWalletArkEnabled(
@@ -1395,7 +1591,7 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun Job.cancelAndJoinWithinSwitchTimeout() {
         cancel()
-        withTimeoutOrNull(ARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS) {
+        withTimeoutOrNull(ARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS.milliseconds) {
             join()
         }
     }
@@ -1431,6 +1627,10 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
         private const val TAG = "ArkViewModel"
         private const val MAINTENANCE_INTERVAL_MS = 30_000L
         private const val ARK_WALLET_SWITCH_CANCEL_TIMEOUT_MS = 2_000L
+        /** How long a Send waits for a session that is re-opening (endpoint change). */
+        private const val ARK_SEND_WAIT_FOR_LOAD_MS = 30_000L
+        /** Bound a manual quick refresh's wait for a busy Ark session. */
+        private const val ARK_REFRESH_WAIT_MS = 30_000L
         private const val TOR_BOOTSTRAP_TIMEOUT_MS = 90_000L
         private const val TOR_POST_BOOTSTRAP_DELAY_MS = 1_500L
     }

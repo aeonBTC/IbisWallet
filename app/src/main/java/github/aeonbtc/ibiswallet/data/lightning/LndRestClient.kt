@@ -40,7 +40,7 @@ import org.bitcoindevkit.Transaction as BdkTransaction
 
 /**
  * LND node client via HTTP REST API (lnd REST proxy / litd).
- * Auth: macaroon + optional TLS. UI label: LND.
+ * Auth - macaroon + optional TLS. UI label - LND.
  * REST maps 1:1 to lightning.proto methods and works cleanly over Tor SOCKS5.
  */
 class LndRestClient : LightningNodeBackend {
@@ -267,7 +267,7 @@ class LndRestClient : LightningNodeBackend {
                         ?: info.optInt("block_height", 0)
                 }.getOrDefault(0)
 
-            // Pending open/closing/force-close/waiting — not returned by /v1/channels.
+            // Pending open/closing/force-close/waiting - not returned by /v1/channels.
             fun addPendingGroup(
                 arrayKey: String,
                 stateLabel: String,
@@ -403,7 +403,6 @@ class LndRestClient : LightningNodeBackend {
                     put("timeout", "15")
                 }
             postJson("/v1/peers", body)
-            Unit
         }
 
     override suspend fun disconnectPeer(
@@ -413,11 +412,10 @@ class LndRestClient : LightningNodeBackend {
         withContext(Dispatchers.IO) {
             val cleanPubkey = pubkey.trim()
             require(cleanPubkey.isNotBlank()) { "Peer pubkey is required" }
-            // LND has no force-disconnect: peers with open channels cannot be
+            // LND has no force-disconnect - peers with open channels cannot be
             // disconnected (close the channels first). [force] is accepted for
             // API parity and intentionally ignored.
             deleteJson("/v1/peers/$cleanPubkey")
-            Unit
         }
 
     override suspend fun openChannel(
@@ -434,8 +432,8 @@ class LndRestClient : LightningNodeBackend {
             require(cleanPubkey.matches(Regex("(?i)[0-9a-f]{66}"))) { "Invalid peer pubkey" }
             require(amountSats > 0) { "Channel capacity must be positive" }
             require(pushSats in 0..amountSats) { "Push amount must be within capacity" }
-            // Peer-connect step: lets opens target peers we are not connected to yet.
-            // Best-effort — an already-connected peer is not an error, and a failed
+            // Peer-connect step - lets opens target peers we are not connected to yet.
+            // Best-effort - an already-connected peer is not an error, and a failed
             // dial still falls through to open so the node returns the verdict.
             peerHost?.trim()?.substringAfter("@")?.trim()?.takeIf { it.isNotBlank() }?.let { host ->
                 runCatching { connectPeer(cleanPubkey, host) }
@@ -484,7 +482,7 @@ class LndRestClient : LightningNodeBackend {
     ): String =
         withContext(Dispatchers.IO) {
             val outpoint = channel.closeOutpoint()
-                ?: throw IllegalStateException("Channel outpoint is unknown — cannot close")
+                ?: throw IllegalStateException("Channel outpoint is unknown - cannot close")
             val parts = outpoint.split(":")
             require(parts.size == 2) { "Invalid channel outpoint" }
             val txid = parts[0]
@@ -520,10 +518,10 @@ class LndRestClient : LightningNodeBackend {
         withContext(Dispatchers.IO) {
             require(baseFeeMsat >= 0) { "Base fee must be >= 0" }
             require(feeRatePpm in 0..10_000_000) { "Fee rate out of range" }
-            // Never fall back to a global update: without an outpoint this call
+            // Never fall back to a global update - without an outpoint this call
             // would rewrite the policy of EVERY channel on the node.
             val outpoint = channel.closeOutpoint()
-                ?: throw IllegalStateException("Channel outpoint is unknown — cannot update fees")
+                ?: throw IllegalStateException("Channel outpoint is unknown - cannot update fees")
             val body =
                 JSONObject().apply {
                     put("chan_point", outpoint)
@@ -532,7 +530,6 @@ class LndRestClient : LightningNodeBackend {
                     put("time_lock_delta", (cltvDelta ?: 40).coerceIn(1, 1000))
                 }
             postJson("/v1/chanpolicy", body)
-            Unit
         }
 
     override suspend fun listPayments(limit: Int): List<LightningNodePayment> =
@@ -661,7 +658,7 @@ class LndRestClient : LightningNodeBackend {
 
     override suspend fun newOnchainAddress(): String =
         withContext(Dispatchers.IO) {
-            // LND REST: GET /v1/newaddress?type=… (not POST).
+            // LND REST - GET /v1/newaddress?type=… (not POST).
             val response = getJson("/v1/newaddress?type=WITNESS_PUBKEY_HASH")
             response.optString("address").takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Node did not return an address")
@@ -671,7 +668,7 @@ class LndRestClient : LightningNodeBackend {
         withContext(Dispatchers.IO) {
             val capped = limit.coerceIn(1, 200)
             // LND REST uses max_transactions (proto field name).
-            // Do NOT call listChannels / closed-channels here — that forked 4+ extra RPCs
+            // Do NOT call listChannels / closed-channels here - that forked 4+ extra RPCs
             // on every balance sync. Channel open/close badges use LND tx labels only.
             val response =
                 runCatching { getJson("/v1/transactions?max_transactions=$capped") }
@@ -747,48 +744,6 @@ class LndRestClient : LightningNodeBackend {
             )
                 .take(capped)
         }
-
-    private fun loadLndChannelClosingTxids(): Set<String> {
-        val closing = linkedSetOf<String>()
-        fun addTxid(raw: String?) {
-            raw
-                ?.trim()
-                ?.substringBefore(':')
-                ?.lowercase()
-                ?.takeIf { it.isNotBlank() }
-                ?.let { closing += it }
-        }
-        fun absorbPendingArray(pending: JSONObject, key: String) {
-            val arr = pending.optJSONArray(key) ?: return
-            for (i in 0 until arr.length()) {
-                val wrapper = arr.optJSONObject(i) ?: continue
-                addTxid(wrapper.optString("closing_txid"))
-                addTxid(wrapper.optString("closing_tx_hash"))
-                val commitments = wrapper.optJSONObject("commitments")
-                if (commitments != null) {
-                    addTxid(commitments.optString("local_txid"))
-                    addTxid(commitments.optString("remote_txid"))
-                    addTxid(commitments.optString("remote_pending_txid"))
-                }
-            }
-        }
-        runCatching {
-            val pending = getJson("/v1/channels/pending")
-            absorbPendingArray(pending, "pending_closing_channels")
-            absorbPendingArray(pending, "pending_force_closing_channels")
-            absorbPendingArray(pending, "waiting_close_channels")
-        }
-        runCatching {
-            val closed = getJson("/v1/channels/closed")
-            val arr = closed.optJSONArray("channels") ?: JSONArray()
-            for (i in 0 until arr.length()) {
-                val ch = arr.optJSONObject(i) ?: continue
-                addTxid(ch.optString("closing_tx_hash"))
-                addTxid(ch.optString("closing_txid"))
-            }
-        }
-        return closing
-    }
 
     override suspend fun listOnchainUtxos(): List<github.aeonbtc.ibiswallet.data.model.UtxoInfo> =
         withContext(Dispatchers.IO) {
@@ -900,7 +855,7 @@ class LndRestClient : LightningNodeBackend {
         // Only fold commit fee into Send when it closes the capacity gap (initiator pays fees).
         val residual = (capacity - rawLocal - rawRemote).coerceAtLeast(0L)
         val local =
-            if (commitFee > 0L && residual >= commitFee) {
+            if (commitFee in 1L..residual) {
                 rawLocal + commitFee
             } else {
                 rawLocal
@@ -927,7 +882,7 @@ class LndRestClient : LightningNodeBackend {
             } else {
                 require(amountSats != null && amountSats > 0) { "Amount must be positive" }
             }
-            // Fractional sat/vB (0.5, 1.25, …): control via sat_per_kw (SendCoins is integer only).
+            // Fractional sat/vB (0.5, 1.25, …) - control via sat_per_kw (SendCoins is integer only).
             if (needsFractionalFee(satPerVbyte)) {
                 return@withContext sendOnchainFractionalSweep(
                     address = address.trim(),
@@ -1010,7 +965,7 @@ class LndRestClient : LightningNodeBackend {
     override suspend fun getOnchainMinRelayFeeSatPerVb(): Double? =
         withContext(Dispatchers.IO) {
             // WalletKit EstimateFee returns the bitcoind/btcd min relay fee from the
-            // chain backend — same role as Electrum blockchain.relayfee for L1 wallets.
+            // chain backend - same role as Electrum blockchain.relayfee for L1 wallets.
             // conf_target only affects sat_per_kw estimate; min_relay is independent.
             val json =
                 runCatching { getJson("/v2/wallet/estimatefee/6") }
@@ -1035,7 +990,7 @@ class LndRestClient : LightningNodeBackend {
     ): String =
         withContext(Dispatchers.IO) {
             require(outpoint.txid.isNotBlank()) { "Outpoint txid is required" }
-            // BumpFee only accepts integer sat/vB — round (keeps UI decimals for send path).
+            // BumpFee only accepts integer sat/vB - round (keeps UI decimals for send path).
             val integerRate =
                 satPerVbyte
                     ?.takeIf { it > 0.0 }
@@ -1078,7 +1033,7 @@ class LndRestClient : LightningNodeBackend {
     ): String {
         if (!selectedOutpoints.isNullOrEmpty()) {
             throw IllegalStateException(
-                "Coin control with sub-sat fee rates is not supported on LND — " +
+                "Coin control with sub-sat fee rates is not supported on LND - " +
                     "use a whole-number sat/vB or leave coin control off",
             )
         }
@@ -1108,7 +1063,7 @@ class LndRestClient : LightningNodeBackend {
             } catch (e: Exception) {
                 lastError = e
                 if (!isLndInsufficientFundsError(e) || !sendAll) throw e
-                // Drop a few sats and retry — common when weight estimate is low or
+                // Drop a few sats and retry - common when weight estimate is low or
                 // RequiredReserve slightly exceeds our available−fee headroom.
                 attempt = (attempt - 5L).coerceAtLeast(0L)
             }
@@ -1120,6 +1075,7 @@ class LndRestClient : LightningNodeBackend {
      * WalletKit SendOutputs (`POST /v2/wallet/send`) with [sat_per_kw] for sub-sat / fractional
      * sat/vB. SendCoins/SendMany only take integer [sat_per_vbyte].
      */
+    @OptIn(ExperimentalUnsignedTypes::class)
     private fun sendOnchainFractional(
         addrToAmountSats: Map<String, Long>,
         satPerVbyte: Double,
@@ -1129,7 +1085,7 @@ class LndRestClient : LightningNodeBackend {
     ): String {
         if (!selectedOutpoints.isNullOrEmpty()) {
             throw IllegalStateException(
-                "Coin control with sub-sat fee rates is not supported on LND — " +
+                "Coin control with sub-sat fee rates is not supported on LND - " +
                     "use a whole-number sat/vB or leave coin control off",
             )
         }
@@ -1144,7 +1100,7 @@ class LndRestClient : LightningNodeBackend {
                         .toUByteArray()
                         .toByteArray()
                 }.getOrElse {
-                    throw IllegalArgumentException("Invalid address: $addr")
+                    throw IllegalArgumentException("Invalid address - $addr")
                 }
             outputs.put(
                 JSONObject()
@@ -1176,7 +1132,7 @@ class LndRestClient : LightningNodeBackend {
         return runCatching {
             BdkTransaction(rawTx).computeTxid().toString()
         }.getOrElse {
-            // Fallback: double-SHA256 of the serialized tx (bitcoin wire id order).
+            // Fallback - double-SHA256 of the serialized tx (bitcoin wire id order).
             val digest = java.security.MessageDigest.getInstance("SHA-256")
             val hash = digest.digest(digest.digest(rawTx))
             hash.reversedArray().joinToString("") { b -> "%02x".format(b) }
@@ -1205,7 +1161,7 @@ class LndRestClient : LightningNodeBackend {
                 runCatching { listOnchainUtxosBlocking() }.getOrDefault(emptyList())
             }
         val utxoSum = utxos.sumOf { it.amountSats.toLong() }
-        // ListUnspent can briefly include coins washed by pending outs —
+        // ListUnspent can briefly include coins washed by pending outs -
         // clamp to spendable; also hold back LND anchor required reserve.
         val spendable = getOnchainBalanceDetailsBlocking().spendableSats
         val reserve = runCatching { fetchRequiredReserveSats() }.getOrDefault(0L).coerceAtLeast(0L)
@@ -1218,7 +1174,7 @@ class LndRestClient : LightningNodeBackend {
             }.let { bal -> (bal - reserve).coerceAtLeast(0L) }
         val inputAddresses =
             utxos.map { it.address }.ifEmpty {
-                // Unknown composition: oversize as several P2WPKH inputs.
+                // Unknown composition - oversize as several P2WPKH inputs.
                 List(3) { "bc1qplaceholder000000000000000000000000000" }
             }
         val fee =
@@ -1285,8 +1241,8 @@ class LndRestClient : LightningNodeBackend {
         }
     }
 
-    /** Synchronous helper — only called from already-IO backend methods. */
-    private fun getOnchainBalanceDetailsBlocking(): github.aeonbtc.ibiswallet.data.model.LightningNodeOnchainBalanceDetails {
+    /** Synchronous helper - only called from already-IO backend methods. */
+    private fun getOnchainBalanceDetailsBlocking(): LightningNodeOnchainBalanceDetails {
         val utxos =
             runCatching { getJson("/v1/utxos?min_confs=0&max_confs=9999999") }
                 .recoverCatching { getJson("/v2/wallet/utxos?min_confs=0&max_confs=9999999") }
@@ -1306,7 +1262,7 @@ class LndRestClient : LightningNodeBackend {
             }
             val pendingOut = pendingLndOutgoingAmount()
             val spendable = (available - pendingOut).coerceAtLeast(0L)
-            return github.aeonbtc.ibiswallet.data.model.LightningNodeOnchainBalanceDetails(
+            return LightningNodeOnchainBalanceDetails(
                 spendableSats = spendable,
                 reservedSats = locked + (available - spendable).coerceAtLeast(0L),
             )
@@ -1315,7 +1271,7 @@ class LndRestClient : LightningNodeBackend {
         val confirmed = readLndAmount(balance, "confirmed_balance").coerceAtLeast(0L)
         val pendingOut = pendingLndOutgoingAmount()
         val spendable = (confirmed - pendingOut).coerceAtLeast(0L)
-        return github.aeonbtc.ibiswallet.data.model.LightningNodeOnchainBalanceDetails(
+        return LightningNodeOnchainBalanceDetails(
             spendableSats = spendable,
             reservedSats = (confirmed - spendable).coerceAtLeast(0L),
         )
@@ -1367,7 +1323,7 @@ class LndRestClient : LightningNodeBackend {
                     if (amountSats != null && amountSats > 0) {
                         put("value", amountSats.toString())
                     }
-                    // Memo only when user explicitly set one — never default.
+                    // Memo only when user explicitly set one - never default.
                     description?.trim()?.takeIf { it.isNotBlank() }?.let { put("memo", it) }
                     put("expiry", "3600")
                 }
@@ -1415,7 +1371,7 @@ class LndRestClient : LightningNodeBackend {
                     ?: runCatching { decodeInvoice(request).amountSats }.getOrNull()
                     ?: 0L
             val feeLimitSat = routerFeeLimitSats(routingAmountSats, maxFeePercent)
-            // LND classic REST: SendPaymentSync → /v1/channels/transactions
+            // LND classic REST - SendPaymentSync → /v1/channels/transactions
             // Some proxies / litd reverse-proxies omit that route; fall back to Router.
             val classicBody =
                 JSONObject().apply {
@@ -1425,14 +1381,14 @@ class LndRestClient : LightningNodeBackend {
                     }
                     put("timeout_seconds", 60)
                     // SendPaymentSync defaults to a fee limit of 100% of the payment
-                    // amount when unset — enforce the same capped limit as the router.
+                    // amount when unset - enforce the same capped limit as the router.
                     put("fee_limit", JSONObject().put("fixed", feeLimitSat.toString()))
                 }
             val classic =
                 runCatching { postJson("/v1/channels/transactions", classicBody) }
                     .getOrElse { classicError ->
                         if (!isNotFoundError(classicError)) throw classicError
-                        // Router SendPayment v2 REST: POST /v2/router/send
+                        // Router SendPayment v2 REST - POST /v2/router/send
                         val routerBody =
                             JSONObject().apply {
                                 put("payment_request", request)
@@ -1465,7 +1421,7 @@ class LndRestClient : LightningNodeBackend {
                         failure?.toString().orEmpty()
                     }
                 throw IllegalStateException(
-                    listOf(code, failMsg).filter { it.isNotBlank() }.joinToString(": ")
+                    listOf(code, failMsg).filter { it.isNotBlank() }.joinToString(" - ")
                         .ifBlank { "Payment failed" },
                 )
             }
@@ -1483,7 +1439,7 @@ class LndRestClient : LightningNodeBackend {
                 "FAILED" -> throw IllegalStateException("Payment failed")
                 "IN_FLIGHT", "INFLIGHT" ->
                     throw IllegalStateException("Payment still in progress")
-                // SUCCEEDED or blank (classic SendPaymentSync) — resolved via preimage below.
+                // SUCCEEDED or blank (classic SendPaymentSync) - resolved via preimage below.
                 else -> Unit
             }
             val hash =
@@ -1504,7 +1460,7 @@ class LndRestClient : LightningNodeBackend {
                 }.ifBlank {
                     classic.optString("payment_preimage")
                 }.ifBlank { null }
-                    // Proof of success: never treat empty preimage as paid (IN_FLIGHT edge case).
+                    // Proof of success - never treat empty preimage as paid (IN_FLIGHT edge case).
                     ?: throw IllegalStateException(
                         when {
                             status == "SUCCEEDED" -> "Payment missing preimage"
@@ -1621,13 +1577,13 @@ class LndRestClient : LightningNodeBackend {
                                 .build()
                     }
                 http.newCall(request).execute().use { response ->
-                    val responseBody = response.body?.stringWithLimit(InputLimits.LARGE_JSON_BYTES).orEmpty()
+                    val responseBody = response.body.stringWithLimit(InputLimits.LARGE_JSON_BYTES).orEmpty()
                     if (!response.isSuccessful) {
                         throw IllegalStateException(extractError(responseBody, response.code, path))
                     }
                     val trimmed = responseBody.trim()
                     if (trimmed.isBlank()) return JSONObject("{}")
-                    // CloseChannel streams newline-delimited updates — take the last JSON object.
+                    // CloseChannel streams newline-delimited updates - take the last JSON object.
                     return runCatching { JSONObject(trimmed) }.getOrElse {
                         val lines = trimmed.lines().map { it.trim() }.filter { it.startsWith("{") }
                         lines.lastOrNull()?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -1646,7 +1602,7 @@ class LndRestClient : LightningNodeBackend {
                 }
             }
         }
-        throw lastError ?: IllegalStateException("Request failed: $path")
+        throw lastError ?: IllegalStateException("Request failed - $path")
     }
 
     private fun buildHttpClient(
@@ -1659,7 +1615,7 @@ class LndRestClient : LightningNodeBackend {
             when {
                 probeTimeouts && viaTor -> CLEARTEXT_PROBE_TOR_SECONDS
                 probeTimeouts -> CLEARTEXT_PROBE_SECONDS
-                // Initial RPCs over Tor circs: stay responsive (was 90s × retries = multi-minute).
+                // Initial RPCs over Tor circs - stay responsive (was 90s × retries = multi-minute).
                 viaTor -> TOR_RPC_SECONDS
                 else -> 30L
             }
@@ -1679,7 +1635,7 @@ class LndRestClient : LightningNodeBackend {
 
         if (viaTor) {
             applyTorProxy(builder, github.aeonbtc.ibiswallet.tor.TorManager.socksPort())
-            // HTTP/1.1 only — HTTP/2 multiplexing over Tor SOCKS flakes badly.
+            // HTTP/1.1 only - HTTP/2 multiplexing over Tor SOCKS flakes badly.
             // Small keep-alive pool so parallel sync RPCs can reuse circuits instead of
             // opening a brand-new dial for every getinfo/payments/tx call.
             builder.protocols(listOf(Protocol.HTTP_1_1))
@@ -1718,7 +1674,7 @@ class LndRestClient : LightningNodeBackend {
 
     companion object {
         private const val STREAM_RETRY_ATTEMPTS = 3
-        /** Clearnet getinfo stream flakiness only — keep low so LAN does not stall. */
+        /** Clearnet getinfo stream flakiness only - keep low so LAN does not stall. */
         private const val CONNECT_CLEAR_STREAM_ATTEMPTS = 2
         private const val CLEARTEXT_PROBE_SECONDS = 3L
         private const val CLEARTEXT_PROBE_TOR_SECONDS = 6L
@@ -1771,7 +1727,7 @@ class LndRestClient : LightningNodeBackend {
                 val code = fail.optString("code").ifBlank { fail.optString("FailureCode") }
                 val msg = fail.optString("message").ifBlank { fail.optString("failure_details") }
                 val combined =
-                    listOf(code, msg).filter { it.isNotBlank() }.joinToString(": ")
+                    listOf(code, msg).filter { it.isNotBlank() }.joinToString(" - ")
                 if (combined.isNotBlank()) return combined
             }
             return null
@@ -1811,7 +1767,7 @@ class LndRestClient : LightningNodeBackend {
             return buildString {
                 append("HTTP $code")
                 if (path.isNotBlank()) append(" $path")
-                if (detail != null) append(": $detail")
+                if (detail != null) append(" - $detail")
             }
         }
 
@@ -1859,7 +1815,7 @@ class LndRestClient : LightningNodeBackend {
             val current =
                 when {
                     fundingConfs > 0 -> fundingConfs
-                    confirmationHeight > 0 && tipHeight >= confirmationHeight ->
+                    confirmationHeight in 1..tipHeight ->
                         (tipHeight - confirmationHeight + 1).coerceAtLeast(0)
                     remaining > 0 -> 0
                     else -> return stateLabel

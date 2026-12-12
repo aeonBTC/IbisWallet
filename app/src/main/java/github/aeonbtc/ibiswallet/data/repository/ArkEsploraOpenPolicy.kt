@@ -5,9 +5,9 @@ package github.aeonbtc.ibiswallet.data.repository
  * reachable; remaining slots are fastest fallbacks so a hanging AAAA / dead
  * configured host cannot serialize the whole enable path.
  *
- * Invariant: [orderForOpen] input must already be preflight-reachable,
+ * Invariant - [orderForOpen] input must already be preflight-reachable,
  * fastest-first ([ArkRepository.probeArkOpenEndpoints]). Truncation to
- * [MAX_HOSTS] therefore only drops slower reachable hosts — never an
+ * [MAX_HOSTS] therefore only drops slower reachable hosts - never an
  * unprobed one. Callers passing unprobed hosts must bump the cap or filter
  * first, or preferred+lastGood could crowd out defaults.
  */

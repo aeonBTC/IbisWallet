@@ -33,6 +33,7 @@ class EsploraClearnetRelay(
 ) {
     private val running = AtomicBoolean(false)
     private val lock = Any()
+    private val activeSockets: MutableSet<Socket> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private var serverSocket: ServerSocket? = null
     private var acceptThread: Thread? = null
     private var boundPort: Int = -1
@@ -75,6 +76,9 @@ class EsploraClearnetRelay(
             serverSocket = null
             acceptThread = null
             boundPort = -1
+            // Fail in-flight calls of the retiring Bark handle fast instead of waiting out read timeouts.
+            activeSockets.toList().forEach(::closeQuietly)
+            activeSockets.clear()
         }
 
     private fun acceptLoop(server: ServerSocket) {
@@ -85,7 +89,7 @@ class EsploraClearnetRelay(
                 } catch (_: SocketException) {
                     break
                 } catch (error: IOException) {
-                    if (BuildConfig.DEBUG) Log.w(TAG, "Accept failed: ${error.message}")
+                    if (BuildConfig.DEBUG) Log.w(TAG, "Accept failed - ${error.message}")
                     continue
                 }
             thread(name = "EsploraClearnetRelay-conn", isDaemon = true) {
@@ -96,8 +100,10 @@ class EsploraClearnetRelay(
 
     private fun handleConnection(client: Socket) {
         var upstream: Socket? = null
+        activeSockets.add(client)
         try {
             upstream = openUpstream()
+            activeSockets.add(upstream)
             client.soTimeout = READ_TIMEOUT_MS
             upstream.soTimeout = READ_TIMEOUT_MS
 
@@ -119,11 +125,13 @@ class EsploraClearnetRelay(
             upstreamToClient.join(JOIN_TIMEOUT_MS)
         } catch (error: Exception) {
             if (BuildConfig.DEBUG) {
-                Log.w(TAG, "Connection failed: ${error.message}")
+                Log.w(TAG, "Connection failed - ${error.message}")
             }
         } finally {
             closeQuietly(client)
             upstream?.let(::closeQuietly)
+            activeSockets.remove(client)
+            upstream?.let(activeSockets::remove)
         }
     }
 
@@ -192,7 +200,7 @@ class EsploraClearnetRelay(
         }
     }
 
-    private fun rewriteHostHeader(
+    internal fun rewriteHostHeader(
         headerText: String,
         targetHost: String,
     ): String {
@@ -272,10 +280,6 @@ class EsploraClearnetRelay(
             output.write(buf, 0, n)
             remaining -= n
         }
-    }
-
-    private fun closeQuietly(socket: Socket) {
-        runCatching { socket.close() }
     }
 
     companion object {

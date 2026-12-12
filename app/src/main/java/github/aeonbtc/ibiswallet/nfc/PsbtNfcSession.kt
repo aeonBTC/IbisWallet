@@ -2,7 +2,7 @@ package github.aeonbtc.ibiswallet.nfc
 
 /**
  * PSBT NFC session events routed from the reader callback to the PSBT screen.
- * Payload bytes are never carried here — only transport strings already in
+ * Payload bytes are never carried here - only transport strings already in
  * the form accepted by `WalletViewModel.setSignedTransactionData`.
  */
 enum class PsbtNfcWriteError {

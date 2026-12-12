@@ -23,6 +23,12 @@ sealed class Screen(val route: String) {
 
     data object ImportWallet : Screen("import_wallet")
 
+    /** Rebuild an existing quorum (any script type) from the Import screen. */
+    data object MultisigImportWizard : Screen("multisig_import_wizard")
+
+    /** Generate a new native-SegWit quorum from the Generate wallet screen. */
+    data object MultisigGenerateWizard : Screen("multisig_generate_wizard")
+
     data object ChecksumHelper : Screen("checksum_helper")
 
     data object GenerateWallet : Screen("generate_wallet")
@@ -42,6 +48,19 @@ sealed class Screen(val route: String) {
     // Tools hub
     data object Tools : Screen("tools")
 
+    /** Sign Message tool; an optional wallet id preselects that wallet. */
+    data object SignMessage : Screen("sign_message?walletId={walletId}") {
+        const val BASE_ROUTE = "sign_message"
+        const val WALLET_ID_ARG = "walletId"
+
+        fun createRoute(walletId: String? = null): String =
+            if (walletId.isNullOrBlank()) {
+                BASE_ROUTE
+            } else {
+                "$BASE_ROUTE?$WALLET_ID_ARG=$walletId"
+            }
+    }
+
     data object VerifyMessage : Screen("verify_message")
 
     data object Decoder : Screen("decoder")
@@ -54,7 +73,7 @@ sealed class Screen(val route: String) {
     // PSBT signing flow (watch-only wallets)
     data object PsbtExport : Screen("psbt_export")
 
-    // Offline PSBT signer (cold-storage: import, review, sign, export — never broadcasts)
+    // Offline PSBT signer (cold-storage - import, review, sign, export - never broadcasts)
     data object SignTransaction : Screen("sign_transaction")
 
     // PSET signing flow (Liquid watch-only wallets)
@@ -68,6 +87,12 @@ sealed class Screen(val route: String) {
 
     // Layer 2 (Liquid) screens
     data object LiquidServerConfig : Screen("liquid_server_config")
+
+    /**
+     * Provider-agnostic Layer 2 center rail (Swap / Transfer / Channels). The open route renders
+     * whichever provider is active, so switching providers never navigates or resets the screen.
+     */
+    data object Layer2Center : Screen("layer2_center")
 
     data object Swap : Screen("swap")
 
@@ -112,7 +137,7 @@ data class BottomNavItem(
     val unselectedIcon: ImageVector,
 )
 
-// Bottom navigation items in order: Receive (left), Balance (center), Send (right)
+// Bottom navigation items in order - Receive (left), Balance (center), Send (right)
 val bottomNavItems =
     listOf(
         BottomNavItem(

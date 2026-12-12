@@ -10,14 +10,14 @@ sealed interface SingleTxBoardOutcome {
     data class Registered(val signed: SignedBoardFunding) : SingleTxBoardOutcome
 
     /**
-     * Nothing was registered with Bark: use the legacy fund-then-board path.
+     * Nothing was registered with Bark - use the legacy fund-then-board path.
      * [cause] is the build/register error to surface if no fallback is available.
      */
     data class Fallback(val cause: Throwable?) : SingleTxBoardOutcome
 
     /**
      * Bark registered a board for a different txid than the one we signed.
-     * Fail closed: neither broadcast nor fall back to a second funding tx.
+     * Fail closed - neither broadcast nor fall back to a second funding tx.
      */
     data object TxidMismatch : SingleTxBoardOutcome
 }
@@ -25,8 +25,8 @@ sealed interface SingleTxBoardOutcome {
 /**
  * Build + sign the L1 funding tx and register it with Bark (`boardPsbt`).
  *
- * Ordering matters: Bark must commit to the exact signed txid before anything is
- * broadcast. Cancellation is always rethrown (never turned into a fallback): a
+ * Ordering matters - Bark must commit to the exact signed txid before anything is
+ * broadcast. Cancellation is always rethrown (never turned into a fallback) - a
  * cancelled register call may still have succeeded server-side, and falling back
  * would broadcast a second, different funding tx.
  */

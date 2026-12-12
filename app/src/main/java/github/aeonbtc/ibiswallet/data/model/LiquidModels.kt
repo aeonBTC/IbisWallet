@@ -2,7 +2,7 @@ package github.aeonbtc.ibiswallet.data.model
 
 /**
  * Data models for Layer 2 (Liquid Network) wallet functionality.
- * Includes models for LWK wallet state, Boltz swaps, SideSwap pegs,
+ * Includes models for LWK wallet state, SideSwap pegs,
  * and Liquid Electrum server configuration.
  */
 
@@ -73,7 +73,7 @@ enum class Layer2Provider {
     ARK,
 }
 
-/** Liquid wallet state — parallel to WalletState for Bitcoin */
+/** Liquid wallet state - parallel to WalletState for Bitcoin */
 data class LiquidWalletState(
     val walletId: String? = null,
     val isInitialized: Boolean = false,
@@ -126,8 +126,6 @@ enum class LiquidTxType { SEND, RECEIVE, SWAP }
 enum class LiquidTxSource {
     NATIVE,
     CHAIN_SWAP,
-    LIGHTNING_RECEIVE_SWAP,
-    LIGHTNING_SEND_SWAP,
 }
 
 enum class LiquidSwapTxRole {
@@ -145,26 +143,24 @@ data class LiquidSwapDetails(
     val refundAddress: String? = null,
     val sendAmountSats: Long = 0,
     val expectedReceiveAmountSats: Long = 0,
-    val paymentInput: String? = null,
-    val resolvedPaymentInput: String? = null,
-    val invoice: String? = null,
     val status: String? = null,
-    /** Explicit failure detail for LN / swap failures when known. */
-    val failureReason: String? = null,
-    val timeoutBlockHeight: Int? = null,
-    val refundPublicKey: String? = null,
-    val claimPublicKey: String? = null,
-    val swapTree: String? = null,
-    val blindingKey: String? = null,
 )
 
 enum class LiquidSendKind {
     LBTC,
     LIQUID_ASSET,
-    LIGHTNING_BOLT11,
-    LIGHTNING_BOLT12,
-    LIGHTNING_LNURL,
 }
+
+/**
+ * One wallet UTXO consumed by a Liquid send preview, resolved for the review
+ * sheet. [amount] is null when the outpoint is not in the wallet's UTXO set, so
+ * the row can omit the amount.
+ */
+data class LiquidInputInfo(
+    val outpoint: String,
+    val amount: Long? = null,
+    val assetId: String? = null,
+)
 
 data class LiquidSendPreview(
     val kind: LiquidSendKind,
@@ -183,7 +179,14 @@ data class LiquidSendPreview(
     val isMaxSend: Boolean = false,
     val selectedUtxoCount: Int = 0,
     val txVBytes: Double? = null,
-    val executionPlan: LightningPaymentExecutionPlan? = null,
+    /** Wallet UTXOs this PSET spends, in PSET input order. */
+    val inputs: List<LiquidInputInfo> = emptyList(),
+    /**
+     * Base64 PSET built for this preview. Transient (never persisted) and used
+     * to sign exactly the transaction the user reviewed when they check
+     * "Sign transaction".
+     */
+    val unsignedPsetBase64: String? = null,
 ) {
     val totalSpendSats: Long?
         get() = if (totalRecipientSats != null && feeSats != null) totalRecipientSats + feeSats else null
@@ -234,43 +237,6 @@ data class LiquidPsetState(
     val assetId: String? = null,
 )
 
-sealed interface LightningPaymentExecutionPlan {
-    val paymentInput: String
-
-    data class BoltzQuote(
-        override val paymentInput: String,
-        val resolvedPaymentInput: String,
-        val requestedAmountSats: Long?,
-        val previewFundingAddress: String,
-        val estimatedLockupAmountSats: Long,
-        val paymentAmountSats: Long,
-        val swapFeeSats: Long,
-        val refundAddress: String? = null,
-    ) : LightningPaymentExecutionPlan
-
-    data class BoltzSwap(
-        override val paymentInput: String,
-        val backend: LightningPaymentBackend,
-        val requestKey: String,
-        val resolvedPaymentInput: String,
-        val requestedAmountSats: Long?,
-        val swapId: String,
-        val lockupAddress: String,
-        val lockupAmountSats: Long,
-        val refundAddress: String,
-        val fetchedInvoice: String? = null,
-        val refundPublicKey: String? = null,
-        val paymentAmountSats: Long,
-        val swapFeeSats: Long,
-    ) : LightningPaymentExecutionPlan
-
-    data class DirectLiquid(
-        override val paymentInput: String,
-        val address: String,
-        val amountSats: Long,
-    ) : LightningPaymentExecutionPlan
-}
-
 sealed class LiquidSendState {
     data object Idle : LiquidSendState()
 
@@ -281,6 +247,16 @@ sealed class LiquidSendState {
 
     data class ReviewReady(
         val preview: LiquidSendPreview,
+        val signError: String? = null,
+    ) : LiquidSendState()
+
+    data class Signing(
+        val preview: LiquidSendPreview,
+    ) : LiquidSendState()
+
+    data class Signed(
+        val preview: LiquidSendPreview,
+        val prepared: PreparedLiquidSend,
     ) : LiquidSendState()
 
     data class Sending(
@@ -305,8 +281,23 @@ sealed class LiquidSendState {
     ) : LiquidSendState()
 }
 
+/**
+ * A fully-signed, finalized Liquid PSET that has NOT been broadcast. Built when
+ * the user checks "Sign transaction" on the review dialog.
+ */
+data class PreparedLiquidSend(
+    val finalizedPsetBase64: String,
+    val txid: String,
+    val walletId: String,
+    val walletGeneration: Long,
+    val recipientAddress: String? = null,
+    val saveRecipientLabel: Boolean = true,
+    val feeRate: Double = 0.0,
+    val vsize: Double = 0.0,
+)
+
 // ──────────────────────────────────────────────
-// Swap models (shared between Boltz & SideSwap)
+// Swap models
 // ──────────────────────────────────────────────
 
 enum class SwapDirection {
@@ -314,7 +305,7 @@ enum class SwapDirection {
     LBTC_TO_BTC,
 }
 
-enum class SwapService { BOLTZ, SIDESWAP }
+enum class SwapService { SIDESWAP }
 
 /** Pre-quote limits for a given service + direction, fetched on tab selection */
 data class SwapLimits(
@@ -335,9 +326,9 @@ data class SwapQuote(
     val sendAmount: Long,
     val receiveAmount: Long,
     val serviceFee: Long,
-    /** BTC on-chain network fee (sats) — lockup or peg tx */
+    /** BTC on-chain network fee (sats) - lockup or peg tx */
     val btcNetworkFee: Long,
-    /** Liquid on-chain network fee (sats) — claim or delivery tx */
+    /** Liquid on-chain network fee (sats) - claim or delivery tx */
     val liquidNetworkFee: Long,
     /** Provider-side miner fee deducted from the swap amount */
     val providerMinerFee: Long = 0,
@@ -351,11 +342,6 @@ data class SwapQuote(
     val maxAmount: Long = 0,
     val estimatedTime: String,
     val expiresAt: Long = 0,
-    // Boltz-specific
-    val boltzSwapId: String? = null,
-    val boltzInvoice: String? = null,
-    val boltzAddress: String? = null,
-    val boltzTimeoutBlockHeight: Int? = null,
     // SideSwap-specific
     val sideSwapOrderId: String? = null,
     val sideSwapPegAddress: String? = null,
@@ -366,104 +352,6 @@ data class SwapQuote(
     /** Total of all fees */
     val totalFee: Long get() = serviceFee + totalNetworkFee
 }
-
-data class LightningInvoiceCreation(
-    val swapId: String,
-    val invoice: String,
-    val claimAddress: String,
-    val amountSats: Long,
-    /** Absolute epoch ms when the BOLT11 hold invoice expires (server timeout). */
-    val expiresAtMs: Long? = null,
-    /** Locally persisted invoice label (restored across navigation/process death). */
-    val label: String? = null,
-)
-
-data class PendingLightningReceive(
-    val swapId: String,
-    val claimAddress: String,
-    val label: String,
-)
-
-data class PendingLightningInvoice(
-    val swapId: String,
-    val invoice: String,
-    val amountSats: Long,
-    val createdAt: Long,
-    val claimAddress: String = "",
-    val label: String = "",
-    val lastClaimAttemptAt: Long? = null,
-    val isClaiming: Boolean = false,
-    /** Absolute epoch ms when the BOLT11 hold invoice expires (server timeout). */
-    val expiresAtMs: Long? = null,
-)
-
-data class LightningInvoiceLimits(
-    val minimumSats: Long,
-    val maximumSats: Long,
-)
-
-sealed interface PreparedLightningPaymentPlan
-
-data class DirectLightningPayment(
-    val address: String,
-    val amountSats: Long,
-    val uri: String,
-) : PreparedLightningPaymentPlan
-
-data class BoltzChainSwapOrder(
-    val swapId: String,
-    val lockupAddress: String,
-    val receiveAddress: String,
-    val refundAddress: String,
-    val snapshot: String,
-)
-
-enum class BoltzChainSwapDraftState {
-    CREATING,
-    CREATED_UNREVIEWED,
-    REVIEW_READY,
-    FUNDING_BROADCAST,
-    IN_PROGRESS,
-    COMPLETED,
-    REFUNDABLE,
-    FAILED,
-}
-
-data class BoltzChainFundingPreview(
-    val feeSats: Long = 0L,
-    val txVBytes: Double = 0.0,
-    val effectiveFeeRate: Double = 0.0,
-    val verifiedRecipientAmountSats: Long = 0L,
-    val error: String? = null,
-)
-
-data class BoltzChainSwapDraft(
-    val draftId: String,
-    val requestKey: String,
-    val direction: SwapDirection,
-    val sendAmount: Long,
-    val orderAmountSats: Long = sendAmount,
-    val maxOrderAmountVerified: Boolean = false,
-    val usesMaxAmount: Boolean = false,
-    val selectedFundingOutpoints: List<String> = emptyList(),
-    val estimatedTerms: EstimatedSwapTerms,
-    val fundingLiquidFeeRate: Double = 0.0,
-    val bitcoinAddress: String,
-    val liquidAddress: String? = null,
-    val swapId: String? = null,
-    val depositAddress: String? = null,
-    val receiveAddress: String? = null,
-    val refundAddress: String? = null,
-    val state: BoltzChainSwapDraftState = BoltzChainSwapDraftState.CREATING,
-    val fundingPreview: BoltzChainFundingPreview? = null,
-    val fundingTxid: String? = null,
-    val settlementTxid: String? = null,
-    val lastError: String? = null,
-    val createdAt: Long = System.currentTimeMillis(),
-    val updatedAt: Long = createdAt,
-    val reviewExpiresAt: Long = 0L,
-    val snapshot: String? = null,
-)
 
 enum class PendingSwapPhase { REVIEW, FUNDING, IN_PROGRESS, FAILED }
 
@@ -482,6 +370,10 @@ data class EstimatedSwapTerms(
     val minAmount: Long = 0,
     val maxAmount: Long = 0,
     val estimatedTime: String,
+    /** Change returned to the funding wallet by the swap funding transaction (null = not estimated) */
+    val fundingChangeSats: Long? = null,
+    /** Address the funding change returns to (null = not estimated) */
+    val fundingChangeAddress: String? = null,
 ) {
     val totalNetworkFee: Long get() = btcNetworkFee + liquidNetworkFee + providerMinerFee
     val totalFee: Long get() = serviceFee + totalNetworkFee
@@ -560,19 +452,10 @@ data class PendingSwapSession(
     val phase: PendingSwapPhase = PendingSwapPhase.REVIEW,
     val status: String = "",
     val fundingLiquidFeeRate: Double = 0.0,
-    val boltzOrderAmountSats: Long? = null,
-    val boltzVerifiedRecipientAmountSats: Long? = null,
-    val boltzMaxOrderAmountVerified: Boolean = false,
     val actualFundingFeeSats: Long? = null,
     val actualFundingTxVBytes: Double? = null,
     val fundingTxid: String? = null,
     val settlementTxid: String? = null,
-    val boltzSnapshot: String? = null,
-    /**
-     * Quote-only Boltz overview. Exact lockup/order is created on Confirm.
-     * SideSwap and exact Boltz reviews set this false.
-     */
-    val isEstimate: Boolean = false,
 )
 
 sealed class SwapState {
@@ -590,128 +473,6 @@ sealed class SwapState {
     ) : SwapState()
     data class Failed(val error: String, val swap: PendingSwapSession? = null) : SwapState()
 }
-
-data class PendingLightningInvoiceSession(
-    val swapId: String,
-    val snapshot: String,
-    val invoice: String,
-    val amountSats: Long,
-    val createdAt: Long = System.currentTimeMillis(),
-    /** Absolute epoch ms when the BOLT11 hold invoice expires (server timeout). */
-    val expiresAtMs: Long? = null,
-)
-
-enum class PendingLightningPaymentPhase { PREPARED, FUNDING, IN_PROGRESS, REFUNDING, FAILED }
-
-enum class LightningPaymentBackend {
-    LWK_PREPARE_PAY,
-    BOLTZ_REST_SUBMARINE,
-}
-
-enum class BoltzSubmarineRefundKeySource {
-    WALLET_SEED,
-    BOLTZ_RESCUE_MNEMONIC,
-}
-
-enum class BoltzSubmarineRefundState {
-    NONE,
-    RESTORING,
-    COOPERATIVE_REFUNDING,
-    WAITING_FOR_TIMELOCK,
-    BROADCAST,
-    DETECTED,
-    FAILED,
-}
-
-data class PendingLightningPaymentSession(
-    val swapId: String,
-    val backend: LightningPaymentBackend = LightningPaymentBackend.LWK_PREPARE_PAY,
-    val requestKey: String,
-    val paymentInput: String,
-    val lockupAddress: String,
-    val lockupAmountSats: Long,
-    val refundAddress: String,
-    val snapshot: String? = null,
-    val requestedAmountSats: Long? = null,
-    val resolvedPaymentInput: String? = null,
-    val fetchedInvoice: String? = null,
-    val refundPublicKey: String? = null,
-    val paymentAmountSats: Long = 0L,
-    val swapFeeSats: Long = 0L,
-    val createdAt: Long = System.currentTimeMillis(),
-    val phase: PendingLightningPaymentPhase = PendingLightningPaymentPhase.PREPARED,
-    val status: String = "",
-    val fundingTxid: String? = null,
-    val boltzClaimPublicKey: String? = null,
-    val timeoutBlockHeight: Int? = null,
-    val swapTree: String? = null,
-    val blindingKey: String? = null,
-    val refundKeySource: BoltzSubmarineRefundKeySource = BoltzSubmarineRefundKeySource.WALLET_SEED,
-    val refundKeyPath: String? = null,
-    val refundKeyIndex: Int? = null,
-    val lockupTxid: String? = null,
-    val lockupTransactionHex: String? = null,
-    val refundState: BoltzSubmarineRefundState = BoltzSubmarineRefundState.NONE,
-    val refundTxid: String? = null,
-    val refundError: String? = null,
-    val refundLastAttemptAt: Long? = null,
-)
-
-// ──────────────────────────────────────────────
-// Boltz API response models
-// ──────────────────────────────────────────────
-
-data class BoltzPairInfo(
-    val hash: String,
-    val rate: Double,
-    val limits: BoltzLimits,
-    val fees: BoltzFees,
-)
-
-data class BoltzLimits(
-    val minimal: Long,
-    val maximal: Long,
-    val maximalZeroConf: Long = 0,
-)
-
-/**
- * Boltz fee structure.
- * Chain swaps: minerFees split into server + user {lockup, claim}
- * Submarine: flat minerFees (single Long)
- * Reverse: minerFees {lockup, claim}
- */
-data class BoltzFees(
-    val percentage: Double,
-    /** Server-side miner fee (chain swaps only — Boltz's lockup + claim) */
-    val serverMinerFee: Long = 0,
-    /** User lockup tx miner fee estimate */
-    val userLockupFee: Long = 0,
-    /** User claim tx miner fee estimate */
-    val userClaimFee: Long = 0,
-)
-
-/** Response from POST /v2/swap/submarine (L-BTC → Lightning) */
-data class BoltzSubmarineResponse(
-    val id: String,
-    val address: String,
-    val expectedAmount: Long,
-    val claimPublicKey: String,
-    val timeoutBlockHeight: Int,
-    val swapTree: String,
-    val blindingKey: String? = null,
-)
-
-data class BoltzSwapUpdate(
-    val id: String,
-    val status: String,
-    val transactionHex: String? = null,
-    val transactionId: String? = null,
-)
-
-data class BoltzSubmarineRefundResponse(
-    val pubNonce: String,
-    val partialSignature: String,
-)
 
 // ──────────────────────────────────────────────
 // SideSwap API models
@@ -759,8 +520,8 @@ data class SideSwapPegStatus(
  * Hot wallet balances and dynamic min amounts from SideSwap `subscribe_value` API.
  *
  * Wallet balances determine confirmation requirements:
- * - Peg-in: amount <= pegInWalletBalance → 2 BTC conf (~20 min), else 102 conf (~17 hrs)
- * - Peg-out: amount <= pegOutWalletBalance → 2 Liquid conf (~2 min), else ~20-30 min
+ * - Peg-in - amount <= pegInWalletBalance → 2 BTC conf (~20 min), else 102 conf (~17 hrs)
+ * - Peg-out - amount <= pegOutWalletBalance → 2 Liquid conf (~2 min), else ~20-30 min
  */
 data class SideSwapWalletInfo(
     /** Dynamic minimum peg-in amount (sats). May differ from server_status. */
@@ -794,23 +555,6 @@ data class LiquidElectrumConfig(
     fun displayName(): String = name.ifBlank { "${cleanUrl()}:$port" }
 
     fun isOnionAddress(): Boolean = cleanUrl().endsWith(".onion")
-}
-
-/** Lightning invoice generation state */
-sealed class LightningInvoiceState {
-    data object Idle : LightningInvoiceState()
-    data object Generating : LightningInvoiceState()
-    data class Ready(
-        val invoice: String,
-        val swapId: String,
-        val amountSats: Long,
-        /** Absolute epoch ms when the BOLT11 hold invoice expires (server timeout). */
-        val expiresAtMs: Long? = null,
-        /** Locally persisted invoice label (restored across navigation/process death). */
-        val label: String? = null,
-    ) : LightningInvoiceState()
-    data class Claimed(val txid: String) : LightningInvoiceState()
-    data class Failed(val error: String) : LightningInvoiceState()
 }
 
 /** State for the Liquid server list */

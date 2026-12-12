@@ -10,18 +10,22 @@ import android.os.IBinder
 import android.util.Log
 import androidx.core.content.ContextCompat
 import github.aeonbtc.ibiswallet.BuildConfig
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import net.freehaven.tor.control.TorControlConnection
 import org.torproject.jni.TorService
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
@@ -40,8 +44,11 @@ class TorManager private constructor(context: Context) {
         private const val SOCKS_PROBE_TIMEOUT_MS = 500
         private const val SOCKS_PROBE_INTERVAL_MS = 250L
         private const val CONTROL_POLL_INTERVAL_MS = 500L
+        private const val BOOTSTRAP_PROGRESS_POLL_MS = 500L
         private const val TOR_STOP_SETTLE_MS = 2_000L
         private const val STUCK_START_RESET_MS = 90_000L
+
+        private val BOOTSTRAP_SUMMARY_REGEX = Regex("""SUMMARY="([^"]*)"""", RegexOption.IGNORE_CASE)
 
         // How long to wait for a live circuit before distrusting a stale
         // CONNECTED (SOCKS listener up, no circuits after a network change).
@@ -76,8 +83,12 @@ class TorManager private constructor(context: Context) {
     private var isReceiverRegistered = false
     private var stopTransitionJob: Job? = null
     private var stuckStartWatchdogJob: Job? = null
+    private var bootstrapProgressJob: Job? = null
     private var restartAfterStopRequested = false
     private var startGeneration = 0
+
+    /** Serializes control-port GETINFO calls between readiness probes and progress polling. */
+    private val controlInfoLock = Any()
 
     private val serviceConnection =
         object : ServiceConnection {
@@ -90,7 +101,7 @@ class TorManager private constructor(context: Context) {
                 torService = bound
                 captureSocksPort(bound)
                 // Service may already be fully up (reconnect / retained process).
-                // Prefer control-port readiness: SOCKS alone can listen before circuits exist.
+                // Prefer control-port readiness - SOCKS alone can listen before circuits exist.
                 if (isNetworkReadyBlocking(bound)) {
                     markConnected("Connected")
                 } else if (_torState.value.status != TorStatus.CONNECTED) {
@@ -99,6 +110,7 @@ class TorManager private constructor(context: Context) {
                             status = TorStatus.CONNECTING,
                             statusMessage = "Bootstrapping...",
                         )
+                    armBootstrapProgressWatch()
                 }
                 // Status updates will come through the broadcast receiver / awaitReady probes
             }
@@ -127,7 +139,8 @@ class TorManager private constructor(context: Context) {
                     val detail =
                         intent.getStringExtra(Intent.EXTRA_TEXT)?.take(100)
                             ?: "Tor error"
-                    if (BuildConfig.DEBUG) Log.e(TAG, "Tor error broadcast: $detail")
+                    if (BuildConfig.DEBUG) Log.e(TAG, "Tor error broadcast - $detail")
+                    cancelBootstrapProgressWatch()
                     _torState.value =
                         TorState(
                             status = TorStatus.ERROR,
@@ -137,7 +150,7 @@ class TorManager private constructor(context: Context) {
                 }
 
                 val status = intent?.getStringExtra(TorService.EXTRA_STATUS) ?: return
-                if (BuildConfig.DEBUG) Log.d(TAG, "Tor status update: $status")
+                if (BuildConfig.DEBUG) Log.d(TAG, "Tor status update - $status")
 
                 val torStatus =
                     when {
@@ -171,6 +184,9 @@ class TorManager private constructor(context: Context) {
                 if (torStatus == TorStatus.CONNECTED) {
                     captureSocksPort(torService)
                     cancelStuckStartWatchdog()
+                    cancelBootstrapProgressWatch()
+                } else if (torStatus == TorStatus.STARTING || torStatus == TorStatus.CONNECTING) {
+                    armBootstrapProgressWatch()
                 }
             }
         }
@@ -215,6 +231,7 @@ class TorManager private constructor(context: Context) {
             _torState.value.copy(
                 status = TorStatus.STARTING,
                 statusMessage = "Starting Tor...",
+                bootstrapProgress = null,
             )
 
         // Register status + error receivers
@@ -241,6 +258,7 @@ class TorManager private constructor(context: Context) {
         }
 
         armStuckStartWatchdog(generation)
+        armBootstrapProgressWatch()
     }
 
     /**
@@ -259,6 +277,7 @@ class TorManager private constructor(context: Context) {
         if (BuildConfig.DEBUG) Log.d(TAG, "Stopping Tor service")
 
         cancelStuckStartWatchdog()
+        cancelBootstrapProgressWatch()
         startGeneration += 1
         restartAfterStopRequested = false
 
@@ -266,6 +285,7 @@ class TorManager private constructor(context: Context) {
             _torState.value.copy(
                 status = TorStatus.STOPPING,
                 statusMessage = "Stopping...",
+                bootstrapProgress = null,
             )
 
         if (isBound && appContext != null) {
@@ -290,7 +310,7 @@ class TorManager private constructor(context: Context) {
         stopTransitionJob?.cancel()
         stopTransitionJob =
             managerScope.launch {
-                delay(TOR_STOP_SETTLE_MS)
+                delay(TOR_STOP_SETTLE_MS.milliseconds)
                 var shouldRestart = false
                 synchronized(this@TorManager) {
                     if (_torState.value.status == TorStatus.STOPPING) {
@@ -319,7 +339,7 @@ class TorManager private constructor(context: Context) {
      * Suspend until Tor reaches CONNECTED state, or return false on
      * timeout / ERROR. Uses StateFlow.first() so it reacts immediately
      * to state changes (no polling). After Tor reports CONNECTED, verifies
-     * the SOCKS proxy is accepting connections AND a circuit is live — this
+     * the SOCKS proxy is accepting connections AND a circuit is live - this
      * closes the race where the control port signals "ready" but the listener
      * hasn't started, and rejects a stale CONNECTED left behind after a
      * network change (VPN toggle) where all circuits are dead.
@@ -329,7 +349,7 @@ class TorManager private constructor(context: Context) {
      *   with a live circuit / finished bootstrap.
      */
     suspend fun awaitReady(timeoutMs: Long = 60_000): Boolean {
-        // Trust-but-verify: a CONNECTED status can be stale. The daemon keeps
+        // Trust-but-verify - a CONNECTED status can be stale. The daemon keeps
         // the SOCKS listener up after a VPN/network change while every circuit
         // is dead, so require a live circuit / finished bootstrap before
         // returning ready. Otherwise each proxy connection hangs until timeout.
@@ -363,13 +383,13 @@ class TorManager private constructor(context: Context) {
                         markConnected("Connected")
                         return true
                     }
-                    // Advance status text from control bootstrap progress when available.
-                    updateBootstrapMessageFromControl()
+                    // Advance status text + percentage from control bootstrap progress when available.
+                    updateBootstrapProgressFromControl()
                     val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
                     if (remainingMs == 0L) break
                     val waitMs = minOf(CONTROL_POLL_INTERVAL_MS, remainingMs)
                     val baseline = _torState.value
-                    withTimeoutOrNull(waitMs) {
+                    withTimeoutOrNull(waitMs.milliseconds) {
                         _torState.first { it != baseline }
                     }
                 }
@@ -377,14 +397,14 @@ class TorManager private constructor(context: Context) {
                     val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
                     if (remainingMs == 0L) break
                     val baseline = _torState.value
-                    withTimeoutOrNull(remainingMs) {
+                    withTimeoutOrNull(remainingMs.milliseconds) {
                         _torState.first { it != baseline }
                     }
                 }
             }
         }
 
-        // Timed out while stuck in bootstrap — clear sticky STARTING/CONNECTING so the
+        // Timed out while stuck in bootstrap - clear sticky STARTING/CONNECTING so the
         // next start() is not a no-op ("hangs forever on Bootstrapping").
         val stuck =
             _torState.value.status == TorStatus.STARTING ||
@@ -410,7 +430,7 @@ class TorManager private constructor(context: Context) {
                     Log.d(TAG, "SOCKS probe attempt ${attempt + 1}/$maxAttempts failed (port ${socksPort()})")
                 }
                 if (attempt < maxAttempts - 1) {
-                    delay(SOCKS_PROBE_INTERVAL_MS)
+                    delay(SOCKS_PROBE_INTERVAL_MS.milliseconds)
                 }
             }
             if (BuildConfig.DEBUG && maxAttempts > 1) {
@@ -444,7 +464,7 @@ class TorManager private constructor(context: Context) {
             val deadline = System.nanoTime() + timeoutMs * 1_000_000L
             var ready = isNetworkReadyBlocking(torService)
             while (!ready && System.nanoTime() < deadline) {
-                delay(READY_VERIFY_POLL_MS)
+                delay(READY_VERIFY_POLL_MS.milliseconds)
                 ready = isNetworkReadyBlocking(torService)
             }
             ready
@@ -457,7 +477,7 @@ class TorManager private constructor(context: Context) {
 
     /**
      * True when SOCKS accepts connections AND Tor reports a finished bootstrap
-     * (or an established circuit). SOCKS alone is not enough — it listens early
+     * (or an established circuit). SOCKS alone is not enough - it listens early
      * and keeps listening after a network change while circuits are dead.
      *
      * Needed because tor-android 0.4.9.6 can leave [TorService.STATUS_ON] forever
@@ -473,72 +493,99 @@ class TorManager private constructor(context: Context) {
 
         val control = runCatching { service.torControlConnection }.getOrNull() ?: return false
         return try {
-            val circuit = control.getInfo("status/circuit-established")?.trim() == "1"
-            val bootstrap = bootstrapContainsDone(control.getInfo("status/bootstrap-phase").orEmpty())
+            val circuit = readControlInfo(control, "status/circuit-established")?.trim() == "1"
+            val bootstrap =
+                bootstrapContainsDone(readControlInfo(control, "status/bootstrap-phase").orEmpty())
             TorReadinessPolicy.isTransportReady(
                 socksReachable = true,
                 circuitEstablished = circuit,
                 bootstrapDone = bootstrap,
             )
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.d(TAG, "Control readiness probe failed: ${e.message}")
+            if (BuildConfig.DEBUG) Log.d(TAG, "Control readiness probe failed - ${e.message}")
             false
         }
     }
 
+    private fun readControlInfo(
+        control: TorControlConnection,
+        key: String,
+    ): String? =
+        synchronized(controlInfoLock) {
+            runCatching { control.getInfo(key) }.getOrNull()
+        }
+
     private fun bootstrapContainsDone(bootstrap: String): Boolean {
         if (bootstrap.isBlank()) return false
-        // Typical: "NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\""
+        // Typical - "NOTICE BOOTSTRAP PROGRESS=100 TAG=done SUMMARY=\"Done\""
         if (bootstrap.contains("PROGRESS=100", ignoreCase = true)) return true
         if (bootstrap.contains("TAG=done", ignoreCase = true)) return true
         if (bootstrap.contains("Bootstrapped 100%", ignoreCase = true)) return true
         return false
     }
 
-    private fun updateBootstrapMessageFromControl() {
+    private fun updateBootstrapProgressFromControl() {
         val service = torService ?: return
         val control = runCatching { service.torControlConnection }.getOrNull() ?: return
-        val bootstrap =
-            runCatching { control.getInfo("status/bootstrap-phase") }
-                .getOrNull()
-                ?.trim()
-                .orEmpty()
+        val bootstrap = readControlInfo(control, "status/bootstrap-phase")?.trim().orEmpty()
         if (bootstrap.isBlank()) return
 
-        val progress =
-            Regex("""PROGRESS=(\d+)""", RegexOption.IGNORE_CASE)
-                .find(bootstrap)
-                ?.groupValues
-                ?.getOrNull(1)
+        val parsedProgress = parseTorBootstrapProgress(bootstrap)
         val summary =
-            Regex("""SUMMARY="([^"]*)"""", RegexOption.IGNORE_CASE)
-                .find(bootstrap)
+            BOOTSTRAP_SUMMARY_REGEX.find(bootstrap)
                 ?.groupValues
                 ?.getOrNull(1)
                 ?.take(60)
 
+        val current = _torState.value
+        if (current.status != TorStatus.STARTING && current.status != TorStatus.CONNECTING) return
+
+        // Keep the last known percentage when the control reply is malformed.
+        val progress = parsedProgress ?: current.bootstrapProgress
         val message =
             when {
-                progress != null && summary != null -> "Bootstrapped $progress% — $summary"
-                progress != null -> "Bootstrapped $progress%"
+                parsedProgress != null && summary != null -> "Bootstrapped $parsedProgress% - $summary"
+                parsedProgress != null -> "Bootstrapped $parsedProgress%"
                 else -> bootstrap.take(100)
             }
 
-        val current = _torState.value
-        if (current.status == TorStatus.STARTING || current.status == TorStatus.CONNECTING) {
-            if (current.statusMessage != message) {
-                _torState.value =
-                    current.copy(
-                        status = TorStatus.CONNECTING,
-                        statusMessage = message,
-                    )
-            }
+        if (current.statusMessage != message || current.bootstrapProgress != progress) {
+            _torState.value =
+                current.copy(
+                    status = TorStatus.CONNECTING,
+                    statusMessage = message,
+                    bootstrapProgress = progress,
+                )
         }
+    }
+
+    /**
+     * Poll the control port while Tor boots so status surfaces can show live
+     * bootstrap progress. The service broadcasts only ON/OFF/STARTING/STOPPING,
+     * so the percentage has to come from `status/bootstrap-phase`.
+     */
+    private fun armBootstrapProgressWatch() {
+        if (bootstrapProgressJob?.isActive == true) return
+        bootstrapProgressJob =
+            managerScope.launch {
+                while (currentCoroutineContext().isActive) {
+                    val status = _torState.value.status
+                    if (status != TorStatus.STARTING && status != TorStatus.CONNECTING) break
+                    withContext(Dispatchers.IO) { updateBootstrapProgressFromControl() }
+                    delay(BOOTSTRAP_PROGRESS_POLL_MS.milliseconds)
+                }
+            }
+    }
+
+    private fun cancelBootstrapProgressWatch() {
+        bootstrapProgressJob?.cancel()
+        bootstrapProgressJob = null
     }
 
     private fun markConnected(message: String) {
         captureSocksPort(torService)
         cancelStuckStartWatchdog()
+        cancelBootstrapProgressWatch()
         if (_torState.value.status != TorStatus.CONNECTED ||
             _torState.value.statusMessage != message
         ) {
@@ -569,7 +616,7 @@ class TorManager private constructor(context: Context) {
         stuckStartWatchdogJob?.cancel()
         stuckStartWatchdogJob =
             managerScope.launch {
-                delay(STUCK_START_RESET_MS)
+                delay(STUCK_START_RESET_MS.milliseconds)
                 synchronized(this@TorManager) {
                     if (generation != startGeneration) return@synchronized
                     val status = _torState.value.status
@@ -592,6 +639,7 @@ class TorManager private constructor(context: Context) {
     /** Drop binding/receiver without the STOPPING settle delay (internal recovery). */
     private fun forceResetLocked(appContext: Context) {
         cancelStuckStartWatchdog()
+        cancelBootstrapProgressWatch()
         try {
             if (isBound) {
                 appContext.unbindService(serviceConnection)
@@ -639,7 +687,7 @@ class TorManager private constructor(context: Context) {
                 torCacheDir.deleteRecursively()
             }
         } catch (e: Exception) {
-            if (BuildConfig.DEBUG) Log.e(TAG, "Error wiping Tor data: ${e.message}")
+            if (BuildConfig.DEBUG) Log.e(TAG, "Error wiping Tor data - ${e.message}")
         }
     }
 }
@@ -650,6 +698,8 @@ class TorManager private constructor(context: Context) {
 data class TorState(
     val status: TorStatus = TorStatus.DISCONNECTED,
     val statusMessage: String = "Not started",
+    /** Bootstrap progress (0-100) while Tor is starting, null when unknown. */
+    val bootstrapProgress: Int? = null,
 )
 
 /**

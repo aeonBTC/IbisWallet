@@ -125,7 +125,7 @@ class MainActivity : FragmentActivity() {
     // Guards against overlapping BiometricPrompt.authenticate() calls. The app lock
     // screen has two auto-trigger paths that fire together on foreground return
     // (LockScreen LaunchedEffect + onResume), and a second authenticate() while one
-    // is already showing cancels the first dialog — the in-flight fingerprint touch
+    // is already showing cancels the first dialog - the in-flight fingerprint touch
     // is then lost and the prompt appears dead. While true, new requests are ignored;
     // the flag clears on success/error so the fingerprint button stays retryable.
     @Volatile private var isBiometricAuthInProgress = false
@@ -149,14 +149,14 @@ class MainActivity : FragmentActivity() {
                 val securityMethod = secureStorage.getSecurityMethod()
                 if (securityMethod == SecureStorage.SecurityMethod.NONE) return
                 if (secureStorage.getLockTiming() != SecureStorage.LockTiming.ON_SCREEN_OFF) return
-                // Screen-off is a hard lock: do not let an in-flight system
+                // Screen-off is a hard lock - do not let an in-flight system
                 // picker keep the wallet unlocked indefinitely.
                 if (!isUnlocked) return
                 lockApp()
             }
         }
 
-    // NFC reader mode — enabled when Send/Balance screen is active.
+    // NFC reader mode - enabled when Send/Balance screen is active.
     // Uses enableReaderMode() instead of enableForegroundDispatch() to suppress
     // NFC peer-to-peer negotiation, which prevents two phones from communicating
     // when one uses HCE (broadcasting) and the other reads.
@@ -177,7 +177,7 @@ class MainActivity : FragmentActivity() {
     private val _psbtNfcEvents = MutableSharedFlow<PsbtNfcEvent>(extraBufferCapacity = 8)
     val psbtNfcEvents: SharedFlow<PsbtNfcEvent> = _psbtNfcEvents.asSharedFlow()
     // Written on the UI thread (arm/disarm), read on the reader callback
-    // thread — volatile for cross-thread visibility.
+    // thread - volatile for cross-thread visibility.
     @Volatile
     private var psbtNfcExportBase64: String? = null
     @Volatile
@@ -209,10 +209,10 @@ class MainActivity : FragmentActivity() {
     /**
      * Present a PSBT via HCE so another phone can pull it with an NFC tap
      * (phone-to-phone handoff). The importing phone reads it through the
-     * normal PSBT import path — no separate protocol. Returns false when NFC
+     * normal PSBT import path - no separate protocol. Returns false when NFC
      * cannot broadcast or the payload is missing/oversized.
      *
-     * HCE is promiscuous: any nearby reader receives the payload while armed.
+     * HCE is promiscuous - any nearby reader receives the payload while armed.
      * Callers arm explicitly from a share screen and disarm on dispose,
      * cancel, timeout, or app lock (see [lockApp]).
      */
@@ -248,7 +248,7 @@ class MainActivity : FragmentActivity() {
     fun isPsbtNfcSessionActive(): Boolean = psbtNfcExportBase64 != null || psbtNfcImportArmed
 
     /**
-     * NFC ReaderCallback — invoked on a background thread when a tag is detected.
+     * NFC ReaderCallback - invoked on a background thread when a tag is detected.
      * Reads NDEF message from the tag (or HCE peer), extracts a supported send payload,
      * and posts it to the ViewModel on the main thread.
      */
@@ -269,7 +269,7 @@ class MainActivity : FragmentActivity() {
     }
 
     /**
-     * PSBT NFC tap: push the armed unsigned PSBT to the signer, or read a
+     * PSBT NFC tap - push the armed unsigned PSBT to the signer, or read a
      * signed PSBT / finalized transaction back. Results go to
      * [psbtNfcEvents]; payload bytes are never logged.
      */
@@ -346,7 +346,7 @@ class MainActivity : FragmentActivity() {
             val selectAidResponse = transceiveSelectAid(isoDep)
             if (!selectAidResponse.contentEquals(NFC_SW_OK)) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Unexpected SELECT AID response: ${selectAidResponse.toHexString()}")
+                    Log.w(TAG, "Unexpected SELECT AID response - ${selectAidResponse.toHexString()}")
                 }
                 return null
             }
@@ -354,7 +354,7 @@ class MainActivity : FragmentActivity() {
             val selectCcResponse = isoDep.transceive(NFC_SELECT_CC_FILE)
             if (!selectCcResponse.contentEquals(NFC_SW_OK)) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Unexpected SELECT CC response: ${selectCcResponse.toHexString()}")
+                    Log.w(TAG, "Unexpected SELECT CC response - ${selectCcResponse.toHexString()}")
                 }
                 return null
             }
@@ -362,7 +362,7 @@ class MainActivity : FragmentActivity() {
             val readCcResponse = isoDep.transceive(NFC_READ_CC)
             if (!hasSuccessStatus(readCcResponse)) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Unexpected READ CC response: ${readCcResponse.toHexString()}")
+                    Log.w(TAG, "Unexpected READ CC response - ${readCcResponse.toHexString()}")
                 }
                 return null
             }
@@ -370,7 +370,7 @@ class MainActivity : FragmentActivity() {
             val selectNdefResponse = isoDep.transceive(NFC_SELECT_NDEF_FILE)
             if (!selectNdefResponse.contentEquals(NFC_SW_OK)) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Unexpected SELECT NDEF response: ${selectNdefResponse.toHexString()}")
+                    Log.w(TAG, "Unexpected SELECT NDEF response - ${selectNdefResponse.toHexString()}")
                 }
                 return null
             }
@@ -378,7 +378,7 @@ class MainActivity : FragmentActivity() {
             val lengthResponse = isoDep.transceive(NFC_READ_NDEF_LENGTH)
             if (!hasSuccessStatus(lengthResponse)) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Unexpected NDEF length response: ${lengthResponse.toHexString()}")
+                    Log.w(TAG, "Unexpected NDEF length response - ${lengthResponse.toHexString()}")
                 }
                 return null
             }
@@ -386,13 +386,13 @@ class MainActivity : FragmentActivity() {
             val lengthBytes = responsePayload(lengthResponse)
             if (lengthBytes.size != 2) {
                 if (BuildConfig.DEBUG) {
-                    Log.w(TAG, "Unexpected NDEF length payload size: ${lengthBytes.size}")
+                    Log.w(TAG, "Unexpected NDEF length payload size - ${lengthBytes.size}")
                 }
                 return null
             }
 
             val messageLength = ((lengthBytes[0].toInt() and 0xFF) shl 8) or (lengthBytes[1].toInt() and 0xFF)
-            if (messageLength <= 0 || messageLength > NFC_MAX_SEND_NDEF_BYTES) return null
+            if (messageLength !in 1..NFC_MAX_SEND_NDEF_BYTES) return null
 
             val messageBytes = ByteArray(messageLength)
             var bytesRead = 0
@@ -413,7 +413,7 @@ class MainActivity : FragmentActivity() {
 
                 if (!hasSuccessStatus(response)) {
                     if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Unexpected READ NDEF response at offset $offset: ${response.toHexString()}")
+                        Log.w(TAG, "Unexpected READ NDEF response at offset $offset - ${response.toHexString()}")
                     }
                     return null
                 }
@@ -703,7 +703,7 @@ class MainActivity : FragmentActivity() {
                 try {
                     SecureStorage.getInstance(this)
                 } catch (e: SecureStorage.UnavailableException) {
-                    Log.e(TAG, "Secure storage unavailable: ${e.message}", e)
+                    Log.e(TAG, "Secure storage unavailable - ${e.message}", e)
                     Toast.makeText(
                         this,
                         getString(R.string.storage_unavailable),
@@ -750,7 +750,7 @@ class MainActivity : FragmentActivity() {
                 walletViewModel.onAppUnlocked()
             }
 
-            // Setup biometric prompt. Never touch the Keystore key here: a
+            // Setup biometric prompt. Never touch the Keystore key here - a
             // startup prewarm used to delete/recreate an invalidated legacy
             // key, destroying the only wrap that could still recover money.
             setupBiometricPrompt()
@@ -819,7 +819,7 @@ class MainActivity : FragmentActivity() {
                                     walletViewModel.markCloakBypassedThisSession()
                                     val secMethod = secureStorage.getSecurityMethod()
                                     if (secMethod == SecureStorage.SecurityMethod.NONE) {
-                                        // No additional auth — go straight to wallet
+                                        // No additional auth - go straight to wallet
                                         unlockApp(incrementCounter = false)
                                     }
                                     // Otherwise fall through to LockScreen on next recompose
@@ -859,10 +859,10 @@ class MainActivity : FragmentActivity() {
                             LockScreen(
                                 securityMethod = secMethod,
                                 onPinEntered = { pin ->
-                                // Route via side-effect-free hash probes so duress/wipe
-                                // entries never ratchet the real-PIN failure counter that
-                                // auto-wipe depends on. The kept PIN wrap is a documented
-                                // fallback: accept the real PIN when biometric is active
+                                // Route through the equal-work lock-entry verifier so
+                                // duress/wipe entries never ratchet the real-PIN
+                                // failure counter that auto-wipe depends on. The kept PIN wrap is a documented
+                                // fallback - accept the real PIN when biometric is active
                                 // (except in duress mode, where the real PIN is hidden and
                                 // only the decoy PIN works at the pad).
                                 val allowRealPin =
@@ -872,66 +872,37 @@ class MainActivity : FragmentActivity() {
                                                 !isDuressEnabled
                                         )
                                 var needsPreviousPinRecovery = false
-                                val (isRealPin, isDuressPin, isWipePin) =
+                                val lockPinResult =
                                     withContext(Dispatchers.Default) {
-                                        // All three probes run unconditionally so entry
-                                        // type is not leaked via timing.
-                                        val matchesReal =
-                                            allowRealPin && secureStorage.pinMatchesCurrent(pin)
-                                        val matchesDuress =
-                                            isDuressEnabled && secureStorage.pinMatchesDuress(pin)
-                                        val matchesWipe = secureStorage.pinMatchesWipe(pin)
-                                        when {
-                                            // Hash matched above; verify performs the unlock
-                                            // side effects. No failure was recorded.
-                                            matchesReal -> {
-                                                val verified = secureStorage.verifyPin(pin)
-                                                if (!verified &&
-                                                    !secureStorage.isPinLockedOut() &&
-                                                    secureStorage.canRecoverSpendMasterWithPreviousPin()
-                                                ) {
-                                                    // New hash + old wrap from a crash during
-                                                    // the old non-atomic rotation. Offer the
-                                                    // previous PIN instead of silently failing.
-                                                    needsPreviousPinRecovery = true
-                                                }
-                                                Triple(verified, false, false)
-                                            }
-                                            matchesDuress ->
-                                                Triple(
-                                                    false,
-                                                    secureStorage.verifyDuressPin(
-                                                        pin,
-                                                        incrementFailedAttempts = false,
-                                                    ),
-                                                    false,
-                                                )
-                                            matchesWipe ->
-                                                Triple(false, false, secureStorage.verifyWipePin(pin))
-                                            else -> {
-                                                // Wrong PIN — record exactly one failed attempt.
-                                                if (allowRealPin) {
-                                                    Triple(secureStorage.verifyPin(pin), false, false)
-                                                } else {
-                                                    Triple(
-                                                        false,
-                                                        isDuressEnabled &&
-                                                            secureStorage.verifyDuressPin(
-                                                                pin,
-                                                                incrementFailedAttempts = true,
-                                                            ),
-                                                        false,
-                                                    )
-                                                }
-                                            }
+                                        // One equal-work entry point: every PIN type is
+                                        // probed (dummy derivations for absent or
+                                        // disallowed slots) and every outcome pays the
+                                        // same derivation count, so timing reveals
+                                        // neither the entry type nor which optional
+                                        // PINs are configured.
+                                        val result =
+                                            secureStorage.verifyLockPin(
+                                                pin,
+                                                allowRealPin = allowRealPin,
+                                                allowDuressPin = isDuressEnabled,
+                                            )
+                                        if (result == SecureStorage.LockPinResult.REAL_UNLOCK_FAILED &&
+                                            !secureStorage.isPinLockedOut() &&
+                                            secureStorage.canRecoverSpendMasterWithPreviousPin()
+                                        ) {
+                                            // New hash + old wrap from a crash during
+                                            // the old non-atomic rotation. Offer the
+                                            // previous PIN instead of silently failing.
+                                            needsPreviousPinRecovery = true
                                         }
+                                        result
                                     }
 
                                 if (needsPreviousPinRecovery) {
                                     previousPinRecoveryCurrentPin = pin
                                 }
                                 when {
-                                    isRealPin -> {
+                                    lockPinResult == SecureStorage.LockPinResult.REAL -> {
                                         // Await wallet switch so the main UI never flashes decoy state.
                                         withContext(Dispatchers.Main) {
                                             walletViewModel.exitDuressMode()
@@ -939,8 +910,8 @@ class MainActivity : FragmentActivity() {
                                         unlockApp(incrementCounter = true)
                                         true
                                     }
-                                    isDuressPin -> {
-                                        // Await decoy load before unlock — never show real balances.
+                                    lockPinResult == SecureStorage.LockPinResult.DURESS -> {
+                                        // Await decoy load before unlock - never show real balances.
                                         val entered =
                                             withContext(Dispatchers.Main) {
                                                 walletViewModel.enterDuressMode()
@@ -950,7 +921,8 @@ class MainActivity : FragmentActivity() {
                                         }
                                         entered
                                     }
-                                    isWipePin || secureStorage.shouldAutoWipe() -> {
+                                    lockPinResult == SecureStorage.LockPinResult.WIPE ||
+                                        secureStorage.shouldAutoWipe() -> {
                                         performFullWipe()
                                         false
                                     }
@@ -1021,7 +993,7 @@ class MainActivity : FragmentActivity() {
             unlockApp(incrementCounter = false)
             return
         }
-        // Cloak mode with no PIN/biometric: nothing to re-lock via timing
+        // Cloak mode with no PIN/biometric - nothing to re-lock via timing
         if (securityMethod == SecureStorage.SecurityMethod.NONE) {
             return
         }
@@ -1054,7 +1026,7 @@ class MainActivity : FragmentActivity() {
         }
 
         // Trigger biometric if locked and biometric is enabled.
-        // Skip when cloak is active and not yet bypassed — calculator must be entered first.
+        // Skip when cloak is active and not yet bypassed - calculator must be entered first.
         // Skip auto-trigger in duress+biometric mode (the C button is the hidden trigger).
         // Posted to the main queue so it runs after the resume transition completes:
         // showBiometricPrompt() requires RESUMED and would otherwise drop this call.
@@ -1199,11 +1171,11 @@ class MainActivity : FragmentActivity() {
             arkViewModel.prepareForFullWipe()
             lightningNodeViewModel.prepareForFullWipe()
             walletViewModel.wipeAllData { result ->
-                // Always kill the process even on partial wipe — leaving a half-functional
+                // Always kill the process even on partial wipe - leaving a half-functional
                 // wallet reachable on the unlock/calculator screen is worse than terminating
                 // with logged residue. The repository already logs failed steps via SecureLog.
                 if (!result.success && BuildConfig.DEBUG) {
-                    Log.w(TAG, "Wipe completed with residue: ${result.failedSteps}")
+                    Log.w(TAG, "Wipe completed with residue - ${result.failedSteps}")
                 }
                 android.os.Process.killProcess(android.os.Process.myPid())
             }
@@ -1249,11 +1221,11 @@ class MainActivity : FragmentActivity() {
             NdefRecord.TNF_WELL_KNOWN -> {
                 when {
                     record.type.contentEquals(NdefRecord.RTD_URI) -> {
-                        // URI record: first byte is prefix code, rest is URI
+                        // URI record - first byte is prefix code, rest is URI
                         record.toUri()?.toString()
                     }
                     record.type.contentEquals(NdefRecord.RTD_TEXT) -> {
-                        // Text record: first byte = status (bit 7 = encoding, bits 5-0 = lang length)
+                        // Text record - first byte = status (bit 7 = encoding, bits 5-0 = lang length)
                         val payload = record.payload
                         if (payload.isEmpty()) return null
                         val status = payload[0].toInt() and 0xFF
@@ -1307,7 +1279,7 @@ class MainActivity : FragmentActivity() {
                             ).show()
                             return
                         }
-                        // Biometric always opens the real wallet — await switch first.
+                        // Biometric always opens the real wallet - await switch first.
                         lifecycleScope.launch {
                             walletViewModel.exitDuressMode()
                             unlockApp(incrementCounter = true)
@@ -1327,7 +1299,7 @@ class MainActivity : FragmentActivity() {
                         // User can still use PIN as fallback
                     }
 
-                    // onAuthenticationFailed not overridden — biometric failures
+                    // onAuthenticationFailed not overridden - biometric failures
                     // do not count toward auto-wipe; the OS already rate-limits
                     // biometric attempts and falls back to PIN entry.
                 },
@@ -1335,12 +1307,12 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showBiometricPrompt(autoCancelAfter2s: Boolean = false) {
-        // Single-flight: LockScreen auto-trigger and onResume fire together on
-        // foreground return — a second authenticate() cancels the first dialog and
+        // Single-flight - LockScreen auto-trigger and onResume fire together on
+        // foreground return - a second authenticate() cancels the first dialog and
         // the in-flight touch is dropped, leaving a prompt that ignores fingerprints.
         if (isBiometricAuthInProgress) return
         // Never start auth while not resumed. The LockScreen recompose triggered by
-        // lockApp() in onStop fires while STOPPED (screen off / minimized) — calling
+        // lockApp() in onStop fires while STOPPED (screen off / minimized) - calling
         // authenticate() there shows no dialog and invokes no callback, wedging the
         // gate so the onResume prompt and the fingerprint button both go dead.
         // Dropping the stopped trigger leaves onResume (cold start + foreground
@@ -1378,7 +1350,7 @@ class MainActivity : FragmentActivity() {
                 }
             val cryptoObject = cryptoResult.getOrNull()
 
-            // Re-check after the background crypto work: the activity may have been
+            // Re-check after the background crypto work - the activity may have been
             // backgrounded (screen off) while the cipher was being built. Calling
             // authenticate() while stopped wedges BiometricPrompt with no callback.
             if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {

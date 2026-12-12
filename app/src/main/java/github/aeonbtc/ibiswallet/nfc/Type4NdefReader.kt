@@ -5,7 +5,7 @@ import android.nfc.tech.IsoDep
 
 /**
  * Reads a raw NDEF message from an ISO-DEP (Type 4) tag that does not surface
- * the platform `Ndef` technology — i.e. an HCE peer such as another phone
+ * the platform `Ndef` technology - i.e. an HCE peer such as another phone
  * sharing a PSBT via [NdefHostApduService].
  *
  * Mirrors the NFC Forum Type 4 read sequence already used for the address
@@ -64,7 +64,7 @@ internal object Type4NdefReader {
             if (lengthBytes.size != 2) return null
             val messageLength = ((lengthBytes[0].toInt() and 0xFF) shl 8) or
                 (lengthBytes[1].toInt() and 0xFF)
-            if (messageLength <= 0 || messageLength > MAX_NDEF_BYTES) return null
+            if (messageLength !in 1..MAX_NDEF_BYTES) return null
 
             val messageBytes = ByteArray(messageLength)
             var bytesRead = 0

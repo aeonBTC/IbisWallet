@@ -12,14 +12,14 @@ import java.util.Locale
  * Bark 0.6 keeps on-chain balance and board history on separate paths; Ibis bridges them.
  *
  * Mailbox recovery restores spendable VTXOs, not full movement history. Fresh session DBs
- * often return empty [Wallet.history] while balance/VTXOs are non-zero — preserve prior
+ * often return empty [Wallet.history] while balance/VTXOs are non-zero - preserve prior
  * history rows until Bark publishes them again.
  */
 object ArkDepositPolicy {
-    /** Synthetic pending on-chain deposit row id (ArkRepository) — legacy single-row id. */
+    /** Synthetic pending on-chain deposit row id (ArkRepository) - legacy single-row id. */
     const val PENDING_ONCHAIN_DEPOSIT_MOVEMENT_ID: Int = -1
 
-    /** History status: below-min deposit swept back to Layer 1. */
+    /** History status - below-min deposit swept back to Layer 1. */
     const val STATUS_RECOVERED_L1: String = "recovered_l1"
 
     /** Max rows kept in the per-wallet SecureStorage movement journal. */
@@ -63,7 +63,7 @@ object ArkDepositPolicy {
 
     /**
      * On-chain addresses that are counterparties, never our own deposit
-     * addresses: addresses we sent to that we never received on.
+     * addresses - addresses we sent to that we never received on.
      *
      * Pre-fix builds recorded every `sentToAddresses` entry as a used deposit
      * address, so an external offboard/send destination was crawled by the
@@ -126,14 +126,14 @@ object ArkDepositPolicy {
 
     /**
      * Whether [amountSats] is below the ASP board minimum.
-     * Null/non-positive [minBoardAmountSats] means the limit is unknown — not below.
+     * Null/non-positive [minBoardAmountSats] means the limit is unknown - not below.
      */
     fun isBelowMinBoardAmount(
         amountSats: Long,
         minBoardAmountSats: Long?,
     ): Boolean {
         val min = minBoardAmountSats?.takeIf { it > 0L } ?: return false
-        return amountSats > 0L && amountSats < min
+        return amountSats in 1L until min
     }
     /**
      * Best-known deposit depth for UI (never hide funding behind board=0).
@@ -169,7 +169,7 @@ object ArkDepositPolicy {
                 ?: depositDepthConfirmations(boardConfirmations, fundingConfirmations)
         }
 
-    /** ASP board-tx threshold only — never treat funding depth as board confs met.
+    /** ASP board-tx threshold only - never treat funding depth as board confs met.
      * A required value of 0 is valid (ASP registers once the board tx is seen,
      * even in mempool); only negative is invalid. Mirrors Bark run_confirm,
      * which registers once `confs >= ark_info.required_board_confirmations`. */
@@ -193,7 +193,7 @@ object ArkDepositPolicy {
     /**
      * When Esplora sees a deposit but Bark on-chain still reports 0 (fresh session sync lag),
      * paint inbound sats so balance matches history. Do not double-count pending board or
-     * already-spendable VTXOs (board completed — previous/Esplora funding must not stay painted).
+     * already-spendable VTXOs (board completed - previous/Esplora funding must not stay painted).
      */
     fun resolveOnchainBuckets(
         liveConfirmedSats: Long,
@@ -222,13 +222,13 @@ object ArkDepositPolicy {
             )
         }
 
-        // Funds already in pending board — on-chain UTXO spent into board tx.
+        // Funds already in pending board - on-chain UTXO spent into board tx.
         if (board > 0L) {
             return OnchainBuckets(confirmedSats = 0L, pendingSats = 0L)
         }
 
         // Unspent Esplora UTXOs on deposit addresses are authoritative when Bark lag reports 0.
-        // Prefer this before clearing for spendable — self-fund leaves VTXOs + new unboarded UTXO.
+        // Prefer this before clearing for spendable - self-fund leaves VTXOs + new unboarded UTXO.
         val esplora = esploraAmountSats.coerceAtLeast(0L)
         if (esplora > 0L) {
             val confirmed =
@@ -241,7 +241,7 @@ object ArkDepositPolicy {
             return OnchainBuckets(confirmedSats = confirmed, pendingSats = pending)
         }
 
-        // Board finished: VTXOs spendable, Bark on-chain empty, no unspent Esplora UTXOs.
+        // Board finished - VTXOs spendable, Bark on-chain empty, no unspent Esplora UTXOs.
         // Drop stale previous paint so balance does not double-count.
         if (spendable > 0L) {
             return OnchainBuckets(confirmedSats = 0L, pendingSats = 0L)
@@ -284,9 +284,9 @@ object ArkDepositPolicy {
      * any session-DB recreation (forced rescan wipe, cache eviction, import)
      * restarts the id space, so a bare id is not a stable cross-session identity
      * and a new payment can evict an old row with a colliding id. The fingerprint
-     * covers creation-time facts only: settlement mutates a row in place
+     * covers creation-time facts only - settlement mutates a row in place
      * (status pending→finished, effective 0→final, output VTXOs/txids filled in,
-     * fees revealed), so anything assigned at completion is excluded — otherwise
+     * fees revealed), so anything assigned at completion is excluded - otherwise
      * a send paints twice, once Pending and once finished. Mutable enrichment
      * (labels, address annotations, Esplora-derived board/fee fields) is excluded
      * too, so updates still replace instead of duplicating.
@@ -304,7 +304,7 @@ object ArkDepositPolicy {
         ).joinToString("|")
 
     /**
-     * Rank for collapsing duplicate rows: Bark can return the same movement
+     * Rank for collapsing duplicate rows - Bark can return the same movement
      * twice in one history() call (stale pending ghost + settled row, same id),
      * and older paints may have journaled/cached both copies. Settled beats
      * pending; ties keep Bark's newest-first order.
@@ -313,10 +313,10 @@ object ArkDepositPolicy {
         if (status.trim().equals("pending", ignoreCase = true)) 0 else 1
 
     /**
-     * Paint-boundary sanitizer: collapse same-fingerprint rows to one (settled
+     * Paint-boundary sanitizer - collapse same-fingerprint rows to one (settled
      * wins) and return newest-first order. LazyColumn keys are fatal on
-     * duplicates, so every path that can paint movements — merge output,
-     * wallet-state cache, journal, backup sidecar — must go through this, not
+     * duplicates, so every path that can paint movements - merge output,
+     * wallet-state cache, journal, backup sidecar - must go through this, not
      * just the merge. Stored copies self-heal on the next persist.
      */
     fun distinctPaintedMovements(movements: List<ArkMovement>): List<ArkMovement> {
@@ -344,7 +344,7 @@ object ArkDepositPolicy {
         live: List<ArkMovement>,
         previous: List<ArkMovement>,
     ): List<ArkMovement> {
-        // Collapse same-fingerprint live rows first: same payment observed twice
+        // Collapse same-fingerprint live rows first - same payment observed twice
         // (e.g. pending ghost + finished settlement) must paint once, and the
         // settled copy must win regardless of Bark's return order.
         val dedupedLive =
@@ -357,13 +357,13 @@ object ArkDepositPolicy {
                     rows.maxByOrNull { movementSettledRank(it.status) } ?: rows.first()
                 }
         if (previous.isEmpty()) return sortMovementsChronologically(dedupedLive)
-        // Mailbox recovery restores VTXOs, not history — keep prior rows until Bark has any.
+        // Mailbox recovery restores VTXOs, not history - keep prior rows until Bark has any.
         if (dedupedLive.isEmpty()) return sortMovementsChronologically(previous)
 
         // Bark re-emits the same movement with mutable fields zeroed (an offboard
         // settles to effective 0, addresses/txids dropped). Such a bare copy must
         // never replace the journaled row's evidence, or the send disappears from
-        // history — carry the prior enrichment onto the live row and keep live's
+        // history - carry the prior enrichment onto the live row and keep live's
         // status/timing.
         val previousByKey = previous.associateBy(::movementUnionKey)
         val enrichedLive =
@@ -399,7 +399,7 @@ object ArkDepositPolicy {
         val preserved =
             previous.filter { prior ->
                 if (movementUnionKey(prior) in liveKeys) return@filter false
-                // Synthetic pending deposits are always rebuilt on refresh — never preserve stale.
+                // Synthetic pending deposits are always rebuilt on refresh - never preserve stale.
                 if (isSyntheticPendingOnchainDeposit(prior)) return@filter false
                 // Drop pending-era board placeholders once funding was recovered to L1.
                 if (
@@ -423,11 +423,11 @@ object ArkDepositPolicy {
      * Newest first by movement time. Pending status must not float rows above newer txs.
      * Prefer createdAt, then completedAt, then updatedAt; tie-break on id.
      *
-     * Causality anchor: a row funded by another row's on-chain spend (self-transfer
+     * Causality anchor - a row funded by another row's on-chain spend (self-transfer
      * receive sighted after its send) sorts just above that send even when Bark
-     * movement clocks and first-sighting clocks disagree by seconds — otherwise
+     * movement clocks and first-sighting clocks disagree by seconds - otherwise
      * causal pairs invert in the newest-first list. Anchors are outbound spends
-     * only, matched by on-chain txid (never addresses: reuse would false-link).
+     * only, matched by on-chain txid (never addresses - reuse would false-link).
      * Displayed times are untouched; only order is adjusted.
      */
     fun sortMovementsChronologically(movements: List<ArkMovement>): List<ArkMovement> {
@@ -454,7 +454,7 @@ object ArkDepositPolicy {
             movementChainTxids(movement).forEach { txid ->
                 val anchor = outboundMillisByTxid[txid] ?: return@forEach
                 // Same-fingerprint duplicates (pending ghost + settled copy) must
-                // not anchor each other — dedupe handles those.
+                // not anchor each other - dedupe handles those.
                 if (anchor.second != selfKey && anchor.first > Long.MIN_VALUE) {
                     best = maxOf(best, anchor.first + 1)
                 }
@@ -490,6 +490,51 @@ object ArkDepositPolicy {
             runCatching { return OffsetDateTime.parse(withColon).toInstant().toEpochMilli() }
         }
         return null
+    }
+
+    /**
+     * Bark 0.8 FFI encodes movement destinations as serialized
+     * `MovementDestination` JSON (`{"type":"ark","value":"ark1..."}`), and a
+     * junction list can arrive as a JSON array string. Unwrap both forms so
+     * address filters and bookkeeping see plain destinations.
+     */
+    internal fun normalizeMovementDestinationEntries(values: List<String>): List<String> {
+        if (values.isEmpty()) return values
+        val out = ArrayList<String>(values.size)
+        fun add(item: Any?) {
+            when (item) {
+                is org.json.JSONObject -> {
+                    val value = item.optString("value").trim()
+                    if (value.isNotEmpty() && !value.startsWith("{") && !value.startsWith("[")) {
+                        out.add(value)
+                    }
+                }
+                is String -> {
+                    val value = item.trim()
+                    if (value.isNotEmpty()) out.add(value)
+                }
+            }
+        }
+        values.forEach { raw ->
+            val v = raw.trim()
+            if (v.isEmpty()) return@forEach
+            when {
+                v.startsWith("{") -> {
+                    val parsed = runCatching { org.json.JSONObject(v) }.getOrNull()
+                    if (parsed != null) add(parsed) else out.add(v)
+                }
+                v.startsWith("[") -> {
+                    val parsed = runCatching { org.json.JSONArray(v) }.getOrNull()
+                    if (parsed != null) {
+                        for (i in 0 until parsed.length()) add(parsed.opt(i))
+                    } else {
+                        out.add(v)
+                    }
+                }
+                else -> out.add(v)
+            }
+        }
+        return out
     }
 
     fun isNoiseArkMovement(movement: ArkMovement): Boolean {
@@ -561,7 +606,7 @@ object ArkDepositPolicy {
 
     /**
      * L1 tx whose txid exactly equals one of the movement's funding/board txids.
-     * No amount/time heuristics — safe for labelling rows that may be external deposits.
+     * No amount/time heuristics - safe for labelling rows that may be external deposits.
      */
     fun explicitLayer1Match(
         movement: ArkMovement,
