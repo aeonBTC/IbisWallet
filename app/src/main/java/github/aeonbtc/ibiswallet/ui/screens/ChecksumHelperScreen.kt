@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -111,6 +112,7 @@ fun ChecksumHelperScreen(
     onUseForImport: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var twelveWordMode by remember { mutableStateOf(true) }
     val expectedCount = if (twelveWordMode) 11 else 23
     var inputField by remember { mutableStateOf(TextFieldValue("")) }
@@ -164,7 +166,7 @@ fun ChecksumHelperScreen(
             // A full seed for the other mode: say so instead of silently dumping it
             // into the field where it just looks like a failed scan (L4).
             scanError =
-                context.getString(
+                resources.getString(
                     R.string.checksum_prefix_word_count,
                     expectedCount,
                     expectedCount + 1,
