@@ -8,7 +8,7 @@ Diseñada para usuarios experimentados - sin tutoriales ni ruedas de entrenamien
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="Obtener APK desde GitHub" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 
-**Idiomas:** [English](../README.md) · Español · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+**Idiomas:** [English](../README.md) · Español · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Bahasa Indonesia](README.id.md)
 
 ## Características principales
 
@@ -16,10 +16,11 @@ Diseñada para usuarios experimentados - sin tutoriales ni ruedas de entrenamien
 - **Multi-billetera** - Crear, importar, exportar y cambiar entre varias billeteras
 - **Multi-semilla** - Compatible con frases semilla BIP39 o Electrum al importar
 - **Entropía por dados** - Genera semillas a partir de tiradas de dados
-- **Billeteras multisig** - Generar quórums SegWit nativos o importar bóvedas multisig nativas, anidadas o heredadas existentes, importar descriptores, coordinar firmas PSBT y firmar localmente como cosignatario
-- **Billeteras de solo observación** - Importar xpub/zpub, descriptores de salida o una sola dirección
+- **Billeteras multisig** - Generar quórums SegWit nativos o Taproot, o importar bóvedas multisig nativas, anidadas, heredadas o Taproot existentes, importar descriptores, coordinar firmas PSBT y firmar localmente como cosignatario
+- **Billeteras de solo observación** - Importar xpub/zpub/ypub, descriptores de salida o una sola dirección
 - **Importar clave privada** - Barrer o importar claves privadas (formato WIF)
 - **Pagos silenciosos** - Soporte completo BIP-352 - envío y recepción, con servidor Frigate por defecto
+- **Payjoin** - Enviar y recibir Payjoin BIP77 a través de OHTTP, con propuestas revisadas, difusión de respaldo y enrutamiento opcional por Tor por sesión
 - **Firma con monedero físico** - Usar códigos QR animados o archivos .psbt para firmas air-gapped
 - **Firma PSBT por NFC** - Envía PSBTs a un monedero físico con un toque NFC y recibe la firma de la misma forma
 - **Firmante sin conexión** - Usa Ibis en un teléfono sin conexión como firmante en frío para PSBT de solo observación.
@@ -40,18 +41,19 @@ Diseñada para usuarios experimentados - sin tutoriales ni ruedas de entrenamien
 ### Layer 2 - Lightning nativo, Ark, Spark y Liquid
 - **Integración modular** - Elegir qué Layer 2 activar en cada billetera
 - **Lightning** - Conectar un nodo remoto vía LND (LND REST), CLN (clnrest) o NWC (NIP-47)
-- **Ark** - Ark L2 con gestión de VTXO, envío y recepción Lightning, boarding en una sola transacción y salidas unilaterales (Basado en [Bark](https://github.com/ark-bitcoin/bark))
+- **Ark** - Ark L2 con gestión de VTXO, envío y recepción Lightning, boarding en una sola transacción, salidas unilaterales con respaldos de salida prefirmados y refrescos de VTXO programados (Basado en [Bark](https://github.com/ark-bitcoin/bark))
 - **Spark** - Spark L2 con envío y recepción Lightning y on-chain, y salidas unilaterales (Basado en [Breez-SDK](https://github.com/breez/spark-sdk))
 - **Liquid** - Billetera Liquid completa con transacciones confidenciales y soporte USDt (Basado en [LWK](https://github.com/Blockstream/lwk))
 - **Billeteras Liquid de solo observación** - Importar billeteras Liquid de solo observación con descriptores SLIP77
-- **Swaps entre cadenas** - Intercambiar fácilmente entre L1 y L2
+- **Swaps entre cadenas** - Intercambiar fácilmente entre L1 y L2 (pegs de SideSwap para Liquid)
 - **Control de monedas** - Seleccionar UTXOs concretos para swaps y pagos
 - **Etiquetas BIP329** - Etiquetas para transacciones Ark, Spark y Liquid
 
 ### Privacidad y seguridad
 - **Sin conexión por defecto** - La app arranca sin conexiones externas
 - **Tor integrado** - Tor nativo, sin Orbot ni proxies externos
-- **PIN y biometría** - Con tiempo de bloqueo configurable
+- **PIN y biometría** - Úsalos en conjunto (biometría como método principal, PIN como respaldo), desactiva cualquiera de forma independiente, con tiempo de bloqueo configurable
+- **Confirmación de gasto** - PIN de gasto o confirmación biométrica opcional antes de firmar y difundir
 - **PIN de coacción** - PIN de coacción que abre una billetera señuelo
 - **PIN de borrado** - Configurar un PIN secundario que borra en silencio todos los datos de billetera del dispositivo
 - **Borrado automático** - Umbral de desbloqueos fallidos que borra de forma automática e irreversible todos los datos de la app
@@ -69,7 +71,7 @@ Diseñada para usuarios experimentados - sin tutoriales ni ruedas de entrenamien
 - **Manejo de URI de Bitcoin** - Registrarse como manejador de enlaces `bitcoin:`
 
 ### Localización
-- **Idiomas** - Inglés, español, ruso, portugués (Brasil), francés, alemán, japonés y chino simplificado
+- **Idiomas** - Inglés, español, ruso, portugués (Brasil), francés, alemán, japonés, chino simplificado e indonesio
 - **Tipografía** - Varias tipografías
 
 ### Copia de seguridad y restauración

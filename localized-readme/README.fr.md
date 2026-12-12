@@ -8,7 +8,7 @@ Conçu pour les utilisateurs expérimentés : pas de tutoriels ni de petites rou
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="Obtenir l'APK sur GitHub" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 
-**Langues :** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · Français · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+**Langues :** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · Français · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Bahasa Indonesia](README.id.md)
 
 ## Fonctionnalités principales
 
@@ -16,10 +16,11 @@ Conçu pour les utilisateurs expérimentés : pas de tutoriels ni de petites rou
 - **Multi-portefeuille** - Créer, importer, exporter et basculer entre plusieurs portefeuilles
 - **Multi-seed** - Prend en charge les phrases mnémoniques BIP39 ou Electrum à l'import
 - **Entropie par dés** - Générer des seeds à partir de lancers de dés
-- **Portefeuilles multisig** - Générer des quorums SegWit natifs ou importer des coffres multisig natifs, imbriqués ou hérités existants, importer des descripteurs, coordonner les signatures PSBT et signer localement comme cosignataire
-- **Portefeuilles en lecture seule** - Importer xpub/zpub, descripteurs de sortie ou une adresse unique
+- **Portefeuilles multisig** - Générer des quorums SegWit natifs ou Taproot, ou importer des coffres multisig natifs, imbriqués, hérités ou Taproot existants, importer des descripteurs, coordonner les signatures PSBT et signer localement comme cosignataire
+- **Portefeuilles en lecture seule** - Importer xpub/zpub/ypub, descripteurs de sortie ou une adresse unique
 - **Importer une clé privée** - Balayer ou importer des clés privées (format WIF)
 - **Paiements silencieux** - Prise en charge complète BIP-352 : envoi et réception, avec serveur Frigate par défaut
+- **Payjoin** - Envoyer et recevoir des Payjoin BIP77 via OHTTP, avec propositions examinées, diffusion de repli et routage Tor optionnel par session
 - **Signature avec portefeuille matériel** - Utiliser des QR codes animés ou des fichiers .psbt pour signer en air-gap
 - **Signature PSBT par NFC** - Envoyez des PSBT vers un portefeuille matériel par toucher NFC et recevez la signature de la même façon
 - **Signataire hors ligne** - Utilisez Ibis sur un téléphone hors ligne comme signataire à froid pour les PSBT en lecture seule.
@@ -40,18 +41,19 @@ Conçu pour les utilisateurs expérimentés : pas de tutoriels ni de petites rou
 ### Layer 2 - Lightning natif, Ark, Spark et Liquid
 - **Intégration modulaire** - Choisir quel Layer 2 activer pour chaque portefeuille
 - **Lightning** - Connecter un nœud distant via LND (LND REST), CLN (clnrest) ou NWC (NIP-47)
-- **Ark** - Ark L2 avec gestion des VTXO, envoi et réception Lightning, boarding en une seule transaction et sorties unilatérales (Basé sur [Bark](https://github.com/ark-bitcoin/bark))
+- **Ark** - Ark L2 avec gestion des VTXO, envoi et réception Lightning, boarding en une seule transaction, sorties unilatérales avec sauvegardes de sortie pré-signées et rafraîchissements VTXO planifiés (Basé sur [Bark](https://github.com/ark-bitcoin/bark))
 - **Spark** - Spark L2 avec envoi et réception Lightning et on-chain, et sorties unilatérales (Basé sur [Breez-SDK](https://github.com/breez/spark-sdk))
 - **Liquid** - Portefeuille Liquid complet avec transactions confidentielles et prise en charge USDt (Basé sur [LWK](https://github.com/Blockstream/lwk))
 - **Portefeuilles Liquid en lecture seule** - Importer des portefeuilles Liquid en lecture seule avec des descripteurs SLIP77
-- **Swaps entre chaînes** - Échanger facilement entre L1 et L2
+- **Swaps entre chaînes** - Échanger facilement entre L1 et L2 (pegs SideSwap pour Liquid)
 - **Contrôle des pièces** - Sélectionner des UTXO précis pour les swaps et les paiements
 - **Étiquettes BIP329** - Étiquettes pour les transactions Ark, Spark et Liquid
 
 ### Confidentialité et sécurité
 - **Hors ligne par défaut** - L'app démarre sans aucune connexion externe
 - **Tor intégré** - Tor natif, sans Orbot ni proxy externe
-- **PIN et biométrie** - Avec délai de verrouillage configurable
+- **PIN et biométrie** - À utiliser ensemble (biométrie principale, PIN en secours), désactivation indépendante de l'un ou l'autre, avec délai de verrouillage configurable
+- **Confirmation de dépense** - PIN de dépense ou invite biométrique optionnelle avant signature et diffusion
 - **PIN de contrainte** - PIN de contrainte qui ouvre un portefeuille leurre
 - **PIN d'effacement** - Configurer un PIN secondaire qui efface en silence toutes les données du portefeuille sur l'appareil
 - **Effacement automatique** - Seuil d'échecs de déverrouillage qui efface automatiquement et irréversiblement toutes les données de l'app
@@ -69,7 +71,7 @@ Conçu pour les utilisateurs expérimentés : pas de tutoriels ni de petites rou
 - **Gestion des URI Bitcoin** - S'enregistrer comme gestionnaire des liens `bitcoin:`
 
 ### Localisation
-- **Langues** - Anglais, espagnol, russe, portugais (Brésil), français, allemand, japonais et chinois simplifié
+- **Langues** - Anglais, espagnol, russe, portugais (Brésil), français, allemand, japonais, chinois simplifié et indonésien
 - **Police de caractères** - Plusieurs polices de caractères
 
 ### Sauvegarde et restauration

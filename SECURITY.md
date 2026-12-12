@@ -19,8 +19,8 @@ Security fixes are applied to the latest release on [GitHub Releases](https://gi
 
 Send reports to **[aeonbtc@proton.me](mailto:aeonbtc@proton.me)**.
 
-- Encrypt with PGP when the finding is sensitive: fingerprint `9A61 2482 4FCC 0EF0 5F3A 8184 C0F0 581E B6C4 E1D6` ([key](https://keys.openpgp.org/vks/v1/by-fingerprint/9A6124824FCC0EF05F3A8184C0F0581EB6C4E1D6)).
-- Include: affected version/build, reproduction steps, impact (funds, privacy, lockout, wipe), and any PoC that does **not** put third-party funds at risk.
+- Encrypt with PGP when the finding is sensitive - fingerprint `9A61 2482 4FCC 0EF0 5F3A 8184 C0F0 581E B6C4 E1D6` ([key](https://keys.openpgp.org/vks/v1/by-fingerprint/9A6124824FCC0EF05F3A8184C0F0581EB6C4E1D6)).
+- Include - affected version/build, reproduction steps, impact (funds, privacy, lockout, wipe), and any PoC that does **not** put third-party funds at risk.
 - You will get a reply when the report is received.
 
 Alternatively, open a [GitHub Security Advisory](https://github.com/aeonBTC/IbisWallet/security/advisories/new) (private) when the repository enables them.
@@ -94,13 +94,13 @@ Residual risks are documented in [Threat model](#threat-model).
 
 Sensitive configuration and secrets live primarily in **AndroidX `EncryptedSharedPreferences`** (`ibis_secure_prefs`):
 
-- Master key: Android Keystore via `MasterKey` (`AES256_GCM`), alias `_androidx_security_master_key_`
-- Pref keys: `AES256_SIV`
-- Pref values: `AES256_GCM`
+- Master key - Android Keystore via `MasterKey` (`AES256_GCM`), alias `_androidx_security_master_key_`
+- Pref keys - `AES256_SIV`
+- Pref values - `AES256_GCM`
 
 Non-secret settings may use ordinary `SharedPreferences` (`ibis_prefs`). Legacy values found only in regular prefs are migrated into encrypted prefs when read.
 
-If EncryptedSharedPreferences creation fails, startup is fail-closed: only a positively identified permanent key invalidation (`KeyPermanentlyInvalidatedException` chain) deletes the stale prefs file and recreates empty encrypted storage. Any other failure throws `SecureStorage.UnavailableException`, the app exits, and **no** prefs or Keystore data is deleted.
+If EncryptedSharedPreferences creation fails, startup is fail-closed - only a positively identified permanent key invalidation (`KeyPermanentlyInvalidatedException` chain) deletes the stale prefs file and recreates empty encrypted storage. Any other failure throws `SecureStorage.UnavailableException`, the app exits, and **no** prefs or Keystore data is deleted.
 
 ### Spend secrets (session-wrapped)
 
@@ -114,17 +114,19 @@ While **app lock is enabled** (PIN or biometric), high-value secrets are stored 
 
 **Spend-secret keys today:** BIP39 mnemonic, WIF private key, BIP39 passphrase, multisig local cosigner material, Liquid CT descriptor, extended private keys (`xprv` / `zprv` imports), Lightning macaroon / CLN rune / TLS PEM / NWC URI.
 
+The multisig creation wizard derives the local cosigner's BIP48 account key for the vault's script type (`0'` legacy P2SH, `1'` nested P2SH-P2WSH, `2'` native P2WSH on the import wizard; `2'` only when generating) from a selected seed wallet, a BIP39 seed entered in the wizard, or a newly generated BIP39 seed. A generated seed is shown once for backup (copy uses `SecureClipboard`), is never persisted, and the wizard blocks review until the user acknowledges backing it up. The mnemonic is never persisted for the new multisig wallet; only the account-level `[fingerprint/path]xprv` descriptor pair is stored as a spend secret. Derivation from an existing wallet is persona-filtered and unavailable in duress mode.
+
 **Not session-wrapped (still in EncryptedSharedPreferences when stored there):** watch-only xpubs / descriptors / single addresses, multisig public configs, PSBT signing sessions, labels, Electrum cert fingerprints, wallet metadata, and similar non-seed material.
 
 The BDK SQLite wallet database stores the public `Descriptor<DescriptorPublicKey>` only (bdk_wallet 3.x `ChangeSet`); it does not persist the xprv/WIF. Spend-capable descriptors are supplied to BDK in memory at load/create time and remain in `SecureStorage`.
 
-When the app locks, the in-memory master key is zeroed (`lockSpendSecretSession`). Without a successful unlock, spend secrets cannot be decrypted even if encrypted prefs are readable on a compromised filesystem snapshot that still requires the Keystore path—defense is layered, not absolute (see Threat model).
+When the app locks, the in-memory master key is zeroed (`lockSpendSecretSession`). Without a successful unlock, spend secrets cannot be decrypted even if encrypted prefs are readable on a compromised filesystem snapshot that still requires the Keystore path-defense is layered, not absolute (see Threat model).
 
 **Disabling app lock** (`SecurityMethod.NONE`) deliberately migrates spend secrets back to EncryptedSharedPreferences values **without** the session wrap (so the wallet remains usable with no unlock), then zeros the in-memory master key. Encrypted prefs still protect at rest via the Keystore master key. Disabling requires an explicit funds-at-risk confirmation in the Security screen; programmatic callers must pass `acknowledgedDowngradeRisk = true`.
 
 Biometric Keystore keys use `setInvalidatedByBiometricEnrollment(false)` so adding/removing fingerprints does **not** permanently orphan the spend-secret master key. On the unlock/prewarm path, an existing key is never created or deleted; a missing or invalidated key fails with a PIN fallback message and leaves the biometric wrap in place. Only the explicit enrollment path (reached after a successful app unlock) may replace a legacy invalidated key and re-wrap the live master. Biometric is **BIOMETRIC_STRONG** only (no device-credential fallback on the crypto-bound path).
 
-Enrollment-change handling is fail-closed: the tripwire canary (`ibis_biometric_tripwire`) reports `OK` / `CHANGED` / `UNKNOWN`. `CHANGED` blocks the first biometric unlock and sets a one-shot warning (a second attempt after the user has seen the warning may proceed and re-baselines). `UNKNOWN` (unreadable Keystore) blocks with a retryable error instead of silently proceeding.
+Enrollment-change handling is fail-closed - the tripwire canary (`ibis_biometric_tripwire`) reports `OK` / `CHANGED` / `UNKNOWN`. `CHANGED` blocks the first biometric unlock and sets a one-shot warning (a second attempt after the user has seen the warning may proceed and re-baselines). `UNKNOWN` (unreadable Keystore) blocks with a retryable error instead of silently proceeding.
 
 ### What is never logged
 
@@ -144,10 +146,10 @@ Mnemonics, private keys, passphrases, PINs, macaroons, runes, NWC URIs, and simi
 
 ### PIN hashing
 
-- Algorithm: **PBKDF2WithHmacSHA256**
-- Iterations: **150 000**
-- Salt: **16 random bytes** per PIN
-- Compare: **constant-time** (`MessageDigest.isEqual`)
+- Algorithm - **PBKDF2WithHmacSHA256**
+- Iterations - **150 000**
+- Salt - **16 random bytes** per PIN
+- Compare - **constant-time** (`MessageDigest.isEqual`)
 - Password buffers cleared after derive
 
 Legacy plaintext PINs (if any) are migrated to hashed form on successful verify and still count toward rate limiting.
@@ -164,13 +166,13 @@ Configurable:
 - After 1 minute  
 - After 5 minutes  
 
-On lock: spend-secret session zeroed; L1 wallet unloaded from memory and Electrum disconnected; L2 wallets unloaded; NFC HCE payload cleared and reader/HCE preference released; optional clipboard clear (see Clipboard).
+On lock - spend-secret session zeroed; L1 wallet unloaded from memory and Electrum disconnected; L2 wallets unloaded; NFC HCE payload cleared and reader/HCE preference released; optional clipboard clear (see Clipboard).
 
 Timed locks use wall-clock background timestamps. A system picker may skip the immediate background lock so in-flight SAF/camera results are not interrupted, but the background instant is recorded and the app locks on resume once the picker grace expires. Screen-off always locks when screen-off locking is enabled. If the picker remains open past the grace period, the app locks; the picker result may be dropped rather than leaving the wallet unlocked.
 
 ### Spend PIN
 
-Optional: require the unlock PIN again before signing/broadcast (and selected Ark lifecycle actions). Uses the existing unlock PIN hash—no separate spend secret. Only available when security method is PIN. In duress mode, spend confirmation accepts the **duress** PIN only.
+Optional - require the unlock PIN again before signing/broadcast (and selected Ark lifecycle actions). Uses the existing unlock PIN hash, with no separate spend secret. Only available when security method is PIN. In duress mode, spend confirmation accepts the **duress** PIN only.
 
 ### Sensitive re-auth
 
@@ -193,6 +195,8 @@ Individual wallets can be flagged locked in metadata. Opening or unlocking a loc
 - The signer enforces an absolute fee cap (50,000 sats floor, 10% of input value) and a maximum fee rate (1,000 sat/vB).
 - The Spark CPFP signer applies the same sighash rule, validates outputs against wallet/expected/input scripts, and caps the child fee.
 - Silent Payment RBF distinguishes missing, corrupt, and known non-SP records; a missing destination record fails closed instead of paying a stale BIP-352 output key.
+- BIP322 proofs are built over the `to_spend`/`to_sign` virtual transactions and self-verified before they are returned; the verifier only accepts a proof when the reconstructed `to_sign` spends the expected `to_spend` and the witness/scriptSig satisfies the address script. P2WSH, arbitrary P2SH and `pof` are refused rather than guessed.
+- Message signing derives keys only for the exact address supplied, scans both keychains, and never logs the mnemonic, xprv, WIF or the derived private key.
 - BOLT12 fetched invoices are signature-checked, bound to the reviewed offer, checked for expiry, and required to match the requested amount.
 - Liquid PSETs are bound to the wallet and load generation that created the unsigned PSET; import/finalize/broadcast rejects a different wallet session.
 
@@ -202,8 +206,9 @@ Individual wallets can be flagged locked in metadata. Opening or unlocking a loc
 
 After **5 failed unlock PIN attempts**, exponential backoff lockout applies:
 
-- Base: **30 seconds**, doubles per additional failure, capped at **6 doublings**
+- Base - **30 seconds**, doubles per additional failure, capped at **6 doublings**
 - Failed-attempt counter is **shared** between the real unlock PIN and wrong guesses; correct duress/wipe entries do not increment it
+- Lock-screen entries go through one equal-work verifier (`SecureStorage.verifyLockPin`): the real, duress, and wipe slots are each probed once per entry (absent or disallowed slots run a dummy derivation of the same cost) plus one wrap derivation - dummy on the failure, wipe, and lockout paths - so entry type, configured optional PINs, and correct-vs-wrong do not change the PBKDF2 count. One-time exceptions are legacy plaintext-PIN migration and legacy spend-secret migration on a first unlock
 - Lockout state is written with **synchronous `commit`** so a process kill cannot regress auto-wipe progress
 
 Lockout is enforced with **both**:
@@ -211,18 +216,18 @@ Lockout is enforced with **both**:
 1. Wall-clock deadline (`System.currentTimeMillis`)
 2. Monotonic duration (`SystemClock.elapsedRealtime`)
 
-So changing the device clock or a simple reboot cannot trivially clear the same-boot lockout. After reboot, the monotonic arm is dropped (elapsed resets); only the wall-clock deadline remains—treating a negative elapsed delta as “still locked” would brick the real PIN for the entire uptime.
+So changing the device clock or a simple reboot cannot trivially clear the same-boot lockout. After reboot, the monotonic arm is dropped (elapsed resets); only the wall-clock deadline remains; treating a negative elapsed delta as “still locked” would brick the real PIN for the entire uptime.
 
 **Special cases (verified before lockout where applicable):**
 
 | Input | During lockout |
 |-------|----------------|
-| Correct **duress** PIN | Blocked like any other PIN (uniform response — no oracle for which PIN is decoy) |
+| Correct **duress** PIN | Blocked like any other PIN (uniform response - no oracle for which PIN is decoy) |
 | Correct **wipe** PIN | Blocked like any other PIN (uniform response) |
 | Correct unlock PIN | Subject to lockout when locked out |
 | Biometric failures | OS rate-limits; do not increment the app failed-PIN counter toward auto-wipe |
 
-A reboot combined with clock rollback cannot clear an active rate limit: when a
+A reboot combined with clock rollback cannot clear an active rate limit - when a
 reboot is detected while failed attempts are at/above the threshold, a bounded
 grace wall deadline (30–120s) is re-armed. The wall deadline always expires, so
 the real PIN is never bricked.
@@ -237,12 +242,13 @@ the real PIN is never bricked.
 2. Decoy wallet is created with a generic name (`Wallet`), real wallet ID is recorded, then the real wallet remains active until coercion.
 3. Entering the duress PIN on the lock screen **silently** loads the decoy wallet (`enterDuressMode`).
 4. A real PIN (when accepted at the pad, i.e. PIN mode) or biometric (including the hidden control in duress+biometric mode) exits duress and restores the real wallet (`exitDuressMode`).
-5. Wallet list: duress mode shows only the decoy; normal mode **hides** the decoy wallet.
+5. Wallet list - duress mode shows only the decoy; normal mode **hides** the decoy wallet.
 6. `isDuressMode` is **not** a durable user preference across cold start, but if the process dies while the **active wallet ID** is the decoy, unlock reconciles duress UI filtering from that persisted active ID (so decoy-only listing is restored). An accepted real unlock still exits to the recorded real wallet.
 7. In duress UI, Security hides Duress PIN, Auto-Wipe, and Cloak Mode cards.
-8. With biometric + duress: PIN pad accepts **duress PIN only**; real wallet via biometric on a **hidden** control; biometric auto-cancels after ~2s in that mode.
+8. With biometric + duress - PIN pad accepts **duress PIN only**; real wallet via biometric on a **hidden** control; biometric auto-cancels after ~2s in that mode.
 9. Disabling duress deletes decoy L2 data directories (Ark / Spark / Liquid / Lightning node state as applicable) before metadata wipe.
 10. Full-backup export/import filters the opposite persona’s wallets so dual-wallet setup is not leaked through backup UI.
+11. Presence limit - duress/wipe configuration itself (enabled flag, decoy and real wallet IDs, PIN hashes, wrapped duress master, wallet records, and per-wallet files) lives in app data the app process can read before any PIN is entered, protected only by the device Keystore key. An examiner who can inspect app data on an unlocked or rooted device, or otherwise use the Keystore key, can therefore tell that duress is configured even though spend secrets stay PIN-wrapped. Duress hides the real wallet from the person holding the phone; it does not hide its own existence from a forensic examiner (see Threat model).
 
 In a normal session with duress configured, real PIN rotation and biometric enrollment are allowed; they act only on the live real master and skip the isolated decoy. Inside an actual duress session, PIN/security changes remain blocked.
 
@@ -252,7 +258,7 @@ Duress is not a substitute for full-disk encryption, a strong unlock, or operati
 
 ## Auto-wipe
 
-Optional thresholds after failed PIN attempts: **Disabled / 1 / 3 / 5 / 10**.
+Optional thresholds after failed PIN attempts - **Disabled / 1 / 3 / 5 / 10**.
 
 When `failedPinAttempts >= threshold`, the app runs a **full wipe** and kills the process. Hidden in duress mode; faded when no security method is enabled.
 
@@ -266,7 +272,7 @@ Optional dedicated PIN that **erases all app data** when entered on the lock scr
 
 - Same PBKDF2 + salt scheme as unlock PIN  
 - Must differ from unlock, duress, and cloak unlock codes  
-- Blocked during lockout like any other PIN (uniform response — no oracle for which PIN is decoy)  
+- Blocked during lockout like any other PIN (uniform response - no oracle for which PIN is decoy)  
 - Does **not** unlock spend secrets  
 
 ---
@@ -285,7 +291,7 @@ Typical destructive steps include:
 - Stop Tor and wipe Tor data (`app_torservice`)  
 - Clear encrypted + regular SharedPreferences with `commit = true`  
 - Delete SharedPreferences files from disk  
-- Delete Android Keystore entries: EncryptedSharedPreferences master key, biometric key (`ibis_biometric_key`), and biometric enrollment tripwire (`ibis_biometric_tripwire`)  
+- Delete Android Keystore entries - EncryptedSharedPreferences master key, biometric key (`ibis_biometric_key`), and biometric enrollment tripwire (`ibis_biometric_tripwire`)  
 - Reset in-memory wallet state  
 - Verify residue (prefs files, Keystore aliases, BDK/LWK/Spark/Ark dirs, wallet ids)
 
@@ -297,14 +303,14 @@ Typical destructive steps include:
 
 Disguises the app as a **Calculator**:
 
-- Launcher activity-alias swap: Ibis icon ↔ Calculator icon (deferred to next cold start)  
+- Launcher activity-alias swap - Ibis icon ↔ Calculator icon (deferred to next cold start)  
 - Calculator UI accepts a secret unlock code then `=`  
 - Optional Wipe PIN via calculator `=`  
 - Recent-apps label shows “Calculator”  
 - Cloak prefs use **synchronous `commit`** before `exitProcess` so state survives restart  
-- Restart path: stop Tor, start `MainActivity` via explicit intent, exit process  
+- Restart path - stop Tor, start `MainActivity` via explicit intent, exit process  
 - Cloak unlock code is PBKDF2-hashed like unlock/duress/wipe PINs, with exponential-backoff rate limiting on `=` guesses (wrong codes are indistinguishable from locked-out state)
-- Launcher alias state is OS-visible (`PackageManager` component state): a forensic examiner can see which alias is enabled — cloak hides the icon/label from casual view, not from `pm` inspection  
+- Launcher alias state is OS-visible (`PackageManager` component state) - a forensic examiner can see which alias is enabled - cloak hides the icon/label from casual view, not from `pm` inspection  
 
 Cloak Mode is **UI/OS surface** deniability, not cryptographic hiding of the APK from a forensic examiner with full disk access.
 
@@ -346,8 +352,8 @@ Cleartext is permitted at the Android network-security level because users may r
 
 ## Clipboard
 
-- Sensitive copies go through `SecureClipboard`: generic clip label, `EXTRA_IS_SENSITIVE` on Android 13+, auto-clear after **30 seconds**
-- Optional modes: Disabled / On lock / On app close / On lock and close / When minimized
+- Sensitive copies go through `SecureClipboard` - generic clip label, `EXTRA_IS_SENSITIVE` on Android 13+, auto-clear after **30 seconds**
+- Optional modes - Disabled / On lock / On app close / On lock and close / When minimized
 - Default mode is **When minimized**; existing explicitly stored modes are preserved
 - Full wipe always clears the primary clip
 
@@ -367,10 +373,10 @@ Notes:
 
 - `TorManager.start` / `stop` are synchronized to avoid native races.  
 - Full wipe stops Tor and deletes Tor data.  
-- Some L2 stacks have limitations (e.g. certain ASP HTTPS paths may not be Tor-routed depending on bindings)—check in-app behavior for the rail you use.  
+- Some L2 stacks have limitations (e.g. certain ASP HTTPS paths may not be Tor-routed depending on bindings); check in-app behavior for the rail you use.  
 - Clearnet OkHttp paths that are not Tor-routed may use `PreferIpv4Dns` for reliability (not a privacy feature).
 
-### Electrum SSL — Trust On First Use (TOFU)
+### Electrum SSL - Trust On First Use (TOFU)
 
 Clearnet Electrum SSL uses `TofuTrustManager`:
 
@@ -385,15 +391,15 @@ Approved fingerprints are stored for later sessions. Raw transaction responses f
 
 ### URL validation
 
-- Fee/price/custom explorer base URLs: `ServerUrlValidator` (http/https, no credentials/query/fragment, path traversal rejected; host validated without relying on open redirects)
-- Electrum / Liquid Electrum hosts: `validateHostAndPort`
-- Ark ASP / Esplora: `ArkEndpointValidator` — clearnet **https only**; `.onion` may use http (Tor)
+- Fee/price/custom explorer base URLs - `ServerUrlValidator` (http/https, no credentials/query/fragment, path traversal rejected; host validated without relying on open redirects)
+- Electrum / Liquid Electrum hosts - `validateHostAndPort`
+- Ark ASP / Esplora - `ArkEndpointValidator` - clearnet **https only**; `.onion` may use http (Tor)
 - Full-backup restore re-validates custom URLs and Ark endpoints; invalid values are skipped
 - Ark auto-backup SAF folder URI is **not** restored across installs (device-local)
 
 ### Fee and price APIs
 
-Optional sources (mempool.space clearnet/onion, bitview.space, Electrum, custom URL, CoinGecko, Yadio, etc.). Tor-aware HTTP clients use SOCKS and avoid local DNS when Tor is selected. Response bodies are size-capped (`InputLimits`).
+Optional sources (mempool.space clearnet/onion, rbitcoin.space clearnet/onion, Electrum, custom URL, CoinGecko, Yadio, etc.). Tor-aware HTTP clients use SOCKS and avoid local DNS when Tor is selected. Response bodies are size-capped (`InputLimits`).
 
 ### App update check
 
@@ -403,24 +409,24 @@ Optional GitHub Releases API poll (`AppUpdateService`). Default **off** (welcome
 
 When connecting to a remote LND/CLN node:
 
-- No credential-bearing auto-probe: the client uses the configured transport
+- No credential-bearing auto-probe - the client uses the configured transport
   as-is (single candidate). Clearnet credentials are sent only over pinned-cert
-  TLS, or over an explicitly acknowledged insecure transport — never via silent
+  TLS, or over an explicitly acknowledged insecure transport - never via silent
   trust-all/plaintext probing. The setup form fails closed before any socket or
   credential use otherwise.
 - Optional PEM pin (and optional mTLS client identity when the paste includes client key+cert)
 - Clearnet TLS without a pasted cert fails closed unless the per-host
   "Allow insecure transport" acknowledgment is set (setup screen; persisted per
-  wallet; never inferred from legacy flags, imports, or backups — pre-fix
+  wallet; never inferred from legacy flags, imports, or backups - pre-fix
   installs must re-pin or re-acknowledge)
 - Clearnet plain HTTP requires the same explicit acknowledgment (setup-screen
   checkbox); the Test button stays disabled without it
-- `.onion` hosts via Tor need neither a cert nor the acknowledgment — Tor
+- `.onion` hosts via Tor need neither a cert nor the acknowledgment - Tor
   authenticates and encrypts the endpoint end-to-end (clearnet-over-Tor stays
   rejected; empty setup form defaults TLS off and auto-enables it when a
   clearnet host is typed, until the user touches the toggle)
 - Hostname verification stays on for all clearnet hosts (including IP literals and localhost) and is skipped only for `.onion`; pinning is the integrity control when a cert is supplied. Acknowledged insecure transport uses trust-all **and** skips hostname verification for that host
-- Tor: SOCKS + DNS-through-proxy; HTTP/1.1 preferred over Tor
+- Tor - SOCKS + DNS-through-proxy; HTTP/1.1 preferred over Tor
 
 App-level `cleartextTrafficPermitted` stays enabled because LAN Electrum is an
 intentional feature; Lightning Node cleartext is gated one layer up (per-host
@@ -429,7 +435,7 @@ macaroons/runes.
 
 ### Remote credentials
 
-LND macaroon, CLN rune, TLS PEM, and NWC URI are spend secrets. Host/port/type may live in regular prefs. Compromise of those credentials is compromise of the **remote node’s** funds authority—not only the Ibis app sandbox.
+LND macaroon, CLN rune, TLS PEM, and NWC URI are spend secrets. Host/port/type may live in regular prefs. Compromise of those credentials is compromise of the **remote node’s** funds authority-not only the Ibis app sandbox.
 
 ### NWC (NIP-47)
 
@@ -445,7 +451,7 @@ Clearnet Esplora may fall back across reachable hosts with a user-visible notice
 
 ### Deep links and external send input
 
-Incoming `ACTION_VIEW` intents and NFC reads only accept recognized payment formats (`isRecognizedSendInput` / payment URI schemes). Unrecognized or oversized payloads are dropped at ingest; recognized payloads carry an origin tag (deep link / NFC / external) for review surfaces. Input is held as pending send state, consumed after unlock, and shown in an explicit confirmation before it can replace a send draft—never auto-broadcast.
+Incoming `ACTION_VIEW` intents and NFC reads only accept recognized payment formats (`isRecognizedSendInput` / payment URI schemes). Unrecognized or oversized payloads are dropped at ingest; recognized payloads carry an origin tag (deep link / NFC / external) for review surfaces. Input is held as pending send state, consumed after unlock, and shown in an explicit confirmation before it can replace a send draft-never auto-broadcast.
 
 ### Explorer / browser opens
 
@@ -459,9 +465,9 @@ Onion explorer links prefer Tor Browser package when available; otherwise standa
 
 User-initiated JSON backups can include wallets, settings, labels, and optional servers. The local Bark/Ark session database is intentionally **excluded**; external encrypted Ark DB backups are a separate, user-owned SAF copy.
 
-- Optional password: **AES-256-GCM** with **PBKDF2-HMAC-SHA256** at **600 000** iterations, random 16-byte salt, 12-byte IV (`CryptoUtils`)
+- Optional password - **AES-256-GCM** with **PBKDF2-HMAC-SHA256** at **600 000** iterations, random 16-byte salt, 12-byte IV (`CryptoUtils`)
 - Temporary password char arrays used for PBKDF2 are cleared after use (the caller still holds a Java `String` for the operation duration)
-- Unencrypted export is allowed if the user opts out of a password—treat as seed-equivalent
+- Unencrypted export is allowed if the user opts out of a password-treat as seed-equivalent
 - File reads are capped (`InputLimits.BACKUP_FILE_BYTES`)
 - Labels from external files are sanitized (`BitcoinUtils.sanitizeExternalLabel` / BIP329 path)
 - **Security-screen settings are intentionally excluded** from full-backup app settings (PIN/duress/wipe/cloak/auto-wipe/screenshot/clipboard modes are not round-tripped as unlock material)
@@ -476,10 +482,10 @@ Backups that contain seeds are as sensitive as the wallet itself. Store encrypte
 
 ### Ark DB backups
 
-Ark (Bark) state is not fully recoverable from seed alone: mailbox recovery rebuilds VTXOs after a fresh session (while the ASP/mailbox is available) but not local movement history. Encrypted DB backups use:
+Ark (Bark) state is not fully recoverable from seed alone - mailbox recovery rebuilds VTXOs after a fresh session (while the ASP/mailbox is available) but not local movement history. Encrypted DB backups use:
 
 - Magic `IBARKENC`, version byte, 12-byte nonce, AES-GCM ciphertext  
-- Key: **HKDF-SHA256** from BIP39 seed (`ibis-ark-backup` / `ibis-ark-backup-v1`)  
+- Key - **HKDF-SHA256** from BIP39 seed (`ibis-ark-backup` / `ibis-ark-backup-v1`)  
 - Wrong seed → authentication failure (treated as wrong wallet)  
 - Legacy plaintext zip still accepted by unwrap helpers when not encrypted  
 - External SAF backups survive app wipe by design  
@@ -500,7 +506,7 @@ Import sanitizes labels; BIP329 `spendable` flags only apply to valid Bitcoin ou
 | Ark | Bark session data under `cacheDir/ark-session/<walletId>` (pre-open safety copies under `cacheDir/ark-session-backups/`); legacy `filesDir/ark` trees are scrub-only, never opened; encrypted external DB backups; native handle open/close serialized; offboard/recovery are serialized against unilateral exits; mailbox imports re-check server status; new LN sends are blocked while a prior Ark LN send is pending |
 | Lightning Node | Remote auth secrets in SecureStorage; not a local hot LN keystore for NWC/LND/CLN credentials beyond what you paste |
 
-Swaps (Boltz, SideSwap, etc.) involve third-party coordinators—standard swap counterparty and privacy tradeoffs apply. Loopback Tor relays may be used for onion Boltz/Esplora where bindings lack SOCKS.
+Swaps (SideSwap) involve a third-party coordinator-standard swap counterparty and privacy tradeoffs apply. Loopback Tor relays may be used for onion Electrum/Esplora where bindings lack SOCKS.
 
 ---
 
@@ -518,25 +524,25 @@ Swaps (Boltz, SideSwap, etc.) involve third-party coordinators—standard swap c
 | Electrum seeds | PBKDF2 with `"electrum"` salt where applicable |
 | NWC | NIP-44 v2; legacy NIP-04 AES-CBC fallback disabled by default |
 
-Randomness: `SecureRandom` for salts, IVs, and spend master keys.
+Randomness - `SecureRandom` for salts, IVs, and spend master keys.
 
 ---
 
 ## NFC
 
 - **Receive:** HCE NDEF service broadcasts payment URIs only while a receive payload is set; the payload is suspended when the app pauses, restored on resume, and cleared on dispose / lock. Prefer-service while receive screens request it.  
-- **Send:** Reader mode only on specific screens; no manifest-wide NFC intercept. Flags: `NFC_A|B|F|V` + `NO_PLATFORM_SOUNDS` (does **not** skip NDEF check).  
-- Read path: platform cached NDEF, then ISO-DEP Type 4 fallback for HCE peers.  
-- Payload schemes: `bitcoin:`, `lightning:`, `liquidnetwork:`, `liquid:` (text fallback).  
+- **Send:** Reader mode only on specific screens; no manifest-wide NFC intercept. Flags - `NFC_A|B|F|V` + `NO_PLATFORM_SOUNDS` (does **not** skip NDEF check).  
+- Read path - platform cached NDEF, then ISO-DEP Type 4 fallback for HCE peers.  
+- Payload schemes - `bitcoin:`, `lightning:`, `liquidnetwork:`, `liquid:` (text fallback).  
 - NFC hardware is optional (`required="false"`); feature off by default in settings.
 
-Treat NFC like showing a QR: anyone who can tap while receive is active can read the invoice/address payload.
+Treat NFC like showing a QR - anyone who can tap while receive is active can read the invoice/address payload.
 
 ---
 
 ## Input bounds
 
-External files, QR payloads, and HTTP JSON bodies are size-limited (`InputLimits`: small/medium/large JSON, backup, tx file, QR payload/parts). Prefer these helpers for new network/file parsers.
+External files, QR payloads, and HTTP JSON bodies are size-limited (`InputLimits` - small/medium/large JSON, backup, tx file, QR payload/parts). Prefer these helpers for new network/file parsers.
 
 ---
 
@@ -559,8 +565,9 @@ External files, QR payloads, and HTTP JSON bodies are size-limited (`InputLimits
 
 - Compromised or rooted Android OS, malicious accessibility services, or device admin malware  
 - Physical access with chip-off / unlocked bootloader / debug bridges when the device is unlocked or Keystore is extractable  
-- An already-broken install whose PIN wrap was lost before the atomic-rotation fix, or a biometric-only install whose Keystore key was already invalidated—these require a seed/backup
+- An already-broken install whose PIN wrap was lost before the atomic-rotation fix, or a biometric-only install whose Keystore key was already invalidated-these require a seed/backup
 - Cleartext LAN/HTTP server traffic (address/script-hash visibility and MITM), and Silent Payments scan-key exposure when an SP-capable server is reached over non-loopback/non-onion HTTP
+- Silent Payments labeled addresses are derivable from the one published scan key, so anybody who sees two labeled addresses can link them to the same wallet; labels are attribution, not separate identities
 - TOFU first-use MITM and short-PIN offline brute force if secure prefs/Keystore are compromised
 - User who disables lock, shares seed, or stores unencrypted backups  
 - Malicious or compromised Electrum / explorer / ASP / swap / LN node the user chose  
@@ -578,14 +585,14 @@ External files, QR payloads, and HTTP JSON bodies are size-limited (`InputLimits
 ## Building and verifying releases
 
 - Prefer official [GitHub Releases](https://github.com/aeonBTC/IbisWallet/releases).  
-- Build from source: JDK 17 language target, `./gradlew :app:assembleRelease` (signing config required for release). The Gradle daemon JVM is auto-provisioned/pinned by `gradle/gradle-daemon-jvm.properties`; set `JAVA_HOME` to Android Studio's JBR for CLI builds.  
-- Min SDK 26; target/compile SDK per project (`app/build.gradle.kts`); ABI: `armeabi-v7a`, `arm64-v8a`.  
-- Release: `isMinifyEnabled` + `isShrinkResources` with `proguard-rules.pro` (keeps UniFFI/JNA bindings, TOFU types, crypto, Tor, biometric).  
+- Build from source - JDK 17 language target, `./gradlew :app:assembleRelease` (signing config required for release). The Gradle daemon JVM is auto-provisioned/pinned by `gradle/gradle-daemon-jvm.properties`; set `JAVA_HOME` to Android Studio's JBR for CLI builds.  
+- Min SDK 26; target/compile SDK per project (`app/build.gradle.kts`); ABI - `armeabi-v7a`, `arm64-v8a`.  
+- Release - `isMinifyEnabled` + `isShrinkResources` with `proguard-rules.pro` (keeps UniFFI/JNA bindings, TOFU types, crypto, Tor, biometric).  
 - Review dependency pins in `gradle/libs.versions.toml`.  
 - Do **not** put secrets in `gradle.properties` committed to VCS (e.g. inject `SPARK_API_KEY` via env / local property only into `BuildConfig`).  
 - In-app update check does not replace verifying APK authenticity out-of-band.
 
-AI-assisted audits are mentioned in the README; they are **not** a substitute for independent professional review. Most recent public audit note: see README / release tags.
+AI-assisted audits are mentioned in the README; they are **not** a substitute for independent professional review. Most recent public audit note - see README / release tags.
 
 ---
 
@@ -606,7 +613,7 @@ For contributors and automation:
 
 ### Unit-test anchors (non-exhaustive)
 
-Security-adjacent pure logic is covered under `app/src/test`, including: `CryptoUtilsTest`, `ArkBackupCryptoTest`, `TofuTrustManagerTest`, `ServerUrlValidatorTest`, `ArkEndpointValidatorTest`, `BackupJsonAdaptersTest`, `NwcUriParserTest`, NFC reader-request registry tests.
+Security-adjacent pure logic is covered under `app/src/test`, including - `CryptoUtilsTest`, `ArkBackupCryptoTest`, `TofuTrustManagerTest`, `ServerUrlValidatorTest`, `ArkEndpointValidatorTest`, `BackupJsonAdaptersTest`, `NwcUriParserTest`, NFC reader-request registry tests.
 
 ---
 

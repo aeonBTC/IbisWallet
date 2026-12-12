@@ -8,7 +8,7 @@ Für erfahrene Nutzer konzipiert - ohne Anleitung, ohne Stützräder.
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="APK von GitHub holen" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 
-**Sprachen:** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · Deutsch · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+**Sprachen:** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · Deutsch · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Bahasa Indonesia](README.id.md)
 
 ## Hauptfunktionen
 
@@ -16,10 +16,11 @@ Für erfahrene Nutzer konzipiert - ohne Anleitung, ohne Stützräder.
 - **Multi-Wallet** - Erstellen, importieren, exportieren und wechseln Sie zwischen mehreren Wallets
 - **Multi-Seed** - Unterstützt BIP39- oder Electrum-Seed-Phrasen beim Import
 - **Würfel-Entropie** - Seeds aus Würfelwürfen erzeugen
-- **Multisig-Wallets** - Native SegWit-Quoren erzeugen oder bestehende native, verschachtelte oder Legacy-Multisig-Vaults importieren, Deskriptoren importieren, PSBT-Signierung koordinieren und lokal als Co-Signer signieren
-- **Watch-only-Wallets** - xpub/zpub, Output-Deskriptoren oder eine einzelne Adresse importieren
+- **Multisig-Wallets** - Native SegWit- oder Taproot-Quoren erzeugen oder bestehende native, verschachtelte, Legacy- oder Taproot-Multisig-Vaults importieren, Deskriptoren importieren, PSBT-Signierung koordinieren und lokal als Co-Signer signieren
+- **Watch-only-Wallets** - xpub/zpub/ypub, Output-Deskriptoren oder eine einzelne Adresse importieren
 - **Privaten Schlüssel importieren** - Private Schlüssel fegen (sweep) oder importieren (WIF-Format)
 - **Stille Zahlungen** - Volle BIP-352-Unterstützung - Senden und Empfangen, mit Frigate-Standardserver
+- **Payjoin** - BIP77-Payjoin über OHTTP senden und empfangen, mit geprüften Proposals, Fallback-Broadcast und optionalem Tor-Routing pro Sitzung
 - **Signieren mit Hardware-Wallet** - Animierte QR-Codes oder .psbt-Dateien für Air-gapped-Signierung nutzen
 - **PSBT-Signierung per NFC** - PSBTs per NFC-Tap an eine Hardware-Wallet senden und die Signatur auf gleichem Weg zurückerhalten
 - **Offline-Signierer** - Ibis auf einem Offline-Telefon als Cold-Storage-Signierer für Watch-only-PSBT.
@@ -40,18 +41,19 @@ Für erfahrene Nutzer konzipiert - ohne Anleitung, ohne Stützräder.
 ### Layer 2 - Natives Lightning, Ark, Spark und Liquid
 - **Modulare Integration** - Wählen Sie, welches Layer 2 Sie pro Wallet aktivieren
 - **Lightning** - Remote-Node via LND (LND REST), CLN (clnrest) oder NWC (NIP-47) anbinden
-- **Ark** - Ark L2 mit VTXO-Verwaltung, Lightning-Senden und -Empfangen, Single-Transaction-Boarding und unilateralen Exits (Basiert auf [Bark](https://github.com/ark-bitcoin/bark))
+- **Ark** - Ark L2 mit VTXO-Verwaltung, Lightning-Senden und -Empfangen, Single-Transaction-Boarding, unilateralen Exits mit vorsignierten Exit-Backups und geplanten VTXO-Refreshes (Basiert auf [Bark](https://github.com/ark-bitcoin/bark))
 - **Spark** - Spark L2 mit Lightning- sowie On-Chain-Senden und -Empfangen, und unilateralen Exits (Basiert auf [Breez-SDK](https://github.com/breez/spark-sdk))
 - **Liquid** - Vollständige Liquid-Wallet mit vertraulichen Transaktionen und USDt-Unterstützung (Basiert auf [LWK](https://github.com/Blockstream/lwk))
 - **Liquid-Watch-only-Wallets** - Liquid-Watch-only-Wallets per SLIP77-Deskriptor importieren
-- **Chain-Swaps** - Einfach zwischen L1 und L2 tauschen
+- **Chain-Swaps** - Einfach zwischen L1 und L2 tauschen (SideSwap-Pegs für Liquid)
 - **Coin-Auswahl** - Spezifische UTXOs für Swaps und Zahlungen auswählen
 - **BIP329-Labels** - Label-Unterstützung für Ark-, Spark- und Liquid-Transaktionen
 
 ### Privatsphäre und Sicherheit
 - **Standardmäßig offline** - Die App startet ohne externe Verbindungen
 - **Integriertes Tor** - Natives Tor, ohne Orbot oder externe Proxies
-- **PIN und Biometrie** - Mit konfigurierbarer Sperrzeit
+- **PIN und Biometrie** - Beides zusammen nutzen (Biometrie primär, PIN als Fallback), jedes unabhängig deaktivierbar, mit konfigurierbarer Sperrzeit
+- **Ausgabenbestätigung** - Optionale Spend-PIN oder biometrische Rückfrage vor Signierung und Broadcast
 - **Duress-PIN** - Duress-PIN konfigurieren, der eine Köder-Wallet öffnet
 - **Wipe-PIN** - Sekundären PIN konfigurieren, der alle Wallet-Daten auf dem Gerät still löscht
 - **Automatisches Löschen** - Schwelle für fehlgeschlagene Entsperrungen, die alle App-Daten automatisch und unwiderruflich löscht
@@ -69,7 +71,7 @@ Für erfahrene Nutzer konzipiert - ohne Anleitung, ohne Stützräder.
 - **Bitcoin-URI-Verarbeitung** - Als Handler für `bitcoin:`-Links registrieren
 
 ### Lokalisierung
-- **Sprachen** - Englisch, Spanisch, Russisch, Portugiesisch (Brasilien), Französisch, Deutsch, Japanisch und Vereinfachtes Chinesisch
+- **Sprachen** - Englisch, Spanisch, Russisch, Portugiesisch (Brasilien), Französisch, Deutsch, Japanisch, Vereinfachtes Chinesisch und Indonesisch
 - **Schriftart** - Mehrere Schriftarteinstellungen
 
 ### Sicherung und Wiederherstellung

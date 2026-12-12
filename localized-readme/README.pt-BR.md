@@ -8,7 +8,7 @@ Feita para usuários experientes - sem tutoriais nem rodinhas.
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="Obter APK no GitHub" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 
-**Idiomas:** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · Português (Brasil) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
+**Idiomas:** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · Português (Brasil) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md) · [Bahasa Indonesia](README.id.md)
 
 ## Principais recursos
 
@@ -16,10 +16,11 @@ Feita para usuários experientes - sem tutoriais nem rodinhas.
 - **Multicarteira** - Criar, importar, exportar e alternar entre várias carteiras
 - **Multissemente** - Suporte a frases-semente BIP39 ou Electrum na importação
 - **Entropia por dados** - Gerar seeds a partir de lançamentos de dados
-- **Carteiras multisig** - Gerar quóruns SegWit nativos ou importar cofres multisig nativos, aninhados ou legados existentes, importar descritores, coordenar assinatura PSBT e assinar localmente como cosignatário
-- **Carteiras somente leitura** - Importar xpub/zpub, descritores de saída ou um único endereço
+- **Carteiras multisig** - Gerar quóruns SegWit nativos ou Taproot, ou importar cofres multisig nativos, aninhados, legados ou Taproot existentes, importar descritores, coordenar assinatura PSBT e assinar localmente como cosignatário
+- **Carteiras somente leitura** - Importar xpub/zpub/ypub, descritores de saída ou um único endereço
 - **Importar chave privada** - Varrer ou importar chaves privadas (formato WIF)
 - **Pagamentos silenciosos** - Suporte total BIP-352 - envio e recebimento, com servidor Frigate padrão
+- **Payjoin** - Enviar e receber Payjoin BIP77 via OHTTP, com propostas revisadas, transmissão de fallback e roteamento Tor opcional por sessão
 - **Assinatura com carteira física** - Usar QR codes animados ou arquivos .psbt para assinatura air-gapped
 - **Assinatura PSBT por NFC** - Envie PSBTs para uma carteira física com um toque NFC e receba a assinatura da mesma forma
 - **Assinante offline** - Use o Ibis em um telefone sem internet como assinante a frio para PSBT de observação.
@@ -40,18 +41,19 @@ Feita para usuários experientes - sem tutoriais nem rodinhas.
 ### Layer 2 - Lightning nativo, Ark, Spark e Liquid
 - **Integração modular** - Escolher qual Layer 2 ativar em cada carteira
 - **Lightning** - Conectar um nó remoto via LND (LND REST), CLN (clnrest) ou NWC (NIP-47)
-- **Ark** - Ark L2 com gerenciamento de VTXO, envio e recebimento Lightning, boarding em transação única e saídas unilaterais (Baseado em [Bark](https://github.com/ark-bitcoin/bark))
+- **Ark** - Ark L2 com gerenciamento de VTXO, envio e recebimento Lightning, boarding em transação única, saídas unilaterais com backups de saída pré-assinados e atualizações de VTXO agendadas (Baseado em [Bark](https://github.com/ark-bitcoin/bark))
 - **Spark** - Spark L2 com envio e recebimento Lightning e on-chain, e saídas unilaterais (Baseado em [Breez-SDK](https://github.com/breez/spark-sdk))
 - **Liquid** - Carteira Liquid completa com transações confidenciais e suporte a USDt (Baseado em [LWK](https://github.com/Blockstream/lwk))
 - **Carteiras Liquid somente leitura** - Importar carteiras Liquid somente leitura com descritores SLIP77
-- **Swaps entre cadeias** - Trocar facilmente entre L1 e L2
+- **Swaps entre cadeias** - Trocar facilmente entre L1 e L2 (pegs via SideSwap para Liquid)
 - **Controle de moedas** - Selecionar UTXOs específicos para swaps e pagamentos
 - **Rótulos BIP329** - Suporte a rótulos para transações Ark, Spark e Liquid
 
 ### Privacidade e segurança
 - **Offline por padrão** - O app inicia sem conexões externas
 - **Tor integrado** - Tor nativo, sem Orbot nem proxies externos
-- **PIN e biometria** - Com tempo de bloqueio configurável
+- **PIN e biometria** - Use ambos juntos (biometria como principal, PIN como reserva), desative qualquer um independentemente, com tempo de bloqueio configurável
+- **Confirmação de gasto** - PIN de gasto ou confirmação biométrica opcional antes de assinar e transmitir
 - **PIN de coação** - PIN de coerção que abre uma carteira isca
 - **PIN de apagamento** - Configurar um PIN secundário que apaga silenciosamente todos os dados de carteira no dispositivo
 - **Apagamento automático** - Limite de desbloqueios falhos que apaga automática e irreversivelmente todos os dados do app
@@ -69,7 +71,7 @@ Feita para usuários experientes - sem tutoriais nem rodinhas.
 - **Tratamento de URI Bitcoin** - Registrar-se como manipulador de links `bitcoin:`
 
 ### Localização
-- **Idiomas** - Inglês, espanhol, russo, português (Brasil), francês, alemão, japonês e chinês simplificado
+- **Idiomas** - Inglês, espanhol, russo, português (Brasil), francês, alemão, japonês, chinês simplificado e indonésio
 - **Tipografia** - Várias tipografias
 
 ### Backup e restauração

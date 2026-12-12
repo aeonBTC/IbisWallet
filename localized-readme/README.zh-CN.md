@@ -8,7 +8,7 @@ Ibis 是一款自托管的模块化比特币钱包，注重直观设计、隐私
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="从 GitHub 获取 APK" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 
-**语言:** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · 简体中文
+**语言:** [English](../README.md) · [Español](README.es.md) · [Русский](README.ru.md) · [Português (Brasil)](README.pt-BR.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · 简体中文 · [Bahasa Indonesia](README.id.md)
 
 ## 主要功能
 
@@ -16,10 +16,11 @@ Ibis 是一款自托管的模块化比特币钱包，注重直观设计、隐私
 - **多钱包** - 创建、导入、导出多个钱包并在它们之间切换
 - **多助记词** - 导入钱包时支持 BIP39 或 Electrum 助记词
 - **骰子熵** - 通过掷骰子生成助记词
-- **多签钱包** - 生成原生 SegWit 多签组合，或导入现有的原生、嵌套或旧版多签保险库，导入描述符，协调 PSBT 签名，并作为共同签名人在本地签名
-- **观察钱包** - 导入 xpub/zpub、输出描述符或单个地址
+- **多签钱包** - 生成原生 SegWit 或 Taproot 多签组合，或导入现有的原生、嵌套、旧版或 Taproot 多签保险库，导入描述符，协调 PSBT 签名，并作为共同签名人在本地签名
+- **观察钱包** - 导入 xpub/zpub/ypub、输出描述符或单个地址
 - **导入私钥** - 清扫或导入私钥（WIF 格式）
 - **静默支付** - 完整支持 BIP-352：发送和接收，默认使用 Frigate 服务器
+- **Payjoin** - 通过 OHTTP 发送和接收 BIP77 Payjoin，支持审核提案、备用广播，并可按会话选择通过 Tor 路由
 - **硬件钱包签名** - 使用动态二维码或 .psbt 文件进行气隙签名
 - **NFC PSBT 签名** - 通过 NFC 轻触将 PSBT 发送到硬件钱包，并以同样方式收回签名
 - **离线签名器** - 在离线手机上将 Ibis 用作观察钱包 PSBT 的冷存储签名工具。
@@ -40,18 +41,19 @@ Ibis 是一款自托管的模块化比特币钱包，注重直观设计、隐私
 ### Layer 2 - 原生 Lightning、Ark、Spark 和 Liquid
 - **模块化集成** - 为每个钱包选择启用的 Layer 2
 - **Lightning** - 通过 LND（LND REST）、CLN（clnrest）或 NWC（NIP-47）连接远程节点
-- **Ark** - 支持 VTXO 管理、Lightning 发送和接收、单笔交易上链、单边退出的 Ark L2（基于 [Bark](https://github.com/ark-bitcoin/bark)）
+- **Ark** - 支持 VTXO 管理、Lightning 发送和接收、单笔交易上链、带预签退出备份的单边退出以及计划内 VTXO 刷新功能的 Ark L2（基于 [Bark](https://github.com/ark-bitcoin/bark)）
 - **Spark** - 支持 Lightning 和链上发送接收、单边退出的 Spark L2（基于 [Breez-SDK](https://github.com/breez/spark-sdk)）
 - **Liquid** - 支持保密交易和 USDt 的完整 Liquid 钱包（基于 [LWK](https://github.com/Blockstream/lwk)）
 - **Liquid 观察钱包** - 使用 SLIP77 描述符导入 Liquid 观察钱包
-- **跨链兑换** - 在 L1 和 L2 之间轻松兑换
+- **跨链兑换** - 在 L1 和 L2 之间轻松兑换（Liquid 使用 SideSwap 兑换）
 - **选币控制** - 为兑换和支付选择特定 UTXO
 - **BIP329 标签** - 支持 Ark、Spark 和 Liquid 交易标签
 
 ### 隐私与安全
 - **默认离线** - 应用启动时零外部连接
 - **内置 Tor** - 原生集成 Tor，无需 Orbot 或外部代理
-- **PIN 与生物识别** - 支持可配置锁定时间的 PIN 和生物识别
+- **PIN 与生物识别** - 两者同时使用（生物识别为主、PIN 为备用），可独立禁用任一方式，支持自定义锁定时间
+- **支出确认** - 签名和广播前可选的支出 PIN 或生物识别再次确认
 - **胁迫 PIN** - 设置胁迫 PIN，打开诱饵钱包
 - **擦除 PIN** - 设置备用 PIN，静默擦除设备上的所有钱包数据
 - **自动擦除** - 设置解锁失败次数阈值，达到后自动不可逆地擦除所有应用数据
@@ -69,7 +71,7 @@ Ibis 是一款自托管的模块化比特币钱包，注重直观设计、隐私
 - **Bitcoin URI 处理** - 注册为 `bitcoin:` 链接的处理程序
 
 ### 本地化
-- **语言** - 英语、西班牙语、俄语、葡萄牙语（巴西）、法语、德语、日语和简体中文
+- **语言** - 英语、西班牙语、俄语、葡萄牙语（巴西）、法语、德语、日语、简体中文和印度尼西亚语
 - **字体** - 多种字体设置
 
 ### 备份与恢复
