@@ -27,7 +27,7 @@ class StaleInputsBroadcastTest : FunSpec({
         test("screenshot error string matches") {
             WalletRepository.isStaleInputsBroadcastFailure(
                 Exception(
-                    "errorMessage={'code':-32603,'message':\"sendrawtransaction RPC error: " +
+                    "errorMessage={'code':-32603,'message':\"sendrawtransaction RPC error - " +
                         "{\\\"code\\\":-25,\\\"message\\\":\\\"bad-txns-inputs-missingorspent\\\"}\"}",
                 ),
             ) shouldBe true
@@ -35,7 +35,7 @@ class StaleInputsBroadcastTest : FunSpec({
 
         test("bare bitcoind reason matches") {
             WalletRepository.isStaleInputsBroadcastFailure(
-                Exception("sendrawtransaction failed: bad-txns-inputs-missingorspent"),
+                Exception("sendrawtransaction failed - bad-txns-inputs-missingorspent"),
             ) shouldBe true
         }
 

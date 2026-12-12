@@ -36,7 +36,7 @@ class BoardBroadcastRaceTest : FunSpec({
                 "Not connected to Electrum server",
             ) shouldBe false
             WalletRepository.isKnownTxBroadcastRejection(
-                "Transaction rejected: min relay fee not met",
+                "Transaction rejected - min relay fee not met",
             ) shouldBe false
             WalletRepository.isKnownTxBroadcastRejection(
                 "Insufficient funds",

@@ -10,7 +10,7 @@ class ArkEsploraOpenPolicyTest : FunSpec({
             listOf(
                 "https://mempool.space/api",
                 "https://mempool.second.tech/api/",
-                "https://mempool.emzy.de/api",
+                "https://rbitcoin.space/api",
             ),
         ) shouldBe
             listOf(

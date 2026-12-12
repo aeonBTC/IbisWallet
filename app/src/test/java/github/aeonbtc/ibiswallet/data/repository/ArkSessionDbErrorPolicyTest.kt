@@ -8,8 +8,8 @@ class ArkSessionDbErrorPolicyTest : FunSpec({
     test("detects bark cache-eviction sqlite errors") {
         ArkSessionDbErrorPolicy.isSessionDbError(
             "Error connecting to database /data/user/0/github.aeonbtc.ibiswallet/cache/" +
-                "ark-session/3fb82581-4d52-4a12-93b3-fc90f82aae44/db.sqlite: " +
-                "unable to open database file: /data/user/0/github.aeonbtc.ibiswallet/cache/ark-session",
+                "ark-session/3fb82581-4d52-4a12-93b3-fc90f82aae44/db.sqlite - " +
+                "unable to open database file - /data/user/0/github.aeonbtc.ibiswallet/cache/ark-session",
         ) shouldBe true
         ArkSessionDbErrorPolicy.isSessionDbError("unable to open database file") shouldBe true
         ArkSessionDbErrorPolicy.isSessionDbError("disk image is malformed") shouldBe true
@@ -29,7 +29,7 @@ class ArkSessionDbErrorPolicyTest : FunSpec({
 
     test("connecting to database is not a network error") {
         ArkSessionDbErrorPolicy.isDnsOrNetworkError(
-            "Error connecting to database /cache/ark-session/w/db.sqlite: unable to open database file",
+            "Error connecting to database /cache/ark-session/w/db.sqlite - unable to open database file",
         ) shouldBe false
         ArkSessionDbErrorPolicy.isDnsOrNetworkError("connection refused") shouldBe true
         ArkSessionDbErrorPolicy.isDnsOrNetworkError("dns error") shouldBe true

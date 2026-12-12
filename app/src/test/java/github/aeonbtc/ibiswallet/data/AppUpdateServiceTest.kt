@@ -223,6 +223,72 @@ class AppUpdateServiceTest : FunSpec({
         latest shouldBe null
     }
 
+    test("stable builds ignore newer beta releases") {
+        val latest =
+            AppUpdateService.parseLatestRelease(
+                json =
+                    """
+                    [
+                      {
+                        "tag_name": "v1.1-beta",
+                        "html_url": "https://github.com/aeonBTC/IbisWallet/releases/tag/11beta",
+                        "draft": false,
+                        "prerelease": false
+                      }
+                    ]
+                    """.trimIndent(),
+                currentVersion = AppVersion.parse("v1.0"),
+            )
+
+        latest shouldBe null
+    }
+
+    test("stable builds keep picking stable releases when newer betas exist") {
+        val latest =
+            AppUpdateService.parseLatestRelease(
+                json =
+                    """
+                    [
+                      {
+                        "tag_name": "v1.1-beta",
+                        "html_url": "https://github.com/aeonBTC/IbisWallet/releases/tag/11beta",
+                        "draft": false,
+                        "prerelease": false
+                      },
+                      {
+                        "tag_name": "v1.1",
+                        "html_url": "https://github.com/aeonBTC/IbisWallet/releases/tag/11",
+                        "draft": false,
+                        "prerelease": false
+                      }
+                    ]
+                    """.trimIndent(),
+                currentVersion = AppVersion.parse("v1.0"),
+            ).shouldNotBeNull()
+
+        latest.versionName shouldBe "v1.1"
+    }
+
+    test("beta builds still accept newer beta releases") {
+        val latest =
+            AppUpdateService.parseLatestRelease(
+                json =
+                    """
+                    [
+                      {
+                        "tag_name": "v1.2-beta",
+                        "html_url": "https://github.com/aeonBTC/IbisWallet/releases/tag/12beta",
+                        "draft": false,
+                        "prerelease": false
+                      }
+                    ]
+                    """.trimIndent(),
+                currentVersion = AppVersion.parse("v1.1-beta"),
+            ).shouldNotBeNull()
+
+        latest.versionName shouldBe "v1.2-beta"
+    }
+
     test("falls back to the hardcoded releases page for non-github URLs") {
         val latest =
             AppUpdateService.parseLatestRelease(

@@ -51,7 +51,7 @@ class ArkBoardFeePolicyTest : FunSpec({
             val funding =
                 ArkTransferState.BoardFundingInfo(
                     address = "bc1qtest",
-                    keypairIndex = 7u,
+                    userPubkey = "02test",
                     expiryHeight = 900_000u,
                 )
             val preview =
@@ -65,7 +65,7 @@ class ArkBoardFeePolicyTest : FunSpec({
                     boardFeeSats = 200L,
                 )
             preview.boardFunding shouldBe funding
-            preview.boardFunding?.keypairIndex shouldBe 7u
+            preview.boardFunding?.userPubkey shouldBe "02test"
             preview.boardFunding?.expiryHeight shouldBe 900_000u
             ArkBoardFeePolicy.combinedTotalFeeSats(
                 preview.feeSats ?: 0L,

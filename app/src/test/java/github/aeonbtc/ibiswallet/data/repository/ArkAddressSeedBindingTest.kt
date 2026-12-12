@@ -70,18 +70,22 @@ class ArkAddressSeedBindingTest : FunSpec({
         ) shouldBe false
     }
 
-    test("on-chain scan runs until the success marker exists and data is present") {
+    test("on-chain scan runs only for a brand-new on-chain DB") {
         ArkRepository.shouldRunOnchainInitialScan(
             scanMarkerExists = false,
-            onchainDirHasFiles = true,
+            onchainDbExists = false,
         ) shouldBe true
         ArkRepository.shouldRunOnchainInitialScan(
             scanMarkerExists = true,
-            onchainDirHasFiles = false,
+            onchainDbExists = false,
         ) shouldBe true
         ArkRepository.shouldRunOnchainInitialScan(
+            scanMarkerExists = false,
+            onchainDbExists = true,
+        ) shouldBe false
+        ArkRepository.shouldRunOnchainInitialScan(
             scanMarkerExists = true,
-            onchainDirHasFiles = true,
+            onchainDbExists = true,
         ) shouldBe false
     }
 })

@@ -75,7 +75,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
         }
 
         test("right length but wrong prefix rejects") {
-            // 68 hex chars starting with 0014: neither P2WSH (0020) nor P2TR (5120).
+            // 68 hex chars starting with 0014 - neither P2WSH (0020) nor P2TR (5120).
             SparkUnilateralExitPolicy.classifyFundingScript(
                 "0014" + "66".repeat(32),
             ) shouldBe null
@@ -120,7 +120,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             SparkUnilateralExitPolicy.floorFeeRateSatPerVb(1L) shouldBe 1L
         }
 
-        test("no ceiling: high rates pass through") {
+        test("no ceiling - high rates pass through") {
             SparkUnilateralExitPolicy.floorFeeRateSatPerVb(200L) shouldBe 200L
             SparkUnilateralExitPolicy.floorFeeRateSatPerVb(1000L) shouldBe 1000L
             SparkUnilateralExitPolicy.floorFeeRateSatPerVb(100_000L) shouldBe 100_000L
@@ -233,7 +233,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
         }
 
         test("exactly 10% margin keeps single UTXO") {
-            // margin * 10 < recoverable is strict: 100 * 10 < 1000 is false.
+            // margin * 10 < recoverable is strict - 100 * 10 < 1000 is false.
             SparkUnilateralExitPolicy.preferPerBranchFunding(
                 recoverableValueSats = 1000L,
                 totalFeeSats = 900L,
@@ -282,7 +282,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
     }
 
     context("isFundingSelectionReady") {
-        test("single mode: exactly one sufficient UTXO passes") {
+        test("single mode - exactly one sufficient UTXO passes") {
             SparkUnilateralExitPolicy.isFundingSelectionReady(
                 selectedCount = 1,
                 selectedTotalSats = 900L,
@@ -292,7 +292,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe true
         }
 
-        test("single mode: two UTXOs never pass (fan-out takes one)") {
+        test("single mode - two UTXOs never pass (fan-out takes one)") {
             SparkUnilateralExitPolicy.isFundingSelectionReady(
                 selectedCount = 2,
                 selectedTotalSats = 2000L,
@@ -302,7 +302,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe false
         }
 
-        test("single mode: underfunded UTXO fails") {
+        test("single mode - underfunded UTXO fails") {
             SparkUnilateralExitPolicy.isFundingSelectionReady(
                 selectedCount = 1,
                 selectedTotalSats = 899L,
@@ -312,7 +312,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe false
         }
 
-        test("per-branch mode: one UTXO per branch covering the total passes") {
+        test("per-branch mode - one UTXO per branch covering the total passes") {
             SparkUnilateralExitPolicy.isFundingSelectionReady(
                 selectedCount = 2,
                 selectedTotalSats = 900L,
@@ -322,7 +322,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe true
         }
 
-        test("per-branch mode: fewer UTXOs than branches fails") {
+        test("per-branch mode - fewer UTXOs than branches fails") {
             SparkUnilateralExitPolicy.isFundingSelectionReady(
                 selectedCount = 1,
                 selectedTotalSats = 900L,
@@ -332,7 +332,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe false
         }
 
-        test("per-branch mode: underfunded total fails") {
+        test("per-branch mode - underfunded total fails") {
             SparkUnilateralExitPolicy.isFundingSelectionReady(
                 selectedCount = 2,
                 selectedTotalSats = 899L,
@@ -350,6 +350,77 @@ class SparkUnilateralExitPolicyTest : FunSpec({
                 perBranchFundingSats = emptyList(),
                 usePerBranch = true,
             ) shouldBe false
+        }
+    }
+
+    context("arrivalFloorSats") {
+        test("subtracts cooperative, refund and sweep fees from the recovered value") {
+            SparkUnilateralExitPolicy.arrivalFloorSats(
+                recoverableValueSats = 10_000L,
+                cooperativeFeeSats = 100L,
+                refundFeeSats = 50L,
+                sweepFeeSats = 200L,
+            ) shouldBe 9_650L
+        }
+
+        test("CPFP and fan-out are not part of the arrival math") {
+            // They are paid from funding UTXOs, so only the three value-side
+            // fees are passed in - zero of them leaves the full value.
+            SparkUnilateralExitPolicy.arrivalFloorSats(
+                recoverableValueSats = 10_000L,
+                cooperativeFeeSats = 0L,
+                refundFeeSats = 0L,
+                sweepFeeSats = 0L,
+            ) shouldBe 10_000L
+        }
+
+        test("never goes negative") {
+            SparkUnilateralExitPolicy.arrivalFloorSats(
+                recoverableValueSats = 100L,
+                cooperativeFeeSats = 80L,
+                refundFeeSats = 50L,
+                sweepFeeSats = 20L,
+            ) shouldBe 0L
+        }
+    }
+
+    context("SparkExitQuote 0.26 snapshot defaults") {
+        fun legacy(
+            singleUtxo: Long,
+            perBranch: List<SparkExitBranchFunding>,
+        ) = SparkExitQuote(
+            leafIds = listOf("leaf-a"),
+            leaves = emptyList(),
+            recoverableValueSats = 10_000L,
+            totalFeeSats = 1_000L,
+            fanoutFeeSats = 0L,
+            singleUtxoFundingSats = singleUtxo,
+            perBranchFunding = perBranch,
+            feeRateSatPerVb = 2L,
+            destination = "bc1qtest",
+        )
+
+        test("funding amounts imply funding is required") {
+            legacy(700L, emptyList()).fundingRequired shouldBe true
+        }
+
+        test("per-branch funding alone implies funding is required") {
+            legacy(0L, listOf(SparkExitBranchFunding("leaf-a", 500L))).fundingRequired shouldBe true
+        }
+
+        test("no funding amounts means nothing to fund") {
+            legacy(0L, emptyList()).fundingRequired shouldBe false
+        }
+
+        test("value-side fee total excludes CPFP and fan-out") {
+            legacy(700L, emptyList())
+                .copy(
+                    cpfpFeeSats = 400L,
+                    fanoutFeeSats = 100L,
+                    cooperativeFeeSats = 10L,
+                    refundFeeSats = 20L,
+                    sweepFeeSats = 30L,
+                ).valueFeeSats shouldBe 60L
         }
     }
 
@@ -373,7 +444,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             destination = "bc1qtest",
         )
 
-        test("wide margin uses single-UTXO mode: one sufficient UTXO passes") {
+        test("wide margin uses single-UTXO mode - one sufficient UTXO passes") {
             SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
                 quote = quote(),
                 selectedCount = 1,
@@ -381,7 +452,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe true
         }
 
-        test("wide margin single mode: two UTXOs fail even when overfunded") {
+        test("wide margin single mode - two UTXOs fail even when overfunded") {
             SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
                 quote = quote(),
                 selectedCount = 2,
@@ -389,7 +460,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe false
         }
 
-        test("wide margin single mode: underfunded UTXO fails") {
+        test("wide margin single mode - underfunded UTXO fails") {
             SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
                 quote = quote(),
                 selectedCount = 1,
@@ -397,8 +468,8 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe false
         }
 
-        test("thin margin derives per-branch mode: one UTXO fails despite covering single amount") {
-            // 5% margin → per-branch mode: 1 UTXO < 2 branches fails.
+        test("thin margin derives per-branch mode - one UTXO fails despite covering single amount") {
+            // 5% margin → per-branch mode - 1 UTXO < 2 branches fails.
             SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
                 quote = quote(recoverable = 1_000L, totalFee = 950L, singleUtxo = 900L),
                 selectedCount = 1,
@@ -406,7 +477,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
             ) shouldBe false
         }
 
-        test("thin margin per-branch mode: one UTXO per branch covering total passes") {
+        test("thin margin per-branch mode - one UTXO per branch covering total passes") {
             SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
                 quote = quote(recoverable = 1_000L, totalFee = 950L, singleUtxo = 900L),
                 selectedCount = 2,
@@ -420,6 +491,14 @@ class SparkUnilateralExitPolicyTest : FunSpec({
                 selectedCount = 0,
                 selectedTotalSats = 0L,
             ) shouldBe false
+        }
+
+        test("cooperative-only quote needs no funding - empty selection builds") {
+            SparkUnilateralExitPolicy.isExitBuildFundingSufficient(
+                quote = quote().copy(fundingRequired = false),
+                selectedCount = 0,
+                selectedTotalSats = 0L,
+            ) shouldBe true
         }
     }
 
@@ -800,7 +879,7 @@ class SparkUnilateralExitPolicyTest : FunSpec({
                             ExitRefund("leaf-a", ExitRefundState.Swept),
                             ExitRefund(
                                 "leaf-b",
-                                ExitRefundState.OnChain(txHex = "aa", vout = 0u, valueSat = 1_000u, blockHeight = null),
+                                ExitRefundState.OnChain(txHex = "aa", vout = 0u, valueSats = 1_000u, blockHeight = null),
                             ),
                         ),
                 ),

@@ -22,7 +22,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     onchainWalletPresent = false,
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.StartExitPlan.Error>()
-            (plan as ArkUnilateralExitPolicy.StartExitPlan.Error).reason shouldBe
+            (plan).reason shouldBe
                 ArkUnilateralExitPolicy.StartExitError.ONCHAIN_WALLET_UNAVAILABLE
         }
 
@@ -35,7 +35,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     spendableVtxoIds = listOf("a"),
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.StartExitPlan.Error>()
-            (plan as ArkUnilateralExitPolicy.StartExitPlan.Error).reason shouldBe
+            (plan).reason shouldBe
                 ArkUnilateralExitPolicy.StartExitError.WALLET_NOT_LOADED
         }
 
@@ -74,7 +74,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     spendableVtxoIds = listOf("sel-a", "sel-b", "other"),
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.StartExitPlan.Selected>()
-            val selected = plan as ArkUnilateralExitPolicy.StartExitPlan.Selected
+            val selected = plan
             selected.vtxoIds shouldBe listOf("sel-a", "sel-b")
             selected.markEntireWallet shouldBe false
             ArkUnilateralExitPolicy.resolveStartedVtxoIds(plan, emptyList()) shouldBe listOf("sel-a", "sel-b")
@@ -113,7 +113,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     spendableVtxoIds = listOf("s1", "s2", "s1"),
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.StartExitPlan.Selected>()
-            val selected = plan as ArkUnilateralExitPolicy.StartExitPlan.Selected
+            val selected = plan
             selected.vtxoIds shouldBe listOf("s1", "s2")
             selected.markEntireWallet shouldBe true
         }
@@ -127,7 +127,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     spendableVtxoIds = emptyList(),
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.StartExitPlan.Error>()
-            (plan as ArkUnilateralExitPolicy.StartExitPlan.Error).reason shouldBe
+            (plan).reason shouldBe
                 ArkUnilateralExitPolicy.StartExitError.NO_SPENDABLE_VTXOS
         }
 
@@ -361,7 +361,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     feeRateSatPerVb = 0L,
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.ClaimPreparePlan.Ready>()
-            val ready = plan as ArkUnilateralExitPolicy.ClaimPreparePlan.Ready
+            val ready = plan
             ready.vtxoIds shouldBe listOf("req-1", "req-2")
             ready.destinationAddress shouldBe "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
             ready.feeRateSatPerVb shouldBe 1L
@@ -498,7 +498,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
         }
 
         test("delete must stay blocked on Start and Claimable states") {
-            // Guards deleteWalletData fail-closed path: any active or claimable
+            // Guards deleteWalletData fail-closed path - any active or claimable
             // exit blocks wallet delete (seed alone cannot recover exits).
             ArkUnilateralExitPolicy.computeHasPendingExits(
                 barkHasPending = false,
@@ -561,7 +561,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
         }
 
         test("claimable-stale selection cannot start exit") {
-            // Regression: selection seeded from claimable ids must not enable start.
+            // Regression - selection seeded from claimable ids must not enable start.
             val canStart =
                 ArkUnilateralExitPolicy.canStartSelectedExit(
                     selectedVtxoIds = listOf("claimable-vtxo"),
@@ -857,7 +857,7 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                     onchainWalletPresent = true,
                 )
             plan.shouldBeInstanceOf<ArkUnilateralExitPolicy.StartExitPlan.Selected>()
-            (plan as ArkUnilateralExitPolicy.StartExitPlan.Selected).vtxoIds shouldBe listOf("old")
+            (plan).vtxoIds shouldBe listOf("old")
         }
     }
 
@@ -897,6 +897,24 @@ class ArkUnilateralExitPolicyTest : FunSpec({
                 lockedExitIds = listOf("active", "unknown"),
                 exitStates = mapOf("active" to "WaitForConfirmation"),
                 activeExitIds = listOf("active"),
+            ) shouldBe emptyList()
+        }
+
+        test("explicit unknown release recovers locks orphaned by an aborted start") {
+            ArkUnilateralExitPolicy.orphanExitLockIds(
+                lockedExitIds = listOf("orphan", "active", "claimed"),
+                exitStates = mapOf("active" to "Processing", "claimed" to "Claimed"),
+                activeExitIds = listOf("active"),
+                includeUnknown = true,
+            ) shouldBe listOf("orphan", "claimed")
+        }
+
+        test("explicit unknown release keeps every live exit locked") {
+            ArkUnilateralExitPolicy.orphanExitLockIds(
+                lockedExitIds = listOf("start", "claimable"),
+                exitStates = mapOf("start" to "Start", "claimable" to "Claimable"),
+                activeExitIds = listOf("start", "claimable"),
+                includeUnknown = true,
             ) shouldBe emptyList()
         }
     }

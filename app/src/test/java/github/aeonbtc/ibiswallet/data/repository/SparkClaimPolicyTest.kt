@@ -5,6 +5,7 @@ import breez_sdk_spark.ClaimDepositOutcome
 import breez_sdk_spark.ClaimDepositQuote
 import breez_sdk_spark.InstantClaimStatus
 import breez_sdk_spark.MaxFee
+import breez_sdk_spark.MaxOnchainFee
 import breez_sdk_spark.Payment
 import breez_sdk_spark.PaymentMethod
 import breez_sdk_spark.PaymentStatus
@@ -50,19 +51,19 @@ class SparkClaimPolicyTest : FunSpec({
         }
 
         test("Fixed maps to its amount") {
-            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee.Fixed(100u)) shouldBe 100L
+            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee(MaxOnchainFee.Fixed(100u))) shouldBe 100L
         }
 
         test("zero Fixed is unknown") {
-            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee.Fixed(0u)).shouldBeNull()
+            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee(MaxOnchainFee.Fixed(0u))).shouldBeNull()
         }
 
         test("Rate has no fixed amount") {
-            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee.Rate(5u)).shouldBeNull()
+            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee(MaxOnchainFee.Rate(5u))).shouldBeNull()
         }
 
         test("NetworkRecommended has no fixed amount") {
-            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee.NetworkRecommended(1u)).shouldBeNull()
+            SparkClaimPolicy.maxClaimFeeSatsOf(MaxFee(MaxOnchainFee.NetworkRecommended(1u))).shouldBeNull()
         }
     }
 
@@ -136,7 +137,7 @@ class SparkClaimPolicyTest : FunSpec({
                 confirmationsRequired = 3u,
                 creditAmountSats = 9_900u,
                 feeSats = 100u,
-                feeRateSatPerVbyte = 2u,
+                maxFeeSats = null,
                 isEstimate = true,
             )
 
@@ -151,7 +152,7 @@ class SparkClaimPolicyTest : FunSpec({
                         confirmationsRequired = 0u,
                         creditAmountSats = 9_800u,
                         feeSats = 150u,
-                        feeRateSatPerVbyte = 3u,
+                        maxFeeSats = null,
                         isEstimate = false,
                     ),
                 mature = mature,
@@ -163,7 +164,6 @@ class SparkClaimPolicyTest : FunSpec({
                     confirmations = 0L,
                     creditSats = 9_800L,
                     feeSats = 150L,
-                    feeRateSatPerVb = 3L,
                     isEstimate = false,
                     isEarlyOffer = true,
                     instantConfirmationsRequired = 0L,
@@ -189,7 +189,6 @@ class SparkClaimPolicyTest : FunSpec({
                     confirmations = 1L,
                     creditSats = 9_900L,
                     feeSats = 100L,
-                    feeRateSatPerVb = 2L,
                     isEstimate = true,
                     isEarlyOffer = false,
                     matureFeeSats = 100L,
@@ -209,7 +208,7 @@ class SparkClaimPolicyTest : FunSpec({
                         confirmationsRequired = 0u,
                         creditAmountSats = 100u,
                         feeSats = 20_000u,
-                        feeRateSatPerVbyte = 3u,
+                        maxFeeSats = null,
                         isEstimate = false,
                     ),
                 mature = mature,
@@ -227,7 +226,7 @@ class SparkClaimPolicyTest : FunSpec({
                         confirmationsRequired = 0u,
                         creditAmountSats = 100u,
                         feeSats = 10_000u,
-                        feeRateSatPerVbyte = 3u,
+                        maxFeeSats = null,
                         isEstimate = false,
                     ),
                 mature = mature,
@@ -245,7 +244,7 @@ class SparkClaimPolicyTest : FunSpec({
                         confirmationsRequired = 0u,
                         creditAmountSats = ULong.MAX_VALUE,
                         feeSats = 150u,
-                        feeRateSatPerVbyte = 3u,
+                        maxFeeSats = null,
                         isEstimate = false,
                     ),
                 mature = mature,

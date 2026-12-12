@@ -7,63 +7,73 @@ import uniffi.bark.RecoveryReport
 
 class ArkMailboxRecoveryPolicyTest : FunSpec({
 
-    test("skip recovery when reusable DB has a mailbox scan marker") {
-        ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
-            hasReusableDb = true,
-            hasScannedMarker = true,
-            cachedHasFunds = false,
-            forceMailbox = false,
-        ) shouldBe true
-    }
-
-    test("skip recovery when reusable DB already has cached funds") {
+    test("existing initialized DB always skips open-time mailbox recovery") {
         ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
             hasReusableDb = true,
             hasScannedMarker = false,
+            cachedHasFunds = false,
+            forceMailbox = false,
+            initialScanPending = true,
+        ) shouldBe true
+        ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
+            hasReusableDb = true,
+            hasScannedMarker = true,
             cachedHasFunds = true,
             forceMailbox = false,
+            initialScanPending = false,
         ) shouldBe true
     }
 
-    test("skeleton DB without marker or funds cannot skip mailbox") {
+    test("fresh seed DB runs initial mailbox recovery unless freshly generated") {
         ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
-            hasReusableDb = true,
-            hasScannedMarker = false,
-            cachedHasFunds = false,
+            hasReusableDb = false,
             forceMailbox = false,
+            skipInitialScan = false,
         ) shouldBe false
+        ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
+            hasReusableDb = false,
+            forceMailbox = false,
+            skipInitialScan = true,
+        ) shouldBe true
     }
 
-    test("force mailbox never skips") {
+    test("force mailbox never skips even on existing or freshly generated wallets") {
         ArkMailboxRecoveryPolicy.canSkipMailboxRecovery(
             hasReusableDb = true,
             hasScannedMarker = true,
-            cachedHasFunds = false,
+            cachedHasFunds = true,
             forceMailbox = true,
+            initialScanPending = false,
+            skipInitialScan = true,
         ) shouldBe false
     }
 
-    test("unmarked empty reusable DB is wiped for mailbox rescan") {
+    test("ordinary open never wipes an existing DB") {
         ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
             hasReusableDb = true,
             hasScannedMarker = false,
             cachedHasFunds = false,
-        ) shouldBe true
-    }
-
-    test("funded or marked DB is kept") {
+            initialScanPending = true,
+        ) shouldBe false
+        ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
+            hasReusableDb = true,
+            hasScannedMarker = false,
+            cachedHasFunds = false,
+            initialScanPending = false,
+        ) shouldBe false
         ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
             hasReusableDb = true,
             hasScannedMarker = false,
             cachedHasFunds = true,
+            initialScanPending = true,
         ) shouldBe false
         ArkMailboxRecoveryPolicy.shouldWipeForMailboxRescan(
             hasReusableDb = true,
             hasScannedMarker = true,
             cachedHasFunds = false,
+            initialScanPending = true,
         ) shouldBe false
     }
-
     test("null report is success only when a scan was not expected") {
         ArkMailboxRecoveryPolicy.isSuccessfulMailboxReport(
             reportPresent = false,
@@ -113,101 +123,6 @@ class ArkMailboxRecoveryPolicyTest : FunSpec({
             scanWasExpected = true,
             scanFailed = false,
         ) shouldBe true
-    }
-
-    test("cross-device drift rescan fires on unexplained vanish with balance drop") {
-        ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-            cachedSpendableIds = listOf("old-1", "old-2"),
-            cachedSpendableSats = 40_000L,
-            liveSpendableIds = emptyList(),
-            liveSpendableSats = 0L,
-            activeExitIds = emptyList(),
-            claimableIds = emptyList(),
-            hasNewOutgoingMovements = false,
-            hasInflightActivity = false,
-        ) shouldBe true
-    }
-
-    test("drift rescan vetoed by in-flight activity") {
-        ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-            cachedSpendableIds = listOf("old-1"),
-            cachedSpendableSats = 40_000L,
-            liveSpendableIds = emptyList(),
-            liveSpendableSats = 0L,
-            activeExitIds = emptyList(),
-            claimableIds = emptyList(),
-            hasNewOutgoingMovements = false,
-            hasInflightActivity = true,
-        ) shouldBe false
-    }
-
-    test("drift rescan vetoed by new outgoing movement (same-device drain)") {
-        ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-            cachedSpendableIds = listOf("old-1"),
-            cachedSpendableSats = 40_000L,
-            liveSpendableIds = emptyList(),
-            liveSpendableSats = 0L,
-            activeExitIds = emptyList(),
-            claimableIds = emptyList(),
-            hasNewOutgoingMovements = true,
-            hasInflightActivity = false,
-        ) shouldBe false
-    }
-
-    test("drift rescan vetoed when vanish is explained by exits and inputs") {
-        ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-            cachedSpendableIds = listOf("old-1", "old-2"),
-            cachedSpendableSats = 40_000L,
-            liveSpendableIds = listOf("new-1"),
-            liveSpendableSats = 39_500L,
-            activeExitIds = listOf("old-1"),
-            claimableIds = emptyList(),
-            locallyConsumedIds = listOf("old-2"),
-            hasNewOutgoingMovements = false,
-            hasInflightActivity = false,
-        ) shouldBe false
-    }
-
-    test("drift rescan vetoed by fee-noise drop") {
-        ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-            cachedSpendableIds = listOf("old-1"),
-            cachedSpendableSats = 40_000L,
-            liveSpendableIds = listOf("new-1"),
-            liveSpendableSats = 39_800L,
-            activeExitIds = emptyList(),
-            claimableIds = emptyList(),
-            hasNewOutgoingMovements = false,
-            hasInflightActivity = false,
-        ) shouldBe false
-    }
-
-    test("drift rescan needs cached ids") {
-        ArkMailboxRecoveryPolicy.shouldRescanForCrossDeviceDrift(
-            cachedSpendableIds = emptyList(),
-            cachedSpendableSats = 0L,
-            liveSpendableIds = listOf("new-1"),
-            liveSpendableSats = 10_000L,
-            activeExitIds = emptyList(),
-            claimableIds = emptyList(),
-            hasNewOutgoingMovements = false,
-            hasInflightActivity = false,
-        ) shouldBe false
-    }
-
-    test("auto rescan needs streak, cooldown, and quiet wallet") {
-        fun auto(
-            streak: Int = 2,
-            cooldown: Long = 3_600_000L,
-            blocking: Boolean = false,
-        ) = ArkMailboxRecoveryPolicy.shouldAutoRescanStaleSession(
-            staleStreak = streak,
-            cooldownElapsedMs = cooldown,
-            hasBlockingActivity = blocking,
-        )
-        auto() shouldBe true
-        auto(streak = 1) shouldBe false
-        auto(cooldown = 3_599_999L) shouldBe false
-        auto(blocking = true) shouldBe false
     }
 
     test("recovered ids with empty live state were not applied") {
@@ -480,50 +395,6 @@ class ArkMailboxRecoveryPolicyTest : FunSpec({
         ) shouldBe true
     }
 
-    test("unmarked reusable DB with cached funds runs the sidecar once") {
-        ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-            hasReusableDb = true,
-            hasMarker = false,
-            cachedHasFunds = true,
-            hasBlockingActivity = false,
-            alreadyAttempted = false,
-        ) shouldBe true
-        ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-            hasReusableDb = true,
-            hasMarker = true,
-            cachedHasFunds = true,
-            hasBlockingActivity = false,
-            alreadyAttempted = false,
-        ) shouldBe false
-        ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-            hasReusableDb = false,
-            hasMarker = false,
-            cachedHasFunds = true,
-            hasBlockingActivity = false,
-            alreadyAttempted = false,
-        ) shouldBe false
-        ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-            hasReusableDb = true,
-            hasMarker = false,
-            cachedHasFunds = true,
-            hasBlockingActivity = true,
-            alreadyAttempted = false,
-        ) shouldBe false
-        ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-            hasReusableDb = true,
-            hasMarker = false,
-            cachedHasFunds = true,
-            hasBlockingActivity = false,
-            alreadyAttempted = true,
-        ) shouldBe false
-        ArkMailboxRecoveryPolicy.shouldSidecarRescanUnmarkedDb(
-            hasReusableDb = true,
-            hasMarker = false,
-            cachedHasFunds = false,
-            hasBlockingActivity = false,
-            alreadyAttempted = false,
-        ) shouldBe false
-    }
 })
 
 private fun recoveryReport(
@@ -539,5 +410,7 @@ private fun recoveryReport(
         foreign = RecoveryBucket(foreign, 0u),
         failed = RecoveryBucket(failed, 0u),
         exited = RecoveryBucket(exited, 0u),
+        notFound = RecoveryBucket(emptyList(), 0u),
+        abandoned = RecoveryBucket(emptyList(), 0u),
         isComplete = failed.isEmpty() && foreign.isEmpty(),
     )

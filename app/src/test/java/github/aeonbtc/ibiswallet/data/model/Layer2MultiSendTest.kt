@@ -170,7 +170,7 @@ class Layer2MultiSendTest : FunSpec({
         test("ark scan maps ark address and optional amount") {
             val parsed = parseSendRecipient("ark1qtestaddress")
             parsed.shouldBeInstanceOf<ParsedSendRecipient.Ark>()
-            val pair = (parsed as ParsedSendRecipient.Ark).address to parsed.amountSats
+            val pair = (parsed).address to parsed.amountSats
             pair.first shouldBe "ark1qtestaddress"
             pair.second shouldBe null
         }
@@ -179,7 +179,7 @@ class Layer2MultiSendTest : FunSpec({
             val parsed = parseSendRecipient("spark1qqexamplepaymentrequest")
             parsed.shouldBeInstanceOf<ParsedSendRecipient.Spark>()
             val pair =
-                (parsed as ParsedSendRecipient.Spark).paymentRequest to parsed.amountSats
+                (parsed).paymentRequest to parsed.amountSats
             pair.first shouldBe "spark1qqexamplepaymentrequest"
         }
 

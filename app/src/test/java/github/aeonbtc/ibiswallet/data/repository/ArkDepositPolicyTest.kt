@@ -176,7 +176,7 @@ class ArkDepositPolicyTest : FunSpec({
         }
 
         test("spendable vtxo with unspent esplora utxo keeps onchain paint") {
-            // Self-fund: still have VTXOs + new unboarded deposit UTXO.
+            // Self-fund - still have VTXOs + new unboarded deposit UTXO.
             val buckets =
                 ArkDepositPolicy.resolveOnchainBuckets(
                     liveConfirmedSats = 0L,
@@ -357,7 +357,7 @@ class ArkDepositPolicyTest : FunSpec({
         }
 
         test("same id with different content is a distinct payment, not an update") {
-            // Bark movement ids are per-DB row ids: any session recreation restarts
+            // Bark movement ids are per-DB row ids - any session recreation restarts
             // the id space, so a new payment can reuse an old row's id.
             val live = listOf(movement(1, createdAt = "2026-03-01T00:00:00Z", amount = 2_000L))
             val previous = listOf(movement(1, createdAt = "2026-01-01T00:00:00Z", amount = 1_000L))
@@ -382,7 +382,7 @@ class ArkDepositPolicyTest : FunSpec({
         }
 
         test("pending send and its finished settlement are one row") {
-            // Settlement mutates the row in place: effective 0→final, output VTXOs
+            // Settlement mutates the row in place - effective 0→final, output VTXOs
             // filled in, completedAt set. None of that may split the payment.
             val pending =
                 ArkMovement(
@@ -417,7 +417,7 @@ class ArkDepositPolicyTest : FunSpec({
         test("duplicate live rows collapse to the settled copy") {
             // Bark can return the same send twice in one history() call (stale
             // pending ghost + finished row). Painting both crashes LazyColumn on
-            // duplicate keys — collapse to one, settled wins either order.
+            // duplicate keys - collapse to one, settled wins either order.
             val pending =
                 ArkMovement(
                     id = 4,
@@ -828,6 +828,31 @@ class ArkDepositPolicyTest : FunSpec({
                 utxos = listOf(utxo(a)),
                 selectedOutpoints = listOf("${"b".repeat(64)}:0"),
             ) shouldBe 0L
+        }
+    }
+
+    context("normalizeMovementDestinationEntries") {
+        test("unwraps Bark MovementDestination JSON objects") {
+            ArkDepositPolicy.normalizeMovementDestinationEntries(
+                listOf(
+                    """{"type":"ark","value":"ark1receive"}""",
+                    """{"type":"bitcoin","value":"bc1qsender"}""",
+                ),
+            ) shouldContainExactly listOf("ark1receive", "bc1qsender")
+        }
+
+        test("unwraps a JSON array of destinations") {
+            ArkDepositPolicy.normalizeMovementDestinationEntries(
+                listOf(
+                    """[{"type":"ark","value":"ark1receive"}]""",
+                ),
+            ) shouldContainExactly listOf("ark1receive")
+        }
+
+        test("keeps plain addresses and drops empty entries") {
+            ArkDepositPolicy.normalizeMovementDestinationEntries(
+                listOf("ark1plain", "", "  "),
+            ) shouldContainExactly listOf("ark1plain")
         }
     }
 })

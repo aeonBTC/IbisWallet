@@ -61,25 +61,6 @@ class SwapExecutionPolicyTest : FunSpec({
         request.isMaxSend shouldBe true
     }
 
-    test("max Boltz LBTC-funded swap prefers verified recipient amount") {
-        val request =
-            buildLiquidSwapFundingRequest(
-                pendingSwap =
-                    samplePendingSwap(
-                        service = SwapService.BOLTZ,
-                        direction = SwapDirection.LBTC_TO_BTC,
-                        usesMaxAmount = true,
-                        boltzVerifiedRecipientAmountSats = 24_560L,
-                    ),
-                feeRateSatPerVb = 0.8,
-            )
-
-        request.recipientAddress shouldBe "lq1deposit"
-        request.amountSats shouldBe 24_560L
-        request.feeRateSatPerVb shouldBe 0.8
-        request.isMaxSend shouldBe true
-    }
-
     test("sideswap BTC to LBTC uses custom liquid payout when provided") {
         resolveSideSwapRequestedReceiveAddress(
             direction = SwapDirection.BTC_TO_LBTC,
@@ -123,49 +104,12 @@ class SwapExecutionPolicyTest : FunSpec({
             )
         }
     }
-
-    test("boltz BTC to LBTC keeps bitcoin refund separate from liquid payout override") {
-        val plan =
-            resolveBoltzAddressPlan(
-                direction = SwapDirection.BTC_TO_LBTC,
-                destinationAddress = "lq1custom",
-                bitcoinWalletAddress = "bc1qrefund",
-            )
-
-        plan.providerBitcoinAddress shouldBe "bc1qrefund"
-        plan.liquidDestinationOverride shouldBe "lq1custom"
-    }
-
-    test("boltz LBTC to BTC uses custom bitcoin payout and no liquid override") {
-        val plan =
-            resolveBoltzAddressPlan(
-                direction = SwapDirection.LBTC_TO_BTC,
-                destinationAddress = "bc1qcustom",
-                bitcoinWalletAddress = "bc1qwallet",
-            )
-
-        plan.providerBitcoinAddress shouldBe "bc1qcustom"
-        plan.liquidDestinationOverride shouldBe null
-    }
-
-    test("boltz LBTC to BTC falls back to wallet bitcoin address") {
-        val plan =
-            resolveBoltzAddressPlan(
-                direction = SwapDirection.LBTC_TO_BTC,
-                destinationAddress = null,
-                bitcoinWalletAddress = "bc1qwallet",
-            )
-
-        plan.providerBitcoinAddress shouldBe "bc1qwallet"
-        plan.liquidDestinationOverride shouldBe null
-    }
 })
 
 private fun samplePendingSwap(
     service: SwapService = SwapService.SIDESWAP,
     direction: SwapDirection = SwapDirection.BTC_TO_LBTC,
     usesMaxAmount: Boolean,
-    boltzVerifiedRecipientAmountSats: Long? = null,
 ): PendingSwapSession {
     val isBtcFunded = direction == SwapDirection.BTC_TO_LBTC
     return PendingSwapSession(
@@ -184,7 +128,6 @@ private fun samplePendingSwap(
         swapId = "swap-id",
         depositAddress = if (isBtcFunded) "bc1qdeposit" else "lq1deposit",
         receiveAddress = if (isBtcFunded) "lq1receive" else "bc1qreceive",
-        boltzVerifiedRecipientAmountSats = boltzVerifiedRecipientAmountSats,
         phase = PendingSwapPhase.REVIEW,
         status = "Exact order prepared.",
     )

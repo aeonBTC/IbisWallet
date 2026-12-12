@@ -10,7 +10,12 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class ArkSingleTxBoardTest : FunSpec({
 
-    val funding = ArkTransferState.BoardFundingInfo(address = "bc1qfunding", keypairIndex = 7u, expiryHeight = 900_000u)
+    val funding =
+        ArkTransferState.BoardFundingInfo(
+            address = "bc1qfunding",
+            userPubkey = "02funding",
+            expiryHeight = 900_000u,
+        )
     val signed =
         SignedBoardFunding(
             signedPsbtBase64 = "cHNidA==",

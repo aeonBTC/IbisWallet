@@ -4,7 +4,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 
 /**
- * Traces the Spark native-token (BTKN) identifier gate: normalization plus
+ * Traces the Spark native-token (BTKN) identifier gate - normalization plus
  * the local plausibility check that runs before the metadata lookup.
  */
 class SparkTokenPolicyTest : FunSpec({

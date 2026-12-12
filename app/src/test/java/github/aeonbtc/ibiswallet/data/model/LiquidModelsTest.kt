@@ -9,7 +9,7 @@ class LiquidModelsTest : FunSpec({
         test("adds fees on top of the payment amount") {
             val preview =
                 LiquidSendPreview(
-                    kind = LiquidSendKind.LIGHTNING_BOLT11,
+                    kind = LiquidSendKind.LBTC,
                     recipientDisplay = "lnbc...",
                     totalRecipientSats = 40_000L,
                     feeSats = 520L,
@@ -19,49 +19,11 @@ class LiquidModelsTest : FunSpec({
         }
     }
 
-    context("PendingLightningPaymentSession refund metadata") {
-        test("defaults legacy REST fallback sessions to wallet seed refund keys") {
-            val session = PendingLightningPaymentSession(
-                swapId = "swap-id",
-                backend = LightningPaymentBackend.BOLTZ_REST_SUBMARINE,
-                requestKey = "request",
-                paymentInput = "lnbc1example",
-                lockupAddress = "lq1lockup",
-                lockupAmountSats = 10_000L,
-                refundAddress = "lq1refund",
-            )
-
-            session.refundKeySource shouldBe BoltzSubmarineRefundKeySource.WALLET_SEED
-            session.refundState shouldBe BoltzSubmarineRefundState.NONE
-        }
-
-        test("stores active refund progress without changing the swap phase") {
-            val session = PendingLightningPaymentSession(
-                swapId = "swap-id",
-                backend = LightningPaymentBackend.BOLTZ_REST_SUBMARINE,
-                requestKey = "request",
-                paymentInput = "lnbc1example",
-                lockupAddress = "lq1lockup",
-                lockupAmountSats = 10_000L,
-                refundAddress = "lq1refund",
-                phase = PendingLightningPaymentPhase.REFUNDING,
-                refundKeySource = BoltzSubmarineRefundKeySource.BOLTZ_RESCUE_MNEMONIC,
-                refundKeyPath = "m/44/0/0/0/7",
-                refundKeyIndex = 7,
-                refundState = BoltzSubmarineRefundState.BROADCAST,
-                refundTxid = "refund-txid",
-            )
-
-            session.phase shouldBe PendingLightningPaymentPhase.REFUNDING
-            session.refundTxid shouldBe "refund-txid"
-        }
-    }
-
     context("SwapQuote total fee helpers") {
         test("preserves swap fee aggregation semantics") {
             val quote =
                 SwapQuote(
-                    service = SwapService.BOLTZ,
+                    service = SwapService.SIDESWAP,
                     direction = SwapDirection.BTC_TO_LBTC,
                     sendAmount = 100_000L,
                     receiveAmount = 98_500L,
@@ -77,7 +39,7 @@ class LiquidModelsTest : FunSpec({
         }
     }
 
-    context("EstimatedSwapTerms Boltz fee breakdown helpers") {
+    context("EstimatedSwapTerms fee breakdown helpers") {
         test("keeps funding fee separate from payout deductions for peg-in reviews") {
             val terms =
                 EstimatedSwapTerms(
