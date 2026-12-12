@@ -1,0 +1,2207 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name">Ibis Wallet</string>
+    <string name="balance_sync_chip_syncing">Menyinkronkan</string>
+    <string name="balance_no_wallet_hint">Buat atau impor dompet untuk memulai.</string>
+    <string name="send_conversion_approx_prefix">≈</string>
+    <string name="send_conversion_approx_format">≈ %1$s %2$s</string>
+    <string name="send_progress_building">Membuat transaksi</string>
+    <string name="send_progress_computing_fee">Menghitung biaya</string>
+    <string name="send_progress_signing">Menandatangani transaksi</string>
+    <string name="send_progress_broadcasting">Menyiarkan ke jaringan</string>
+    <string name="send_success_title">Pembayaran terkirim</string>
+    <string name="wallet_added">Dompet ditambahkan</string>
+    <string name="cloak_calculator_label">Kalkulator</string>
+    <string name="cloak_calculator_notification_body">Berjalan</string>
+    <string name="nfc_service_description">Alamat pembayaran Bitcoin</string>
+    <string name="startup_loading_artwork">Gambar peluncuran Ibis</string>
+    <string name="version_format">Versi: %1$s</string>
+    <string name="drawer_version_short_format">v%1$s</string>
+    <string name="drawer_update_available">Pembaruan tersedia: %1$s</string>
+    <string name="update_popup_title">Pembaruan baru tersedia</string>
+    <string name="update_popup_message">Ibis Wallet %1$s tersedia.</string>
+    <string name="update_popup_view">Lihat</string>
+    <string name="update_popup_close">Tutup</string>
+    <string name="update_popup_github">GitHub</string>
+    <string name="update_popup_download">Unduh</string>
+    <string name="update_popup_install">Pasang</string>
+    <string name="update_popup_downloading_format">Mengunduh… %1$d%%</string>
+    <string name="update_popup_download_failed">Unduhan gagal.</string>
+    <string name="update_popup_invalid_download">Berkas yang diunduh gagal verifikasi.</string>
+    <string name="update_popup_invalid_package">Berkas yang diunduh bukan APK Ibis Wallet yang valid.</string>
+    <string name="update_popup_invalid_signer">Berkas yang diunduh ditandatangani dengan kunci berbeda dari aplikasi yang terpasang.</string>
+    <string name="update_popup_invalid_version">Berkas yang diunduh tidak lebih baru dari versi yang terpasang.</string>
+    <string name="update_popup_changelog">Catatan perubahan</string>
+    <string name="app_update_opt_in_title">Periksa pembaruan aplikasi di GitHub?</string>
+    <string name="app_update_opt_in_message">Anda dapat mengubah ini nanti di Pengaturan.</string>
+    <string name="app_update_opt_in_enable">Aktifkan</string>
+    <string name="app_update_opt_in_not_now">Nanti saja</string>
+    <string name="storage_unavailable">Penyimpanan aman sementara tidak tersedia. Tidak ada data yang dihapus - silakan buka kembali aplikasi.</string>
+    <string name="common_selected">Dipilih</string>
+    <string name="paste_cd">Tempel dari papan klip</string>
+    <string name="paste_clipboard_empty">Papan klip kosong</string>
+    <string name="settings_language_title">Bahasa</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_english_description">Gunakan bahasa Inggris</string>
+    <string name="settings_language_spanish">Español</string>
+    <string name="settings_language_spanish_description">Gunakan bahasa Spanyol</string>
+    <string name="settings_language_brazilian_portuguese">Português (Brasil)</string>
+    <string name="settings_language_brazilian_portuguese_description">Gunakan bahasa Portugis Brasil</string>
+    <string name="settings_language_russian">Русский</string>
+    <string name="settings_language_russian_description">Gunakan bahasa Rusia</string>
+    <string name="settings_language_french">Français</string>
+    <string name="settings_language_french_description">Gunakan bahasa Prancis</string>
+    <string name="settings_language_german">Deutsch</string>
+    <string name="settings_language_german_description">Gunakan bahasa Jerman</string>
+    <string name="settings_language_japanese">日本語</string>
+    <string name="settings_language_japanese_description">Gunakan bahasa Jepang</string>
+    <string name="settings_language_simplified_chinese">简体中文</string>
+    <string name="settings_language_simplified_chinese_description">Gunakan bahasa Mandarin Sederhana</string>
+    <string name="settings_language_indonesian">Bahasa Indonesia</string>
+    <string name="settings_language_indonesian_description">Gunakan bahasa Indonesia</string>
+    <string name="wallet_delete_watch_only_message">Hapus "%1$s"? Anda dapat mengimpornya kembali nanti dengan xpub yang sama.</string>
+    <string name="wallet_delete_irreversible_message">Yakin ingin menghapus "%1$s"? Tindakan ini tidak dapat dibatalkan. Pastikan Anda telah mencadangkan frasa pemulihan Anda.</string>
+    <string name="wallet_delete_confirm_removal_label">Konfirmasi penghapusan</string>
+    <string name="wallet_delete_irreversible_ack_label">Saya memahami ini tidak dapat dibatalkan</string>
+    <string name="wallet_delete_ark_pending_exit">Ark memiliki exit unilateral yang tertunda atau dapat diklaim. Selesaikan klaim exit sebelum menghapus dompet ini - frasa seed saja tidak dapat memulihkan exit yang sedang berjalan.</string>
+    <string name="wallet_delete_ark_no_backup">Dompet ini memiliki aktivitas VTXO Ark dan tidak ada cadangan DB Ark. Frasa seed BIP39 akan memulihkan dana Ark selama ASP tersedia; jika ASP offline, cadangan DB Ark diperlukan untuk pemulihan.</string>
+    <string name="wallet_delete_ark_has_funds">Dompet ini memiliki dana Ark. 
+Menghapus akan menghapus basis data Bark lokal. Frasa seed BIP39 akan memulihkan dana Ark selama ASP tersedia; jika
+ ASP offline, cadangan DB Ark diperlukan untuk pemulihan.</string>
+    <string name="wallet_delete_ark_offchain_only">Dompet on-chain Ark tidak tersedia - boarding dan exit unilateral membutuhkannya. Menghapus sekarang akan menghapus basis data lokal padahal exit tidak mungkin dilakukan.</string>
+    <string name="wallet_delete_ark_blocked_ack">Selesaikan exit Ark sebelum menghapus</string>
+    <string name="wallet_view_sensitive_info_message">Anda akan melihat informasi sensitif untuk "%1$s".</string>
+    <string name="key_material_scan_qr_format">Pindai kode QR ini untuk mengimpor %1$s</string>
+    <string name="wallet_last_full_sync_format">Sinkronisasi penuh terakhir: %1$s</string>
+    <string name="wallet_full_sync_count_format">%1$s / %2$s alamat</string>
+    <string name="wallet_full_sync_scanned_format">%1$s alamat dipindai</string>
+    <string name="wallet_notifications_title">Notifikasi Dompet</string>
+    <string name="wallet_notifications_subtitle_default">Peringatan transaksi masuk</string>
+    <string name="wallet_notifications_subtitle_permission_required">Berikan izin notifikasi Android</string>
+    <string name="wallet_notifications_subtitle_android_blocked">Notifikasi Android diblokir</string>
+    <string name="wallet_notifications_permission_denied">Izin notifikasi Android ditolak</string>
+    <string name="wallet_notifications_android_blocked">Notifikasi Android dinonaktifkan untuk aplikasi ini</string>
+    <string name="foreground_connectivity_title">Konektivitas Latar Belakang</string>
+    <string name="foreground_connectivity_subtitle">Jaga koneksi server tetap aktif</string>
+    <string name="foreground_connectivity_channel_name">Konektivitas Latar Belakang</string>
+    <string name="foreground_connectivity_channel_description">Konektivitas persisten untuk layanan yang dikonfigurasi</string>
+    <string name="notification_channel_activity_name">Peringatan Aktivitas</string>
+    <string name="notification_channel_activity_description">Peringatan aktivitas aplikasi</string>
+    <string name="server_status_dialog_title">Server</string>
+    <string name="server_url_err_empty">URL tidak boleh kosong</string>
+    <string name="server_url_err_invalid">URL tidak valid</string>
+    <string name="server_url_err_scheme">URL harus diawali http:// atau https://</string>
+    <string name="server_url_err_host_port">Host atau port URL tidak valid</string>
+    <string name="server_url_err_credentials">URL tidak boleh menyertakan kredensial</string>
+    <string name="server_url_err_query">URL tidak boleh menyertakan parameter kueri</string>
+    <string name="server_url_err_fragment">URL tidak boleh menyertakan fragmen</string>
+    <string name="server_url_err_host_required">URL harus menyertakan host</string>
+    <string name="server_url_err_port">Port URL tidak valid</string>
+    <string name="server_url_err_host">Host URL tidak valid</string>
+    <string name="server_url_err_path">Jalur URL tidak valid</string>
+    <string name="server_url_err_path_traversal">Jalur URL tidak boleh berisi segmen traversal</string>
+    <string name="server_host_err_empty">Host tidak boleh kosong</string>
+    <string name="server_host_err_port">Port tidak valid</string>
+    <string name="server_host_err_chars">Host berisi karakter tidak valid</string>
+    <string name="server_host_err_path">Host tidak boleh berisi path, kredensial, atau kueri</string>
+    <string name="server_host_err_invalid">Host tidak valid</string>
+    <string name="send_err_invalid_payment_uri">URI pembayaran tidak valid</string>
+    <string name="send_err_unsupported_format">Format pembayaran tidak didukung</string>
+    <string name="send_err_invalid_lnurl">LNURL tidak valid</string>
+    <string name="send_err_unsupported_uri">URI pembayaran tidak didukung</string>
+    <string name="send_err_uri_blank_key">URI pembayaran memiliki kunci kueri kosong</string>
+    <string name="send_err_uri_duplicate_key_format">URI pembayaran berisi parameter \'%1$s\' duplikat</string>
+    <string name="send_err_uri_percent_encoding">URI pembayaran berisi pengodean persen tidak valid</string>
+    <string name="send_placeholder_ln_bolt12" tools:ignore="Typos">BOLT11 / BOLT12 / LN Address</string>
+    <string name="send_placeholder_ln_default" tools:ignore="Typos">BOLT11 / LN Address</string>
+    <string name="foreground_connectivity_notification_title">Konektivitas Server Latar Belakang</string>
+    <string name="foreground_connectivity_status_bitcoin">Bitcoin</string>
+    <string name="foreground_connectivity_status_liquid">Liquid</string>
+    <string name="foreground_connectivity_status_lightning">Lightning</string>
+    <string name="foreground_connectivity_status_spark">Spark</string>
+    <string name="foreground_connectivity_status_ark">Ark</string>
+    <string name="foreground_connectivity_status_tor">Tor</string>
+    <string name="nfc_status_ready">NFC</string>
+    <string name="nfc_status_receive_ready">Terima NFC</string>
+    <string name="nfc_status_detecting">Membaca NFC</string>
+    <string name="nfc_status_received">NFC Diterima</string>
+    <string name="nfc_status_share_ready">Bagikan NFC</string>
+    <string name="nfc_status_sharing">Membagikan NFC</string>
+    <string name="dust_badge">Debu</string>
+    <string name="dust_alert_review">Tinjau</string>
+    <string name="dust_banner_single">1 UTXO tampak seperti debu</string>
+    <string name="dust_banner_format">%1$d UTXO tampak seperti debu</string>
+    <string name="dust_send_warning_single">Input ini tampak seperti debu. Membelanjakannya bersama koin Anda yang lain akan menautkannya secara on-chain.</string>
+    <string name="settings_dust_protection_title">Perlindungan debu</string>
+    <string name="settings_dust_protection_subtitle">Deteksi, peringatkan, dan isolasi TX debu</string>
+    <string name="settings_dust_threshold_title">Ambang debu</string>
+    <string name="dust_threshold_option_format">%1$d sats</string>
+    <string name="dust_threshold_custom_hint">1-%1$d sats</string>
+    <string name="dust_threshold_custom_error">Masukkan 1-%1$d sats</string>
+    <string name="psbt_nfc_send">Kirim via NFC</string>
+    <string name="psbt_nfc_receive">Terima via NFC</string>
+    <string name="psbt_nfc_tap_to_send">Ketuk dompet perangkat keras untuk mengirim PSBT</string>
+    <string name="psbt_nfc_tap_to_receive">Ketuk dompet perangkat keras untuk menerima tanda tangan</string>
+    <string name="psbt_nfc_receive_confirm_title">PSBT diterima via NFC</string>
+    <string name="psbt_nfc_receive_confirm_message">Sebuah PSBT masuk melalui NFC. Menerimanya akan menggantikan input transaksi saat ini - terima hanya jika ini berasal dari perangkat penandatangan Anda sendiri.</string>
+    <string name="psbt_nfc_receive_confirm_accept">Terima</string>
+    <string name="psbt_nfc_timed_out">Penerimaan NFC kehabisan waktu. Ketuk untuk menerima lagi.</string>
+    <string name="psbt_nfc_cancel">Batal</string>
+    <string name="psbt_nfc_too_large">PSBT terlalu besar untuk NFC - gunakan QR atau berkas</string>
+    <string name="psbt_nfc_write_failed">Pengiriman NFC gagal - coba lagi</string>
+    <string name="psbt_nfc_read_failed">Pembacaan NFC gagal - coba lagi</string>
+    <string name="psbt_nfc_empty">Tidak ada PSBT pada tag</string>
+    <string name="psbt_nfc_checksum_mismatch">Data NFC gagal checksum - coba lagi</string>
+    <string name="psbt_nfc_sent">PSBT terkirim via NFC</string>
+    <string name="psbt_nfc_unavailable">NFC tidak tersedia - aktifkan NFC di Pengaturan</string>
+    <string name="psbt_nfc_share">Bagikan via NFC</string>
+    <string name="psbt_nfc_tap_to_share">Dekatkan ponsel penerima ke ponsel ini</string>
+    <string name="psbt_nfc_sharing_note">Siapa pun yang mengetuk ponsel ini dapat membaca PSBT. Berbagi berhenti otomatis.</string>
+    <string name="psbt_export_unsigned_title">Langkah 1: Ekspor PSBT Tanpa Tanda Tangan</string>
+    <string name="psbt_export_unsigned_hint">Pindai atau simpan PSBT untuk ditandatangani.</string>
+    <string name="psbt_export_partial_title">Ekspor PSBT Parsial</string>
+    <string name="psbt_export_partial_hint">Teruskan PSBT ini ke penandatangan berikutnya.</string>
+    <string name="psbt_import_partial">Impor Parsial</string>
+    <string name="psbt_load_partial">Muat Parsial</string>
+    <string name="psbt_file_rejected">Berkas ambigu atau bukan Bitcoin ditolak</string>
+    <string name="psbt_signatures_format">Tanda tangan: %1$d/%2$d</string>
+    <string name="qr_density_label">Kepadatan QR</string>
+    <string name="qr_density_low">Rendah</string>
+    <string name="qr_density_medium">Sedang</string>
+    <string name="qr_density_high">Tinggi</string>
+    <string name="sign_transaction_title">Tanda Tangani PSBT</string>
+    <string name="sign_step1_title">Langkah 1: Impor PSBT Tanpa Tanda Tangan</string>
+    <string name="sign_step1_subtitle">Pindai, muat, tempel, atau ketuk untuk mengimpor.</string>
+    <string name="sign_scan_qr">Pindai QR</string>
+    <string name="sign_step2_title">Langkah 2: Tinjau &amp; Tanda Tangani</string>
+    <string name="sign_review_hint">Verifikasi setiap output sebelum menandatangani. Perangkat ini tidak menyiarkan.</string>
+    <string name="sign_reviewed_check">Saya telah meninjau output yang didekode</string>
+    <string name="sign_button">Tanda Tangani PSBT</string>
+    <string name="sign_signing">Menandatangani…</string>
+    <string name="sign_decoding">Mendekode PSBT…</string>
+    <string name="sign_step3_title">Langkah 3: Ekspor PSBT Bertanda Tangan</string>
+    <string name="sign_status_ready">Ditandatangani penuh - impor di ponsel online untuk menyiarkan.</string>
+    <string name="sign_status_partial">Tanda tangan parsial - teruskan ke penandatangan berikutnya.</string>
+    <string name="sign_export_hint">Di ponsel online, impor ini pada Langkah 2 PSBT.</string>
+    <string name="sign_start_over">Mulai Lagi</string>
+    <string name="sign_inputs_format">Input dari dompet ini: %1$d dari %2$d</string>
+    <string name="sign_outputs_unowned_warning">Setidaknya satu output bukan milik dompet yang dimuat - periksa ulang sebelum menandatangani.</string>
+    <string name="sign_inputs_foreign_warning">Beberapa input tidak dikenal oleh dompet yang dimuat - hanya tandatangani PSBT yang dibuat oleh dompet watch-only Anda sendiri.</string>
+    <string name="sign_txid_format">Txid: %1$s</string>
+    <string name="sign_output_own">[milik sendiri]</string>
+    <string name="sign_output_external">[eksternal]</string>
+    <string name="sign_output_unparseable">scriptPubKey tidak dapat diuraikan</string>
+    <string name="sign_fee_label">Biaya</string>
+    <string name="sign_fee_rate_label">Tarif biaya</string>
+    <string name="sign_unknown">tidak diketahui</string>
+    <string name="sign_fee_rate_format">%1$s sat/vB</string>
+    <string name="sign_fee_rate_with_vbytes_format">%1$s sat/vB • %2$s vB</string>
+    <string name="sign_qr_format_label">Format QR</string>
+    <string name="sign_saved_toast">PSBT disimpan</string>
+    <string name="sign_save_failed_toast">Gagal menyimpan PSBT</string>
+    <string name="sign_copied_toast">PSBT disalin</string>
+    <string name="sign_error_empty">Data PSBT kosong</string>
+    <string name="sign_error_ambiguous">Data transaksi ambigu: valid sebagai hex maupun base64. Ekspor ulang dalam satu format.</string>
+    <string name="sign_error_raw_hex">Diharapkan PSBT tanpa tanda tangan atau bertanda tangan sebagian, bukan transaksi mentah. Tidak ada yang perlu ditandatangani.</string>
+    <string name="sign_error_liquid_pset">PSET Liquid tidak dapat ditandatangani di sini</string>
+    <string name="sign_error_unrecognized">Tidak dapat mengurai PSBT. Ekspor ulang dari dompet watch-only dan coba lagi.</string>
+    <string name="sign_error_wallet_changed">Dompet aktif berubah sejak impor. Impor ulang PSBT sebelum menandatangani.</string>
+    <string name="sign_error_no_active_wallet">Tidak ada dompet aktif</string>
+    <string name="sign_error_wallet_not_found">Dompet tidak ditemukan</string>
+    <string name="sign_error_watch_only">Dompet ini watch-only di perangkat ini dan tidak memiliki kunci penandatanganan</string>
+    <string name="sign_error_wallet_not_loaded">Dompet belum dimuat. Buka kunci dompet dan coba lagi.</string>
+    <string name="sign_error_signing_failed_format">Penandatanganan gagal: %1$s</string>
+    <string name="sign_error_unknown">kesalahan tidak diketahui</string>
+    <string name="sign_error_invalid_output">Penandatanganan menghasilkan output tidak valid</string>
+    <string name="sign_error_no_signatures">Dompet ini tidak menambahkan tanda tangan. Input mungkin sudah ditandatangani atau milik dompet lain.</string>
+    <string name="sign_error_unsafe_sighash">Penandatanganan ditolak: PSBT ini meminta sighash yang tidak aman. Hanya SIGHASH_ALL atau SIGHASH_DEFAULT yang diizinkan.</string>
+    <string name="sign_error_prevout_mismatch">Penandatanganan ditolak: data transaksi sebelumnya pada PSBT tidak cocok dengan input yang dibelanjakan.</string>
+    <string name="sign_error_fee_too_high">Penandatanganan ditolak: biaya PSBT tidak wajar tingginya. Verifikasi transaksi sebelum menandatangani.</string>
+    <string name="welcome_logo_content_description">Logo Ibis Wallet</string>
+    <string name="welcome_title">Selamat datang di Ibis Wallet</string>
+    <string name="welcome_intro">Ibis adalah dompet self-custodial yang dirancang bagi pengguna mahir, dengan privasi dan penyesuaian sebagai intinya. Semua layanan jaringan dinonaktifkan secara bawaan. Buka menu opsi dan konfigurasikan Ibis sesuai keinginan Anda.</string>
+    <string name="welcome_continue">Lanjutkan</string>
+    <string name="app_update_check_title">Periksa pembaruan aplikasi di GitHub</string>
+    <string name="app_update_check_title_short">Periksa pembaruan</string>
+    <string name="settings_update_status_checking">Memeriksa…</string>
+    <string name="settings_update_status_uptodate">Sudah terbaru</string>
+    <string name="settings_update_status_error">Pemeriksaan gagal</string>
+    <string name="liquid_enable_info_title">Layer 2 bersifat modular</string>
+    <string name="liquid_enable_info_message">Buka layar Manajemen Dompet untuk mengaktifkan dukungan Liquid bagi dompet yang Anda inginkan.\n\n*Liquid hanya dapat diaktifkan pada dompet BIP39.</string>
+    <string name="liquid_enable_info_confirm">Mengerti</string>
+    <string name="liquid_lightning_unavailable_format">Lightning tidak tersedia untuk pengiriman %1$s</string>
+    <string name="common_amount_ticker_format">Jumlah (%1$s)</string>
+    <string name="common_send_asset_format">Kirim %1$s</string>
+    <string name="liquid_est_fee_format">Perkiraan biaya: %1$s</string>
+    <string name="liquid_create_pset">Buat PSET Tanpa Tanda Tangan</string>
+    <string name="liquid_network_fee_label">Biaya Jaringan Liquid:</string>
+    <string name="send_review_sending_label">Mengirim:</string>
+    <string name="send_review_sign_transaction">Tandatangani transaksi</string>
+    <string name="send_review_signing">Menandatangani...</string>
+    <string name="send_transaction">Kirim Transaksi</string>
+    <string name="send_export_title">Ekspor transaksi</string>
+    <string name="send_export_unsigned">Belum ditandatangani</string>
+    <string name="send_export_signed">Ditandatangani</string>
+    <string name="send_export_build_failed">Tidak dapat membangun transaksi</string>
+    <string name="send_error_wallet_changed">Dompet berubah. Tinjau pengiriman lagi.</string>
+    <string name="send_error_signed_tx_changed">Transaksi yang ditandatangani berubah. Tinjau pengiriman lagi.</string>
+    <string name="send_error_requires_external_signing">Pengiriman ini memerlukan tanda tangan eksternal.</string>
+    <string name="send_review_sweeping_label">Menyapu:</string>
+    <string name="send_review_network_fee_label">Biaya Jaringan:</string>
+    <string name="send_review_inputs_show_all">Tampilkan semua input</string>
+    <string name="send_review_inputs_hide">Sembunyikan input</string>
+    <string name="liquid_asset_payment_format">Pembayaran %1$s</string>
+    <string name="liquid_sending_asset_format">Mengirim %1$s</string>
+    <string name="liquid_fee_suffix_format">Biaya %1$s</string>
+    <string name="liquid_total_exceeds_format">Total melebihi saldo tersedia sebesar %1$s</string>
+    <string name="liquid_wallet_not_ready">Dompet Liquid belum siap.</string>
+    <string name="liquid_multi_only_liquid">Pengiriman multi-penerima hanya mendukung penerima Liquid</string>
+    <string name="liquid_enter_address_hint">Masukkan alamat Liquid atau URI liquidnetwork</string>
+    <string name="spark_enable_info_title">Layer 2 bersifat modular</string>
+    <string name="spark_enable_info_message">Buka layar Manajemen Dompet untuk mengaktifkan dukungan Spark bagi dompet yang Anda inginkan.\n\n*Spark hanya dapat diaktifkan pada dompet seed BIP39.</string>
+    <string name="spark_enable_info_confirm">Mengerti</string>
+    <string name="spark_exit_open">Exit darurat</string>
+    <string name="spark_exit_title">Exit Unilateral</string>
+    <string name="spark_exit_intro">Keluar dari dana Spark secara on-chain tanpa kerja sama operator. Membayar biaya penambang dari L1 dan mengunci dana di balik timelock exit. Pilihan terakhir, utamakan penarikan normal bila tersedia.</string>
+    <string name="spark_exit_destination">Tujuan (alamat L1)</string>
+    <string name="spark_exit_get_quote">Dapatkan kuotasi</string>
+    <string name="spark_exit_recoverable">Dapat dipulihkan</string>
+    <string name="spark_exit_fee">Biaya exit</string>
+    <string name="spark_exit_funding_needed">Pendanaan diperlukan</string>
+    <string name="spark_exit_empty">Tidak ada yang layak di-exit pada tarif biaya ini.</string>
+    <string name="spark_exit_not_worth_it">Biaya melebihi pemulihan. Naikkan nilai leaf, gunakan pendanaan per-cabang, atau tunggu biaya lebih rendah.</string>
+    <string name="spark_exit_pick_funding">Pilih UTXO pendanaan</string>
+    <string name="spark_exit_funding_button">UTXO Pendanaan</string>
+    <string name="spark_exit_build_button">Bangun</string>
+    <string name="spark_exit_stale_hint">%1$s dari saldo Anda berada di leaf yang terlalu kecil untuk di-exit dan dikecualikan. Hanya Swap keluar lalu masuk kembali dalam satu setoran yang dapat menggabungkannya. Jika tidak, dana tersebut hilang.</string>
+    <string name="spark_exit_unclaimed_format">Setoran yang belum diklaim (%1$s) tidak dapat di-exit hingga diklaim atau matang.</string>
+    <string name="spark_exit_view_balance">Lihat Saldo</string>
+    <string name="spark_exit_funding_hint">Hanya SegWit asli (SegWit atau Taproot). UTXO Legacy ditolak.</string>
+    <string name="spark_exit_funding_none">Tidak ada UTXO SegWit yang sesuai. Danai L1 terlebih dahulu.</string>
+    <string name="spark_exit_broadcast_hint">Siarkan setiap pasangan (tx + anak CPFP) bersama-sama dengan node package-relay (mis. Bitcoin Core submitpackage). Cooperative, fan-out, dan sweep membayar biayanya sendiri dan berjalan sendiri. Tunggu konfirmasi di antara langkah; pengembalian dana menunggu timelock-nya.</string>
+    <string name="spark_exit_check_status">Periksa status</string>
+    <string name="spark_exit_ready">Siap disiarkan</string>
+    <string name="spark_exit_confirmed">Terkonfirmasi</string>
+    <string name="spark_exit_wait_deps">Menunggu dependensi</string>
+    <string name="spark_exit_wait_timelock">Menunggu timelock</string>
+    <string name="spark_exit_wait_timelock_at_format">Dapat dibelanjakan pada blok %1$d</string>
+    <string name="spark_exit_wait_timelock_countdown_format">Dapat dibelanjakan pada blok %1$d (saat ini %2$d)</string>
+    <string name="spark_exit_unverified">Status tidak diketahui - periksa kembali sebentar lagi</string>
+    <string name="spark_exit_sweep_fee">Biaya sweep</string>
+    <string name="spark_exit_you_receive">Anda menerima</string>
+    <string name="spark_exit_fee_cpfp">Biaya CPFP</string>
+    <string name="spark_exit_fee_fanout">Biaya fan-out</string>
+    <string name="spark_exit_funding_not_needed">Tidak perlu pendanaan L1.</string>
+    <string name="spark_exit_fee_cooperative">Biaya cooperative</string>
+    <string name="spark_exit_fee_refund">Biaya pengembalian dana</string>
+    <string name="spark_exit_skipped_format">Leaf yang dikecualikan: %1$d (%2$s)</string>
+    <string name="spark_exit_cooperative_failed_format">Pemulihan cooperative yang tidak ikut ditandatangani: %1$d. Coba lagi saat operator dapat dihubungi.</string>
+    <string name="spark_recoverable_funds_banner_format">%1$s dapat dipulihkan secara on-chain</string>
+    <string name="spark_exit_redo_diverged">Status on-chain menyimpang - bangun ulang exit untuk melanjutkan. Dana tidak hilang.</string>
+    <string name="spark_exit_redo_upgraded">Data exit ditingkatkan - bangun ulang untuk melanjutkan dengan format baru.</string>
+    <string name="spark_exit_start_over">Mulai ulang</string>
+    <string name="spark_exit_fee_floor_note">Minimum %1$s sat/vB - ditetapkan Spark</string>
+    <string name="spark_exit_import">Impor data exit</string>
+    <string name="spark_exit_save_copy">Simpan salinan</string>
+    <string name="spark_exit_done">Pemulihan selesai. Verifikasi transaksi akhir secara on-chain.</string>
+    <string name="spark_exit_chain_progress_format">Sudah on-chain: %1$d</string>
+    <string name="spark_exit_fee_bump">Naikkan biaya</string>
+    <string name="spark_exit_discard">Buang exit</string>
+    <string name="spark_exit_backup">Cadangkan data exit</string>
+    <string name="spark_exit_backup_saved">Data exit dicadangkan. Ekspor ulang setelah ada aktivitas Spark berikutnya.</string>
+    <string name="spark_exit_backup_stale">Cadangan exit sudah usang - ekspor ulang.</string>
+    <string name="spark_exit_tx_cpfp_copy">Salin anak CPFP</string>
+    <string name="spark_exit_tx_depends_format">Bergantung pada %1$d</string>
+    <string name="ln_node_enable_info_title">Lightning Node</string>
+    <string name="ln_node_enable_info_message">Hubungkan ke node jarak jauh (LND, CLN, atau NWC) menggunakan layar Konfigurasi node. Setiap node ditambahkan sebagai dompet tersendiri.</string>
+    <string name="ln_node_enable_info_confirm">Mengerti</string>
+    <string name="ark_enable_info_title">Layer 2 bersifat modular</string>
+    <string name="ark_enable_info_message">Buka layar Manajemen Dompet untuk mengaktifkan dukungan Ark bagi dompet yang Anda inginkan.\n\n*Ark hanya dapat diaktifkan pada dompet seed BIP39.</string>
+    <string name="ark_enable_info_confirm">Mengerti</string>
+    <string name="ark_backup_required_title">Cadangan DB Ark</string>
+    <string name="ark_backup_required_status">Tidak ada cadangan terdeteksi!</string>
+    <string name="ark_backup_required_message">Frasa seed BIP39 akan memulihkan dana Ark selama ASP tersedia; jika ASP offline, cadangan DB Ark diperlukan untuk pemulihan.</string>
+    <string name="ark_backup_required_ack">Saya memahami cadangan DB Ark diperlukan jika ASP offline</string>
+    <string name="ark_backup_required_confirm">Cadangkan</string>
+    <string name="ark_backup_required_dismiss">Nanti</string>
+    <string name="ln_node_title">Lightning Node</string>
+    <string name="ln_node_pill_label">Lightning</string>
+    <string name="ln_node_channels_title">Kanal</string>
+    <string name="ln_node_channels_empty">Tidak ada kanal</string>
+    <string name="ln_node_channels_connect_hint">Hubungkan untuk memuat kanal</string>
+    <string name="ln_node_channels_local">Kirim</string>
+    <string name="ln_node_channels_remote">Terima</string>
+    <string name="ln_node_channels_capacity">Kapasitas</string>
+    <string name="ln_node_channels_active">Aktif</string>
+    <string name="ln_node_channels_inactive">Tidak aktif</string>
+    <string name="ln_node_channels_private">Privat</string>
+    <string name="ln_node_channels_scid">SCID</string>
+    <string name="ln_node_channels_nwc_unavailable">Daftar kanal memerlukan LND atau CLN (tidak tersedia melalui NWC)</string>
+    <string name="ln_node_channels_open">Buka</string>
+    <string name="ln_node_channels_peers">Peer</string>
+    <string name="ln_node_channels_close">Tutup</string>
+    <string name="ln_node_channels_fees">Biaya</string>
+    <string name="ln_node_channels_detail">Detail</string>
+    <string name="ln_node_channels_dismiss">Abaikan</string>
+    <string name="ln_node_channels_cancel">Batal</string>
+    <string name="ln_node_channels_save">Simpan</string>
+    <string name="ln_node_channels_refresh">Segarkan</string>
+    <string name="ln_node_channels_close_btn">Tutup</string>
+    <string name="ln_node_channels_open_title">Buka kanal</string>
+    <string name="ln_node_channels_peer_pubkey">Pubkey peer</string>
+    <string name="ln_node_channels_peer_host_hint">Host (host:port, untuk koneksi)</string>
+    <string name="ln_node_channels_amount_sats">Kapasitas (sats)</string>
+    <string name="ln_node_channels_fee_optional">Biaya (sat/vB, opsional)</string>
+    <string name="ln_node_channels_peers_title">Peer</string>
+    <string name="ln_node_channels_peer_connect">Hubungkan</string>
+    <string name="ln_node_channels_peer_disconnect">Putuskan</string>
+    <string name="ln_node_channels_peer_force">Paksa</string>
+    <string name="ln_node_channels_close_title">Tutup kanal</string>
+    <string name="ln_node_channels_close_body">Penutupan kooperatif diselesaikan dengan peer. Penutupan paksa menyiarkan secara unilateral dan mengunci dana.</string>
+    <string name="ln_node_channels_coop_close">Kooperatif</string>
+    <string name="ln_node_channels_force_close">Paksa</string>
+    <string name="ln_node_channels_force_title">Paksa tutup?</string>
+    <string name="ln_node_channels_force_body">Penutupan paksa mengunci dana lokal hingga timelock berakhir. Lanjutkan?</string>
+    <string name="ln_node_channels_force_confirm">Paksa tutup</string>
+    <string name="ln_node_channels_close_addr_optional">Alamat penutupan (opsional)</string>
+    <string name="ln_node_channels_fee_title">Biaya routing</string>
+    <string name="ln_node_channels_fee_body">Kebijakan yang diiklankan untuk penerusan melalui kanal ini.</string>
+    <string name="ln_node_channels_fee_base">Biaya dasar (msat)</string>
+    <string name="ln_node_channels_fee_ppm">Tarif biaya (ppm)</string>
+    <string name="ln_node_channels_fee_cltv">Delta CLTV</string>
+    <string name="ln_node_channels_balance_hint">Bagian lokal: %1$s%%</string>
+    <string name="ln_node_channels_error_pubkey">Pubkey peer tidak valid</string>
+    <string name="ln_node_channels_error_capacity">Masukkan kapasitas dalam sats</string>
+    <string name="ln_node_channels_error_fee">Masukkan nilai biaya yang valid</string>
+    <string name="ln_node_channels_detail_peer">Peer</string>
+    <string name="ln_node_channels_detail_pubkey">Pubkey</string>
+    <string name="ln_node_channels_detail_outpoint">Outpoint</string>
+    <string name="ln_node_channels_detail_funding">Pendanaan</string>
+    <string name="ln_node_channels_detail_state">Status</string>
+    <string name="ln_node_pubkey_label">Pubkey:</string>
+    <string name="ln_node_wallet_name">Dompet</string>
+    <string name="ln_node_add_wallet">Tambah Dompet Lightning Node</string>
+    <string name="ln_node_wallet_added_format">Ditambahkan "%1$s". Konfigurasikan node lain jika perlu.</string>
+    <string name="ln_node_onchain_unavailable">Dompet on-chain tidak tersedia</string>
+    <string name="ln_node_onchain_no_transactions">Tidak ada transaksi on-chain</string>
+    <string name="ln_node_onchain_connecting_wait">Menghubungkan ke node…</string>
+    <string name="ln_node_connecting_to_format">Menghubungkan ke %1$s…</string>
+    <string name="ln_node_onchain_waiting_connection">Menunggu koneksi node</string>
+    <string name="ln_node_onchain_loading_history">Memuat riwayat on-chain…</string>
+    <string name="ln_node_onchain_change_unavailable">Alamat kembalian tidak tersedia untuk dompet Lightning Node jarak jauh.</string>
+    <string name="ln_node_onchain_change_assigned_on_send">Node menetapkan saat kirim</string>
+    <string name="ln_node_onchain_channel_badge">Kanal</string>
+    <string name="ln_node_onchain_channel_open_badge">Kanal Dibuka</string>
+    <string name="ln_node_onchain_channel_close_badge">Kanal Ditutup</string>
+    <string name="ln_node_onchain_reserved_format">Dicadangkan: %1$s</string>
+    <string name="ln_node_onchain_immature_format">Belum matang: %1$s</string>
+    <string name="ln_node_list_server_format">Server: %1$s</string>
+    <string name="ln_node_list_server_not_configured">Server: Belum dikonfigurasi</string>
+    <string name="ln_node_list_port_format">Port: %1$d</string>
+    <string name="ln_node_list_relay_format">Relay: %1$s</string>
+    <string name="ln_node_list_configured">Terkonfigurasi</string>
+    <string name="ln_node_list_not_configured">Belum dikonfigurasi</string>
+    <string name="ln_node_list_mode_http">Mode: HTTP</string>
+    <string name="ln_node_list_mode_ssl">Mode: SSL</string>
+    <string name="ln_node_list_mode_ssl_pin">Mode: SSL pin</string>
+    <string name="ln_node_list_pubkey_format">Pubkey: %1$s</string>
+    <string name="ln_node_list_address_format">Alamat: %1$s</string>
+    <string name="ln_node_channels_state_pending_open">MENUNGGU LOCKIN</string>
+    <string name="ln_node_channels_state_pending_open_progress">MENUNGGU LOCKIN %1$d/%2$d</string>
+    <string name="ln_node_channels_state_pending_close">MENUTUP</string>
+    <string name="ln_node_channels_state_force_closing">PAKSA TUTUP</string>
+    <string name="ln_node_channels_state_waiting_close">MENUNGGU TUTUP</string>
+    <string name="ln_node_channels_state_opening">MEMBUKA</string>
+    <string name="ln_node_channels_state_onchain">ONCHAIN</string>
+    <string name="ln_node_onchain_fee_rate_format">Tarif biaya: %1$s sat/vB</string>
+    <string name="ln_node_onchain_sent_format">Terkirim %1$s…</string>
+    <string name="ln_node_onchain_bump_submitted">Kenaikan biaya dikirim ke node</string>
+    <string name="ln_node_no_payments">Belum ada pembayaran</string>
+    <string name="ln_node_payment_hash">Hash pembayaran</string>
+    <string name="ln_node_memo">Memo</string>
+    <string name="ln_node_memo_hint">Masukkan memo</string>
+    <string name="ln_node_detail_invoice">Invoice</string>
+    <string name="ln_node_detail_offer">Offer</string>
+    <string name="ln_node_detail_ln_address">Lightning Address</string>
+    <string name="ln_node_copy_invoice">Salin invoice</string>
+    <string name="ln_node_copy_offer">Salin offer</string>
+    <string name="ln_node_copy_recipient">Salin penerima</string>
+    <string name="ln_node_status_succeeded">Berhasil</string>
+    <string name="ln_node_status_failed">Gagal</string>
+    <string name="ln_node_failure_reason">Alasan kegagalan</string>
+    <string name="ln_node_copy_payment_hash">Salin Payment Hash</string>
+    <string name="ln_node_status_connecting">Menghubungkan…</string>
+    <string name="ln_node_connection_title">Koneksi Lightning Node</string>
+    <string name="ln_node_connection_type">Jenis koneksi</string>
+    <string name="ln_node_lnd_rest_hint">Hubungkan melalui LND REST (port default 8080). Pindai kode QR lndconnect atau tempel host, macaroon admin (hex atau base64), dan sertifikat TLS PEM bila diperlukan.</string>
+    <string name="ln_node_cln_rest_hint">Hubungkan melalui CLN clnrest (port default 3010). Pindai kode QR Connection URL atau tempel host, rune, dan sertifikat TLS bila diperlukan.</string>
+    <string name="ln_node_cln_tls_cert">Sertifikat TLS (PEM atau Zeus base64)</string>
+    <string name="ln_node_nwc_hint">Hubungkan melalui NWC (NIP-47). Pindai kode QR atau tempel URI nostr+walletconnect:// dari penyedia Anda.</string>
+    <string name="ln_node_host">Host</string>
+    <string name="ln_node_qr_scan_cd">Pindai kode QR koneksi</string>
+    <string name="ln_node_qr_import_success">Koneksi diimpor</string>
+    <string name="ln_node_qr_import_error">Kode QR koneksi tidak didukung - gunakan Connection URL clnrest+, lndconnect, atau nostr+walletconnect (bukan hanya sertifikat TLS)</string>
+    <string name="ln_node_port">Port</string>
+    <string name="ln_node_macaroon">Macaroon</string>
+    <string name="ln_node_cln_rune">Rune</string>
+    <string name="ln_node_tls_cert">Sertifikat TLS (PEM)</string>
+    <string name="ln_node_nwc_uri">URI NWC</string>
+    <string name="ln_node_enable_tls">Aktifkan TLS</string>
+    <string name="ln_node_insecure_ack_title">Izinkan transport tidak aman</string>
+    <string name="ln_node_insecure_ack_desc">Mengirim kredensial tanpa verifikasi sertifikat. Hanya LAN.</string>
+    <string name="ln_node_test_connection">Uji koneksi</string>
+    <string name="ln_node_test_success_title">Koneksi berhasil</string>
+    <string name="ln_node_test_success_body">Node merespons. Simpan koneksi Lightning Node ini?</string>
+    <string name="ln_node_test_success_type_format">Jenis: %1$s</string>
+    <string name="ln_node_test_success_alias_format">Alias: %1$s</string>
+    <string name="ln_node_test_success_network_format">Jaringan: %1$s</string>
+    <string name="ln_node_test_success_channels_format">Kanal: %1$d</string>
+    <string name="ln_node_test_success_balance_format">Saldo: %1$s</string>
+    <string name="ln_node_test_success_pubkey_format">Pubkey: %1$s</string>
+    <string name="ln_node_test_success_default_name_format">Nama akan memakai bawaan "%1$s" (ubah kapan saja di Manajemen Dompet).</string>
+    <string name="ln_node_manage_rename_hint">Ganti nama dompet node ini. Pengaturan koneksi terpisah.</string>
+    <string name="ln_node_wallet_name_optional">Nama dompet (opsional)</string>
+    <string name="ln_node_test_success_save_prompt">Simpan koneksi?</string>
+    <string name="ln_node_test_success_save">Simpan</string>
+    <string name="ln_node_test_success_later">Nanti</string>
+    <string name="ln_node_test_phase_preparing">Menyiapkan…</string>
+    <string name="ln_node_test_phase_starting_tor">Memulai Tor…</string>
+    <string name="ln_node_test_phase_waiting_tor">Menunggu Tor…</string>
+    <string name="ln_node_test_phase_connecting">Menghubungkan…</string>
+    <string name="ln_node_test_phase_fetching_balance">Mengambil saldo…</string>
+    <string name="ln_node_save">Simpan</string>
+    <string name="ln_node_receive_tab_invoice">Invoice</string>
+    <string name="ln_node_receive_tab_address">Lightning Address</string>
+    <string name="ln_node_lightning_address_title">Lightning Address</string>
+    <string name="ln_node_lightning_address_hint">user@domain.com</string>
+    <string name="ln_node_lightning_address_help">Gunakan Lightning Address yang sudah dikonfigurasi di node Anda. Disimpan hanya untuk menampilkan kode QR dan dibagikan untuk menerima; penyelesaian terjadi di node.</string>
+    <string name="ln_node_lightning_address_invalid">Lightning Address tidak valid</string>
+    <string name="ln_node_lightning_address_saved">Tersimpan</string>
+    <string name="ln_node_lightning_address_save">Simpan</string>
+    <string name="ln_node_lightning_address_clear">Kosongkan</string>
+    <string name="ln_node_lightning_address_edit">Ubah</string>
+    <string name="ln_node_copied">Disalin</string>
+    <string name="ln_node_new">Baru</string>
+    <string name="ln_node_payment_received">Lightning diterima</string>
+    <string name="ln_node_send_lightning">Kirim Lightning</string>
+    <string name="ln_node_payment_sent">Pembayaran selesai di Lightning.</string>
+    <string name="ln_node_payment_progress_title">Mengirim Pembayaran</string>
+    <string name="ln_node_payment_progress_message">Tinjauan dikonfirmasi. Merutekan pembayaran sekarang.</string>
+    <string name="ln_node_payment_progress_review_title">Tinjauan dikonfirmasi</string>
+    <string name="ln_node_payment_progress_review_detail">Jumlah dan penerima disetujui.</string>
+    <string name="ln_node_payment_progress_route_title">Mencari rute</string>
+    <string name="ln_node_payment_progress_route_detail">Mengirim melalui Lightning Network.</string>
+    <string name="ln_node_payment_progress_settle_title">Menunggu penyelesaian</string>
+    <string name="ln_node_payment_progress_settle_detail">Node Anda akan mengembalikan hasil pembayaran akhir.</string>
+    <string name="ln_node_max_fee_percent">Biaya routing maksimum</string>
+    <string name="ln_node_max_fee_percent_value_format">%1$s%%</string>
+    <string name="ln_node_review_fee_label">Biaya Lightning Network:</string>
+    <string name="ln_node_review_payment">Tinjau Pembayaran</string>
+    <string name="ln_node_not_connected">Tidak terhubung</string>
+    <string name="ln_node_not_connected_hint">Siapkan LND, CLN, atau NWC untuk dompet ini.</string>
+    <string name="ln_node_setup_connection">Konfigurasikan node</string>
+    <string name="liquid_not_connected">Tidak terhubung</string>
+    <string name="liquid_not_connected_hint">Hubungkan ke server Liquid Electrum untuk menyinkronkan dompet dan mengirim transaksi.</string>
+    <string name="liquid_status_connecting">Menghubungkan…</string>
+    <string name="liquid_connecting_hint">Menghubungkan ke Liquid Electrum…</string>
+    <string name="liquid_connect_server">Hubungkan</string>
+    <string name="electrum_not_connected">Tidak terhubung</string>
+    <string name="electrum_not_connected_hint">Hubungkan ke server Electrum untuk menyinkronkan dompet dan mengirim transaksi.</string>
+    <string name="electrum_status_connecting">Menghubungkan…</string>
+    <string name="electrum_connecting_hint">Menghubungkan ke Electrum…</string>
+    <string name="electrum_connect_server">Hubungkan</string>
+    <string name="electrum_configure_server">Konfigurasikan</string>
+    <string name="electrum_work_offline">Bekerja offline</string>
+    <string name="privacy_mode_hint_title">Mode privasi aktif</string>
+    <string name="privacy_mode_hint_message">Saldo disembunyikan. Tekan dan tahan ikon privasi untuk menonaktifkan.</string>
+    <string name="common_copy_with_label">Salin %1$s</string>
+    <string name="common_show_all_remaining_format">Tampilkan Semua (%1$d tersisa)</string>
+    <string name="common_show_less">Tampilkan lebih sedikit</string>
+    <string name="editable_label_chip_add" formatted="false">+ Label</string>
+    <string name="spark_search_history_placeholder">Cari label, ID pembayaran, metode, atau tanggal…</string>
+    <string name="spark_loading_wallet_message">Spark sedang dimuat untuk dompet ini</string>
+    <string name="spark_deposit_title_received_bitcoin">Bitcoin Diterima</string>
+    <string name="spark_deposit_status_awaiting_confirmations">Menunggu 3 konfirmasi</string>
+    <string name="spark_deposit_note_title">Catatan</string>
+    <string name="spark_deposit_note_message">Setoran Spark on-chain memerlukan 3 konfirmasi sebelum dikreditkan ke saldo Spark Anda.</string>
+    <string name="spark_deposit_note_confirmed_message">Setoran on-chain yang terkonfirmasi dikreditkan secara otomatis ke saldo Spark Anda.</string>
+    <string name="spark_deposit_claim_title">Klaim</string>
+    <string name="spark_deposit_claim_section_title">Klaim Instan</string>
+    <string name="spark_deposit_claim_manual_needed">Klaim manual mungkin diperlukan</string>
+    <string name="spark_deposit_claim_checking">Memeriksa klaim instan…</string>
+    <string name="spark_deposit_claim_credit">Anda menerima</string>
+    <string name="spark_deposit_claim_fee">Biaya klaim</string>
+    <string name="spark_deposit_claim_fee_note">Biaya dipotong dari setoran oleh transaksi klaim.</string>
+    <string name="spark_deposit_claim_estimated">Perkiraan biaya</string>
+    <string name="spark_deposit_claim_done">Setoran diklaim</string>
+    <string name="spark_deposit_claim_submitted">Klaim dikirim, menunggu penyelesaian</string>
+    <string name="spark_deposit_claim_deferred">Klaim ditunda, mencoba lagi secara otomatis</string>
+    <string name="spark_deposit_claim_early">Klaim awal</string>
+    <string name="spark_deposit_claim_standard">Klaim standar</string>
+    <string name="spark_deposit_claim_available_now">Tersedia sekarang</string>
+    <string name="spark_token_add">Tambah token</string>
+    <string name="spark_token_id_hint" tools:ignore="Typos">ID token (btkn1…)</string>
+    <string name="spark_token_invalid">ID token tidak valid</string>
+    <string name="spark_token_unknown">Token tidak dikenal - periksa ID-nya</string>
+    <string name="spark_token_lookup">Cari</string>
+    <string name="spark_token_use">Gunakan token</string>
+    <string name="spark_payment_id_title">ID pembayaran</string>
+    <string name="spark_payment_id_copy_label">Spark Payment ID</string>
+    <string name="spark_deposit_txid_copy_label">ID Transaksi Setoran Spark</string>
+    <string name="spark_deposit_address_copy_label">Alamat Setoran Spark</string>
+    <string name="spark_received_at_copy_label">Spark Diterima Pada</string>
+    <string name="spark_recipient_copy_label">Penerima Spark</string>
+    <string name="spark_payment_received">Spark diterima</string>
+    <string name="spark_payment_direction_with_rail_format">%1$s %2$s</string>
+    <string name="common_fingerprint_format">Sidik jari: %1$s</string>
+    <string name="common_derivation_path_format">Jalur Derivasi: %1$s</string>
+    <string name="common_default_format">Bawaan: %1$s</string>
+    <string name="receive_share_request_title">Bagikan permintaan terima</string>
+    <string name="receive_no_share_app">Tidak ada aplikasi untuk membagikan</string>
+    <string name="wallet_all_layers">Semua Layer</string>
+    <string name="send_recipients_title_format">Penerima (%1$d)</string>
+    <string name="send_recipient_number_format">#%1$d</string>
+    <string name="l1_send_status_title">Mengirim Bitcoin</string>
+    <string name="l1_send_status_message">Tinjauan dikonfirmasi. Bitcoin sedang mengeksekusi transaksi sekarang.</string>
+    <string name="l1_send_status_step_review_title">Tinjauan dikonfirmasi</string>
+    <string name="l1_send_status_step_review_detail">Jumlah, penerima, dan biaya telah disetujui.</string>
+    <string name="l1_send_status_step_sign_title">Menandatangani transaksi</string>
+    <string name="l1_send_status_step_sign_detail">Memilih koin dan menandatangani input.</string>
+    <string name="l1_send_status_step_broadcast_title">Menyiarkan transaksi</string>
+    <string name="l1_send_status_step_broadcast_detail">Mengirim transaksi yang telah ditandatangani ke jaringan.</string>
+    <string name="send_estimated_vbytes_format">(%1$s vB)</string>
+    <string name="coin_control_selected_summary_format">%1$d dipilih - %2$s</string>
+    <string name="swap_coin_control_utxo_badge_format">UTXO (%1$d)</string>
+    <string name="all_addresses_keychain_index_format">%1$s #%2$d</string>
+    <string name="import_multisig_wizard_hint">Gunakan Wizard Multisig untuk mengimpor dompet multisig</string>
+    <string name="import_multisig_open_wizard">Buka wizard multisig</string>
+    <string name="psbt_change_address_label">Alamat kembalian</string>
+    <string name="psbt_change_not_mine_warning">Kembalian bukan dari dompet ini - jangan siarkan</string>
+    <string name="wallet_address_type_legacy_title">Legacy</string>
+    <string name="wallet_address_type_segwit_title">SegWit</string>
+    <string name="wallet_address_type_nested_segwit_title">Nested SegWit</string>
+    <string name="wallet_address_type_nested_segwit_short_title">Nested</string>
+    <string name="wallet_address_type_taproot_title">Taproot</string>
+    <string name="wallet_address_type_legacy_description">Alamat Legacy diawali 1</string>
+    <string name="wallet_address_type_segwit_description">Alamat Native SegWit diawali bc1q</string>
+    <string name="wallet_address_type_nested_segwit_description">Alamat Nested SegWit diawali 3</string>
+    <string name="wallet_address_type_taproot_description">Alamat Taproot diawali bc1p</string>
+    <string name="wallet_auto_name_watch_format">Pantau %1$s</string>
+    <string name="wallet_auto_name_key_format">Kunci %1$s</string>
+    <string name="wallet_electrum_seed_variant_standard">Standar</string>
+    <string name="wallet_electrum_seed_variant_segwit">Segwit</string>
+    <string name="import_seed_invalid_line">%1$s: %2$s%3$s</string>
+    <string name="import_qr_parse_error">Tidak dapat membaca kode QR</string>
+    <!-- Generated UI localization strings. -->
+    <string name="loc_ed3bf7b5" formatted="false">Alamat</string>
+    <string name="loc_aefc2317" formatted="false">UTXO</string>
+    <string name="loc_7378b4ca" formatted="false">Siapkan PIN atau biometrik untuk membuka dompet yang terkunci</string>
+    <string name="loc_0039435a" formatted="false">Pembukaan biometrik tidak tersedia di sini</string>
+    <string name="loc_5a6ca12a" formatted="false">Nonaktifkan Kunci Dompet</string>
+    <string name="loc_4d44286e" formatted="false">Buka Kunci Dompet</string>
+    <string name="loc_b1d09d26" formatted="false">Autentikasi untuk menonaktifkan kunci dompet</string>
+    <string name="loc_b543e2d2" formatted="false">Autentikasi untuk membuka dompet ini</string>
+    <string name="loc_51bac044" formatted="false">Batal</string>
+    <string name="transaction_history_hide_title">Hapus dari riwayat?</string>
+    <string name="transaction_history_hide_message">Hapus transaksi ini dari riwayat lokal. Pulihkan hanya dengan mengimpor ulang frasa seed.</string>
+    <string name="transaction_history_hide_confirm">Hapus</string>
+    <string name="transaction_history_hide_all_content_description">Hapus semua riwayat transaksi</string>
+    <string name="transaction_history_hide_all_title">Hapus semua riwayat?</string>
+    <string name="transaction_history_hide_all_ack">Saya memahami ini menghapus seluruh riwayat transaksi</string>
+    <string name="transaction_history_hide_all_confirm">Hapus Semua</string>
+    <string name="loc_54947bc7" formatted="false">Transaksi berhasil dikirim</string>
+    <string name="loc_a10f1671" formatted="false">Dompet diekspor</string>
+    <string name="loc_c5473c1d" formatted="false">Label diekspor</string>
+    <string name="loc_a70e9a3b" formatted="false">Label diimpor</string>
+    <string name="loc_a0665acf" formatted="false">Transaksi pengganti berhasil disiarkan</string>
+    <string name="loc_84d585b7" formatted="false">Transaksi CPFP berhasil disiarkan</string>
+    <string name="loc_331c24c8" formatted="false">Transaksi dialihkan ke dompet Anda</string>
+    <string name="loc_38a633d4" formatted="false">Transaksi Liquid berhasil dikirim</string>
+    <string name="loc_932fd4d9" formatted="false">Swap selesai</string>
+    <string name="loc_1b2f100c" formatted="false">Aktivitas dompet diperbarui</string>
+    <string name="loc_a11d4b84" formatted="false">Bitcoin diterima</string>
+    <string name="loc_0ab66fae" formatted="false">Pembayaran masuk</string>
+    <string name="loc_7cf79a48" formatted="false">Liquid diterima</string>
+    <string name="loc_c79ab944" formatted="false">Buka pengaturan server</string>
+    <string name="loc_197cebf2" formatted="false">Bitcoin</string>
+    <string name="loc_22236665" formatted="false">Liquid</string>
+    <string name="loc_d2c0aec0" formatted="false">Tutup</string>
+    <string name="loc_9071098c" formatted="false">Kunci aplikasi</string>
+    <string name="loc_cdfc6e09" formatted="false">Kembali</string>
+    <string name="loc_dd3795ad" formatted="false">Menu</string>
+    <string name="loc_268af6fe" formatted="false">Memulai Tor</string>
+    <string name="loc_066df953" formatted="false">Menghubungkan</string>
+    <string name="loc_98469a16" formatted="false">Terhubung</string>
+    <string name="loc_82e9d0dd" formatted="false">Terputus</string>
+    <string name="loc_ba113750" formatted="false">Tidak ada label untuk diekspor</string>
+    <string name="loc_45e5d14f" formatted="false">Ekspor gagal</string>
+    <string name="loc_9efb1540" formatted="false">Tidak ada label yang diimpor</string>
+    <string name="loc_4be4f258" formatted="false">Impor gagal</string>
+    <string name="loc_e440bb19" formatted="false">Atur PIN atau biometrik terlebih dahulu</string>
+    <string name="loc_e95ede4f" formatted="false">Penyiapan paksaan gagal</string>
+    <string name="loc_629b9e5b" formatted="false">Tidak diketahui</string>
+    <string name="loc_pset_title" formatted="false">Buat PSET</string>
+    <string name="loc_pset_creating" formatted="false">Membuat PSET…</string>
+    <string name="loc_pset_combining" formatted="false">Mengimpor tanda tangan…</string>
+    <string name="loc_pset_broadcasting" formatted="false">Menyiarkan transaksi…</string>
+    <string name="loc_pset_export_step" formatted="false">Langkah 1: Ekspor PSET Tanpa Tanda Tangan</string>
+    <string name="loc_pset_export_hint" formatted="false">Pindai atau simpan PSET untuk ditandatangani di Jade.</string>
+    <string name="loc_pset_import_step" formatted="false">Langkah 2: Impor PSET Bertanda Tangan</string>
+    <string name="loc_pset_import_hint" formatted="false">Pindai, muat, atau tempel PSET yang sudah ditandatangani.</string>
+    <string name="loc_pset_scan_qr" formatted="false">Pindai QR</string>
+    <string name="loc_pset_load_file" formatted="false">Muat Berkas</string>
+    <string name="loc_pset_confirm_title" formatted="false">Konfirmasi Siaran</string>
+    <string name="loc_pset_confirm_hint" formatted="false">Tinjau detail sebelum menyiarkan.</string>
+    <string name="loc_pset_create_failed" formatted="false">Pembuatan PSET gagal</string>
+    <string name="loc_pset_saved" formatted="false">PSET tersimpan</string>
+    <string name="loc_pset_save_failed" formatted="false">Gagal menyimpan PSET</string>
+    <string name="loc_pset_read_failed" formatted="false">Gagal membaca berkas</string>
+    <string name="loc_pset_copied" formatted="false">PSET disalin</string>
+    <string name="loc_pset_paste_title" formatted="false">Tempel PSET Bertanda Tangan</string>
+    <string name="loc_pset_paste_hint" formatted="false">Tempel PSET base64 dari penandatangan.</string>
+    <string name="loc_pset_paste_placeholder" formatted="false">cHNldP8…</string>
+    <string name="loc_pset_review" formatted="false">Tinjau PSET</string>
+    <string name="loc_pset_qr_unavailable" formatted="false">Firmware Jade belum mendukung penandatanganan PSET melalui QR.</string>
+    <string name="loc_b2ef417b" formatted="false">Sinkronisasi penuh sedang berlangsung</string>
+    <string name="loc_fe7aca52" formatted="false">Menemukan alamat…</string>
+    <string name="loc_a999bfe2" formatted="false">Memulai sinkronisasi penuh…</string>
+    <string name="loc_890d7574" formatted="false">Jumlah</string>
+    <string name="loc_33b64233" formatted="false">Sats</string>
+    <string name="loc_fb52d8a9" formatted="false">Menyiapkan QR…</string>
+    <string name="loc_e1041b50" formatted="false">Ketuk di mana saja untuk menutup</string>
+    <string name="loc_df16eb23" formatted="false">Ketuk QR untuk memperbesar</string>
+    <string name="loc_ef73e5ab" formatted="false">Kode QR Diperbesar</string>
+    <string name="loc_416323aa" formatted="false">Kode QR - Ketuk untuk memperbesar</string>
+    <string name="loc_59b2cdc5" formatted="false">Pindai Kode QR</string>
+    <string name="loc_e287255d" formatted="false">Disalin ke papan klip!</string>
+    <string name="loc_a269638f" formatted="false">Tolak</string>
+    <string name="loc_bcb6fe62" formatted="false">Kelola Dompet</string>
+    <string name="loc_dc73d3bf" formatted="false">Server Electrum</string>
+    <string name="loc_1c33c293" formatted="false">Pengaturan</string>
+    <string name="loc_2f73501f" formatted="false">Layer 2</string>
+    <string name="protocols_title">Protokol</string>
+    <string name="loc_3cedb797" formatted="false">Keamanan</string>
+    <string name="loc_db888836" formatted="false">Cadangkan / Pulihkan</string>
+    <string name="loc_74350de7" formatted="false">Tentang</string>
+    <string name="loc_c434ec51" formatted="false">Ibis Wallet</string>
+    <string name="loc_514da0a5" formatted="false">Hapus label</string>
+    <string name="loc_943c89b7" formatted="false">Tarif Biaya</string>
+    <string name="loc_9384ed0d" formatted="false">sats</string>
+    <string name="loc_82c7cb6e" formatted="false">Gagal memuat estimasi biaya</string>
+    <string name="loc_f22813ad" formatted="false">Kustom</string>
+    <string name="loc_aedd48eb" formatted="false">sat/vB</string>
+    <string name="loc_b67a01a5" formatted="false">Layer 1</string>
+    <string name="loc_85a12a5f" formatted="false">Swap</string>
+    <string name="loc_301a5b91" formatted="false">Diterima</string>
+    <string name="loc_1af68597" formatted="false">Terkirim</string>
+    <string name="loc_1b684325" formatted="false">Tertunda</string>
+    <string name="loc_03b82433" formatted="false">Lightning</string>
+    <string name="loc_fd030147" formatted="false">Pantau Alamat</string>
+    <string name="loc_24d8d452" formatted="false">Frasa Seed</string>
+    <string name="loc_27bd3430" formatted="false">Kunci</string>
+    <string name="loc_f08db23b" formatted="false">Sinkronisasi Penuh</string>
+    <string name="loc_2bb3e26c" formatted="false">Kode Sumber</string>
+    <string name="loc_98b3744d" formatted="false">Minta fitur dan laporkan bug di GitHub</string>
+    <string name="loc_7a3f1c9e" formatted="false">Donasi</string>
+    <string name="loc_a0ce08ad" formatted="false">Terima</string>
+    <string name="loc_47fbfb16" formatted="false">Kembalian</string>
+    <string name="loc_d975cc26" formatted="false">Terpakai</string>
+    <string name="loc_c87ab105" formatted="false">Kode QR Alamat</string>
+    <string name="loc_6e2afb3f" formatted="false">Kode QR</string>
+    <string name="loc_03a0fd9e" formatted="false">Cari alamat atau label</string>
+    <string name="loc_2470de02" formatted="false">Hapus</string>
+    <string name="loc_e3f2267c" formatted="false">Tidak ada alamat yang cocok</string>
+    <string name="loc_a735a217" formatted="false">Tidak ada alamat</string>
+    <string name="loc_c72e1beb" formatted="false">Tampilkan 20 lagi</string>
+    <string name="loc_822c6f45" formatted="false">Masukkan label</string>
+    <string name="loc_f55495e0" formatted="false">Simpan</string>
+    <string name="loc_98f4c3f7" formatted="false">Tampilkan QR</string>
+    <string name="loc_c2f3561d" formatted="false">Alamat</string>
+    <string name="loc_ed8814bc" formatted="false">Salin</string>
+    <string name="loc_63492662" formatted="false">Saldo</string>
+    <string name="loc_f299c1b4" formatted="false">Transaksi</string>
+    <string name="loc_ba1d1a3c" formatted="false">Dapat Dibelanjakan</string>
+    <string name="loc_63722213" formatted="false">Dibekukan</string>
+    <string name="loc_ff1e339d" formatted="false">Cari alamat, label, jumlah, txid, atau outpoint</string>
+    <string name="loc_4bb9e286" formatted="false">Tidak ada UTXO</string>
+    <string name="loc_3a296c42" formatted="false">Tidak ada UTXO yang cocok</string>
+    <string name="loc_f1076a8d" formatted="false">UTXO dibekukan</string>
+    <string name="loc_e1b46fb6" formatted="false">Pembekuan UTXO dibuka</string>
+    <string name="loc_b6b10bfe" formatted="false">Alamat disalin</string>
+    <string name="loc_0fddb7b5" formatted="false">Outpoint disalin</string>
+    <string name="loc_4ab75d7f" formatted="false">Terkonfirmasi</string>
+    <string name="loc_cafbbb4a" formatted="false">Outpoint</string>
+    <string name="loc_543e40ca" formatted="false">Buka Pembekuan</string>
+    <string name="loc_413df12c" formatted="false">Bekukan</string>
+    <string name="loc_074195f3" formatted="false">Kirim</string>
+    <string name="loc_ab83811b" formatted="false">Buat Cadangan</string>
+    <string name="loc_d46d2b20" formatted="false">Buat cadangan aplikasi lengkap dengan dompet, label, pengaturan server, dan pengaturan umum aplikasi. Pengaturan keamanan dikecualikan.</string>
+    <string name="loc_385cd49a" formatted="false">Cadangan</string>
+    <string name="loc_39bc3b1b" formatted="false">Pulihkan Cadangan</string>
+    <string name="loc_2e285bfe" formatted="false">Pulihkan cadangan aplikasi lengkap, tinjau isinya, dan pilih apa yang akan dipulihkan. Pengaturan keamanan dikecualikan.</string>
+    <string name="loc_486a1663" formatted="false">Pulihkan</string>
+    <string name="loc_4218f43b">ibis-full-backup-%1$s.json</string>
+    <string name="loc_3713e18d" formatted="false">Tinjau dengan tepat apa yang akan diekspor sebelum menyimpan berkas.</string>
+    <string name="loc_59c793f0" formatted="false">Dompet</string>
+    <string name="loc_7be7ccdc" formatted="false">Tidak ada dompet tersedia</string>
+    <string name="loc_8652a19f" formatted="false"> (watch-only)</string>
+    <string name="loc_794971b5" formatted="false">Pengaturan Server</string>
+    <string name="loc_85611d13" formatted="false">Pengaturan server Electrum dan Liquid</string>
+    <string name="loc_19da05f8" formatted="false">Pengaturan Umum Aplikasi</string>
+    <string name="loc_97b9282b" formatted="false">Notifikasi, layanan eksternal, dll…</string>
+    <string name="loc_f8b82c65" formatted="false">Perlindungan</string>
+    <string name="loc_f6dc0e2f" formatted="false">Enkripsi Berkas Cadangan</string>
+    <string name="loc_c4d81c53" formatted="false">Lindungi dengan kata sandi</string>
+    <string name="loc_e8f2c91a" formatted="false">Cadangan tanpa enkripsi berisi frasa seed dalam teks biasa</string>
+    <string name="loc_ccb42483" formatted="false">Kata Sandi</string>
+    <string name="loc_04ab6415" formatted="false">Sembunyikan</string>
+    <string name="loc_923c763f" formatted="false">Tampilkan</string>
+    <string name="loc_08201b2b" formatted="false">Konfirmasi Kata Sandi</string>
+    <string name="loc_46e1da73" formatted="false">Minimal 8 karakter</string>
+    <string name="loc_3df88eb4" formatted="false">Kata sandi tidak cocok</string>
+    <string name="loc_7fdce75b" formatted="false">Pilih Lokasi Simpan</string>
+    <string name="loc_d3414c88" formatted="false">Ubah Lokasi Simpan</string>
+    <string name="loc_3ff4bdf5" formatted="false">Konfirmasi Ekspor</string>
+    <string name="loc_628698a5" formatted="false">Tinjau detail cadangan lengkap sebelum mengekspor.</string>
+    <string name="loc_90d7bedf" formatted="false">Lokasi simpan</string>
+    <string name="loc_aee23349">%1$d dipilih</string>
+    <string name="loc_b27d0727" formatted="false">Label</string>
+    <string name="loc_32b19599">%1$d disertakan</string>
+    <string name="loc_803f13e3" formatted="false">Pengaturan server</string>
+    <string name="loc_1bb1df5e" formatted="false">Disertakan</string>
+    <string name="loc_481063e5" formatted="false">Dikecualikan</string>
+    <string name="loc_daee1794" formatted="false">Pengaturan aplikasi</string>
+    <string name="loc_14e0d86b" formatted="false">Enkripsi</string>
+    <string name="loc_9f448218" formatted="false">Terhubung</string>
+    <string name="loc_13f11ba3" formatted="false">Nonaktif</string>
+    <string name="loc_452013a2" formatted="false">Ekspor</string>
+    <string name="loc_166a5cb9" formatted="false">Gagal mengurai cadangan</string>
+    <string name="loc_6bf29789" formatted="false">Pilih cadangan lengkap dan tinjau apa yang akan dipulihkan. Pengaturan keamanan selalu dilewati.</string>
+    <string name="loc_bf2f67a0" formatted="false">Pilih Berkas Cadangan</string>
+    <string name="loc_5948f994" formatted="false">Ubah Berkas Cadangan</string>
+    <string name="loc_adf2a8dd" formatted="false">Berkas Terpilih</string>
+    <string name="loc_2cad992e" formatted="false">Berkas</string>
+    <string name="loc_0b03f2c9" formatted="false">Diekspor</string>
+    <string name="loc_13027ae4" formatted="false">Membaca isi cadangan…</string>
+    <string name="loc_81d0b469" formatted="false">Cadangan Terenkripsi</string>
+    <string name="loc_0d70bfed" formatted="false">Cadangan ini terenkripsi. Masukkan kata sandi untuk melihat isinya.</string>
+    <string name="loc_1cdedba2" formatted="false">Kata Sandi Cadangan</string>
+    <string name="loc_0edc6bdd" formatted="false">Buka Cadangan</string>
+    <string name="loc_92a1890d" formatted="false">Tidak ada dompet dalam cadangan ini</string>
+    <string name="loc_564855d0" formatted="false">Tidak ada label dalam cadangan</string>
+    <string name="loc_3e366498" formatted="false">Tidak disertakan dalam cadangan ini</string>
+    <string name="loc_524d0edf" formatted="false">Dompet yang sudah ada dengan seed yang sama akan dilewati. Pengaturan keamanan tidak dipulihkan.</string>
+    <string name="loc_990bb023" formatted="false">Alihkan privasi</string>
+    <string name="loc_8c195a44" formatted="false">Sinkronkan</string>
+    <string name="loc_a397da3c" formatted="false">Terima cepat</string>
+    <string name="loc_60129540" formatted="false">Pindai QR</string>
+    <string name="loc_fc29713a" formatted="false">Tidak Ada Dompet</string>
+    <string name="loc_2311c49c" formatted="false">Tambahkan dompet untuk memulai</string>
+    <string name="loc_c2677517" formatted="false">Tambah Dompet</string>
+    <string name="loc_f61cc0f6" formatted="false">Transaksi</string>
+    <string name="loc_ea6a9a53" formatted="false">Filter swap</string>
+    <string name="loc_dda0ea3a" formatted="false">Tutup pencarian</string>
+    <string name="loc_b35cde91" formatted="false">Cari</string>
+    <string name="loc_0177e398" formatted="false">Cari label, alamat, txid, atau tanggal…</string>
+    <string name="loc_1ed8a5e9" formatted="false">Memuat riwayat transaksi…</string>
+    <string name="loc_1817b4ae" formatted="false">Menyinkronkan dompet…</string>
+    <string name="loc_c4bda1e4" formatted="false">Saldo sudah siap. Transaksi akan segera muncul.</string>
+    <string name="loc_6998e348" formatted="false">Aktivitas terbaru akan muncul setelah sinkronisasi selesai.</string>
+    <string name="loc_167ce23f" formatted="false">Tidak ada transaksi yang cocok</string>
+    <string name="loc_a317d3d8" formatted="false">Belum ada transaksi</string>
+    <string name="loc_9febfd40" formatted="false">Coba kata kunci lain</string>
+    <string name="loc_2aebf14e" formatted="false">Transaksi akan muncul di sini setelah sinkronisasi</string>
+    <string name="loc_54c6a9a6" formatted="false">Memuat transaksi lainnya…</string>
+    <string name="loc_c5f386a2" formatted="false">Menampilkan aktivitas terbaru lebih dulu selagi riwayat lama selesai dimuat.</string>
+    <string name="loc_0ee47e3c" formatted="false">Tampilkan Lebih Banyak</string>
+    <string name="loc_8fd877da" formatted="false">Kode QR alamat terima</string>
+    <string name="loc_ec64ef5e" formatted="false">Layer 2 diperlukan</string>
+    <string name="loc_7821917a" formatted="false">Aktifkan Layer 2 untuk melihat dompet watch-only Liquid ini.</string>
+    <string name="loc_a48e1208" formatted="false">Buka Pengaturan</string>
+    <string name="loc_c6f76248" formatted="false">SideSwap</string>
+    <string name="loc_37a5c459" formatted="false">Alamat Setor Bitcoin</string>
+    <string name="loc_53204016" formatted="false">Alamat Setor Liquid</string>
+    <string name="loc_8f9ee8e6" formatted="false">Alamat Tujuan Liquid</string>
+    <string name="loc_a6feda9e" formatted="false">Alamat Tujuan Bitcoin</string>
+    <string name="loc_98c5fbdc" formatted="false">Detail Transaksi</string>
+    <string name="loc_222c0de6" formatted="false">Transfer ke Diri Sendiri</string>
+    <string name="loc_3dae8142" formatted="false">Naikkan Biaya (RBF)</string>
+    <string name="loc_51321a45" formatted="false">Naikkan Biaya (CPFP)</string>
+    <string name="loc_7f958245" formatted="false">Batalkan Transaksi (RBF)</string>
+    <string name="loc_7cac602a" formatted="false">Status</string>
+    <string name="loc_13e398d0" formatted="false">ID Transaksi</string>
+    <string name="loc_ad35e265" formatted="false">Disalin!</string>
+    <string name="loc_b47edf23" formatted="false">Diterima pada</string>
+    <string name="loc_eaf579ea" formatted="false">Penerima</string>
+    <string name="loc_1a2e163b" formatted="false">(Transfer ke diri sendiri)</string>
+    <string name="loc_f3a4dab2" formatted="false">Salin Alamat</string>
+    <string name="loc_a28f34b2" formatted="false">Kembalian dikembalikan ke</string>
+    <string name="loc_90d5f46b" formatted="false">Salin Alamat Kembalian</string>
+    <string name="loc_f72cc482" formatted="false">Biaya Jaringan</string>
+    <string name="loc_cf667fec" formatted="false">Label</string>
+    <string name="loc_f02e2a46" formatted="false">Detail Swap</string>
+    <string name="loc_36648ad9" formatted="false">Ciutkan detail swap</string>
+    <string name="loc_511b58c0" formatted="false">Bentangkan detail swap</string>
+    <string name="loc_1598922a" formatted="false">ID Pesanan SideSwap</string>
+    <string name="loc_3e5cd869" formatted="false">ID Swap</string>
+    <string name="loc_d5ff2eb5" formatted="false">Alamat Setor Swap</string>
+    <string name="loc_907247e2" formatted="false">Alamat Tujuan Swap</string>
+    <string name="loc_245027bd" formatted="false">Alamat Pengembalian</string>
+    <string name="loc_9c1c9375" formatted="false">Kesalahan</string>
+    <string name="loc_3a15e5cd" formatted="false">Tor Browser Diperlukan</string>
+    <string name="loc_71c1fcab" formatted="false">Tor Browser diperlukan untuk melihat tautan onion. Silakan pasang dari Play Store atau F-Droid.</string>
+    <string name="loc_92f9c847" formatted="false">Batalkan Transaksi</string>
+    <string name="loc_f5040eb4" formatted="false">Ganti transaksi ini dengan biaya yang lebih tinggi (RBF)</string>
+    <string name="loc_987ca029" formatted="false">Buat transaksi anak dengan biaya tinggi untuk mempercepat konfirmasi (CPFP)</string>
+    <string name="loc_a3190b21" formatted="false">Alihkan semua dana kembali ke dompet Anda atau alamat kustom. Memerlukan biaya lebih tinggi dari aslinya.</string>
+    <string name="loc_9f80cab8" formatted="false">Masukkan alamat Bitcoin</string>
+    <string name="loc_85507fe1" formatted="false">Transaksi Saat Ini:</string>
+    <string name="loc_ca3e4dcf" formatted="false">Transaksi Pengganti:</string>
+    <string name="loc_e5455471" formatted="false">Transaksi Pengalihan:</string>
+    <string name="loc_42ccefb2" formatted="false">Transaksi Anak (CPFP):</string>
+    <string name="loc_4aade885" formatted="false">Biaya tx anak</string>
+    <string name="loc_c5f55bb2" formatted="false">Biaya tambahan</string>
+    <string name="loc_9081b0e6" formatted="false">Akan menggabungkan semua UTXO dompet</string>
+    <string name="loc_534e1eb2" formatted="false">Dana tidak cukup</string>
+    <string name="loc_ee7df965" formatted="false">Alamat tujuan kustom</string>
+    <string name="loc_a18fd453" formatted="false">Alamat Bitcoin</string>
+    <string name="loc_30261319" formatted="false">Dana akan dialihkan ke alamat Bitcoin ini.</string>
+    <string name="loc_0c054d47" formatted="false">Naikkan Biaya</string>
+    <string name="loc_1e89ceb8" formatted="false">Penjelajah</string>
+    <string name="loc_f07d5799" formatted="false">Buka di penjelajah blok</string>
+    <string name="loc_89bab973" formatted="false">Siaran Manual</string>
+    <string name="loc_7177b2f3" formatted="false">Tempel hex transaksi mentah atau PSBT bertanda tangan lengkap</string>
+    <string name="loc_e1614c61" formatted="false">Catatan: PSBT bertanda tangan yang dipangkas dari dompet perangkat keras mungkin gagal di sini. </string>
+    <string name="loc_a5e83581" formatted="false">Muat Berkas</string>
+    <string name="loc_d893f956" formatted="false">Hubungkan ke server Electrum untuk menyiarkan</string>
+    <string name="loc_1900fe56" formatted="false">Siarkan</string>
+    <string name="loc_caad9ed8" formatted="false">Transaksi Disiarkan</string>
+    <string name="loc_e934eeef" formatted="false">Salin Txid</string>
+    <string name="loc_b94b1995" formatted="false">Hapus Server</string>
+    <string name="loc_3dbe79b1" formatted="false">Hapus</string>
+    <string name="loc_aab4007b" formatted="false">Server Electrum</string>
+    <string name="loc_cc38cb35" formatted="false">Server Tersimpan</string>
+    <string name="loc_98016440" formatted="false">Beralih otomatis saat terputus</string>
+    <string name="loc_e43bcbe8" formatted="false">Coba server berikutnya jika koneksi terputus</string>
+    <string name="loc_e46232fe" formatted="false">Tambah Server</string>
+    <string name="loc_c89a3806" formatted="false">Tor</string>
+    <string name="loc_8d4cd2b4" formatted="false">Server Saat Ini</string>
+    <string name="loc_bb72c083" formatted="false">Hubungkan</string>
+    <string name="loc_4f674841" formatted="false">Putuskan</string>
+    <string name="loc_3cf29f70" formatted="false">Nama:</string>
+    <string name="loc_e85c4517" formatted="false">Edit server</string>
+    <string name="loc_77caa9b0" formatted="false">Alamat:</string>
+    <string name="loc_475e06fd" formatted="false">Port:</string>
+    <string name="loc_9d53bbd5" formatted="false">Perangkat Lunak:</string>
+    <string name="loc_c641697a" formatted="false">Blok:</string>
+    <string name="loc_11c5bc85" formatted="false">Koneksi gagal</string>
+    <string name="server_test_button" formatted="false">Uji koneksi</string>
+    <string name="server_test_testing" formatted="false">Menguji...</string>
+    <string name="server_test_connecting" formatted="false">Menghubungkan...</string>
+    <string name="server_test_connected" formatted="false">Terhubung</string>
+    <string name="server_test_certificate_pending" formatted="false">Persetujuan sertifikat diperlukan pada koneksi pertama</string>
+    <string name="server_test_certificate_changed" formatted="false">Sertifikat berubah - tinjau sebelum menghubungkan</string>
+    <string name="server_test_tor_unavailable" formatted="false">Tor belum siap - aktifkan Tor dan coba lagi</string>
+    <string name="loc_aad3c3b2" formatted="false">Konfigurasikan server</string>
+    <string name="loc_00ad5135" formatted="false">Seret untuk mengurutkan ulang</string>
+    <string name="loc_4cb2f934" formatted="false">Aktif</string>
+    <string name="loc_21077124" formatted="false">Edit</string>
+    <string name="loc_10c5a9ae" formatted="false">Sedang bootstrap</string>
+    <string name="loc_51851e0f" formatted="false">Siaga</string>
+    <string name="loc_d2f190c7" formatted="false">Dikelola otomatis</string>
+    <string name="loc_eff04021" formatted="false">Edit Server</string>
+    <string name="loc_fe11d138" formatted="false">Nama</string>
+    <string name="loc_597532ba" formatted="false">Server Saya</string>
+    <string name="loc_0899b645" formatted="false">Alamat Server</string>
+    <string name="loc_0db390f1" formatted="false">electrum.example.com</string>
+    <string name="loc_e3a3f2f2" formatted="false">Port</string>
+    <string name="loc_d83b7198" formatted="false">Port harus antara 1 dan 65535</string>
+    <string name="loc_a8fc5dd4" formatted="false">Gunakan SSL/TLS</string>
+    <string name="loc_209e3dd7" formatted="false">Enkripsi koneksi</string>
+    <string name="loc_9f89304e" formatted="false">Perbarui</string>
+    <string name="loc_6227ec5e" formatted="false">Buat Dompet</string>
+    <string name="loc_748eece4" formatted="false">Detail Dompet</string>
+    <string name="loc_6e9ddcf4" formatted="false">Nama Dompet</string>
+    <string name="loc_3213841a" formatted="false">Jenis Alamat</string>
+    <string name="loc_e3b008f1" formatted="false">Buat Frasa Seed</string>
+    <string name="loc_0c25a130" formatted="false">Frasa Seed Anda</string>
+    <string name="loc_5d00536d" formatted="false">Disalin</string>
+    <string name="loc_fceb7ead" formatted="false">Salin frasa seed</string>
+    <string name="loc_7c63b77c" formatted="false">Buat ulang frasa seed</string>
+    <string name="loc_77aacbaf" formatted="false">Saya sudah mencadangkan frasa seed saya</string>
+    <string name="loc_20a1d916" formatted="false">Lanjutan</string>
+    <string name="loc_729b34d2" formatted="false">Ciutkan</string>
+    <string name="loc_b47e7391" formatted="false">Bentangkan</string>
+    <string name="loc_75923525" formatted="false">BIP39 Passphrase</string>
+    <string name="loc_e8a4f395" formatted="false">Masukkan passphrase</string>
+    <string name="loc_01fca34c" formatted="false">Jalur Derivasi Kustom</string>
+    <string name="loc_e81bc2a8" formatted="false">Buat Dompet</string>
+    <string name="loc_a34ad456" formatted="false">12 kata</string>
+    <string name="loc_4e15e68f" formatted="false">24 kata</string>
+    <string name="loc_74b37443" formatted="false">Pasangan descriptor Liquid tidak valid. Tempel satu descriptor ct(…) gabungan atau pasangan /0/* dan /1/* yang cocok.</string>
+    <string name="loc_a8d202fe" formatted="false">Descriptor Liquid tidak valid.</string>
+    <string name="loc_964abaa1" formatted="false">Checksum tidak valid</string>
+    <string name="loc_6dfe3462" formatted="false">Multisig</string>
+    <string name="loc_c821b501" formatted="false">Liquid_WatchOnly</string>
+    <string name="loc_aeabc606" formatted="false">Impor Dompet</string>
+    <string name="loc_9ae2cb2b" formatted="false">Impor</string>
+    <string name="import_field_title">Frasa seed, kunci, atau alamat</string>
+    <string name="loc_f986ec47" formatted="false">Seed BIP39, seed Electrum, kunci privat WIF, xpub/zpub, descriptor, atau alamat</string>
+    <string name="loc_d5fabbff" formatted="false">Ekspor dompet JSON terdeteksi</string>
+    <string name="loc_c43dbb42" formatted="false">Descriptor CT Liquid terdeteksi</string>
+    <string name="loc_26b5e032" formatted="false">Descriptor output dengan asal kunci</string>
+    <string name="loc_c329d1ef" formatted="false">Descriptor output terdeteksi</string>
+    <string name="loc_c8579cd6" formatted="false">Watch-only dengan asal kunci</string>
+    <string name="loc_9dec0f67" formatted="false">Dompet watch-only</string>
+    <string name="loc_517ece75" formatted="false">Kunci privat WIF terdeteksi</string>
+    <string name="loc_85e5fba3" formatted="false">Kunci privat yang diperluas</string>
+    <string name="loc_e7f0104f" formatted="false">Frasa seed BIP39 valid</string>
+    <string name="loc_9589b41e" formatted="false">Cosigner Lokal</string>
+    <string name="loc_d271ea89" formatted="false">BIP39 Passphrase (opsional)</string>
+    <string name="loc_a7557fbf" formatted="false">Atur Sidik Jari Master</string>
+    <string name="loc_161165a5" formatted="false">Harus tepat 8 karakter hex</string>
+    <string name="loc_894dedef" formatted="false">Gap Limit Kustom</string>
+    <string name="loc_a016ef65" formatted="false">Impor Watch-Only Liquid</string>
+    <string name="loc_5ab1fed3" formatted="false">Impor Kunci</string>
+    <string name="loc_255d09fd" formatted="false">Dompet Multisig</string>
+    <string name="loc_7999830a" formatted="false">Impor dompet multisig menggunakan konfigurasi atau kunci</string>
+    <string name="loc_1db77587" formatted="false">atau</string>
+    <string name="loc_380cec3b" formatted="false">Sapu Kunci Privat</string>
+    <string name="loc_acfc8aab" formatted="false">Gunakan</string>
+    <string name="loc_1bdca9b7" formatted="false">Filter transaksi Liquid</string>
+    <string name="loc_ce31119b" formatted="false">Filter transaksi Lightning</string>
+    <string name="loc_2fd2faaa" formatted="false">Liquid sedang dimuat untuk dompet ini</string>
+    <string name="loc_09d663eb" formatted="false">Salin ID Transaksi</string>
+    <string name="loc_06d539e7" formatted="false">Salin Alamat Penerima</string>
+    <string name="loc_5fd82ed8" formatted="false">Invoice</string>
+    <string name="loc_58267a45" formatted="false">Sumber</string>
+    <string name="loc_b2a432e9" formatted="false">Tinggi Blok Timeout</string>
+    <string name="loc_fd2abe42" formatted="false">Alamat Pendanaan Bitcoin</string>
+    <string name="loc_948bf4a1" formatted="false">Alamat Setor Swap Liquid</string>
+    <string name="loc_869ffe29" formatted="false">Terima Lightning</string>
+    <string name="loc_da2e3020" formatted="false">Membuat…</string>
+    <string name="loc_fb85740c" formatted="false">Tidak ada dompet</string>
+    <string name="loc_53ae02a5" formatted="false">Baru</string>
+    <string name="loc_2ec7b25e" formatted="false">Bagikan</string>
+    <string name="loc_ebbd9745" formatted="false">Bagikan permintaan terima</string>
+    <string name="loc_c5ff4e34" formatted="false">Masukkan label</string>
+    <string name="loc_171555e8" formatted="false">Label disimpan</string>
+    <string name="loc_2b196e9d" formatted="false">Sematkan di QR</string>
+    <string name="loc_de610209" formatted="false">Membuat invoice…</string>
+    <string name="loc_a1329beb" formatted="false">Salin invoice</string>
+    <string name="loc_739b859d" formatted="false">Pembayaran Diterima!</string>
+    <string name="loc_777771dd" formatted="false">Invoice Baru</string>
+    <string name="loc_91a0293c" formatted="false">Buat Invoice</string>
+    <string name="loc_5c96cb11" formatted="false">Semua Alamat</string>
+    <string name="loc_8bc041b3" formatted="false">Semua UTXO</string>
+    <string name="loc_c5f4423b" formatted="false">Buat Invoice</string>
+    <string name="loc_1c8c54ce" formatted="false">Masukkan label</string>
+    <string name="loc_982772df" formatted="false">Sematkan di invoice</string>
+    <string name="loc_cddf2d76" formatted="false">Kirim </string>
+    <string name="loc_972e5de0" formatted="false">Kirim L-BTC</string>
+    <string name="loc_002b1ce2" formatted="false">Kontrol Koin</string>
+    <string name="loc_fcc11f52" formatted="false">Multi</string>
+    <string name="send_multi_sequential_note">Setiap penerima adalah pembayaran terpisah (bukan satu transaksi).</string>
+    <string name="send_multi_progress_format">Mengirim %1$d dari %2$d…</string>
+    <string name="send_multi_done_format">Terkirim %1$d dari %2$d</string>
+    <string name="send_multi_partial_format">Terkirim %1$d dari %2$d (%3$d gagal)</string>
+    <string name="send_multi_ark_only">Mode multi hanya mendukung alamat Ark</string>
+    <string name="send_multi_spark_only">Mode multi hanya mendukung alamat Spark</string>
+    <string name="spark_send_token_spark_only">Pengiriman token hanya mendukung alamat Spark</string>
+    <string name="send_multi_need_two">Tambahkan minimal dua penerima</string>
+    <string name="send_multi_ark_address_hint">Alamat Ark</string>
+    <string name="send_multi_spark_address_hint">Alamat Spark</string>
+    <string name="loc_8a1057a2" formatted="false">Ketuk untuk menambah penerima Liquid</string>
+    <string name="loc_d98e9517" formatted="false">Ketuk untuk mengedit penerima</string>
+    <string name="loc_4622d13c" formatted="false">Alamat Liquid</string>
+    <string name="loc_277e2626" formatted="false">Tersedia</string>
+    <string name="loc_a53b6469" formatted="false">Maks</string>
+    <string name="loc_642fdbfc" formatted="false">mis. Pembayaran ke Alice</string>
+    <string name="loc_81f5c0cf" formatted="false">Tinjau Transaksi</string>
+    <string name="loc_149818bf" formatted="false">Bawaan: 0.1 sat/vB</string>
+    <string name="loc_41389778" formatted="false">Memperkirakan Biaya…</string>
+    <string name="loc_b86dbd12" formatted="false">Membuat pratinjau transaksi…</string>
+    <string name="loc_ebed1e21" formatted="false">Alamat pengembalian</string>
+    <string name="loc_895ab1d4" formatted="false">Mengirim ke</string>
+    <string name="loc_d19e8dd8" formatted="false">Mengirim:</string>
+    <string name="loc_e09d7895" formatted="false">Kembalian:</string>
+    <string name="loc_03eece5a" formatted="false">Total</string>
+    <string name="loc_65759a78" formatted="false">Membayar ke</string>
+    <string name="loc_42429685" formatted="false">Lightning Address</string>
+    <string name="loc_2944f33c" formatted="false">Pilih UTXO yang akan dibelanjakan</string>
+    <string name="loc_27833d8a" formatted="false">Pilih Semua</string>
+    <string name="loc_4340d39b" formatted="false">Hapus Semua</string>
+    <string name="loc_e17307d1" formatted="false">Tidak dipilih</string>
+    <string name="loc_bdedd2ce" formatted="false">UTXO belum terkonfirmasi dinonaktifkan di pengaturan</string>
+    <string name="loc_b01f4f95" formatted="false">Selesai</string>
+    <string name="loc_6f2c1806" formatted="false">Hapus</string>
+    <string name="loc_ba974c5f" formatted="false">Jumlah (sats)</string>
+    <string name="loc_399e8a9a" formatted="false">Jumlah (BTC)</string>
+    <string name="loc_a4657728" formatted="false">+ Tambah Penerima</string>
+    <string name="loc_fea7157d" formatted="false">Perk. biaya</string>
+    <string name="loc_2b1af52a" formatted="false">Sisa</string>
+    <string name="loc_57cf7ca4" formatted="false">Mengirim…</string>
+    <string name="loc_30e230be" formatted="false">Pembayaran Lightning Terkirim</string>
+    <string name="loc_666a54bd" formatted="false">Pembayaran Lightning Gagal</string>
+    <string name="loc_23424238" formatted="false">Pembayaran Tertunda</string>
+    <string name="loc_c52f86d9" formatted="false">Txid Pendanaan</string>
+    <string name="loc_ae042255" formatted="false">Biaya</string>
+    <string name="loc_35ab2ae5" formatted="false">Server Liquid</string>
+    <string name="loc_4c1a268a" formatted="false">Server Liquid Saya</string>
+    <string name="loc_b68a3a98" formatted="false">blockstream.info</string>
+    <string name="loc_364b0d65" formatted="false">Terlalu banyak percobaan</string>
+    <string name="loc_0a18f141" formatted="false">PIN salah</string>
+    <string name="loc_bf4a5bdb" formatted="false">Masukkan PIN untuk membuka</string>
+    <string name="loc_cabf9832" formatted="false">Autentikasi untuk melanjutkan</string>
+    <string name="loc_d00009b0" formatted="false">Gunakan biometrik</string>
+    <string name="loc_3dd7ffa7" formatted="false">C</string>
+    <string name="loc_922337f3" formatted="false">Biometrik</string>
+    <string name="loc_3d1100cc" formatted="false">Hapus digit</string>
+    <string name="loc_6d48b5d9" formatted="false">Buka</string>
+    <string name="loc_b6f847eb" formatted="false">Hapus Dompet Watch-Only</string>
+    <string name="loc_9f4e5e7c" formatted="false">Hapus Dompet</string>
+    <string name="loc_4f49447d" formatted="false">Pengaturan Dompet</string>
+    <string name="loc_7b07ecad" formatted="false">Sidik Jari Master</string>
+    <string name="loc_aea21c85" formatted="false">mis. 73c5da0a</string>
+    <string name="loc_39921dc5" formatted="false">Harus 8 karakter hex</string>
+    <string name="loc_37540690" formatted="false">8 karakter hex</string>
+    <string name="loc_aeb83a33" formatted="false">Gap Limit Liquid</string>
+    <string name="loc_80575606" formatted="false">Peringatan Keamanan</string>
+    <string name="loc_f9a99af0" formatted="false">Frasa seed Anda adalah SATU-SATUNYA cara memulihkan dompet Anda. Siapa pun yang memiliki akses ke frasa itu dapat mencuri dana Anda.</string>
+    <string name="loc_f2415d81" formatted="false">Saya Mengerti</string>
+    <string name="loc_b5f801e0" formatted="false">Ini akan memindai ulang semua alamat untuk transaksi. Gunakan ini jika ada transaksi yang hilang atau setelah pemulihan cadangan.</string>
+    <string name="loc_027001ed" formatted="false">Buat</string>
+    <string name="loc_ddfe3fc8" formatted="false">Tidak Ada Dompet</string>
+    <string name="loc_7bc49729" formatted="false">Dompet</string>
+    <string name="loc_384d3cf0" formatted="false">Impor/Ekspor Label</string>
+    <string name="loc_c16e7ad7" formatted="false">Cakupan</string>
+    <string name="loc_60c57977" formatted="false">BIP 329 (.jsonl)</string>
+    <string name="loc_bbb17663" formatted="false">Sembunyikan QR</string>
+    <string name="loc_66008e32" formatted="false">Kunci Publik yang Diperluas</string>
+    <string name="loc_8ca7adae" formatted="false">Alamat yang Dipantau</string>
+    <string name="loc_bf0bb69f" formatted="false">Descriptor Liquid</string>
+    <string name="loc_3e248346" formatted="false">Descriptor Multisig</string>
+    <string name="loc_85a65da2" formatted="false">Lihat Materi Kunci</string>
+    <string name="loc_f0f54738" formatted="false">Apa yang ingin Anda tampilkan?</string>
+    <string name="loc_e109877e" formatted="false">Kunci Privat (WIF)</string>
+    <string name="key_material_extended_private_key" formatted="false">Kunci Privat yang Diperluas</string>
+    <string name="key_material_extended_private_key_label" formatted="false">kunci privat yang diperluas</string>
+    <string name="key_material_local_signing_keys_format">Kunci penandatangan di perangkat ini (%1$d)</string>
+    <string name="loc_c4a5346c" formatted="false">kunci privat</string>
+    <string name="loc_0d4e6f81" formatted="false">alamat</string>
+    <string name="loc_ad04894c" formatted="false">Kembali</string>
+    <string name="loc_795ed2a1" formatted="false">Papan klip akan otomatis dikosongkan dalam 30 detik.</string>
+    <string name="loc_2282451b" formatted="false">Label (BIP 329)</string>
+    <string name="loc_1959e119" formatted="false">Buat PSBT</string>
+    <string name="loc_b6d2470a" formatted="false">Membuat PSBT…</string>
+    <string name="loc_e44c4bc5" formatted="false">Menggabungkan PSBT…</string>
+    <string name="loc_aa3edbf6" formatted="false">Simpan Berkas</string>
+    <string name="loc_02e71d7c" formatted="false">Salin PSBT</string>
+    <string name="loc_4203f666" formatted="false">Ke</string>
+    <string name="loc_a413cd58" formatted="false">Langkah 2: Impor PSBT Bertanda Tangan</string>
+    <string name="loc_85833e18" formatted="false">Pindai atau muat PSBT bertanda tangan untuk disiarkan.</string>
+    <string name="loc_5d97579c" formatted="false">Tempel</string>
+    <string name="loc_61673a2c" formatted="false">Hubungkan ke Electrum untuk menyiarkan</string>
+    <string name="loc_5a0b70fc" formatted="false">Gagal Membuat PSBT</string>
+    <string name="loc_c1c941b3" formatted="false">Konfirmasi Siaran</string>
+    <string name="loc_3d3785e2" formatted="false">Transaksi bertanda tangan diterima. Tinjau dan konfirmasi untuk menyiarkan.</string>
+    <string name="loc_f45861d1" formatted="false">Siarkan Transaksi</string>
+    <string name="loc_ea6d758a" formatted="false">Tempel Transaksi Bertanda Tangan</string>
+    <string name="loc_07fafe3b" formatted="false">Tempel PSBT base64 bertanda tangan atau hex transaksi mentah</string>
+    <string name="loc_460573b5" formatted="false">PSBT bertanda tangan atau hex tx mentah</string>
+    <string name="loc_389db675" formatted="false">Kirim</string>
+    <string name="loc_f8155e77" formatted="false">Kecerahan QR</string>
+    <string name="loc_4126d5db" formatted="false">Terima Bitcoin</string>
+    <string name="loc_a06704d8" formatted="false">Kunci Aplikasi</string>
+    <string name="loc_b2481aa2" formatted="false">Gunakan sidik jari atau wajah</string>
+    <string name="loc_3e2ca137" formatted="false">Tidak tersedia di perangkat ini</string>
+    <string name="loc_4355b799" formatted="false">Kode PIN</string>
+    <string name="loc_599c7d5f" formatted="false">Waktu Kunci</string>
+    <string name="security_lock_timing_when_minimized">Saat diminimalkan</string>
+    <string name="security_lock_timing_on_screen_off">Saat layar mati</string>
+    <string name="security_lock_timing_after_1_min">Setelah 1 menit</string>
+    <string name="security_lock_timing_after_5_min">Setelah 5 menit</string>
+    <string name="wallet_notification_locked_title">Ibis Wallet</string>
+    <string name="wallet_notification_locked_body">Buka aplikasi untuk melihat</string>
+    <string name="loc_6e64c96f" formatted="false">Acak tombol PIN</string>
+    <string name="loc_b68140bc" formatted="false">Dompet Paksaan</string>
+    <string name="loc_a1d57483" formatted="false">Atur PIN atau biometrik untuk mengaktifkan</string>
+    <string name="loc_96e7526f" formatted="false">Tambahkan dompet terlebih dahulu</string>
+    <string name="loc_f6649c50" formatted="false">PIN membuka dompet umpan</string>
+    <string name="loc_10bf1589" formatted="false">Hapus Otomatis</string>
+    <string name="loc_4e19a59a" formatted="false">Percobaan Gagal</string>
+    <string name="loc_3bbee4d1" formatted="false">Hapus semua data aplikasi setelah percobaan PIN gagal</string>
+    <string name="loc_560ec39d" formatted="false">Atur kode PIN untuk mengaktifkan</string>
+    <string name="loc_bd14b437" formatted="false">Mode Penyamaran</string>
+    <string name="loc_127261f8" formatted="false">Samarkan sebagai kalkulator</string>
+    <string name="loc_72808e02" formatted="false">Ikon aplikasi berubah setelah mulai ulang</string>
+    <string name="loc_5d688c9a" formatted="false">Sembunyikan Ibis di balik aplikasi kalkulator</string>
+    <string name="loc_714c3012" formatted="false">Nonaktifkan Tangkapan Layar</string>
+    <string name="loc_0d6a729c" formatted="false">Memblokir tangkapan layar dan pratinjau aplikasi</string>
+    <string name="security_clear_clipboard_title">Kosongkan Papan Klip</string>
+    <string name="security_clear_clipboard_subtitle_off">Preferensi untuk mengosongkan papan klip</string>
+    <string name="security_clear_clipboard_when_on_lock">Saat dikunci</string>
+    <string name="security_clear_clipboard_when_on_app_close">Saat aplikasi ditutup</string>
+    <string name="security_clear_clipboard_when_on_lock_and_close">Saat dikunci dan aplikasi ditutup</string>
+    <string name="security_clear_clipboard_when_minimized">Saat diminimalkan</string>
+    <string name="loc_3139ebdd" formatted="false">Nonaktifkan Mode Penyamaran?</string>
+    <string name="loc_aa09917b" formatted="false">Ikon aplikasi akan kembali ke Ibis Wallet setelah mulai ulang. Anda mungkin perlu menambahkan kembali pintasan layar utama.</string>
+    <string name="loc_80f874cd" formatted="false">Nonaktifkan</string>
+    <string name="loc_2a9da994" formatted="false">Perlu Mulai Ulang</string>
+    <string name="loc_28441b9b" formatted="false">Mulai Ulang</string>
+    <string name="loc_2dc29d4d" formatted="false">Nanti</string>
+    <string name="loc_4b582481" formatted="false">Nonaktifkan Dompet Paksaan?</string>
+    <string name="loc_cd305fb8" formatted="false">Dompet umpan akan dihapus.</string>
+    <string name="loc_5e0c0f5b" formatted="false">Aktifkan Hapus Otomatis?</string>
+    <string name="loc_f40ccd04" formatted="false">Aktifkan</string>
+    <string name="loc_f7b9c073" formatted="false">Semua data dompet akan dihapus permanen setelah percobaan PIN gagal berulang kali. Kode kalkulator tidak dihitung, hanya dibatasi. Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="loc_5ed5bb5d" formatted="false">Pastikan frasa seed Anda sudah dicadangkan. Tanpa cadangan, dana Anda akan hilang permanen.</string>
+    <string name="loc_c47ba42d" formatted="false">Nonaktifkan Keamanan?</string>
+    <string name="loc_38a084fc" formatted="false">Siapa pun dengan akses ke perangkat Anda dapat membuka aplikasi. Rahasia dompet tidak lagi menggunakan pembungkusan sesi dan hanya bergantung pada enkripsi perangkat.</string>
+    <string name="loc_40a878b7" formatted="false">Buat PIN</string>
+    <string name="loc_c3d36da0" formatted="false">Konfirmasi PIN</string>
+    <string name="loc_c3c70203" formatted="false">Masukkan PIN lagi untuk konfirmasi</string>
+    <string name="loc_e6b56697" formatted="false">Buat PIN Paksaan</string>
+    <string name="loc_66399ff4" formatted="false">Konfirmasi PIN Paksaan</string>
+    <string name="loc_e624c41d" formatted="false">Untuk memicu pembukaan biometrik, tekan \'C\' pada tombol PIN di layar kunci</string>
+    <string name="loc_ad46d69f" formatted="false">Penyiapan Dompet Umpan</string>
+    <string name="loc_d9194d2d" formatted="false">Sumber Seed</string>
+    <string name="loc_47bc3f78" formatted="false">Frasa Seed Umpan</string>
+    <string name="loc_16bd0da2" formatted="false">Seed BIP39, seed Electrum, kunci privat WIF, xpub/zpub, atau alamat</string>
+    <string name="loc_396e66e1" formatted="false">Atur sidik jari master untuk kompatibilitas PSBT dompet perangkat keras yang lebih baik.</string>
+    <string name="loc_189d09c6" formatted="false">Aktifkan Dompet Paksaan</string>
+    <string name="loc_a274c658" formatted="false">Kirim Bitcoin</string>
+    <string name="loc_2e7d2d6a" formatted="false">Ketuk untuk menambah penerima</string>
+    <string name="loc_905c0d07" formatted="false">Tambahkan dompet terlebih dahulu untuk mengirim Bitcoin</string>
+    <string name="loc_35504dec" formatted="false">Buat PSBT</string>
+    <string name="loc_b85ab17d" formatted="false">Tujuan</string>
+    <string name="loc_8ffa41a4" formatted="false">Menghitung biaya, input, dan kembalian…</string>
+    <string name="loc_a870ad41" formatted="false">Biaya Penambang Bitcoin:</string>
+    <string name="loc_56459d9d" formatted="false">Buat PSBT</string>
+    <string name="loc_d515634f" formatted="false">Konfirmasi PSBT</string>
+    <string name="loc_8c7cfb7b" formatted="false">Konfirmasi Transaksi</string>
+    <string name="loc_01940fd6" formatted="false">Umum</string>
+    <string name="loc_d654b827" formatted="false">Jumlah dompet ditampilkan dalam sats</string>
+    <string name="loc_781eebac" formatted="false">Jumlah dompet ditampilkan dalam bitcoin</string>
+    <string name="loc_e762ab0b" formatted="false">Aktifkan NFC di pengaturan Android</string>
+    <string name="loc_03cc7c45" formatted="false">Aktifkan NFC baca saja</string>
+    <string name="loc_7e8f0b30" formatted="false">Aktifkan NFC baca + bagikan</string>
+    <string name="loc_0708218f" formatted="false">Belanjakan Belum Terkonfirmasi</string>
+    <string name="loc_35cb0c66" formatted="false">Izinkan membelanjakan UTXO belum terkonfirmasi</string>
+    <string name="loc_ccb38171" formatted="false">NFC</string>
+    <string name="loc_db88d4ce" formatted="false">Navigasi Geser</string>
+    <string name="loc_23c9f3ad" formatted="false">Layanan Eksternal</string>
+    <string name="settings_rbf_title">RBF Secara Default</string>
+    <string name="settings_rbf_subtitle">Tandai replace-by-fee pada pengiriman baru</string>
+    <string name="settings_require_coin_control_title">Wajibkan Kontrol Koin</string>
+    <string name="settings_require_coin_control_subtitle">Memaksa pemilihan UTXO sebelum mengirim</string>
+    <string name="settings_consolidate_change_title">Konsolidasikan Kembalian</string>
+    <string name="settings_consolidate_change_subtitle">Utamakan membelanjakan UTXO kembalian lebih dulu</string>
+    <string name="loc_64f10f32" formatted="false">Layanan Eksternal Liquid</string>
+    <string name="loc_31ab2a4e" formatted="false">Sumber Tarif Biaya</string>
+    <string name="loc_892c0ce5" formatted="false">Tor terhubung</string>
+    <string name="loc_1a2bbf31" formatted="false">Tor menghubungkan…</string>
+    <string name="loc_a4c47a71" formatted="false">Tor memulai…</string>
+    <string name="loc_27d8399b" formatted="false">Kesalahan Tor</string>
+    <string name="loc_d6353c61" formatted="false">Tor akan mulai otomatis</string>
+    <string name="loc_a688468b" formatted="false">Penjelajah Blok</string>
+    <string name="loc_00a426f8" formatted="false">Sumber Harga Fiat</string>
+    <string name="historical_tx_fiat_title">Tampilkan harga historis</string>
+    <string name="historical_tx_fiat_subtitle">Tampilkan harga pada saat transaksi.</string>
+    <string name="historical_tx_fiat_yadio_limit_note">Yadio.io: batas riwayat 365 hari</string>
+    <string name="price_source_historical_tag">Riwayat</string>
+    <string name="tx_history_show_current_prices">Tampilkan harga saat ini</string>
+    <string name="tx_history_show_historical_prices">Tampilkan harga historis</string>
+    <string name="loc_a39dd5c6" formatted="false">Server Electrum</string>
+    <string name="loc_2a54f889" formatted="false">Buka pengaturan Electrum</string>
+    <string name="loc_56d9acd0" formatted="false">Opsi Layer 2</string>
+    <string name="loc_f1af1b9c" formatted="false">Sidechain federasi tepercaya</string>
+    <string name="loc_eda2a508" formatted="false">Jumlah Layer 2 ditampilkan dalam sats</string>
+    <string name="loc_e0230c8c" formatted="false">Jumlah Layer 2 ditampilkan dalam bitcoin</string>
+    <string name="loc_799c4cd6" formatted="false">API SideSwap</string>
+    <string name="loc_c7185189" formatted="false">Server Electrum Liquid</string>
+    <string name="loc_1c1151e0" formatted="false">Buka pengaturan Electrum Liquid</string>
+    <string name="loc_7d880cb5" formatted="false">Nonaktif</string>
+    <string name="loc_bed05818" formatted="false">Clearnet</string>
+    <string name="settings_clearnet_or_tor">Clearnet atau Tor</string>
+    <string name="loc_c032eff3" formatted="false">Server Kustom</string>
+    <string name="loc_b3694f7f" formatted="false">URL Kustom</string>
+    <string name="loc_1ddabd37" formatted="false">Tanpa gestur navigasi</string>
+    <string name="loc_ff9f65eb" formatted="false">Geser antar dompet</string>
+    <string name="loc_6ea25f47" formatted="false">Kirim / Terima</string>
+    <string name="loc_6e8be5a6" formatted="false">Geser antara saldo, kirim, dan terima</string>
+    <string name="loc_e124e866" formatted="false">Layer</string>
+    <string name="loc_62840d26" formatted="false">Geser antara layer 1 dan layer 2</string>
+    <string name="loc_ff1867f2" formatted="false">Tidak ada pengambilan tarif biaya</string>
+    <string name="loc_aeca6ac4" formatted="false">Server terhubung</string>
+    <string name="loc_060e830f" formatted="false">Tidak ada harga fiat</string>
+    <string name="loc_e4e0f733" formatted="false">Tidak ada swap SideSwap</string>
+    <string name="loc_bcc5378e" formatted="false">Tidak ada tautan penjelajah blok</string>
+    <string name="loc_3822fc21" formatted="false">Tersimpan</string>
+    <string name="loc_cd053ef4" formatted="false">Penyedia dinonaktifkan</string>
+    <string name="swap_api_required_title" formatted="false">Penyedia swap</string>
+    <string name="swap_api_required_message" formatted="false">Aktifkan SideSwap di Opsi Layer 2 untuk menggunakan swap.</string>
+    <string name="loc_e2c90bcd" formatted="false">Peg Tepercaya</string>
+    <string name="loc_6f9cca87" formatted="false">Swap akan dikirim ke alamat Liquid ini.</string>
+    <string name="loc_955fce50" formatted="false">Swap akan dikirim ke alamat Bitcoin ini.</string>
+    <string name="loc_04536bb4" formatted="false">Alamat Bitcoin tidak valid</string>
+    <string name="loc_90285d1b" formatted="false">Alamat Liquid tidak valid</string>
+    <string name="loc_a509369c" formatted="false">Tarif biaya Bitcoin</string>
+    <string name="loc_78e3e750" formatted="false">Tarif biaya Liquid</string>
+    <string name="loc_43525120" formatted="false">Kosongkan untuk estimasi bawaan</string>
+    <string name="loc_857c8623" formatted="false">Masukkan tarif biaya yang valid</string>
+    <string name="loc_f2b5f4d4" formatted="false">Masukkan tarif biaya di atas 0</string>
+    <string name="loc_abb2f6d2" formatted="false">Kontrol Koin</string>
+    <string name="loc_47914d64" formatted="false">Kontrol Koin</string>
+    <string name="loc_f0100030" formatted="false">Penyiapan Swap</string>
+    <string name="loc_19280e4e" formatted="false">Dari</string>
+    <string name="loc_979d5904" formatted="false">Arah swap</string>
+    <string name="loc_c624cde4" formatted="false">Tersedia:</string>
+    <string name="loc_dde5d7d1" formatted="false">mis. Penyeimbangan dompet</string>
+    <string name="loc_0094f526" formatted="false">Penyedia Swap</string>
+    <string name="loc_ef217ee7" formatted="false">Coba lagi</string>
+    <string name="loc_2d4a03c5" formatted="false">Ciutkan lanjutan</string>
+    <string name="loc_f5276b4c" formatted="false">Bentangkan lanjutan</string>
+    <string name="loc_52f64443" formatted="false">Menyiarkan swap…</string>
+    <string name="loc_9a0b9f8e" formatted="false">Tinjau Swap</string>
+    <string name="loc_9ff7bb31" formatted="false">Menyiapkan swap…</string>
+    <string name="loc_1b4f82ec" formatted="false">Tinjau Pesanan Aktual</string>
+    <string name="loc_020518a4" formatted="false">Swap sedang berlangsung</string>
+    <string name="loc_d0375699" formatted="false">Swap Selesai</string>
+    <string name="loc_f3b88bca" formatted="false">Swap Baru</string>
+    <string name="loc_9e5eae21" formatted="false">Swap Gagal</string>
+    <string name="loc_3e8c11e4" formatted="false">Alamat Setor</string>
+    <string name="loc_ff3e9c4d" formatted="false">Alamat Tujuan</string>
+    <string name="loc_fff59f5b" formatted="false">Tutup</string>
+    <string name="loc_cddc8112" formatted="false">Coba Lagi</string>
+    <string name="loc_36c054ad" formatted="false">Swap Tertunda</string>
+    <string name="loc_6e01dd8a" formatted="false">Ciutkan swap tertunda</string>
+    <string name="loc_0a0d0a98" formatted="false">Bentangkan swap tertunda</string>
+    <string name="loc_65b11dc2" formatted="false">Ciutkan swap tertunda</string>
+    <string name="loc_02cecfdb" formatted="false">Bentangkan swap tertunda</string>
+    <string name="loc_cfe01156" formatted="false">Pilih UTXO tertentu untuk swap ini</string>
+    <string name="loc_6ff3adfb" formatted="false">UTXO L-BTC yang dipilih akan mendanai swap ini.</string>
+    <string name="loc_cce909f4" formatted="false">UTXO Bitcoin yang dipilih akan mendanai swap ini.</string>
+    <string name="loc_8a098662" formatted="false">Detail biaya sedang dimuat</string>
+    <string name="loc_e8f8806d" formatted="false">Detail biaya tidak tersedia</string>
+    <string name="loc_5675a8d7" formatted="false">Swap kustodian, biaya lebih rendah</string>
+    <string name="loc_85a9e0cb" formatted="false">Biaya pendanaan Bitcoin</string>
+    <string name="loc_c5e0700a" formatted="false">Biaya pendanaan Liquid</string>
+    <string name="loc_d3b3a18f" formatted="false">Biaya klaim Liquid</string>
+    <string name="loc_41bcc5c5" formatted="false">Biaya klaim Bitcoin</string>
+    <string name="loc_88bc08a6" formatted="false">Biaya layanan SideSwap</string>
+    <string name="loc_5154065c" formatted="false">Diestimasi oleh SideSwap</string>
+    <string name="loc_6203b65d" formatted="false">Biaya transfer penyedia</string>
+    <string name="loc_00a16e52" formatted="false">Biaya</string>
+    <string name="loc_7d9effcf" formatted="false">Total Biaya (est.)</string>
+    <string name="swap_review_approx_fee_rate">~ %1$s %2$s</string>
+    <string name="loc_94bea00f" formatted="false">Mengirim Swap…</string>
+    <string name="loc_7a4eb12d" formatted="false">Konfirmasi Swap</string>
+    <string name="loc_75935701" formatted="false">Ringkasan Swap</string>
+    <string name="loc_a9af1b38" formatted="false">Menukar</string>
+    <string name="loc_54da2c24" formatted="false">ke (est.)</string>
+    <string name="loc_c0b66d5a" formatted="false">Salin ID swap</string>
+    <string name="loc_0430ad11" formatted="false">Ciutkan alamat</string>
+    <string name="loc_afb3fec8" formatted="false">Bentangkan alamat</string>
+    <string name="loc_40fb77d1" formatted="false">Alamat swap</string>
+    <string name="loc_3083a5d1" formatted="false">Alamat tujuan</string>
+    <string name="loc_e607c9c3" formatted="false">Ciutkan biaya</string>
+    <string name="loc_cd1ee95d" formatted="false">Bentangkan biaya</string>
+    <string name="loc_f71ec2bd" formatted="false">Konfirmasi Sapu</string>
+    <string name="loc_e0f93278" formatted="false">Sapu Berhasil</string>
+    <string name="loc_3a47abe2" formatted="false">Masukkan kunci WIF (K…, L…, 5…)</string>
+    <string name="loc_b7fdd705" formatted="false">Alamat Bitcoin untuk menerima dana</string>
+    <string name="loc_e35ba02b" formatted="false">Periksa Saldo</string>
+    <string name="loc_085b1404" formatted="false">Dana Ditemukan</string>
+    <string name="loc_b82175c1" formatted="false">Tinjau Sapu</string>
+    <string name="loc_4ce2351d" formatted="false">Hubungkan ke server Electrum untuk menyapu</string>
+    <string name="loc_0dd3b9b2" formatted="false">Detail PSBT</string>
+    <string name="loc_10459bad" formatted="false">Gunakan PIN</string>
+    <string name="loc_131fd811" formatted="false">ID transaksi disalin</string>
+    <string name="loc_20fccd71" formatted="false">Tidak ada kuotasi tersedia</string>
+    <string name="loc_42405d7b" formatted="false">995</string>
+    <string name="loc_4374aaee" formatted="false">Detail transfer</string>
+    <string name="loc_541ee340" formatted="false">Alamat Bitcoin valid</string>
+    <string name="loc_68504b99" formatted="false">Membangun pratinjau…</string>
+    <string name="loc_6b8bdd37" formatted="false">-&gt;</string>
+    <string name="loc_6bf5da9c" formatted="false">Opsi</string>
+    <string name="loc_70352f41" formatted="false">00000000</string>
+    <string name="loc_85f5955f" formatted="false">Spark</string>
+    <string name="loc_87c9f231" formatted="false">Gap limit bawaan. Batas pemindaian untuk alamat kosong (1-5000)</string>
+    <string name="loc_92b7b061">Total melebihi saldo tersedia sebesar %1$s %2$s</string>
+    <string name="loc_9873e592" formatted="false">Masukkan label</string>
+    <string name="loc_b1b16491" formatted="false">50001</string>
+    <string name="loc_c7246a95">Bagian %1$d dari %2$d</string>
+    <string name="loc_d91923f1" formatted="false">Mengirim pembayaran…</string>
+    <string name="spark_send_status_title">Mengirim Pembayaran</string>
+    <string name="spark_send_status_submitting">Mengirim…</string>
+    <string name="spark_send_status_sent_title">Pembayaran Spark Terkirim</string>
+    <string name="spark_send_success">Pembayaran selesai di Spark.</string>
+    <string name="spark_send_status_failed_title">Pembayaran Spark Gagal</string>
+    <string name="spark_send_status_message">Tinjauan dikonfirmasi. Spark sedang mengeksekusi transfer sekarang.</string>
+    <string name="spark_send_status_step_review_title">Tinjauan dikonfirmasi</string>
+    <string name="spark_send_status_step_review_detail">Jumlah, penerima, dan biaya telah disetujui.</string>
+    <string name="spark_send_status_step_submit_title">Mengirim melalui Spark</string>
+    <string name="spark_send_status_step_submit_detail">Menandatangani dan mengirim permintaan pembayaran.</string>
+    <string name="spark_send_status_step_settle_title">Menunggu penyelesaian</string>
+    <string name="spark_send_status_step_settle_detail">Spark akan mengembalikan hasil pembayaran akhir.</string>
+    <string name="loc_daea11b1" formatted="false">Tanpa sidik jari master, penandatangan perangkat keras dapat menganggap input dan output kembalian Anda sendiri sebagai asing. Sebagian besar dompet menampilkannya di samping xpub/zpub pada ekspor.</string>
+    <string name="loc_ea3c0acf" formatted="false">Bitcoin, Spark, BOLT 11, atau LNURL</string>
+    <string name="balance_fee_rate_format">Tarif biaya: %1$s sat/vB</string>
+    <string name="balance_fee_amount_format">Biaya: %1$s %2$s</string>
+    <string name="balance_fee_rate_below_minimum_format">Tarif biaya di bawah minimum (%1$s sat/vB)</string>
+    <string name="balance_fee_rate_higher_than_current_format">Tarif biaya harus lebih tinggi dari saat ini (%1$s sat/vB)</string>
+    <string name="balance_target_fee_rate_format">Tarif biaya target: %1$s sat/vB</string>
+    <string name="balance_cost_amount_format">%1$s: %2$s %3$s</string>
+    <string name="balance_cpfp_estimate_format">%1$s sat/vB • %2$s vB</string>
+    <string name="balance_need_fee_dust_format">Perlu: %1$s %2$s (biaya + debu)</string>
+    <string name="balance_have_output_wallet_format">Dimiliki: %1$s %2$s (output + dompet)</string>
+    <string name="balance_insufficient_funds_available_format">Dana tidak cukup (Tersedia: %1$s %2$s)</string>
+    <string name="liquid_fee_sats_format">Biaya: %1$s sats</string>
+    <string name="liquid_fee_rate_vbytes_format">%1$s sat/vB • %2$s vB</string>
+    <string name="liquid_source_chain_swap">Swap rantai BTC/L-BTC</string>
+    <string name="liquid_source_native_receive">Terima L-BTC native</string>
+    <string name="liquid_source_native_send">Kirim L-BTC native</string>
+    <string name="liquid_send_status_sending">Mengirim…</string>
+    <string name="liquid_send_status_sending_title">Mengirim Liquid</string>
+    <string name="liquid_send_status_sent_title">Pembayaran Liquid Terkirim</string>
+    <string name="liquid_send_status_failed_title">Pembayaran Liquid Gagal</string>
+    <string name="liquid_send_success">Pembayaran selesai di Liquid.</string>
+    <string name="liquid_send_success_asset_format">%1$s terkirim di Liquid.</string>
+    <string name="liquid_send_status_message">Tinjauan dikonfirmasi. Liquid sedang mengeksekusi transfer sekarang.</string>
+    <string name="liquid_send_status_step_review_title">Tinjauan dikonfirmasi</string>
+    <string name="liquid_send_status_step_review_detail">Jumlah, penerima, dan biaya telah disetujui.</string>
+    <string name="liquid_send_status_step_sending_detail">Menandatangani dan mengirim permintaan pembayaran.</string>
+    <string name="liquid_send_status_step_result_title">Menunggu hasil</string>
+    <string name="liquid_send_status_step_result_detail_liquid">Liquid akan mengembalikan hasil transaksi akhir.</string>
+    <string name="liquid_send_status_background_detail">Tutup kapan saja. Pembayaran berlanjut di latar belakang.</string>
+    <string name="wallet_operation_failed">Operasi dompet gagal</string>
+    <string name="liquid_operation_failed">Operasi Liquid gagal</string>
+    <string name="biometric_prompt_authenticate">Autentikasi</string>
+    <string name="biometric_prompt_unlock_ibis_wallet">Buka Ibis Wallet</string>
+    <string name="biometric_prompt_verify_identity">Verifikasi identitas Anda</string>
+    <string name="biometric_prompt_access_wallet">Autentikasi untuk mengakses dompet Anda</string>
+    <string name="send_external_origin_nfc_title">Diterima melalui NFC</string>
+    <string name="send_external_origin_link_title">Dibuka dari tautan</string>
+    <string name="send_external_origin_message">Verifikasi penerima sebelum mengirim.</string>
+    <string name="send_utxos_selected_prefix">UTXO</string>
+    <string name="security_pin_unlock_code_format">Kode buka kunci %1$d-%2$d digit</string>
+    <string name="security_randomize_pin_subtitle">Acak digit keypad saat membuka kunci</string>
+    <string name="security_enter_pin_range_format">Masukkan PIN %1$d-%2$d digit</string>
+    <string name="security_cloak_restart_message">Mulai ulang aplikasi untuk mengaktifkan mode penyamaran.&#10;&#10;Masukkan PIN penyamaran Anda di aplikasi kalkulator dan tekan tombol = untuk membuka kunci.</string>
+    <string name="server_delete_confirmation_format">Yakin ingin menghapus "%1$s"?</string>
+    <string name="settings_spark_subtitle">Statechain dengan kepercayaan minimal</string>
+    <string name="settings_lightning_subtitle">Kanal pembayaran tanpa kepercayaan</string>
+    <string name="settings_custom_server_placeholder">http://192.168… atau http://…onion</string>
+    <string name="settings_balance_date_format_title">Format tanggal</string>
+    <string name="settings_balance_date_format_mm_dd_yy">MM/DD/YY</string>
+    <string name="settings_balance_date_format_dd_mm_yy">DD/MM/YY</string>
+    <string name="settings_balance_date_format_month_dd_yyyy">Month DD, YYYY</string>
+    <string name="settings_balance_date_format_yyyy_mm_dd">YYYY/MM/DD</string>
+    <string name="settings_theme_title">Tema</string>
+    <string name="settings_theme_dark">Gelap</string>
+    <string name="settings_theme_dark_description">Tema Ibis bawaan</string>
+    <string name="settings_theme_amoled">AMOLED</string>
+    <string name="settings_theme_amoled_description">Latar belakang hitam pekat</string>
+    <string name="settings_typeface_title">Jenis huruf</string>
+    <string name="settings_typeface_system">Sistem</string>
+    <string name="settings_typeface_system_description">Sans bawaan Android</string>
+    <string name="settings_typeface_atkinson_hyperlegible">Atkinson Hyperlegible</string>
+    <string name="settings_typeface_atkinson_hyperlegible_description">Sans dengan keterbacaan tinggi</string>
+    <string name="settings_typeface_open_runde">Open Runde</string>
+    <string name="settings_typeface_open_runde_description">Jenis huruf aplikasi yang membulat</string>
+    <string name="settings_general_section_display">Tampilan</string>
+    <string name="settings_general_section_transactions">Transaksi</string>
+    <string name="settings_general_section_connectivity">Konektivitas</string>
+    <string name="spark_transfer_spark_deposit_address">Alamat setor Bitcoin untuk Spark</string>
+    <string name="spark_transfer_enter_destination_address">Masukkan alamat Bitcoin</string>
+    <string name="spark_transfer_custom_fee_rate">Tarif biaya kustom</string>
+    <string name="spark_transfer_enter_fee_rate">Masukkan tarif biaya</string>
+    <string name="spark_transfer_bitcoin_withdrawal_fee">Biaya penarikan Bitcoin</string>
+    <string name="swap_unable_to_prepare">Tidak dapat menyiapkan swap</string>
+    <string name="spark_connection_backend_label">Backend</string>
+    <string name="spark_connection_backend_value">Sesi SDK Spark terkelola</string>
+    <string name="spark_connection_identity_label">Identitas</string>
+    <string name="speed_up_error_not_connected">Tidak terhubung ke Electrum. Periksa koneksi server Anda dan coba lagi.</string>
+    <string name="speed_up_error_wallet_not_ready">Dompet belum siap. Buka ulang dompet dan coba lagi.</string>
+    <string name="speed_up_error_unknown_detail">Kesalahan tidak diketahui</string>
+    <string name="speed_up_error_rbf_tx_not_found">Transaksi tidak ditemukan di dompet. Sinkronkan, lalu buka lagi transaksi tertunda itu.</string>
+    <string name="speed_up_error_rbf_confirmed">Transaksi sudah terkonfirmasi. Kenaikan biaya hanya berfungsi selama belum terkonfirmasi.</string>
+    <string name="speed_up_error_rbf_not_replaceable">Transaksi ini tidak dapat diganti. Mungkin tidak menandai RBF atau sudah diganti di mempool.</string>
+    <string name="speed_up_error_rbf_fee_too_low">Tarif biaya baru harus lebih tinggi dari biaya transaksi saat ini.</string>
+    <string name="speed_up_error_rbf_insufficient">Kembalian atau saldo dompet tidak cukup untuk membayar biaya yang lebih tinggi. Coba tarif lebih rendah atau tunggu dana terkonfirmasi.</string>
+    <string name="speed_up_error_rbf_dust">Penggantian akan membuat output di bawah batas debu. Coba tarif biaya sedikit lebih rendah.</string>
+    <string name="speed_up_error_rbf_build_failed">Tidak dapat membangun transaksi pengganti. Sinkronkan dompet dan coba lagi.</string>
+    <string name="speed_up_error_rbf_sign_failed">Tidak dapat menandatangani transaksi pengganti.</string>
+    <string name="speed_up_error_rbf_broadcast_rejected">Jaringan menolak pengganti. Coba tarif biaya lebih tinggi, atau sinkronkan jika transaksi asli sudah terkonfirmasi.</string>
+    <string name="send_error_stale_inputs">Input sudah dibelanjakan. Menyinkronkan - coba lagi.</string>
+    <string name="speed_up_error_rbf_generic">RBF gagal: %1$s</string>
+    <string name="speed_up_error_cpfp_no_outputs">Tidak ada output yang dapat dibelanjakan dari transaksi ini. Mungkin sudah dibelanjakan (misalnya oleh CPFP lain) atau terkonfirmasi.</string>
+    <string name="speed_up_error_cpfp_parent_not_found">Transaksi induk tidak ditemukan di dompet. Sinkronkan dan coba lagi.</string>
+    <string name="speed_up_error_cpfp_confirmed">Transaksi induk sudah terkonfirmasi. CPFP hanya berfungsi selama belum terkonfirmasi.</string>
+    <string name="speed_up_error_cpfp_insufficient">Dana tidak cukup untuk biaya CPFP. Turunkan tarif biaya atau tunggu saldo dompet terkonfirmasi.</string>
+    <string name="speed_up_error_cpfp_insufficient_detailed">Dana tidak cukup untuk CPFP: %1$s BTC tersedia, %2$s BTC dibutuhkan.</string>
+    <string name="speed_up_error_cpfp_dust">Output kembalian CPFP akan berada di bawah batas debu. Gunakan tarif biaya lebih rendah.</string>
+    <string name="speed_up_error_cpfp_build_failed">Tidak dapat membangun transaksi anak CPFP. Sinkronkan dompet dan coba lagi.</string>
+    <string name="speed_up_error_cpfp_broadcast_rejected">Jaringan menolak transaksi CPFP. Coba tarif biaya lebih tinggi atau sinkronkan dan coba lagi.</string>
+    <string name="speed_up_error_cpfp_generic">CPFP gagal: %1$s</string>
+    <string name="security_spend_pin_title">PIN Pengeluaran</string>
+    <string name="pin_recovery_prompt">Perubahan PIN sebelumnya tidak selesai. Masukkan PIN sebelumnya untuk memulihkan dompet ini.</string>
+    <string name="security_spend_pin_subtitle">Wajibkan PIN buka kunci sebelum mengirim</string>
+    <string name="security_spend_pin_prompt">Masukkan PIN untuk mengonfirmasi pengeluaran</string>
+    <string name="security_biometric_spend_confirm_title">Konfirmasi Pengeluaran</string>
+    <string name="security_biometric_spend_confirm_subtitle">Wajibkan biometrik sebelum mengirim</string>
+    <string name="security_biometric_spend_prompt_title">Konfirmasi Pengeluaran</string>
+    <string name="security_biometric_spend_prompt_subtitle">Autentikasi untuk menandatangani dan menyiarkan</string>
+    <string name="security_disable_biometric_title">Nonaktifkan Biometrik?</string>
+    <string name="security_disable_biometric_message">Buka kunci PIN tetap aktif. Buka kunci biometrik akan dihapus dari perangkat ini.</string>
+    <string name="security_disable_pin_title">Nonaktifkan PIN?</string>
+    <string name="security_disable_pin_message">Biometrik menjadi satu-satunya cara membuka kunci. Jika gagal atau pendaftaran perangkat berubah, dompet hanya bisa dipulihkan dari cadangan.</string>
+    <string name="security_disable_pin_biometric_subtitle">Autentikasi agar biometrik menjadi satu-satunya cara membuka kunci</string>
+    <string name="security_view_key_material_pin_prompt">Masukkan PIN untuk melihat materi kunci</string>
+    <string name="security_view_key_material_biometric_subtitle">Autentikasi untuk menampilkan materi kunci</string>
+    <string name="security_duress_section_title">Paksaan</string>
+    <string name="security_wipe_pin_title">PIN Hapus</string>
+    <string name="security_wipe_pin_subtitle">Masukkan PIN untuk menghapus semua data aplikasi</string>
+    <string name="security_wipe_pin_subtitle_with_cloak">Layar kunci atau kalkulator (=) menghapus semua data aplikasi</string>
+    <string name="security_wipe_pin_enable_title">Aktifkan PIN Hapus?</string>
+    <string name="security_wipe_pin_enable_message">PIN khusus yang menghapus semua data aplikasi saat dimasukkan di layar kunci. Dengan Mode Penyamaran, masukkan di kalkulator dan tekan =.</string>
+    <string name="security_wipe_pin_disable_title">Nonaktifkan PIN Hapus?</string>
+    <string name="security_wipe_pin_disable_message">PIN hapus tidak lagi menghapus data dari layar kunci atau kalkulator.</string>
+    <string name="security_wipe_pin_create_title">Buat PIN Hapus</string>
+    <string name="security_wipe_pin_confirm_title">Konfirmasi PIN Hapus</string>
+    <string name="security_wipe_pin_mismatch">PIN tidak cocok, coba lagi</string>
+    <string name="security_wipe_pin_must_differ_unlock">Harus berbeda dari PIN buka kunci Anda</string>
+    <string name="security_wipe_pin_must_differ_duress">Harus berbeda dari PIN Paksaan Anda</string>
+    <string name="security_wipe_pin_must_differ_wipe">Harus berbeda dari PIN Hapus Anda</string>
+    <string name="security_wipe_pin_must_differ_cloak">Harus berbeda dari PIN buka kunci kalkulator Anda</string>
+    <string name="security_wipe_pin_cloak_hint">Dengan Mode Penyamaran, masukkan PIN ini di kalkulator dan tekan = untuk menghapus</string>
+    <string name="security_wipe_pin_requires_pin">Memerlukan kunci PIN</string>
+    <string name="security_cloak_setup_title">Atur PIN Buka Kunci</string>
+    <string name="security_cloak_confirm_title">Konfirmasi PIN Buka Kunci</string>
+    <string name="security_cloak_setup_unlock_hint">Masukkan PIN ini di kalkulator, lalu tekan = untuk membuka kunci.</string>
+    <string name="security_cloak_setup_wipe_hint">Dengan PIN Hapus aktif, masukkan PIN tersebut dan tekan = untuk menghapus semua data aplikasi.</string>
+    <string name="security_cloak_enabled_with_wipe_subtitle">Buka kunci dengan =, atau gunakan PIN Hapus untuk menghapus semua data</string>
+    <string name="quick_receive_address_title">Alamat Terima</string>
+    <!-- End generated UI localization strings. -->
+    <string name="ark_title">Ark</string>
+    <string name="ark_quick_receive_title">Alamat Ark</string>
+    <string name="ark_balance_pending_refresh_format">Penyegaran tertunda: %1$s</string>
+    <string name="ark_balance_pending_boarding_format">Boarding tertunda: %1$s</string>
+    <string name="ark_balance_pending_exit_format">Exit tertunda: %1$s</string>
+    <string name="ark_balance_pending_format">Tertunda: %1$s</string>
+    <string name="ark_balance_pending_send_format">Pengiriman tertunda: %1$s</string>
+    <string name="ark_balance_pending_offboard_format">Penarikan tertunda: %1$s</string>
+    <string name="ark_history_empty">Belum ada riwayat Ark</string>
+    <string name="ark_send_destination_hint">Bitcoin, Ark, BOLT 11, BOLT 12, atau LNURL</string>
+    <string name="ark_send_success">Pembayaran selesai di Ark.</string>
+    <string name="ark_send_onchain_fee_note">Pengiriman On-chain menggunakan estimasi biaya ASP yang ditampilkan saat tinjauan.</string>
+    <string name="ark_send_status_title">Mengirim Pembayaran</string>
+    <string name="ark_send_status_submitting">Mengirim…</string>
+    <string name="ark_send_status_sent_title">Pembayaran Ark Terkirim</string>
+    <string name="ark_send_status_failed_title">Pembayaran Ark Gagal</string>
+    <string name="ark_send_input_not_spendable">Pembayaran gagal: dana tidak lagi dapat dibelanjakan. Tersinkron - coba lagi.</string>
+    <string name="ark_send_status_message">Tinjauan dikonfirmasi. Ark sedang mengeksekusi transfer sekarang.</string>
+    <string name="ark_send_status_step_review_title">Tinjauan dikonfirmasi</string>
+    <string name="ark_send_status_step_review_detail">Jumlah, penerima, dan biaya telah disetujui.</string>
+    <string name="ark_send_status_step_submit_title">Mengirim melalui Ark</string>
+    <string name="ark_send_status_step_submit_detail">Menandatangani dan mengirim permintaan pembayaran.</string>
+    <string name="ark_send_status_step_settle_title">Menunggu penyelesaian</string>
+    <string name="ark_send_status_step_settle_detail">Ark akan mengembalikan hasil pembayaran akhir.</string>
+    <string name="ark_transfer_needs_electrum">Hubungkan Electrum untuk transfer Ark ke Layer 1</string>
+    <string name="settings_ark_subtitle">VTXO dengan kepercayaan minimal</string>
+    <string name="settings_ark_external_services_title">Layanan Eksternal Ark</string>
+    <string name="settings_ark_auto_delegated_refresh_title">Segarkan Otomatis</string>
+    <string name="ark_manage_tab_refresh">Segarkan</string>
+    <string name="ark_manage_tab_backup">Cadangan</string>
+    <string name="ark_manage_tab_exit">Exit</string>
+    <string name="ark_exit_title">Exit Unilateral</string>
+    <string name="ark_exit_history_title">Exit unilateral</string>
+    <string name="ark_exit_claim_history_title">Klaim exit</string>
+    <string name="ark_exit_starting">Menyiapkan dan menyiarkan transaksi exit…</string>
+    <string name="ark_exit_started_title">Exit dimulai · %1$d VTXO</string>
+    <string name="ark_lifecycle_title">Kelola VTXO</string>
+    <string name="ark_refresh_action">Segarkan</string>
+    <string name="ark_refresh_quote">Penyegaran manual</string>
+    <string name="ark_refresh_all">Segarkan semua</string>
+    <string name="ark_refresh_confirm">Konfirmasi penyegaran</string>
+    <string name="ark_ln_receive_fee_format">Biaya terima %1$s (dipotong saat klaim)</string>
+    <string name="ark_exit_start">Exit yang dipilih</string>
+    <string name="ark_exit_start_all">Exit semua</string>
+    <string name="ark_exit_confirm_action">Mulai exit</string>
+    <string name="ark_refresh_new_title">Segarkan</string>
+    <string name="ark_vtxo_expiry_now_short">Kedaluwarsa sekarang</string>
+    <string name="ark_refresh_no_outputs">Tidak ada output yang dapat dibelanjakan</string>
+    <string name="ark_refresh_auto_short">Menyegarkan VTXO secara otomatis ~144 blok sebelum kedaluwarsa. Hanya berjalan saat dompet ini terbuka. Melewati penyegaran otomatis jika biaya di atas 5000 sats.</string>
+    <string name="ark_refresh_review_outputs">Output</string>
+    <string name="ark_refresh_review_mode">Mode</string>
+    <string name="ark_refresh_review_block">Blok terjadwal</string>
+    <string name="ark_refresh_review_fee">Biaya</string>
+    <string name="ark_refresh_mode_scheduled">Terjadwal</string>
+    <string name="ark_refresh_mode_next_round">Putaran berikutnya</string>
+    <string name="ark_refresh_next_round_note">Berjalan pada putaran ASP berikutnya.</string>
+    <string name="ark_refresh_next_round_interval_format">Berjalan pada putaran ASP berikutnya (sekitar setiap %1$d menit).</string>
+    <string name="ark_refresh_scheduled_title">Penyegaran terjadwal</string>
+    <string name="ark_refresh_scheduled_body">Dijadwalkan pada blok %1$d. Ark akan menyelesaikannya secara otomatis.</string>
+    <string name="ark_refresh_submitted_title">Penyegaran dikirim</string>
+    <string name="ark_refresh_round_failed">Putaran Ark gagal. Tinjau dan coba lagi penyegaran.</string>
+    <string name="ark_vtxo_state_locked">Menunggu putaran</string>
+    <string name="ark_vtxo_state_boarding_pending">Menunggu boarding</string>
+    <string name="ark_error_send_preview_timeout">Pratinjau pengiriman habis waktu</string>
+    <string name="ark_exit_claim">Klaim</string>
+    <string name="ark_exit_claim_quote">Tinjau klaim</string>
+    <string name="ark_exit_claim_confirm">Siarkan klaim</string>
+    <string name="ark_exit_claimable_format">%1$d dapat diklaim · %2$s</string>
+    <string name="ark_exit_destination_hint">Alamat klaim Bitcoin</string>
+    <string name="ark_exit_claim_fee_rate_hint">Tarif biaya sat/vB (kosong = otomatis)</string>
+    <string name="ark_exit_asp_note">Pakai hanya jika ASP sudah hilang.</string>
+    <string name="ark_exit_warning">Pulihkan dana Ark secara on-chain jika ASP hilang. Memindahkan dana ke alamat Bitcoin yang Anda kendalikan, tetapi memerlukan beberapa blok dan menimbulkan biaya on-chain.</string>
+    <string name="ark_exit_active_format">%1$d tertunda · %2$s</string>
+    <string name="ark_exit_ready_to_broadcast">Siap disiarkan</string>
+    <string name="ark_exit_waiting_short">Menunggu konfirmasi</string>
+    <string name="ark_exit_review_broadcast">Tinjau siaran</string>
+    <string name="ark_exit_review_title">Tinjau exit</string>
+    <string name="ark_exit_broadcast_review_title">Tinjau siaran</string>
+    <string name="ark_exit_broadcast_action">Siarkan</string>
+    <string name="ark_exit_broadcasting">Menyiarkan…</string>
+    <string name="ark_exit_review_funds">Sedang keluar</string>
+    <string name="ark_exit_review_count">VTXO</string>
+    <string name="ark_exit_review_fee">Perkiraan biaya</string>
+    <string name="ark_exit_review_total_fee">Biaya siaran</string>
+    <string name="ark_exit_review_claim_fee">Biaya klaim</string>
+    <string name="ark_exit_fee_calculating">Menghitung…</string>
+    <string name="ark_exit_review_required">Dana biaya yang dibutuhkan</string>
+    <string name="ark_exit_review_total_estimate">Overhead yang diperlukan</string>
+    <string name="ark_exit_review_available">Dana tersedia</string>
+    <string name="ark_exit_emergency_fee_unfundable">Perkiraan biaya siaran exit memerlukan dana on-chain terkonfirmasi lebih banyak daripada yang tersedia.</string>
+    <string name="ark_exit_fee_requirement_note">Biaya dibayar dari saldo on-chain terkonfirmasi, bukan dari VTXO yang keluar. Jika kurang, isi ulang alamat BTC Ark Anda dan tunggu konfirmasi.</string>
+    <string name="ark_exit_backup_ack_warning">Simpan cadangan basis data terkini selama proses exit. Frasa seed saja tidak dapat memulihkan exit yang sedang berlangsung.</string>
+    <string name="ark_exit_backup_ack_check">Saya menerima risikonya</string>
+    <string name="ark_exit_review_eta">Selesai dalam</string>
+    <string name="ark_exit_review_irreversible">Memulai akan mendaftarkan exit dan masih dapat dibatalkan sebelum disiarkan. Setelah disiarkan, tidak dapat dibatalkan.</string>
+    <string name="ark_exit_fee_unavailable">Tidak tersedia</string>
+    <string name="ark_exit_claim_review_title">Tinjau klaim</string>
+    <string name="ark_exit_no_outputs">Tidak ada output yang dapat dibelanjakan</string>
+    <string name="ark_expired_required_status">VTXO kedaluwarsa - segarkan atau exit</string>
+    <string name="ark_refresh_expired_note">VTXO kedaluwarsa masih dapat diajukan untuk penyegaran kooperatif selama belum disapu. Jika putaran menolaknya, gunakan Exit.</string>
+    <string name="ark_open_lifecycle">VTXO / Exit</string>
+    <string name="ark_refresh_exit_button">VTXO</string>
+    <string name="ark_refresh_required_title">Penyegaran VTXO</string>
+    <string name="ark_refresh_required_status">Penyegaran jatuh tempo</string>
+    <string name="ark_refresh_required_status_soon">Penyegaran disarankan</string>
+    <string name="ark_refresh_required_message">%1$d VTXO sudah waktunya disegarkan. Anda masih memiliki sekitar 144 blok sebelum kedaluwarsa. Segarkan sekarang selagi ASP masih dapat memperpanjangnya.</string>
+    <string name="ark_refresh_required_message_soon">%1$d VTXO sebaiknya disegarkan segera%2$s. Ini pemberitahuan opsional ~72 blok sebelumnya. Setelah jatuh tempo, Anda masih memiliki sekitar 144 blok sebelum kedaluwarsa.</string>
+    <string name="ark_refresh_required_confirm">Buka penyegaran</string>
+    <string name="ark_refresh_required_dismiss">Nanti</string>
+    <string name="ark_refresh_vtxo_pending_round">Penyegaran tertunda - putaran berikutnya</string>
+    <string name="ark_refresh_vtxo_pending_scheduled">Penyegaran tertunda - blok %1$d</string>
+    <string name="ark_refresh_review_tip">Ujung rantai</string>
+    <string name="ark_refresh_completed">Penyegaran VTXO selesai</string>
+    <string name="ark_refresh_failed_format">Penyegaran VTXO gagal: %1$s</string>
+    <string name="ark_lifecycle_complete">Selesai</string>
+    <string name="ark_lifecycle_working">Memproses…</string>
+    <string name="ark_refresh_working_body">Mengirim ke ASP. Menunggu putaran Ark berikutnya bisa memakan waktu satu menit…</string>
+    <string name="ark_mailbox_recovery_completed">Pemulihan mailbox selesai</string>
+    <string name="ark_mailbox_recovery_no_report">Pemulihan mailbox tidak berjalan. Coba Sinkronisasi Penuh lagi.</string>
+    <string name="ark_mailbox_recovery_not_applied">Mailbox memulihkan VTXO tetapi tidak muncul. Coba Sinkronisasi Penuh lagi.</string>
+    <string name="ark_mailbox_recovery_scan_failed">Pemindaian pemulihan gagal - dana mungkin hilang. Coba lagi Sinkronisasi Penuh.</string>
+    <string name="ark_mailbox_rescan_action">Pindai Ulang Mailbox</string>
+    <string name="ark_mailbox_rescan_subtitle">Memeriksa mailbox ASP untuk dana yang hilang.</string>
+    <string name="ark_mailbox_rescan_result_title">Pemindaian ulang mailbox terakhir</string>
+    <string name="ark_mailbox_rescan_blocked">Pindai ulang tidak tersedia saat penyegaran, exit, atau board sedang berlangsung.</string>
+    <string name="ark_rebuild_session_action">Bangun ulang sesi</string>
+    <string name="ark_rebuild_session_subtitle">Membuat ulang basis data off-chain dari mailbox seed. Data on-chain dan riwayat dipertahankan.</string>
+    <string name="ark_rebuild_session_confirm_title">Bangun ulang sesi Ark?</string>
+    <string name="ark_rebuild_session_confirm_body">Sesi saat ini dicadangkan terlebih dahulu. Setiap exit yang sedang berlangsung harus diselesaikan sebelum pembangunan ulang. Pemulihan bisa memakan waktu satu menit.</string>
+    <string name="ark_mailbox_recovery_report_format">VTXO: dipulihkan %1$d, dilewati %2$d (terpakai/digantikan), gagal %3$d, asing %4$d, keluar %5$d</string>
+    <string name="ark_onchain_unavailable">Dompet on-chain Ark tidak tersedia - setoran BTC tidak dapat dikreditkan. Periksa Esplora dan segarkan.</string>
+    <string name="ark_mailbox_recovery_failed_format">Pemulihan mailbox gagal: %1$s</string>
+    <string name="ark_db_backup_title">Cadangan Ark</string>
+    <string name="ark_db_backup_warning">Seed BIP39 akan memulihkan dana Ark selama ASP tersedia; jika ASP offline, cadangan Ark DB diperlukan untuk pemulihan. Cadangan eksternal bertahan setelah dompet dihapus dan Hapus Otomatis.</string>
+    <string name="ark_db_backup_encrypted_note">Cadangan dienkripsi dengan kunci yang diturunkan dari seed dompet ini.</string>
+    <string name="full_backup_excludes_ark_db">Cadangan penuh tidak mencakup basis data Ark - cadangkan basis data tersebut dari tab Cadangan Ark.</string>
+    <string name="ark_db_auto_backup_title">Cadangan Otomatis</string>
+    <string name="ark_db_auto_backup_subtitle">Secara otomatis membuat snapshot Ark DB terenkripsi ke folder eksternal setelah aktivitas VTXO.</string>
+    <string name="ark_db_auto_backup_last_never">Belum ada snapshot</string>
+    <string name="ark_db_auto_backup_latest_title">Snapshot Terbaru</string>
+    <string name="ark_db_auto_backup_detail_when">Kapan</string>
+    <string name="ark_db_auto_backup_detail_size">Ukuran</string>
+    <string name="ark_db_auto_backup_detail_kept">Disimpan</string>
+    <string name="ark_db_auto_backup_detail_kept_format">terbaru + cadangan</string>
+    <string name="ark_db_auto_backup_detail_files">Berkas</string>
+    <string name="ark_db_auto_backup_detail_files_latest">ibis-ark-db-latest.zip</string>
+    <string name="ark_db_auto_backup_detail_location">Lokasi</string>
+    <string name="ark_db_auto_backup_location_external">Folder eksternal</string>
+    <string name="ark_db_auto_backup_folder_set">Direktori tertaut</string>
+    <string name="ark_db_auto_backup_folder_unset">Tidak ada folder dipilih: cadangan otomatis tidak aktif</string>
+    <string name="ark_db_auto_backup_folder_required">Pilih folder eksternal untuk mengaktifkan cadangan otomatis</string>
+    <string name="ark_db_auto_backup_folder_pick">Pilih folder</string>
+    <string name="ark_db_auto_backup_none">Tidak ada cadangan otomatis ditemukan</string>
+    <string name="ark_db_auto_backup_failed">Cadangan otomatis gagal</string>
+    <string name="ark_db_auto_backup_failed_format">Cadangan otomatis gagal: %1$s</string>
+    <string name="ark_db_export_action">Ekspor Ark DB</string>
+    <string name="ark_db_import_action">Impor Ark DB</string>
+    <string name="ark_db_export_progress">Mengekspor Ark DB…</string>
+    <string name="ark_db_import_progress">Mengimpor Ark DB…</string>
+    <string name="ark_db_restore_progress">Memulihkan Ark DB…</string>
+    <string name="ark_db_rescan_progress">Memindai ulang mailbox…</string>
+    <string name="ark_db_export_done">Ark DB terenkripsi diekspor</string>
+    <string name="ark_db_import_done">Ark DB diimpor</string>
+    <string name="ark_db_export_empty">Tidak ada data Ark lokal untuk diekspor</string>
+    <string name="ark_db_export_failed">Gagal mengekspor Ark DB</string>
+    <string name="ark_db_import_failed">Gagal mengimpor Ark DB</string>
+    <string name="ark_db_import_empty">Berkas Ark DB kosong</string>
+    <string name="ark_db_import_wrong_wallet">Cadangan ini milik dompet lain</string>
+    <string name="ark_db_import_invalid">Cadangan Ark tidak valid atau rusak</string>
+    <string name="ark_db_transfer_failed_format">Ark DB: %1$s</string>
+    <string name="ark_exit_status_in_progress">Exit sedang berlangsung</string>
+    <string name="ark_connection_server_label">ASP</string>
+    <string name="ark_connection_esplora_label">Esplora</string>
+    <string name="ark_custom_esplora_invalid">URL Esplora tidak valid</string>
+    <string name="ark_custom_esplora_https_required">Esplora clearnet harus menggunakan https://</string>
+    <string name="ark_custom_esplora_onion_scheme">Esplora onion harus menggunakan http:// atau https://</string>
+    <string name="ark_custom_esplora_network_mismatch">Esplora dan server Ark tampaknya berada di jaringan berbeda</string>
+    <string name="spark_connection_server_name">Breez Spark SDK</string>
+    <string name="ark_connection_server_name">Ark Service Provider</string>
+    <string name="ark_transfer_l1_to_ark_destination_placeholder">Catatan opsional - setoran tetap ke dompet ini</string>
+    <string name="ark_transfer_deposit_destination">Tujuan</string>
+    <string name="ark_transfer_ark_deposit_address_label">Alamat setor Ark</string>
+    <string name="ark_transfer_deposit_destination_value">Saldo Ark dompet ini</string>
+    <string name="ark_transfer_withdrawal_fee">Biaya penarikan</string>
+    <string name="ark_transfer_deposit_fee_note">Biaya pendanaan Layer 1 untuk setoran Ark</string>
+    <string name="ark_transfer_withdrawal_fee_note">Biaya penarikan kooperatif yang ditetapkan oleh ASP</string>
+    <string name="ark_transfer_board_fee">Biaya board Ark</string>
+    <string name="ark_transfer_board_fee_note">Biaya sapu ASP + biaya layanan untuk boarding</string>
+    <string name="ark_boarding_recover_to_l1">Pulihkan semua</string>
+    <string name="ark_boarding_recover_selected_action">Pulihkan yang dipilih</string>
+    <string name="ark_boarding_recover_all_dialog_body">Semua dana on-chain terkonfirmasi di Ark akan dikirim ke alamat terima Layer 1 Anda.</string>
+    <string name="ark_boarding_recover_dialog_title">Pulihkan ke L1</string>
+    <string name="ark_boarding_recover_dialog_body">Dana on-chain terkonfirmasi yang dipilih di Ark akan dikirim ke alamat terima Layer 1 Anda.</string>
+    <string name="ark_boarding_recover_dialog_address_label">Tujuan</string>
+    <string name="ark_boarding_recover_dialog_confirm">Konfirmasi</string>
+    <string name="ark_boarding_recover_dialog_no_address">Buat alamat Layer 1 terlebih dahulu</string>
+    <string name="ark_boarding_recover_note">Sapu semua dana on-chain terkonfirmasi kembali ke dompet Layer 1 Anda.</string>
+    <string name="ark_manage_tab_boarding">Boarding</string>
+    <string name="ark_boarding_title">Setoran On-Chain</string>
+    <string name="ark_boarding_empty">Tidak ada setoran on-chain</string>
+    <string name="ark_boarding_in_progress">Boarding sedang berlangsung</string>
+    <string name="ark_boarding_confs_unavailable">Konfirmasi tidak tersedia</string>
+    <string name="ark_boarding_checked_via_format">Diperiksa melalui %1$s</string>
+    <string name="ark_boarding_auto_title">Board Otomatis</string>
+    <string name="ark_boarding_auto_note">Setoran terkonfirmasi di-board ke Ark secara otomatis setelah minimum ASP terpenuhi.</string>
+    <string name="ark_boarding_disabled_exit">Boarding dinonaktifkan selama exit unilateral berlangsung.</string>
+    <string name="ark_board_disabled_exit">Boarding dinonaktifkan selama exit unilateral berlangsung.</string>
+    <string name="ark_board_failed_generic">Board gagal</string>
+    <string name="ark_board_no_fallback_address">Board gagal dan tidak ada alamat setor tersedia</string>
+    <string name="ark_board_broadcast_mismatch">Verifikasi siaran gagal - coba lagi</string>
+    <string name="ark_board_success_format">Di-board %1$s</string>
+    <string name="ark_boarding_board_all">Board semua</string>
+    <string name="ark_boarding_board_selected">Board yang dipilih</string>
+    <string name="ark_boarding_min_format">Minimum boarding ASP: %1$s</string>
+    <string name="ark_boarding_below_min_actions_note">Setor lebih banyak BTC ke alamat on-chain Ark Anda hingga setoran memenuhi minimum, atau pulihkan dana terkonfirmasi kembali ke dompet Layer 1 Anda.</string>
+    <string name="ark_boarding_balance_banner_format">%1$s on-chain belum di-board</string>
+    <string name="ark_history_badge_recovered_l1">Dipulihkan ke L1</string>
+    <string name="ark_history_title_recovered">Dipulihkan</string>
+    <string name="ark_history_title_boarded">Di-board</string>
+    <string name="ark_history_recovered_to">Dipulihkan ke</string>
+    <string name="ark_recover_onchain_nothing">Tidak ada setoran on-chain terkonfirmasi untuk dipulihkan</string>
+    <string name="ark_recover_onchain_not_indexed">Dompet on-chain Ark belum mengindeks setoran ini - coba lagi</string>
+    <string name="ark_recover_onchain_fee_too_high">Biaya menyisakan nol untuk dipulihkan - turunkan tarif biaya</string>
+    <string name="ark_recover_onchain_success_format">Dipulihkan ke Layer 1 · %1$s</string>
+    <string name="ark_recover_onchain_cleared">Setoran di bawah minimum dihapus</string>
+    <string name="ark_recover_onchain_failed_format">Pemulihan gagal: %1$s</string>
+    <string name="ark_recover_onchain_need_l1_address">Buat alamat Layer 1 terlebih dahulu</string>
+    <string name="ark_recover_onchain_timeout">Pemulihan habis waktu</string>
+    <string name="ark_recover_onchain_busy">Ark sedang sibuk - coba lagi</string>
+    <string name="ark_boarding_recover_dialog_working">Memulihkan…</string>
+    <string name="ark_search_history_placeholder">Cari label, status, atau id pembayaran…</string>
+    <string name="ark_loading_wallet_message">Ark sedang dimuat untuk dompet ini</string>
+    <string name="ark_movement_lightning">Lightning</string>
+    <string name="ark_movement_refresh">Penyegaran Ark</string>
+    <string name="ark_filter_ark_content_description">Filter transfer Ark</string>
+    <string name="ark_filter_bitcoin_content_description">Filter setoran dan penarikan Bitcoin</string>
+    <string name="ark_deposit_note_title">Catatan</string>
+    <string name="ark_withdrawal_note">Penarikan kooperatif diselesaikan di Bitcoin ke alamat tujuan.</string>
+    <string name="ark_review_fee_bitcoin">Biaya Jaringan Bitcoin:</string>
+    <string name="ark_review_fee_lightning">Biaya Jaringan Lightning:</string>
+    <string name="ark_refresh_round_txid_title">Transaksi putaran Ark</string>
+    <string name="ark_refresh_round_txid_copy">Txid putaran Ark</string>
+    <string name="ark_review_fee_refresh">Biaya Penyegaran:</string>
+    <string name="ark_review_fee_ark">Biaya Jaringan Ark:</string>
+    <string name="ark_receive_tab_onchain">On-chain</string>
+    <string name="ark_receive_lightning_qr_cd">Kode QR invoice Lightning</string>
+    <string name="ark_enter_amount">Masukkan jumlah</string>
+    <string name="ark_error_bolt12_fixed_amount">Offer BOLT12 ini memiliki jumlah tetap dan tidak dapat diubah.</string>
+    <string name="ark_deposit_address_missing">Alamat setor Ark tidak ada</string>
+    <string name="ark_error_wallet_not_loaded">Dompet Ark belum dimuat</string>
+    <string name="ark_error_requires_bip39_wallet">Ark memerlukan dompet belanja single-sig BIP39 mainnet</string>
+    <string name="ark_error_unsupported_destination">Tujuan tidak didukung</string>
+    <string name="ark_error_different_server">Alamat Ark untuk server yang berbeda</string>
+    <string name="ark_error_silent_payments">Silent Payments tidak didukung</string>
+    <string name="ark_error_nothing_prepared">Tidak ada yang disiapkan</string>
+    <string name="ark_error_amount_required">Jumlah diperlukan</string>
+    <string name="ark_error_exit_in_progress">Exit sedang berlangsung - coba lagi sebentar</string>
+    <string name="ark_send_lightning_settled_detail">Pembayaran diselesaikan</string>
+    <string name="ark_send_lightning_in_progress">Sedang berlangsung - akan segera diselesaikan</string>
+    <string name="ark_send_lightning_unknown">Hasil tidak diketahui - periksa riwayat</string>
+    <string name="ark_error_claim_preview_stale">Pratinjau klaim berubah - dapatkan kuotasi baru</string>
+    <string name="ark_error_onchain_wallet_unavailable">Dompet on-chain tidak tersedia</string>
+    <string name="ark_error_passphrase_board_unavailable">Setoran BTC-&gt;Ark tidak tersedia untuk dompet BIP39 passphrase</string>
+    <string name="ark_esplora_fallback_format">Fallback Esplora Ark: menggunakan %1$s</string>
+    <string name="ark_error_enter_amount_lightning_invoice">Masukkan jumlah untuk invoice Lightning</string>
+    <string name="ark_error_insufficient_need_fee_format">Dana tidak cukup (perlu %1$s sats termasuk biaya)</string>
+    <string name="ark_error_insufficient_available_format">Dana tidak cukup (Tersedia: %1$s sats)</string>
+    <string name="ark_error_refresh_already_pending">Output yang dipilih sudah menunggu putaran penyegaran</string>
+    <string name="ark_error_no_vtxos_need_refresh">Tidak ada VTXO yang perlu disegarkan</string>
+    <string name="ark_error_no_spendable_vtxos">Tidak ada VTXO yang dapat dibelanjakan</string>
+    <string name="ark_error_no_claimable_exits">Tidak ada exit yang dapat diklaim</string>
+    <string name="ark_error_exit_cpfp_funding">Dana on-chain terkonfirmasi diperlukan untuk biaya penambang exit.</string>
+    <string name="ark_error_exit_cpfp_funding_format">Diperlukan: %1$s sats. Tersedia: %2$s sats. Tambahkan %3$s sats ke alamat terima on-chain Ark.</string>
+    <string name="ark_error_generic">Kesalahan Ark</string>
+    <string name="ark_error_esplora_dns">DNS Esplora gagal - coba jaringan lain atau atur URL Esplora yang dapat dijangkau</string>
+    <string name="ark_error_chain_source">Sumber on-chain tidak tersedia - periksa URL Esplora / jaringan</string>
+    <string name="ark_error_asp_unreachable">Server Ark tidak dapat dijangkau</string>
+    <string name="ark_error_fee_unavailable">Kuotasi biaya tidak tersedia - coba lagi</string>
+    <string name="ark_error_tor_bootstrap_timeout">Koneksi Tor habis waktu untuk Esplora onion</string>
+    <string name="ark_error_datadir_locked">Dompet Ark sedang sibuk menutup sesi sebelumnya - coba lagi sebentar lagi</string>
+    <string name="l2_error_silent_payments">Silent Payments tidak didukung di sini</string>
+    <string name="l2_error_bitcoin_not_on_liquid">Alamat Bitcoin tidak didukung pada pengiriman Liquid</string>
+    <string name="l2_error_liquid_not_supported">Permintaan Liquid tidak didukung di sini</string>
+    <string name="l2_error_liquid_mainnet_only">Hanya Liquid mainnet yang didukung.</string>
+    <string name="l2_error_spark_not_supported">Permintaan Spark tidak didukung di sini</string>
+    <string name="l2_error_ark_not_supported">Alamat Ark tidak didukung di sini</string>
+    <string name="l2_error_amountless_invoice">Invoice Lightning tanpa jumlah tidak didukung</string>
+    <string name="l2_error_bolt12_not_on_spark">Offer BOLT12 tidak didukung pada pengiriman Spark</string>
+    <string name="l2_error_bolt12_requires_cln">Offer BOLT12 memerlukan koneksi CLN</string>
+    <string name="l2_hint_liquid">Masukkan Liquid, BOLT 11/12, atau LN Address</string>
+    <string name="l2_hint_spark">Masukkan Spark, BOLT 11, LNURL, atau alamat Bitcoin</string>
+    <string name="l2_hint_ark">Masukkan Bitcoin, Ark, BOLT 11/12, atau LNURL</string>
+    <string name="l2_hint_any">Masukkan Liquid, Spark, Ark, BOLT 11/12, atau LN Address</string>
+    <string name="l2_hint_ln_node_cln" tools:ignore="Typos">Masukkan BOLT11, BOLT12, LNURL, atau LN Address</string>
+    <string name="l2_hint_ln_node_default" tools:ignore="Typos">Masukkan BOLT11, LNURL, atau LN Address</string>
+    <string name="spark_deposit_address_not_ready">Alamat setor Spark belum siap</string>
+    <string name="spark_error_connection">Koneksi Spark gagal</string>
+    <string name="spark_error_unavailable">Layanan Spark tidak tersedia</string>
+    <string name="spark_error_generic">Permintaan Spark gagal</string>
+    <string name="spark_send_session_expired">Pembayaran Spark kedaluwarsa. Silakan tinjau lagi.</string>
+    <string name="spark_send_self_payment">Spark tidak mengizinkan pengiriman ke alamat Anda sendiri. Untuk menggabungkan leaf kecil, Swap semuanya keluar ke Layer 1 lalu Swap kembali dalam satu kali setoran.</string>
+    <string name="spark_transfer_withdrawal_failed">Penarikan Spark gagal</string>
+    <string name="spark_review_fee_spark">Biaya Jaringan Spark:</string>
+    <string name="spark_receive_title_spark">Terima Spark</string>
+    <string name="common_lightning_invoice_qr">Kode QR Invoice Lightning</string>
+    <string name="spark_transfer_failed">Transfer gagal</string>
+    <string name="spark_transfer_funding_prepare_failed">Tidak dapat menyiapkan pendanaan Layer 1</string>
+    <string name="spark_withdrawal_method_onchain">Pembayaran Bitcoin on-chain</string>
+    <string name="spark_withdrawal_method_lightning">Pembayaran Lightning</string>
+    <string name="spark_withdrawal_method_spark">Transfer Spark</string>
+    <string name="spark_withdrawal_method_fallback">Penarikan Spark</string>
+    <string name="swap_error_exceeds_btc">Jumlah melebihi saldo BTC yang tersedia</string>
+    <string name="swap_error_exceeds_lbtc">Jumlah melebihi saldo L-BTC yang tersedia</string>
+    <string name="swap_error_below_min_format">Di bawah minimum untuk %1$s</string>
+    <string name="swap_error_above_max_format">Di atas maksimum untuk %1$s</string>
+    <string name="common_none">Tidak ada</string>
+    <string name="swap_min_format">Min: %1$s</string>
+    <string name="swap_max_format">Maks: %1$s</string>
+    <string name="swap_detail_id_format">ID: %1$s</string>
+    <string name="swap_detail_settlement_tx_format">TX Penyelesaian: %1$s</string>
+    <string name="swap_detail_funding_tx_format">TX Pendanaan: %1$s</string>
+    <string name="common_hide_details">Sembunyikan Detail</string>
+    <string name="common_show_details">Tampilkan Detail</string>
+    <string name="swap_est_receive">Perkiraan diterima</string>
+    <string name="common_settlement_txid">Txid Penyelesaian</string>
+    <string name="swap_status_exact_prepared_format">Pesanan %1$s yang tepat telah disiapkan. Pendanaan belum dimulai.</string>
+    <string name="swap_status_funding_in_flight_format">Pendanaan mungkin sudah dalam proses. Memverifikasi status %1$s.</string>
+    <string name="swap_status_funding_broadcast_format">Pendanaan disiarkan. Menunggu pembayaran %1$s…</string>
+    <string name="swap_status_waiting_btc_deposit_format">Menunggu setoran BTC ke %1$s</string>
+    <string name="swap_status_waiting_lbtc_deposit_format">Menunggu setoran L-BTC ke %1$s</string>
+    <string name="wallet_kind_watch_only">Watch Only</string>
+    <string name="wallet_kind_private_key">Kunci Privat</string>
+    <string name="common_never_synced">Belum pernah tersinkron penuh</string>
+    <string name="fee_rate_refresh">Segarkan biaya</string>
+    <string name="fee_rate_est_fee_format">Perkiraan biaya: %1$s</string>
+    <string name="fee_rate_maximum_format">Maksimum: %1$s sat/vB</string>
+    <string name="fee_rate_minimum_format">Minimum: %1$s sat/vB</string>
+    <string name="fee_rate_below_min_format">Tarif biaya di bawah minimum (%1$s sat/vB)</string>
+    <string name="common_liquid_qr">Kode QR Liquid</string>
+    <string name="sign_inputs_label">Input</string>
+    <string name="wc_qr_enlarged_psbt">Kode QR PSBT Diperbesar</string>
+    <string name="wc_qr_psbt_tap_enlarge">Kode QR PSBT - Ketuk untuk memperbesar</string>
+    <string name="wc_qr_tap_enlarge">Kode QR - Ketuk untuk memperbesar</string>
+    <string name="fee_speed_fast">Cepat</string>
+    <string name="fee_speed_medium">Sedang</string>
+    <string name="fee_speed_slow">Lambat</string>
+    <string name="layer1_address_not_ready">Alamat Layer 1 belum siap</string>
+    <string name="ark_error_testnet_address">Alamat Ark testnet tidak didukung</string>
+    <string name="update_popup_changelog_show_more">Tampilkan lebih banyak</string>
+    <string name="update_popup_changelog_show_less">Tampilkan lebih sedikit</string>
+    <string name="wallet_settings_derivation_path">Jalur Derivasi</string>
+    <string name="wallet_settings_derivation_path_invalid">Jalur derivasi tidak valid</string>
+    <string name="wallet_settings_gap_limit">Gap Limit</string>
+    <string name="wallet_settings_bitcoin_gap_limit">Gap Limit Bitcoin</string>
+    <string name="biometric_enrollment_changed_use_pin" formatted="false">Sidik jari berubah di perangkat ini. Masukkan PIN Anda untuk membuka.</string>
+    <string name="biometric_enrollment_changed_title" formatted="false">Sidik jari berubah</string>
+    <string name="biometric_enrollment_changed_message" formatted="false">Sidik jari di perangkat ini berubah sejak buka kunci biometrik disiapkan. Jika Anda tidak melakukan perubahan ini, perangkat Anda mungkin disusupi. Buka kunci biometrik telah diamankan ulang ke sidik jari saat ini - atur PIN aplikasi di pengaturan Keamanan sebagai cadangan independen.</string>
+    <string name="biometric_enrollment_changed_dismiss" formatted="false">Saya mengerti</string>
+    <string name="key_material_unavailable" formatted="false">Materi kunci tidak tersedia untuk dompet ini</string>
+    <string name="send_disable_multiple_recipients">Nonaktifkan multi-penerima</string>
+    <string name="send_add_recipient">Tambah penerima</string>
+    <string name="ark_exit_cancel_action">Batalkan exit</string>
+    <string name="ark_exit_cancel_title">Batalkan exit?</string>
+    <string name="ark_exit_cancel_body">Membatalkan exit jika transaksi finalnya belum disiarkan. Bark memverifikasi ini terhadap rantai.</string>
+    <string name="ark_exit_cancel_none">Tidak ada yang dapat dibatalkan</string>
+    <string name="ark_exit_cancel_not_exiting">Tidak sedang exit</string>
+    <string name="ark_exit_cancel_too_late">Terlalu terlambat untuk membatalkan</string>
+    <string name="ark_exit_cancel_broadcast">Exit sudah disiarkan</string>
+    <string name="ark_error_session_db">Basis data sesi Ark tidak tersedia - memulihkan</string>
+    <string name="ark_receive_title">Terima Ark</string>
+    <string name="ark_receive_no_request">Tidak ada permintaan yang dibuat</string>
+    <string name="ark_receive_request_copied">Permintaan disalin</string>
+    <string name="ark_receive_hidden">Disembunyikan</string>
+    <string name="ark_receive_generate_request">Buat permintaan</string>
+    <string name="ark_receive_generating">Membuat…</string>
+    <string name="ark_receive_label_saved">Label disimpan</string>
+    <string name="ark_receive_qr_cd">QR terima</string>
+    <string name="ark_send_multi_retry">Coba lagi sisanya</string>
+    <string name="ark_error_passphrase_exit_unavailable">Memulai atau mendorong exit memerlukan dompet on-chain - tidak tersedia dengan BIP39 Passphrase. Mengklaim exit yang ada tetap berfungsi.</string>
+    <string name="receive_silent">Silent Payments</string>
+    <string name="receive_mode_standard">Standar</string>
+    <string name="receive_mode_silent_short">Silent</string>
+    <string name="receive_silent_server_unavailable">Server Electrum saat ini tidak mendukung pemindaian SP, dana yang diterima tidak akan terdeteksi.</string>
+    <string name="sp_scan_start_open_servers">Buka pengaturan server</string>
+    <string name="receive_silent_disclosure_message">Mengaktifkan Silent Payments memerlukan server Electrum yang mendukungnya (Frigate) untuk menemukan pembayaran Anda, dan membagikan kunci pindai dompet ini kepadanya. Server itu dapat melihat dan menautkan penerimaan Anda, tetapi tidak pernah dapat membelanjakan. Jalankan server Electrum Frigate sendiri untuk privasi penuh. Mematikan akan menghentikan pemindaian baru; dana yang ditemukan tetap dapat dibelanjakan.</string>
+    <string name="receive_silent_disclosure_ok">Mengerti</string>
+    <string name="sp_scan_start_title">Blok awal Silent Payments</string>
+    <string name="sp_scan_start_tip_option">Blok saat ini</string>
+    <string name="sp_scan_start_tip_format">Blok saat ini (%1$d)</string>
+    <string name="sp_scan_start_custom_option">Tinggi kustom</string>
+    <string name="sp_scan_start_custom_hint">Tinggi blok</string>
+    <string name="sp_scan_start_invalid">Masukkan tinggi 709632 atau lebih</string>
+    <string name="sp_scan_start_beyond_tip_format">Blok saat ini %1$d</string>
+    <string name="sp_scan_start_manage_hint">Anda dapat mengubahnya nanti di Kelola Dompet &gt; Pengaturan Dompet.</string>
+    <string name="sp_scan_start_hint">Tinggi blok tempat pemindaian dimulai.</string>
+    <string name="loc_7f2c91aa" formatted="false">Generator Checksum 12/24</string>
+    <string name="loc_3d8b44f1" formatted="false">Masukkan 11 atau 23 kata untuk menemukan kata checksum ke-12 atau ke-24 yang valid.</string>
+    <string name="loc_51f0b823" formatted="false">Frasa seed 12 kata</string>
+    <string name="loc_62d4e917" formatted="false">Frasa seed 24 kata</string>
+    <string name="loc_c42d17b5" formatted="false">Kata seed</string>
+    <string name="loc_2b7d93e0" formatted="false">Ketuk kata untuk memilihnya</string>
+    <string name="loc_6e91a045" formatted="false">Pilih secara acak</string>
+    <string name="loc_8d2f5b10" formatted="false">Salin / QR</string>
+    <string name="loc_1c4f82d7" formatted="false">Pilih lagi</string>
+    <string name="loc_d5a03768" formatted="false">Gunakan entropi dadu</string>
+    <string name="loc_19e4a0d3" formatted="false">Lempar dadu 6 sisi sebanyak 5 kali dan ketik setiap hasil. Hasilnya di-hash untuk memilih kata checksum Anda secara acak.</string>
+    <string name="loc_77b2e4f3" formatted="false">Lemparan D6, minimal 5 digit (mis. 63214)</string>
+    <string name="loc_f04c98ab" formatted="false">Masukkan minimal 5 digit, hanya 1-6</string>
+    <string name="loc_5a83d2c6" formatted="false">Frasa seed terpilih</string>
+    <string name="loc_93d6a8b2">Kata tidak dikenal: %1$s</string>
+    <string name="loc_4b7e2c19" formatted="false">Entropi lemparan dadu</string>
+    <string name="loc_71aa30d4" formatted="false">Ketik hasil dadu (mis. 63214)</string>
+    <string name="ark_balance_jargon_deposit" formatted="false">Setor</string>
+    <string name="ark_balance_jargon_withdrawal" formatted="false">Penarikan</string>
+    <string name="ark_balance_jargon_deposit_all" formatted="false">setor semua</string>
+    <string name="ark_balance_jargon_withdraw_all" formatted="false">tarik semua</string>
+    <string name="ark_balance_jargon_boarding" formatted="false">setor</string>
+    <string name="ark_balance_jargon_offboarding" formatted="false">penarikan</string>
+    <string name="ark_balance_jargon_offboard" formatted="false">tarik</string>
+    <string name="ark_balance_jargon_board" formatted="false">setor</string>
+    <string name="ark_send_badge_ln_address" formatted="false">LN Address</string>
+    <string name="ark_transfer_sent_txid_format">Terkirim %1$s</string>
+    <string name="ark_transfer_funded_txid_format">Didanai %1$s - boarding tertunda</string>
+    <string name="ark_transfer_fee_rate_approx_format">≈ %1$s sat/vB</string>
+    <string name="ark_error_load_failed" formatted="false">Gagal memuat dompet Ark</string>
+    <string name="tools_title">Alat</string>
+    <string name="tools_broadcast_desc">Siarkan hex transaksi mentah atau PSBT yang sudah ditandatangani.</string>
+    <string name="tools_verify_message_title">Verifikasi Pesan</string>
+    <string name="tools_verify_message_desc">Verifikasi pesan bertanda tangan BIP322 atau BIP137 terhadap sebuah alamat.</string>
+    <string name="tools_decoder_title">Dekoder</string>
+    <string name="tools_decoder_desc" tools:ignore="Typos">Dekode alamat Bitcoin, URI, invoice BOLT11, offer BOLT12, atau LNURL.</string>
+    <string name="tools_sweep_desc">Sapu kunci privat WIF ke sebuah alamat atau ke salah satu dompet Anda.</string>
+    <string name="sweep_private_key_input">Masukkan kunci privat</string>
+    <string name="sweep_wif_valid">Kunci WIF valid</string>
+    <string name="sweep_wif_invalid">Kunci WIF tidak valid</string>
+    <string name="sweep_scanning">Memindai…</string>
+    <string name="sweep_sweeping">Menyapu…</string>
+    <string name="sweep_calculating_fee">Menghitung biaya…</string>
+    <string name="sweep_progress_scanning">Memindai %1$s…</string>
+    <string name="sweep_progress_checking">Memeriksa %1$s…</string>
+    <string name="sweep_progress_building">Membangun transaksi…</string>
+    <string name="sweep_progress_sweeping">Menyapu %1$s (%2$s sats)…</string>
+    <string name="tools_field_address">Alamat</string>
+    <string name="tools_field_message">Pesan</string>
+    <string name="tools_field_signature">Tanda tangan</string>
+    <string name="tools_field_address_placeholder">Alamat penandatanganan</string>
+    <string name="tools_field_message_placeholder">Teks pesan bertanda tangan</string>
+    <string name="tools_field_signature_placeholder">Tanda tangan (base64)</string>
+    <string name="tools_broadcast_field_title">Transaksi mentah</string>
+    <string name="tools_decoder_input_label">Alamat, URI BIP-21, invoice, atau LNURL</string>
+    <string name="tools_verify_button">Verifikasi</string>
+    <string name="tools_result_valid">Tanda tangan valid</string>
+    <string name="tools_result_invalid">Tanda tangan tidak valid</string>
+    <string name="tools_decoder_input_hint" tools:ignore="Typos">Alamat Bitcoin, URI BIP-21, invoice BOLT11/BOLT12, LNURL, dan URI Liquid.</string>
+    <string name="tools_decode_button">Dekode</string>
+    <string name="tools_error_unrecognized">Masukan tidak dikenali</string>
+    <string name="tools_result_network">Jaringan</string>
+    <string name="tools_result_type">Jenis</string>
+    <string name="tools_result_unknown">Tidak diketahui</string>
+    <string name="tools_result_address">Alamat</string>
+    <string name="tools_result_amount">Jumlah</string>
+    <string name="tools_result_amount_sats">%1$s sats</string>
+    <string name="tools_result_label">Label</string>
+    <string name="tools_result_message">Pesan</string>
+    <string name="tools_result_asset">ID Aset</string>
+    <string name="tools_result_invoice">Invoice</string>
+    <string name="tools_result_offer">Offer</string>
+    <string name="tools_result_url">URL</string>
+    <string name="tools_result_description">Deskripsi</string>
+    <string name="tools_result_payment_hash">Hash pembayaran</string>
+    <string name="tools_result_expiry">Kedaluwarsa</string>
+    <string name="tools_type_bip21">URI BIP-21</string>
+    <string name="tools_type_bitcoin_address">Alamat Bitcoin</string>
+    <string name="tools_type_liquid_address">Alamat Liquid</string>
+    <string name="tools_type_ark_address">Alamat Ark</string>
+    <string name="tools_type_spark_request">Permintaan pembayaran Spark</string>
+    <string name="tools_type_bolt11" tools:ignore="Typos">Invoice BOLT11</string>
+    <string name="tools_type_bolt12">Offer BOLT12</string>
+    <string name="tools_type_lnurl">LNURL</string>
+    <string name="tools_addr_legacy" formatted="false">Legacy</string>
+    <string name="tools_addr_segwit" formatted="false">SegWit</string>
+    <string name="tools_addr_taproot" formatted="false">Taproot</string>
+    <string name="tools_addr_nested_segwit" formatted="false">Nested SegWit</string>
+    <string name="broadcast_use_original_psbt_note">Gunakan alur PSBT asli bila tersedia.</string>
+    <string name="broadcast_format_raw_hex">Hex transaksi mentah terdeteksi</string>
+    <string name="broadcast_format_psbt">PSBT bertanda tangan terdeteksi</string>
+    <string name="broadcast_format_invalid">Format tidak dikenali</string>
+    <string name="broadcast_review_title">Tinjau output yang didekode</string>
+    <string name="broadcast_txid_format">Txid: %1$s</string>
+    <string name="broadcast_inputs_not_wallet">Input bukan dari dompet yang dimuat.</string>
+    <string name="broadcast_output_tag_own" formatted="false">[milik sendiri]</string>
+    <string name="broadcast_output_tag_external" formatted="false">[eksternal]</string>
+    <string name="broadcast_output_unparseable" formatted="false">&lt;scriptPubKey tidak dapat diurai&gt;</string>
+    <string name="broadcast_external_outputs_warning">Setidaknya satu output bukan milik dompet yang dimuat - periksa ulang tujuan sebelum menyiarkan.</string>
+    <string name="broadcast_reviewed_checkbox">Saya telah meninjau output yang didekode</string>
+    <string name="broadcast_decode_failed">Tidak dapat mendekode payload ini. Siaran dinonaktifkan.</string>
+    <string name="ark_refresh_stale_cleared">Penyegaran usang dibersihkan</string>
+    <string name="ark_refresh_none_stale">Tidak ada penyegaran usang untuk dibersihkan</string>
+    <string name="ark_refresh_clear_stale">Hapus penyegaran usang</string>
+    <string name="ark_claim_none_saved">Tidak ada klaim tersimpan</string>
+    <string name="ark_claim_discarded">Klaim tersimpan dibuang</string>
+    <string name="ark_claim_discard_blocked">Tidak dapat membuang: klaim mungkin sudah disiarkan atau exit-nya tidak lagi dapat diklaim.</string>
+    <string name="ark_claim_discard_verify_failed">Tidak dapat memverifikasi klaim tersimpan saat ini. Coba lagi setelah terhubung.</string>
+    <string name="ark_claim_discard_saved">Buang klaim tersimpan</string>
+    <string name="ark_claim_discard_title">Buang klaim tersimpan?</string>
+    <string name="ark_claim_discard_body">Klaim tersimpan tidak diterima dan tidak ada on-chain. Buang dan buat klaim baru? Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="ark_exit_checkpoint_required">Tautkan folder cadangan sebelum memulai exit. Frasa seed tidak dapat memulihkan exit yang sedang berjalan.</string>
+    <string name="ark_exit_remaining_title">Transaksi tersisa</string>
+    <string name="ark_exit_remaining_hint">Transaksi exit yang masih menunggu konfirmasi. Induk harus terkonfirmasi sebelum anak.</string>
+    <string name="ark_exit_remaining_reload">Muat ulang transaksi</string>
+    <string name="ark_exit_remaining_empty">Semua transaksi exit telah terkonfirmasi.</string>
+    <string name="ark_exit_remaining_error">Tidak dapat memuat transaksi exit.</string>
+    <string name="ark_exit_remaining_vtxo_format">VTXO %1$s</string>
+    <string name="ark_detail_vtxo_id_title">ID VTXO</string>
+    <string name="ark_detail_vtxo_id_copy">Salin ID VTXO</string>
+    <string name="ark_explorer_title">Penjelajah VTXO</string>
+    <string name="ark_explorer_name">rbitcoin.space</string>
+    <string name="ark_exit_remaining_copy">Salin transaksi</string>
+    <string name="ark_exit_remaining_copied">Transaksi disalin</string>
+    <string name="ark_exit_presign_title">Keluar pra-tanda tangan</string>
+    <string name="ark_exit_presign_hint">Pra-tanda tangan anak CPFP untuk rantai keluar VTXO terpilih (semua jika tidak ada). Tidak ada yang disiarkan; rencana dijalankan nanti dari penyimpanan dingin atau oleh pihak ketiga.</string>
+    <string name="ark_exit_presign_working">Menandatangani tx keluar…</string>
+    <string name="ark_exit_presign_retry">Coba lagi</string>
+    <string name="ark_exit_presign_action">Pra-tanda tangani rencana keluar</string>
+    <string name="ark_exit_presign_meta">Ditandatangani %1$s · ujung %2$s · %3$s sat/vB</string>
+    <string name="ark_exit_presign_stale">Ujung rantai bergerak atau VTXO bertanda tangan hilang. Tandatangani ulang.</string>
+    <string name="ark_exit_presign_full">Ditandatangani penuh</string>
+    <string name="ark_exit_presign_partial">Ditandatangani sampai gelombang %1$d; ekor tanpa dana</string>
+    <string name="ark_exit_presign_unsigned">Tanpa dana</string>
+    <string name="ark_exit_presign_nothing">Tidak ada dana on-chain terkonfirmasi untuk biaya paket. Isi dompet on-chain lalu tandatangani ulang.</string>
+    <string name="ark_exit_presign_wave">Gelombang %1$d</string>
+    <string name="ark_exit_presign_in_mempool">Di mempool: %1$s</string>
+    <string name="ark_exit_presign_package_format">%1$s · biaya %2$s</string>
+    <string name="ark_exit_presign_copy_package">Salin paket</string>
+    <string name="ark_exit_presign_regenerate">Tandatangani ulang</string>
+    <string name="ark_exit_presign_pending">Pra-tanda tangani keluar tertunda</string>
+    <string name="ark_exit_presign_copy">Salin rencana</string>
+    <string name="ark_exit_presign_export">Ekspor rencana</string>
+    <string name="ark_exit_presign_clear">Hapus</string>
+    <string name="ark_exit_presign_warning">Siarkan gelombang demi gelombang dengan submitpackage dan tunggu konfirmasi. Pembelanjaan on-chain berikutnya membatalkan anak tanpa dana.</string>
+    <string name="ark_exit_presign_failed">Pra-tanda tangan gagal. Coba lagi.</string>
+    <string name="ark_exit_presign_saved">Rencana keluar disimpan</string>
+    <string name="ark_exit_presign_save_failed">Tidak bisa menyimpan rencana keluar</string>
+    <string name="ark_exit_presign_instructions">Siarkan gelombang demi gelombang. Setiap paket adalah tx keluar tanpa biaya plus anak CPFP bertanda tangan: kirim keduanya sebagai hex ke bitcoin-cli submitpackage, induk lebih dulu. Tunggu konfirmasi gelombang sebelum berikutnya. Tandatangani ulang setelah aktivitas dompet.</string>
+    <string name="ark_receive_invoice_expires_format">Berakhir %1$s</string>
+    <string name="ark_send_result_unknown">Hasil pembayaran tidak diketahui. Sinkronkan sebelum mencoba lagi.</string>
+    <string name="ark_error_claim_sign_failed">Klaim bertanda tangan tidak dapat difinalisasi.</string>
+    <string name="liquid_receive_title">Terima Liquid</string>
+    <string name="multisig_wizard_title">Multisig Baru</string>
+    <string name="multisig_wizard_default_name">Multisig</string>
+    <string name="multisig_wizard_step_wallet">Dompet</string>
+    <string name="multisig_wizard_step_keys">Kunci</string>
+    <string name="multisig_wizard_step_review">Tinjau</string>
+    <string name="multisig_wizard_name_label">Nama dompet</string>
+    <string name="multisig_wizard_script_type">Jenis skrip</string>
+    <string name="multisig_wizard_script_p2wsh_desc">Alamat SegWit native diawali bc1q</string>
+    <string name="multisig_wizard_script_p2sh_desc">Alamat Nested SegWit diawali 3</string>
+    <string name="multisig_wizard_script_p2tr_desc">Alamat Taproot diawali bc1p</string>
+    <string name="multisig_wizard_taproot_not_musig">Hanya Tapscript M-of-N - tanpa MuSig atau agregasi kunci.</string>
+    <string name="multisig_wizard_total">Cosigner</string>
+    <string name="multisig_wizard_threshold">Tanda tangan diperlukan</string>
+    <string name="multisig_wizard_duplicate_fingerprint">Dua cosigner berbagi sidik jari.</string>
+    <string name="multisig_wizard_path_mismatch">Jalur cosigner tidak cocok dengan jenis skrip ini.</string>
+    <string name="multisig_wizard_preview_failed">Deskriptor tidak bisa diturunkan. Periksa kunci dan jenis skrip.</string>
+    <string name="multisig_wizard_quorum_invalid">Periksa kunci cosigner, ambang batas, dan kunci duplikat.</string>
+    <string name="multisig_wizard_local_key_mismatch">Kunci lokal tidak cocok dengan kuorum ini.</string>
+    <string name="multisig_wizard_create">Buat dompet</string>
+    <string name="multisig_wizard_cosigner_format">Cosigner %1$d</string>
+    <string name="multisig_wizard_entry_method">Metode penyiapan</string>
+    <string name="multisig_wizard_entry_paste">Impor konfigurasi</string>
+    <string name="multisig_wizard_entry_manual">Konfigurasi manual</string>
+    <string name="multisig_wizard_config_label">Konfigurasi dompet</string>
+    <string name="multisig_wizard_config_hint">Descriptor, BSMS, Caravan, atau keystore JSON</string>
+    <string name="multisig_wizard_config_invalid">Bukan konfigurasi multisig.</string>
+    <string name="multisig_wizard_config_sortedmulti_a">sortedmulti_a tidak didukung. Gunakan kuorum multi_a.</string>
+    <string name="multisig_wizard_config_lines_detected">Kunci cosigner terdeteksi. Beralih ke Manual untuk menggunakannya.</string>
+    <string name="multisig_wizard_scan_config">Pindai konfigurasi dompet</string>
+    <string name="multisig_wizard_import_file">Impor berkas konfigurasi</string>
+    <string name="multisig_wizard_file_read_failed">Gagal membaca berkas</string>
+    <string name="multisig_wizard_signing_title">Penandatanganan</string>
+    <string name="multisig_wizard_signing_count_format">Perangkat ini menandatangani: %1$d dari %2$d diperlukan</string>
+    <string name="multisig_wizard_cosigner_keys_count_format">Kunci cosigner: %1$d dari %2$d</string>
+    <string name="multisig_wizard_add_seed">Tambah seed</string>
+    <string name="multisig_wizard_add_wallet">Tambah dompet perangkat</string>
+    <string name="multisig_wizard_signer">Penandatangan</string>
+    <string name="multisig_wizard_watch_only">Watch-only</string>
+    <string name="multisig_wizard_no_signing_key">Tidak ada kunci penandatanganan di perangkat ini.</string>
+    <string name="multisig_wizard_signing_key_seed">Kunci penandatanganan: frasa seed</string>
+    <string name="multisig_wizard_signing_key_wallet_format">Kunci penandatanganan: %1$s</string>
+    <string name="multisig_wizard_remove_signing_key">Hapus kunci penandatanganan</string>
+    <string name="multisig_wizard_add_seed_title">Tambah seed penandatanganan</string>
+    <string name="multisig_wizard_add_seed_help">Dicocokkan dengan cosigner-nya secara otomatis. Seed tetap di perangkat ini.</string>
+    <string name="multisig_wizard_add_wallet_title">Tambah dompet perangkat</string>
+    <string name="multisig_wizard_add_wallet_help">Pilih dompet seed yang kuncinya termasuk dalam kuorum ini.</string>
+    <string name="multisig_wizard_add_action">Tambah</string>
+    <string name="multisig_wizard_seed_not_in_quorum">Seed ini bukan bagian dari dompet ini.</string>
+    <string name="multisig_wizard_wallet_not_in_quorum">Kunci dompet ini bukan bagian dari kuorum ini.</string>
+    <string name="multisig_wizard_signer_already_added">Cosigner ini sudah memiliki kunci penandatanganan.</string>
+    <string name="multisig_wizard_seed_incomplete">Masukkan frasa seed yang lengkap.</string>
+    <string name="multisig_wizard_seed_invalid">Frasa seed tidak valid.</string>
+    <string name="multisig_wizard_key_or_seed_hint">[fingerprint/path]xpub atau frasa seed</string>
+    <string name="multisig_wizard_xpub_origin_required">Sertakan sidik jari dan jalur bersama xpub.</string>
+    <string name="multisig_wizard_review_no_keys">Tidak ada kunci penandatanganan di perangkat ini.</string>
+    <string name="multisig_wizard_review_no_keys_help">Kumpulkan tanda tangan yang diperlukan dengan pertukaran PSBT.</string>
+    <string name="multisig_wizard_review_local_keys_format">Kunci di perangkat ini: %1$d</string>
+    <string name="multisig_wizard_review_requirement_format">Syarat: %1$d dari %2$d</string>
+    <string name="multisig_wizard_scan_cosigner">Pindai cosigner</string>
+    <string name="multisig_wizard_scan_error">Kunci cosigner tidak ditemukan</string>
+    <string name="multisig_wizard_select_wallet">Pilih dompet</string>
+    <string name="multisig_wizard_wallet_none">Tidak ada</string>
+    <string name="multisig_wizard_local_signer">Penandatangan lokal</string>
+    <string name="multisig_wizard_wallet_key_unavailable">Dompet ini tidak dapat menyediakan kunci.</string>
+    <string name="multisig_wizard_no_signer_wallets">Tidak ada dompet seed yang memenuhi syarat di perangkat ini.</string>
+    <string name="multisig_wizard_seed_label">Frasa seed</string>
+    <string name="multisig_wizard_passphrase_label">BIP39 Passphrase</string>
+    <string name="multisig_wizard_account_index">Akun</string>
+    <string name="multisig_wizard_device_key_format">Cosigner %1$s di m/%2$s</string>
+    <string name="multisig_wizard_review_policy">Kebijakan</string>
+    <string name="multisig_wizard_review_cosigners">Cosigner</string>
+    <string name="multisig_wizard_this_device">(Perangkat ini)</string>
+    <string name="multisig_wizard_review_addresses">Alamat</string>
+    <string name="multisig_wizard_change_address">Kembalian 1</string>
+    <string name="multisig_wizard_receive_address_format">Terima %1$d</string>
+    <string name="multisig_wizard_verify_addresses">Verifikasi alamat ini di setiap perangkat penandatanganan sebelum mendanai.</string>
+    <string name="multisig_wizard_descriptor">Descriptor</string>
+    <string name="multisig_wizard_discard_title">Buang penyiapan?</string>
+    <string name="multisig_wizard_discard_message">Seed yang Anda masukkan akan dihapus.</string>
+    <string name="multisig_wizard_discard_confirm">Buang</string>
+    <string name="multisig_wizard_generate_action">Buat seed</string>
+    <string name="multisig_wizard_regenerate">Buat ulang</string>
+    <string name="multisig_error_wallet_unavailable">Dompet tidak tersedia</string>
+    <string name="multisig_error_wallet_ineligible">Dompet ini tidak dapat menandatangani kuorum multisig</string>
+    <string name="multisig_error_no_seed">Dompet ini tidak memiliki seed BIP39</string>
+    <string name="multisig_error_derive_failed">Tidak dapat menurunkan kunci cosigner</string>
+    <string name="multisig_error_descriptor_invalid">Descriptor multisig ini tidak didukung</string>
+    <string name="multisig_error_duplicate">Dompet multisig ini sudah ada</string>
+    <string name="multisig_error_use_psbt">Gunakan penandatanganan PSBT untuk dompet multisig</string>
+    <string name="multisig_error_no_active_wallet">Tidak ada dompet aktif</string>
+    <string name="multisig_error_session_missing">Sesi penandatanganan tidak ditemukan</string>
+    <string name="multisig_error_combine_undecodable">PSBT gabungan tidak dapat diverifikasi</string>
+    <string name="multisig_error_no_new_signatures">Tidak ada tanda tangan baru di berkas ini</string>
+    <string name="multisig_error_import_partial_failed">Gagal mengimpor tanda tangan parsial</string>
+    <string name="multisig_error_partial_mismatch">Berkas ini untuk transaksi yang berbeda</string>
+    <string name="multisig_wizard_save_bsms">Simpan BSMS</string>
+    <string name="multisig_wizard_save_caravan">Simpan Caravan</string>
+    <string name="multisig_wizard_file_saved">Berkas disimpan</string>
+    <string name="multisig_wizard_file_save_failed">Gagal menyimpan berkas</string>
+    <string name="multisig_wizard_bsms_unavailable">BSMS tidak dapat merepresentasikan cosigner dengan jalur berbeda. Gunakan Caravan.</string>
+    <string name="multisig_build_option">Impor multisig</string>
+    <string name="multisig_generate_entry">Buat Multisig</string>
+    <string name="multisig_import_title">Impor Multisig</string>
+    <string name="multisig_wizard_unsorted_note">multi() tidak terurut - urutan cosigner dipertahankan</string>
+    <string name="multisig_wizard_taproot_export_note">Caravan tidak mendukung deskriptor Taproot.</string>
+    <string name="multisig_generate_entry_desc">Buat dompet multisig baru dan ekspor konfigurasinya</string>
+    <string name="multisig_wizard_backed_up_all">Saya telah mencadangkan setiap frasa seed</string>
+    <string name="seed_qr_content_description">Kode QR frasa seed</string>
+    <string name="descriptor_qr_content_description">Kode QR descriptor</string>
+    <string name="multisig_wizard_caravan_unavailable">Caravan tidak dapat merepresentasikan kuorum multi() yang tidak terurut.</string>
+    <string name="multisig_wizard_script_legacy_short_desc">Alamat P2SH diawali 3</string>
+    <string name="tools_sign_message_title">Tanda Tangani Pesan</string>
+    <string name="tools_sign_message_desc">Tandatangani pesan dengan BIP322 atau BIP137.</string>
+    <string name="sign_message_wallet">Dompet</string>
+    <string name="sign_message_no_wallet">Tidak ada dompet yang memenuhi syarat</string>
+    <string name="sign_message_address_placeholder">Alamat dompet</string>
+    <string name="sign_message_action">Tanda tangani</string>
+    <string name="sign_message_result">Tanda tangan</string>
+    <string name="tools_result_valid_bip322_simple">Tanda tangan valid (BIP322 simple)</string>
+    <string name="tools_result_valid_bip322_full">Tanda tangan valid (BIP322 full)</string>
+    <string name="tools_result_valid_bip137">Tanda tangan valid (BIP137)</string>
+    <string name="birthday_title">Tinggi blok birthday</string>
+    <string name="birthday_placeholder">Opsional</string>
+    <string name="birthday_hint">Tinggi blok sebelum transaksi pertama dompet ini.</string>
+    <string name="birthday_invalid">Masukkan tinggi di atas nol dan tidak melebihi ujung rantai.</string>
+    <string name="ark_receive_address_invalid">Alamat terima Ark tersimpan tidak cocok dengan dompet ini. Alamat baru telah dibuat.</string>
+    <string name="ark_mailbox_rescan_result_at">Dipindai: %1$s</string>
+    <string name="ark_error_session_busy">Ark sedang sibuk. Tunggu sebentar dan coba lagi.</string>
+    <string name="payjoin_label">Payjoin</string>
+    <string name="settings_payjoin_title">Payjoin (BIP77)</string>
+    <string name="settings_payjoin_subtitle">Transaksi kolaboratif asinkron melalui OHTTP</string>
+    <string name="settings_payjoin_tor_title">Arahkan Payjoin melalui Tor</string>
+    <string name="send_payjoin_detected">Endpoint Payjoin (BIP77) terdeteksi</string>
+    <string name="send_payjoin_required">Payjoin diwajibkan oleh penerima (req-pj)</string>
+    <string name="send_payjoin_toggle">Kirim dengan Payjoin</string>
+    <string name="send_payjoin_action">Kirim Payjoin</string>
+    <string name="send_payjoin_review_note">Mengirim PSBT asli yang ditandatangani melalui OHTTP dan menunggu proposal penerima.</string>
+    <string name="payjoin_status_posting">Mengirim PSBT asli...</string>
+    <string name="payjoin_status_waiting_proposal">Menunggu proposal penerima...</string>
+    <string name="payjoin_status_proposal_ready">Proposal diterima - setujui untuk menyiarkan</string>
+    <string name="payjoin_status_signing_proposal">Menandatangani dan menyiarkan Payjoin...</string>
+    <string name="payjoin_status_waiting_payer">Menunggu pembayar...</string>
+    <string name="payjoin_status_processing_original">Membuat proposal Payjoin...</string>
+    <string name="payjoin_status_proposal_sent">Proposal terkirim - menunggu penyiaran</string>
+    <string name="payjoin_status_completed">Payjoin disiarkan</string>
+    <string name="payjoin_status_fallback_completed">Transaksi fallback disiarkan</string>
+    <string name="payjoin_status_expired">Sesi Payjoin kedaluwarsa</string>
+    <string name="payjoin_status_failed">Sesi Payjoin gagal</string>
+    <string name="payjoin_action_send_fallback">Siarkan fallback</string>
+    <string name="payjoin_action_approve_proposal">Setujui &amp; Siarkan</string>
+    <string name="payjoin_action_cancel_session">Batalkan sesi</string>
+    <string name="payjoin_action_dismiss">Tutup</string>
+    <string name="payjoin_action_confirm_spend">Konfirmasi pengeluaran</string>
+    <string name="checksum_prefix_word_count">Masukkan tepat %1$d kata - atau tempel seed lengkap %2$d kata</string>
+    <string name="checksum_qr_failed">Gagal membuat QR - salin frasa sebagai gantinya</string>
+    <string name="duress_invalid_words_format">Kata tidak valid - %1$s</string>
+    <string name="descriptor_with_origin">Deskriptor output dengan asal kunci</string>
+    <string name="descriptor_detected">Deskriptor output terdeteksi</string>
+    <string name="payjoin_review_fee_change">Perubahan biaya</string>
+    <string name="payjoin_keep_open_hint">Biarkan Ibis tetap terbuka kuncinya saat menunggu, atau siarkan fallback kapan saja.</string>
+    <string name="receive_payjoin_toggle">Payjoin (BIP77)</string>
+    <string name="receive_payjoin_no_utxo_hint">Memerlukan minimal satu UTXO yang dapat dibelanjakan</string>
+    <string name="receive_payjoin_creating">Membuat sesi Payjoin...</string>
+    <string name="receive_payjoin_new_session">Sesi baru</string>
+    <string name="receive_payjoin_session_ended">Sesi Payjoin berakhir - mulai sesi baru</string>
+    <string name="receive_payjoin_start_hint">Mulai sesi untuk menerima dengan Payjoin</string>
+    <string name="utxo_payjoin_reserved_badge">Payjoin</string>
+    <string name="send_payjoin_sp_address_incompatible">Payjoin tidak tersedia untuk alamat Silent Payment</string>
+    <string name="send_payjoin_sp_utxo_incompatible">Payjoin tidak dapat membelanjakan UTXO Silent Payment</string>
+    <string name="receive_payjoin_sp_conflict_hint">Nonaktifkan mode Silent Payment untuk menggunakan Payjoin</string>
+    <string name="payjoin_receipt_collaborative">Payjoin (BIP77)</string>
+    <string name="payjoin_receipt_fallback">Transaksi fallback</string>
+    <string name="payjoin_receipt_total_tx_fee">Total Biaya Tx</string>
+</resources>

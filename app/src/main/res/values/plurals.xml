@@ -1,13 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="import_backup_electrum_servers">
-        <item quantity="one">%d Electrum server</item>
-        <item quantity="other">%d Electrum servers</item>
-    </plurals>
-    <plurals name="import_backup_liquid_servers">
-        <item quantity="one">%d Liquid server</item>
-        <item quantity="other">%d Liquid servers</item>
-    </plurals>
     <plurals name="import_seed_invalid_title">
         <item quantity="one">%d invalid word</item>
         <item quantity="other">%d invalid words</item>
@@ -22,5 +14,185 @@
     <plurals name="fee_estimate_approx_blocks">
         <item quantity="one">~%d block</item>
         <item quantity="other">~%d blocks</item>
+    </plurals>
+    <plurals name="spark_exit_import_ok_format">
+        <item quantity="one">Exit data imported: %1$d leaf (%2$d foreign, %3$d chains, %4$d conflicting skipped)</item>
+        <item quantity="other">Exit data imported: %1$d leaves (%2$d foreign, %3$d chains, %4$d conflicting skipped)</item>
+    </plurals>
+    <plurals name="ln_node_channels_count_format">
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
+    <plurals name="ark_exit_pending_format">
+        <item quantity="one">%1$d exit in progress Â· %2$s</item>
+        <item quantity="other">%1$d exits in progress Â· %2$s</item>
+    </plurals>
+    <plurals name="ark_exit_cancel_done_format">
+        <item quantity="one">Canceled %1$d exit</item>
+        <item quantity="other">Canceled %1$d exits</item>
+    </plurals>
+    <plurals name="ark_exit_recovery_required_format">
+        <item quantity="one">%1$d exited VTXO was not recovered. Restore the database backup to manage it.</item>
+        <item quantity="other">%1$d exited VTXOs were not recovered. Restore the database backup to manage them.</item>
+    </plurals>
+    <plurals name="ark_exit_presign_unfunded_format">
+        <item quantity="one">%1$d transaction unfunded</item>
+        <item quantity="other">%1$d transactions unfunded</item>
+    </plurals>
+    <plurals name="ark_exit_expired_format">
+        <item quantity="one">%1$d expired VTXO (%2$s) - refresh may still work; exit is guaranteed, do it before the server sweep.</item>
+        <item quantity="other">%1$d expired VTXOs (%2$s) - refresh may still work; exit is guaranteed, do it before the server sweep.</item>
+    </plurals>
+    <plurals name="ark_expired_required_message">
+        <item quantity="one">%1$d expired VTXO (%2$s). Cooperative refresh may still succeed while unswept - otherwise open VTXOs / Exit and start a unilateral exit before the server sweeps it.</item>
+        <item quantity="other">%1$d expired VTXOs (%2$s). Cooperative refresh may still succeed while unswept - otherwise open VTXOs / Exit and start a unilateral exit before the server sweeps them.</item>
+    </plurals>
+    <plurals name="ark_send_multi_remainder_format">
+        <item quantity="one">%1$d recipient not sent - review and retry</item>
+        <item quantity="other">%1$d recipients not sent - review and retry</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_snackbar">
+        <item quantity="one">Refresh submitted for %1$d output. Waiting for the next Ark round.</item>
+        <item quantity="other">Refresh submitted for %1$d outputs. Waiting for the next Ark round.</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_scheduled_snackbar">
+        <item quantity="one">Refresh submitted for %1$d output, scheduled at block %2$d.</item>
+        <item quantity="other">Refresh submitted for %1$d outputs, scheduled at block %2$d.</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_round">
+        <item quantity="one">%1$d output submitted. Waiting for the next Ark round.</item>
+        <item quantity="other">%1$d outputs submitted. Waiting for the next Ark round.</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_scheduled">
+        <item quantity="one">%1$d output scheduled for block %2$d (~%3$d blocks from tip).</item>
+        <item quantity="other">%1$d outputs scheduled for block %2$d (~%3$d blocks from tip).</item>
+    </plurals>
+    <plurals name="liquid_total_recipients_format">
+        <item quantity="one">Total (%1$d recipient)</item>
+        <item quantity="other">Total (%1$d recipients)</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_format">
+        <item quantity="one">%1$d recipient</item>
+        <item quantity="other">%1$d recipients</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_liquid_format">
+        <item quantity="one">%1$d Liquid recipient</item>
+        <item quantity="other">%1$d Liquid recipients</item>
+    </plurals>
+    <plurals name="send_total_recipients_format">
+        <item quantity="one">Total (%1$d recipient)</item>
+        <item quantity="other">Total (%1$d recipients)</item>
+    </plurals>
+    <plurals name="send_sending_recipients_format">
+        <item quantity="one">Sending (%1$d recipient)</item>
+        <item quantity="other">Sending (%1$d recipients)</item>
+    </plurals>
+    <plurals name="send_sending_to_recipients_format">
+        <item quantity="one">Sending To (%1$d recipient)</item>
+        <item quantity="other">Sending To (%1$d recipients)</item>
+    </plurals>
+    <plurals name="common_electrum_seed_format">
+        <item quantity="one">Electrum %1$s seed (%2$d word)</item>
+        <item quantity="other">Electrum %1$s seed (%2$d words)</item>
+    </plurals>
+    <plurals name="import_seed_wrong_word_count">
+        <item quantity="one">%1$d word - need 12, 15, 18, 21, or 24</item>
+        <item quantity="other">%1$d words - need 12, 15, 18, 21, or 24</item>
+    </plurals>
+    <plurals name="loc_40e6c1b9">
+        <item quantity="one">%1$d valid checksum word</item>
+        <item quantity="other">%1$d valid checksum words</item>
+    </plurals>
+    <plurals name="transaction_history_hide_all_message">
+        <item quantity="one">Wipe %1$d transaction from local history. Restore it only by reimporting the seed phrase.</item>
+        <item quantity="other">Wipe all %1$d transactions from local history. Restore them only by reimporting the seed phrase.</item>
+    </plurals>
+    <plurals name="loc_fe79714b">
+        <item quantity="one">%1$d transaction broadcast</item>
+        <item quantity="other">%1$d transactions broadcast</item>
+    </plurals>
+    <plurals name="dust_send_warning_format">
+        <item quantity="one">%1$d selected input looks like dust. Spending it with your other coins links it on-chain.</item>
+        <item quantity="other">%1$d selected inputs look like dust. Spending them with your other coins links them on-chain.</item>
+    </plurals>
+    <plurals name="spark_exit_tx_csv_format">
+        <item quantity="one">Timelock +%1$d block</item>
+        <item quantity="other">Timelock +%1$d blocks</item>
+    </plurals>
+    <plurals name="ln_node_channels_known_peers">
+        <item quantity="one">%1$d peer</item>
+        <item quantity="other">%1$d peers</item>
+    </plurals>
+    <plurals name="utxo_list_summary_with_frozen">
+        <item quantity="one">%1$d UTXO (%2$d frozen)</item>
+        <item quantity="other">%1$d UTXOs (%2$d frozen)</item>
+    </plurals>
+    <plurals name="utxo_list_search_matches">
+        <item quantity="one">%1$d match / %2$d total</item>
+        <item quantity="other">%1$d matches / %2$d total</item>
+    </plurals>
+    <plurals name="loc_485306ed">
+        <item quantity="one">Spending from %1$d selected UTXO</item>
+        <item quantity="other">Spending from %1$d selected UTXOs</item>
+    </plurals>
+    <plurals name="loc_c7ee4baa">
+        <item quantity="one">Funding from %1$d selected UTXO</item>
+        <item quantity="other">Funding from %1$d selected UTXOs</item>
+    </plurals>
+    <plurals name="loc_f9bcfb07">
+        <item quantity="one">Spending from %1$d selected UTXO</item>
+        <item quantity="other">Spending from %1$d selected UTXOs</item>
+    </plurals>
+    <plurals name="ark_vtxo_expiry_blocks_short_format">
+        <item quantity="one">Expires in %1$d block</item>
+        <item quantity="other">Expires in %1$d blocks</item>
+    </plurals>
+    <plurals name="ark_exit_eta_blocks_format">
+        <item quantity="one">~%1$d block</item>
+        <item quantity="other">~%1$d blocks</item>
+    </plurals>
+    <plurals name="ark_refresh_required_blocks_suffix">
+        <item quantity="one"> (~%1$d block until due)</item>
+        <item quantity="other"> (~%1$d blocks until due)</item>
+    </plurals>
+    <plurals name="ark_boarding_confs_format">
+        <item quantity="one">%1$d/%2$d confirmation</item>
+        <item quantity="other">%1$d/%2$d confirmations</item>
+    </plurals>
+    <plurals name="ark_deposit_note_pending_format">
+        <item quantity="one">On-chain Bitcoin deposits may need up to %1$d confirmation before the ASP credits them to Ark.</item>
+        <item quantity="other">On-chain Bitcoin deposits may need up to %1$d confirmations before the ASP credits them to Ark.</item>
+    </plurals>
+    <plurals name="ark_deposit_note_confirmed_format">
+        <item quantity="one">Deposit reached %1$d confirmation. Ark credits spendable balance after the deposit completes.</item>
+        <item quantity="other">Deposit reached %1$d confirmations. Ark credits spendable balance after the deposit completes.</item>
+    </plurals>
+    <plurals name="ark_deposit_note_preboard_format">
+        <item quantity="one">Funding confirmed on-chain, boarding not started yet. The board transaction needs %1$d confirmation before Ark credits the funds.</item>
+        <item quantity="other">Funding confirmed on-chain, boarding not started yet. The board transaction needs %1$d confirmations before Ark credits the funds.</item>
+    </plurals>
+    <plurals name="loc_8f1d6a33">
+        <item quantity="one">Roll 6-sided dice at least %1$d time and type each result. The seed is derived from your rolls only.</item>
+        <item quantity="other">Roll 6-sided dice at least %1$d times and type each result. The seed is derived from your rolls only.</item>
+    </plurals>
+    <plurals name="loc_2e9c5f07">
+        <item quantity="one">Enter at least %1$d digit, 1-6 only</item>
+        <item quantity="other">Enter at least %1$d digits, 1-6 only</item>
+    </plurals>
+    <plurals name="multisig_wizard_config_cosigners">
+        <item quantity="one">%1$d cosigner</item>
+        <item quantity="other">%1$d cosigners</item>
+    </plurals>
+    <plurals name="multisig_wizard_policy_detail">
+        <item quantity="one">%1$d of %2$d signature required</item>
+        <item quantity="other">%1$d of %2$d signatures required</item>
+    </plurals>
+    <plurals name="multisig_wizard_review_local_ready">
+        <item quantity="one">This wallet holds %1$d signing key and can transact without another device.</item>
+        <item quantity="other">This wallet holds %1$d signing keys and can transact without another device.</item>
+    </plurals>
+    <plurals name="send_review_inputs_count">
+        <item quantity="one">%1$d UTXO</item>
+        <item quantity="other">%1$d UTXOs</item>
     </plurals>
 </resources>

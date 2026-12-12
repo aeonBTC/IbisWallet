@@ -1,21 +1,150 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="import_backup_electrum_servers">
-        <item quantity="other">%d Electrum servers</item>
-    </plurals>
-    <plurals name="import_backup_liquid_servers">
-        <item quantity="other">%d Liquid servers</item>
-    </plurals>
     <plurals name="import_seed_invalid_title">
-        <item quantity="other">%d invalid words</item>
+        <item quantity="other">%d ä¸ªæ— æ•ˆå•è¯</item>
     </plurals>
     <plurals name="import_seed_invalid_more">
-        <item quantity="other"> +%d more</item>
+        <item quantity="other"> å¦æœ‰ %d ä¸ª</item>
     </plurals>
     <plurals name="import_seed_words_entered">
-        <item quantity="other">%d words entered</item>
+        <item quantity="other">å·²è¾“å…¥ %d ä¸ªå•è¯</item>
     </plurals>
     <plurals name="fee_estimate_approx_blocks">
-        <item quantity="other">~%d blocks</item>
+        <item quantity="other">~%d ä¸ªåŒºå—</item>
+    </plurals>
+    <plurals name="spark_exit_import_ok_format">
+        <item quantity="other">é€€å‡ºæ•°æ®å·²å¯¼å…¥ï¼š%1$d ä¸ª leafï¼ˆ%2$d ä¸ªå¤–éƒ¨ï¼Œ%3$d æ¡é“¾ï¼Œ%4$d ä¸ªå†²çªå·²è·³è¿‡ï¼‰</item>
+    </plurals>
+    <plurals name="ln_node_channels_count_format">
+        <item quantity="other">%1$d ä¸ªé€šé“</item>
+    </plurals>
+    <plurals name="ark_exit_pending_format">
+        <item quantity="other">%1$d ä¸ªé€€å‡ºè¿›è¡Œä¸­ Â· %2$s</item>
+    </plurals>
+    <plurals name="ark_exit_cancel_done_format">
+        <item quantity="other">å·²å–æ¶ˆ %1$d ä¸ªé€€å‡º</item>
+    </plurals>
+    <plurals name="ark_exit_recovery_required_format">
+        <item quantity="other">%1$d ä¸ªå·²é€€å‡º VTXO æœªè¢«æ¢å¤ã€‚è¯·æ¢å¤æ•°æ®åº“å¤‡ä»½ä»¥ç®¡ç†å®ƒä»¬ã€‚</item>
+    </plurals>
+    <plurals name="ark_exit_presign_unfunded_format">
+        <item quantity="other">%1$d 笔交易无资金</item>
+    </plurals>
+    <plurals name="ark_exit_expired_format">
+        <item quantity="other">%1$d ä¸ªå·²è¿‡æœŸ VTXOï¼ˆ%2$sï¼‰ - åˆ·æ–°å¯èƒ½ä»ç„¶æœ‰æ•ˆï¼›é€€å‡ºæ˜¯æœ‰ä¿è¯çš„ï¼Œè¯·åœ¨æœåŠ¡å™¨æ¸…æ‰«å‰æ‰§è¡Œã€‚</item>
+    </plurals>
+    <plurals name="ark_expired_required_message">
+        <item quantity="other">%1$d ä¸ªå·²è¿‡æœŸ VTXOï¼ˆ%2$sï¼‰ã€‚åœ¨æœªè¢«æ¸…æ‰«å‰ï¼Œåä½œåˆ·æ–°ä»å¯èƒ½æˆåŠŸï¼›å¦åˆ™è¯·æ‰“å¼€ VTXO / é€€å‡ºï¼Œå¹¶åœ¨æœåŠ¡å™¨æ¸…æ‰«å‰å¼€å§‹å•æ–¹é¢é€€å‡ºã€‚</item>
+    </plurals>
+    <plurals name="ark_send_multi_remainder_format">
+        <item quantity="other">%1$d ä¸ªæ”¶æ¬¾äººæœªå‘é€ - è¯·æ£€æŸ¥å¹¶é‡è¯•</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_snackbar">
+        <item quantity="other">å·²æäº¤ %1$d ä¸ªè¾“å‡ºçš„åˆ·æ–°ã€‚æ­£åœ¨ç­‰å¾…ä¸‹ä¸€ä¸ª Ark è½®æ¬¡ã€‚</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_scheduled_snackbar">
+        <item quantity="other">å·²æäº¤ %1$d ä¸ªè¾“å‡ºçš„åˆ·æ–°ï¼Œè®¡åˆ’åœ¨åŒºå— %2$dã€‚</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_round">
+        <item quantity="other">å·²æäº¤ %1$d ä¸ªè¾“å‡ºã€‚æ­£åœ¨ç­‰å¾…ä¸‹ä¸€ä¸ª Ark è½®æ¬¡ã€‚</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_scheduled">
+        <item quantity="other">%1$d ä¸ªè¾“å‡ºå·²è®¡åˆ’åœ¨åŒºå— %2$dï¼ˆè·é“¾å°–çº¦ %3$d ä¸ªåŒºå—ï¼‰ã€‚</item>
+    </plurals>
+    <plurals name="liquid_total_recipients_format">
+        <item quantity="other">æ€»è®¡ï¼ˆ%1$d ä½æŽ¥æ”¶æ–¹ï¼‰</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_format">
+        <item quantity="other">%1$d ä½æŽ¥æ”¶æ–¹</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_liquid_format">
+        <item quantity="other">%1$d ä½ Liquid æŽ¥æ”¶æ–¹</item>
+    </plurals>
+    <plurals name="send_total_recipients_format">
+        <item quantity="other">æ€»è®¡ï¼ˆ%1$d ä½æŽ¥æ”¶æ–¹ï¼‰</item>
+    </plurals>
+    <plurals name="send_sending_recipients_format">
+        <item quantity="other">æ­£åœ¨å‘é€ï¼ˆ%1$d ä½æŽ¥æ”¶æ–¹ï¼‰</item>
+    </plurals>
+    <plurals name="send_sending_to_recipients_format">
+        <item quantity="other">å‘é€è‡³ï¼ˆ%1$d ä½æŽ¥æ”¶æ–¹ï¼‰</item>
+    </plurals>
+    <plurals name="common_electrum_seed_format">
+        <item quantity="other">Electrum %1$s åŠ©è®°è¯ï¼ˆ%2$d ä¸ªè¯ï¼‰</item>
+    </plurals>
+    <plurals name="import_seed_wrong_word_count">
+        <item quantity="other">%1$d ä¸ªè¯ - éœ€è¦ 12ã€15ã€18ã€21 æˆ– 24</item>
+    </plurals>
+    <plurals name="loc_40e6c1b9">
+        <item quantity="other">%1$d ä¸ªæœ‰æ•ˆæ ¡éªŒè¯</item>
+    </plurals>
+    <plurals name="transaction_history_hide_all_message">
+        <item quantity="other">ä»Žæœ¬åœ°åŽ†å²ä¸­æ“¦é™¤å…¨éƒ¨ %1$d ç¬”äº¤æ˜“ã€‚åªèƒ½é€šè¿‡é‡æ–°å¯¼å…¥åŠ©è®°è¯æ¢å¤ã€‚</item>
+    </plurals>
+    <plurals name="loc_fe79714b">
+        <item quantity="other">å·²å¹¿æ’­ %1$d ç¬”äº¤æ˜“</item>
+    </plurals>
+    <plurals name="dust_send_warning_format">
+        <item quantity="other">å·²é€‰çš„ %1$d ä¸ªè¾“å…¥ç–‘ä¼¼ç²‰å°˜ã€‚ä¸Žå…¶ä»–å¸ä¸€èµ·èŠ±è´¹ä¼šåœ¨é“¾ä¸Šå…³è”å®ƒä»¬ã€‚</item>
+    </plurals>
+    <plurals name="spark_exit_tx_csv_format">
+        <item quantity="other">æ—¶é—´é” +%1$d ä¸ªåŒºå—</item>
+    </plurals>
+    <plurals name="ln_node_channels_known_peers">
+        <item quantity="other">%1$d ä¸ªå¯¹ç­‰èŠ‚ç‚¹</item>
+    </plurals>
+    <plurals name="utxo_list_summary_with_frozen">
+        <item quantity="other">%1$d ä¸ª UTXOï¼ˆ%2$d ä¸ªå·²å†»ç»“ï¼‰</item>
+    </plurals>
+    <plurals name="utxo_list_search_matches">
+        <item quantity="other">%1$d ä¸ªåŒ¹é… / å…± %2$d ä¸ª</item>
+    </plurals>
+    <plurals name="loc_485306ed">
+        <item quantity="other">ä»Žé€‰ä¸­çš„ %1$d ä¸ª UTXO ä¸­èŠ±è´¹</item>
+    </plurals>
+    <plurals name="loc_c7ee4baa">
+        <item quantity="other">ç”±å·²é€‰çš„ %1$d ä¸ª UTXO æä¾›èµ„é‡‘</item>
+    </plurals>
+    <plurals name="loc_f9bcfb07">
+        <item quantity="other">ä»Žå·²é€‰çš„ %1$d ä¸ª UTXO èŠ±è´¹</item>
+    </plurals>
+    <plurals name="ark_vtxo_expiry_blocks_short_format">
+        <item quantity="other">%1$d ä¸ªåŒºå—åŽåˆ°æœŸ</item>
+    </plurals>
+    <plurals name="ark_exit_eta_blocks_format">
+        <item quantity="other">çº¦ %1$d ä¸ªåŒºå—</item>
+    </plurals>
+    <plurals name="ark_refresh_required_blocks_suffix">
+        <item quantity="other">ï¼ˆè·åˆ°æœŸçº¦ %1$d ä¸ªåŒºå—ï¼‰</item>
+    </plurals>
+    <plurals name="ark_boarding_confs_format">
+        <item quantity="other">%1$d/%2$d æ¬¡ç¡®è®¤</item>
+    </plurals>
+    <plurals name="ark_deposit_note_pending_format">
+        <item quantity="other">é“¾ä¸Š Bitcoin å……å€¼å¯èƒ½éœ€è¦æœ€å¤š %1$d æ¬¡ç¡®è®¤ï¼ŒASP æ‰ä¼šå°†å…¶è®¡å…¥ Arkã€‚</item>
+    </plurals>
+    <plurals name="ark_deposit_note_confirmed_format">
+        <item quantity="other">å……å€¼å·²è¾¾åˆ° %1$d æ¬¡ç¡®è®¤ã€‚å……å€¼å®ŒæˆåŽï¼ŒArk å°†è®¡å…¥å¯ç”¨ä½™é¢ã€‚</item>
+    </plurals>
+    <plurals name="ark_deposit_note_preboard_format">
+        <item quantity="other">èµ„é‡‘å·²åœ¨é“¾ä¸Šç¡®è®¤ï¼Œä½†å°šæœªå¼€å§‹å……å€¼ã€‚Ark è®¡å…¥èµ„é‡‘å‰ï¼Œå……å€¼äº¤æ˜“éœ€è¦ %1$d æ¬¡ç¡®è®¤ã€‚</item>
+    </plurals>
+    <plurals name="loc_8f1d6a33">
+        <item quantity="other">è‡³å°‘æŽ· 6 é¢éª°å­ %1$d æ¬¡å¹¶è¾“å…¥æ¯æ¬¡ç»“æžœã€‚ç§å­ä»…ç”±ä½ çš„æŽ·éª°ç»“æžœæ´¾ç”Ÿã€‚</item>
+    </plurals>
+    <plurals name="loc_2e9c5f07">
+        <item quantity="other">è‡³å°‘è¾“å…¥ %1$d ä½æ•°å­—ï¼Œä»…é™ 1-6</item>
+    </plurals>
+    <plurals name="multisig_wizard_config_cosigners">
+        <item quantity="other">%1$d ä¸ªå…±ç­¾äºº</item>
+    </plurals>
+    <plurals name="multisig_wizard_policy_detail">
+        <item quantity="other">éœ€è¦ %2$d ä¸ªç­¾åä¸­çš„ %1$d ä¸ª</item>
+    </plurals>
+    <plurals name="multisig_wizard_review_local_ready">
+        <item quantity="other">æ­¤é’±åŒ…æŒæœ‰ %1$d ä¸ªç­¾åå¯†é’¥ï¼Œæ— éœ€å…¶ä»–è®¾å¤‡å³å¯äº¤æ˜“ã€‚</item>
+    </plurals>
+    <plurals name="send_review_inputs_count">
+        <item quantity="other">%1$d UTXO</item>
     </plurals>
 </resources>

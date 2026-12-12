@@ -61,7 +61,7 @@
                 <data android:scheme="liquid" />
             </intent-filter>
             <!-- NFC reading is handled via enableReaderMode on Send/Balance screens.
-                 No manifest intent filter — the app does not intercept NFC tags globally. -->
+                 No manifest intent filter: the app does not intercept NFC tags globally. -->
         </activity>
         
         <!-- Default launcher alias: Ibis Wallet icon + name -->

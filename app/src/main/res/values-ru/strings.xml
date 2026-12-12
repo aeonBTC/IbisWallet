@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Ibis Wallet</string>
+    <string name="balance_sync_chip_syncing">Синхронизация</string>
+    <string name="balance_no_wallet_hint">Сгенерируйте или импортируйте кошелёк, чтобы начать.</string>
+    <string name="send_conversion_approx_prefix">≈</string>
+    <string name="send_conversion_approx_format">≈ %1$s %2$s</string>
+    <string name="send_progress_building">Создание транзакции</string>
+    <string name="send_progress_computing_fee">Расчёт комиссии</string>
+    <string name="send_progress_signing">Подписание транзакции</string>
+    <string name="send_progress_broadcasting">Отправка в сеть</string>
+    <string name="send_success_title">Платёж отправлен</string>
     <string name="wallet_added">Кошелек добавлен</string>
     <string name="cloak_calculator_label">Калькулятор</string>
     <string name="cloak_calculator_notification_body">Работает</string>
@@ -22,14 +31,12 @@
     <string name="update_popup_invalid_package">Скачанный файл не является допустимым APK Ibis Wallet.</string>
     <string name="update_popup_invalid_signer">Скачанный файл подписан другим ключом, чем установленное приложение.</string>
     <string name="update_popup_invalid_version">Скачанный файл не новее установленной версии.</string>
-    <string name="update_popup_changelog">Changelog</string>
-    <string name="update_popup_changelog_expand">Развернуть changelog</string>
-    <string name="update_popup_changelog_collapse">Свернуть changelog</string>
+    <string name="update_popup_changelog">Список изменений</string>
     <string name="app_update_opt_in_title">Проверять обновления приложения через GitHub?</string>
     <string name="app_update_opt_in_message">Это можно изменить позже в настройках.</string>
     <string name="app_update_opt_in_enable">Включить</string>
     <string name="app_update_opt_in_not_now">Не сейчас</string>
-    <string name="storage_unavailable">Защищённое хранилище временно недоступно. Данные не удалены — откройте приложение снова.</string>
+    <string name="storage_unavailable">Защищённое хранилище временно недоступно. Данные не удалены - откройте приложение снова.</string>
     <string name="common_selected">Выбрано</string>
     <string name="paste_cd">Вставить из буфера обмена</string>
     <string name="paste_clipboard_empty">Буфер обмена пуст</string>
@@ -50,39 +57,32 @@
     <string name="settings_language_japanese_description">Использовать японский</string>
     <string name="settings_language_simplified_chinese">Упрощённый китайский</string>
     <string name="settings_language_simplified_chinese_description">Использовать упрощённый китайский</string>
+    <string name="settings_language_indonesian">Bahasa Indonesia</string>
+    <string name="settings_language_indonesian_description">Использовать индонезийский</string>
     <string name="wallet_delete_watch_only_message">Удалить "%1$s"? Позже его можно импортировать снова с тем же xpub.</string>
     <string name="wallet_delete_irreversible_message">Удалить "%1$s"? Это действие необратимо. Убедитесь, что сид-фраза сохранена.</string>
     <string name="wallet_delete_confirm_removal_label">Подтвердить удаление</string>
     <string name="wallet_delete_irreversible_ack_label">Понимаю, это необратимо</string>
-    <string name="wallet_delete_ark_pending_exit">У Ark есть незавершённый или готовый к claim unilateral exit. Завершите claim до удаления кошелька — одной seed недостаточно для in-progress exits.</string>
+    <string name="wallet_delete_ark_pending_exit">У Ark есть незавершённый или готовый к claim unilateral exit. Завершите claim до удаления кошелька - одной seed недостаточно для in-progress exits.</string>
     <string name="wallet_delete_ark_no_backup">У этого кошелька есть активность VTXO Ark и нет бэкапа DB Ark. BIP39 seed восстановит средства Ark, пока ASP доступен; если ASP станет недоступен, для восстановления нужен бэкап DB Ark.</string>
     <string name="wallet_delete_ark_has_funds">В этом кошельке есть средства Ark. Удаление стирает локальную БД Bark. BIP39 seed восстановит средства Ark, пока ASP доступен; если ASP станет недоступен, для восстановления нужен бэкап DB Ark.</string>
-    <string name="wallet_delete_ark_offchain_only">Ark on-chain-кошелёк недоступен — для boarding и одностороннего выхода он нужен. Удаление сейчас сотрёт локальную базу, пока выход невозможен.</string>
+    <string name="wallet_delete_ark_offchain_only">Ark on-chain-кошелёк недоступен - для boarding и одностороннего выхода он нужен. Удаление сейчас сотрёт локальную базу, пока выход невозможен.</string>
     <string name="wallet_delete_ark_blocked_ack">Завершите exits Ark перед удалением</string>
     <string name="loc_b6f847eb" formatted="false">Убрать кошелёк только для просмотра</string>
     <string name="loc_9f4e5e7c" formatted="false">Удалить кошелёк</string>
     <string name="loc_6f2c1806" formatted="false">Убрать</string>
     <string name="wallet_view_sensitive_info_message">Вы собираетесь открыть чувствительные данные для "%1$s".</string>
     <string name="key_material_scan_qr_format">Сканируйте этот QR-код, чтобы импортировать %1$s</string>
-    <string name="multisig_manual_option">Вручную</string>
-    <string name="multisig_config_file_option">Файл</string>
     <string name="wallet_last_full_sync_format">Последний полный синк: %1$s</string>
     <string name="wallet_full_sync_count_format">%1$s / %2$s адресов</string>
     <string name="wallet_full_sync_scanned_format">Просканировано адресов: %1$s</string>
-    <string name="loc_b137001" formatted="false">Подписать / проверить сообщение</string>
-    <string name="loc_b137002" formatted="false">Подписать</string>
-    <string name="loc_b137003" formatted="false">Проверить</string>
-    <string name="loc_b137005" formatted="false">Сообщение</string>
-    <string name="loc_b137007" formatted="false">Подпись Base64</string>
-    <string name="loc_b137008" formatted="false">Подпись верна</string>
-    <string name="loc_b137009" formatted="false">Подпись неверна</string>
     <string name="loc_fe11d138" formatted="false">Имя</string>
     <string name="loc_4f49447d" formatted="false">Настройки кошелька</string>
-    <string name="loc_7b07ecad" formatted="false">Master fingerprint</string>
+    <string name="loc_7b07ecad" formatted="false">Мастер-отпечаток</string>
     <string name="loc_aea21c85" formatted="false">напр. 73c5da0a</string>
     <string name="loc_39921dc5" formatted="false">Должно быть 8 hex-символов</string>
     <string name="loc_37540690" formatted="false">8 hex-символов</string>
-    <string name="loc_aeb83a33" formatted="false">Liquid Gap limit</string>
+    <string name="loc_aeb83a33" formatted="false">Gap limit Liquid</string>
     <string name="loc_2f73501f" formatted="false">Уровень 2</string>
     <string name="protocols_title">Протоколы</string>
     <string name="loc_b67a01a5" formatted="false">Уровень 1</string>
@@ -104,6 +104,35 @@
     <string name="foreground_connectivity_subtitle">Держать подключения к серверам</string>
     <string name="foreground_connectivity_channel_name">Фоновая связность</string>
     <string name="foreground_connectivity_channel_description">Постоянная связность для настроенных сервисов</string>
+    <string name="notification_channel_activity_name">Оповещения об активности</string>
+    <string name="notification_channel_activity_description">Уведомления об активности приложения</string>
+    <string name="server_status_dialog_title">Серверы</string>
+    <string name="server_url_err_empty">URL не может быть пустым</string>
+    <string name="server_url_err_invalid">URL недействителен</string>
+    <string name="server_url_err_scheme">URL должен начинаться с http:// или https://</string>
+    <string name="server_url_err_host_port">Хост или порт URL недействительны</string>
+    <string name="server_url_err_credentials">URL не может содержать учётные данные</string>
+    <string name="server_url_err_query">URL не может содержать параметры запроса</string>
+    <string name="server_url_err_fragment">URL не может содержать фрагмент</string>
+    <string name="server_url_err_host_required">URL должен содержать хост</string>
+    <string name="server_url_err_port">Порт URL недействителен</string>
+    <string name="server_url_err_host">Хост URL недействителен</string>
+    <string name="server_url_err_path">Путь URL недействителен</string>
+    <string name="server_url_err_path_traversal">Путь URL не может содержать сегменты обхода</string>
+    <string name="server_host_err_empty">Хост не может быть пустым</string>
+    <string name="server_host_err_port">Порт недействителен</string>
+    <string name="server_host_err_chars">Хост содержит недопустимые символы</string>
+    <string name="server_host_err_path">Хост не может содержать путь, учётные данные или запрос</string>
+    <string name="server_host_err_invalid">Хост недействителен</string>
+    <string name="send_err_invalid_payment_uri">Недействительный платёжный URI</string>
+    <string name="send_err_unsupported_format">Неподдерживаемый формат платежа</string>
+    <string name="send_err_invalid_lnurl">Недействительный LNURL</string>
+    <string name="send_err_unsupported_uri">Неподдерживаемый платёжный URI</string>
+    <string name="send_err_uri_blank_key">В платёжном URI пустой ключ запроса</string>
+    <string name="send_err_uri_duplicate_key_format">Платёжный URI содержит повторяющийся параметр «%1$s»</string>
+    <string name="send_err_uri_percent_encoding">Платёжный URI содержит неверное процентное кодирование</string>
+    <string name="send_placeholder_ln_bolt12" tools:ignore="Typos">BOLT11 / BOLT12 / LN-адрес</string>
+    <string name="send_placeholder_ln_default" tools:ignore="Typos">BOLT11 / LN-адрес</string>
     <string name="foreground_connectivity_notification_title">Фоновое подключение к серверам</string>
     <string name="foreground_connectivity_status_bitcoin">Bitcoin</string>
     <string name="foreground_connectivity_status_liquid">Liquid</string>
@@ -122,9 +151,8 @@
     <string name="dust_banner_single">1 UTXO похож на dust</string>
     <string name="dust_banner_format">UTXO, похожие на dust: %1$d</string>
     <string name="dust_send_warning_single">Этот вход похож на dust. Трата вместе с другими монетами свяжет их ончейн.</string>
-    <string name="dust_send_warning_format">Выбранные входы (%1$d) похожи на dust. Трата вместе с другими монетами свяжет их ончейн.</string>
-    <string name="settings_dust_exclude_title">Исключить dust из трат</string>
-    <string name="settings_dust_exclude_subtitle">Не включать подозрительный dust в автоматический выбор монет</string>
+    <string name="settings_dust_protection_title">Защита от dust</string>
+    <string name="settings_dust_protection_subtitle">Поиск, предупреждение и изоляция dust</string>
     <string name="settings_dust_threshold_title">Порог dust</string>
     <string name="dust_threshold_option_format">%1$d сат</string>
     <string name="dust_threshold_custom_hint">1-%1$d сат</string>
@@ -134,20 +162,32 @@
     <string name="psbt_nfc_tap_to_send">Приложите аппаратный кошелёк для отправки PSBT</string>
     <string name="psbt_nfc_tap_to_receive">Приложите аппаратный кошелёк для получения подписи</string>
     <string name="psbt_nfc_receive_confirm_title">PSBT получен по NFC</string>
-    <string name="psbt_nfc_receive_confirm_message">PSBT поступил через NFC. Принятие заменит текущий ввод транзакции — принимайте только если это ваше собственное устройство подписания.</string>
+    <string name="psbt_nfc_receive_confirm_message">PSBT поступил через NFC. Принятие заменит текущий ввод транзакции - принимайте только если это ваше собственное устройство подписания.</string>
     <string name="psbt_nfc_receive_confirm_accept">Принять</string>
     <string name="psbt_nfc_timed_out">Время приёма по NFC истекло. Коснитесь ещё раз для приёма.</string>
     <string name="psbt_nfc_cancel">Отмена</string>
-    <string name="psbt_nfc_too_large">PSBT слишком велик для NFC — используйте QR или файл</string>
-    <string name="psbt_nfc_write_failed">Ошибка отправки по NFC — попробуйте снова</string>
-    <string name="psbt_nfc_read_failed">Ошибка чтения NFC — попробуйте снова</string>
+    <string name="psbt_nfc_too_large">PSBT слишком велик для NFC - используйте QR или файл</string>
+    <string name="psbt_nfc_write_failed">Ошибка отправки по NFC - попробуйте снова</string>
+    <string name="psbt_nfc_read_failed">Ошибка чтения NFC - попробуйте снова</string>
     <string name="psbt_nfc_empty">PSBT на метке не найден</string>
-    <string name="psbt_nfc_checksum_mismatch">Ошибка контрольной суммы данных NFC — попробуйте снова</string>
+    <string name="psbt_nfc_checksum_mismatch">Ошибка контрольной суммы данных NFC - попробуйте снова</string>
     <string name="psbt_nfc_sent">PSBT отправлен по NFC</string>
-    <string name="psbt_nfc_unavailable">NFC недоступен — включите NFC в настройках</string>
+    <string name="psbt_nfc_unavailable">NFC недоступен - включите NFC в настройках</string>
     <string name="psbt_nfc_share">Поделиться по NFC</string>
     <string name="psbt_nfc_tap_to_share">Поднесите принимающее устройство к этому</string>
     <string name="psbt_nfc_sharing_note">Любой, кто приложит устройство, сможет прочитать PSBT. Раздача остановится автоматически.</string>
+    <string name="psbt_export_unsigned_title">Шаг 1. Экспорт неподписанной PSBT</string>
+    <string name="psbt_export_unsigned_hint">Отсканируйте или сохраните PSBT для подписи.</string>
+    <string name="psbt_export_partial_title">Экспорт частично подписанной PSBT</string>
+    <string name="psbt_export_partial_hint">Передайте эту PSBT следующему подписанту.</string>
+    <string name="psbt_import_partial">Импорт частичной PSBT</string>
+    <string name="psbt_load_partial">Загрузить частичную PSBT</string>
+    <string name="psbt_file_rejected">Файл неоднозначный или не Bitcoin - отклонён</string>
+    <string name="psbt_signatures_format">Подписи: %1$d/%2$d</string>
+    <string name="qr_density_label">Плотность QR</string>
+    <string name="qr_density_low">Низкая</string>
+    <string name="qr_density_medium">Средняя</string>
+    <string name="qr_density_high">Высокая</string>
     <string name="sign_transaction_title">Подписать PSBT</string>
     <string name="sign_step1_title">Шаг 1: Импорт неподписанного PSBT</string>
     <string name="sign_step1_subtitle">Сканируйте, загрузите, вставьте или приложите для импорта.</string>
@@ -159,13 +199,13 @@
     <string name="sign_signing">Подписание…</string>
     <string name="sign_decoding">Расшифровка PSBT…</string>
     <string name="sign_step3_title">Шаг 3: Экспорт подписанного PSBT</string>
-    <string name="sign_status_ready">Полностью подписано — импортируйте на устройстве с интернетом для отправки.</string>
-    <string name="sign_status_partial">Частичная подпись — передайте следующему подписанту.</string>
+    <string name="sign_status_ready">Полностью подписано - импортируйте на устройстве с интернетом для отправки.</string>
+    <string name="sign_status_partial">Частичная подпись - передайте следующему подписанту.</string>
     <string name="sign_export_hint">На устройстве с интернетом импортируйте это на шаге 2 PSBT.</string>
     <string name="sign_start_over">Начать заново</string>
     <string name="sign_inputs_format">Входов этого кошелька: %1$d из %2$d</string>
-    <string name="sign_outputs_unowned_warning">Как минимум один выход не принадлежит загруженному кошельку — проверьте перед подписанием.</string>
-    <string name="sign_inputs_foreign_warning">Некоторые входы неизвестны загруженному кошельку — подписывайте только PSBT, созданные вашим собственным наблюдаемым кошельком.</string>
+    <string name="sign_outputs_unowned_warning">Как минимум один выход не принадлежит загруженному кошельку - проверьте перед подписанием.</string>
+    <string name="sign_inputs_foreign_warning">Некоторые входы неизвестны загруженному кошельку - подписывайте только PSBT, созданные вашим собственным наблюдаемым кошельком.</string>
     <string name="sign_txid_format">Txid: %1$s</string>
     <string name="sign_output_own">[свой]</string>
     <string name="sign_output_external">[внешний]</string>
@@ -179,9 +219,8 @@
     <string name="sign_saved_toast">PSBT сохранён</string>
     <string name="sign_save_failed_toast">Не удалось сохранить PSBT</string>
     <string name="sign_copied_toast">PSBT скопирован</string>
-    <string name="sign_back">Назад</string>
     <string name="sign_error_empty">Пустые данные PSBT</string>
-    <string name="sign_error_ambiguous">Неоднозначные данные транзакции: допустимы и как hex, и как base64. Повторно экспортируйте в одном формате.</string>
+    <string name="sign_error_ambiguous">Неоднозначные данные транзакции - допустимы и как hex, и как base64. Повторно экспортируйте в одном формате.</string>
     <string name="sign_error_raw_hex">Ожидался неподписанный или частично подписанный PSBT, а не raw-транзакция. Подписывать нечего.</string>
     <string name="sign_error_liquid_pset">PSET Liquid здесь подписать нельзя</string>
     <string name="sign_error_unrecognized">Не удалось разобрать PSBT. Повторно экспортируйте из наблюдаемого кошелька и попробуйте снова.</string>
@@ -199,26 +238,55 @@
     <string name="sign_error_fee_too_high">Подпись отклонена: комиссия PSBT аномально высока. Проверьте транзакцию перед подписью.</string>
     <string name="welcome_logo_content_description">Логотип Ibis Wallet</string>
     <string name="welcome_title">Добро пожаловать в Ibis Wallet</string>
-    <string name="welcome_intro">Ibis — это кошелёк с самостоятельным хранением для опытных пользователей, ориентированный на приватность и гибкую настройку. Все сетевые сервисы и внешние подключения по умолчанию отключены.</string>
-    <string name="welcome_menu_prompt">Откройте меню параметров, чтобы настроить Ibis под себя.</string>
+    <string name="welcome_intro">Ibis - некастодиальный кошелёк, созданный для опытных пользователей, в основе которого лежат приватность и гибкая настройка. Все сетевые сервисы по умолчанию отключены. Откройте меню параметров и настройте Ibis под себя.</string>
     <string name="welcome_continue">Продолжить</string>
     <string name="app_update_check_title">Проверять обновления приложения через GitHub</string>
+    <string name="app_update_check_title_short">Проверить обновления</string>
     <string name="settings_update_status_checking">Проверка…</string>
     <string name="settings_update_status_uptodate">Актуально</string>
     <string name="settings_update_status_error">Не удалось проверить</string>
     <string name="historical_tx_fiat_title">Показывать исторические цены</string>
-    <string name="historical_tx_fiat_subtitle">Показывать фиатную цену на момент транзакции</string>
+    <string name="historical_tx_fiat_subtitle">Показывать цену на момент транзакции.</string>
     <string name="historical_tx_fiat_yadio_limit_note">Yadio.io: история ограничена 365 днями</string>
+    <string name="price_source_historical_tag">История</string>
     <string name="tx_history_show_current_prices">Показать текущие цены</string>
     <string name="tx_history_show_historical_prices">Показать исторические цены</string>
     <string name="liquid_enable_info_title">Уровень 2 модульный</string>
     <string name="liquid_enable_info_message">Откройте экран управления кошельками, чтобы включить Liquid для нужных кошельков.\n\n*Liquid доступен только для BIP39-кошельков.</string>
     <string name="liquid_enable_info_confirm">Понятно</string>
+    <string name="liquid_lightning_unavailable_format">Lightning недоступен для отправки %1$s</string>
+    <string name="common_amount_ticker_format">Сумма (%1$s)</string>
+    <string name="common_send_asset_format">Отправить %1$s</string>
+    <string name="liquid_est_fee_format">Примерная комиссия: %1$s</string>
+    <string name="liquid_create_pset">Создать неподписанный PSET</string>
+    <string name="liquid_network_fee_label">Комиссия сети Liquid:</string>
+    <string name="send_review_sending_label">Отправка:</string>
+    <string name="send_review_sign_transaction">Подписать транзакцию</string>
+    <string name="send_review_signing">Подписание...</string>
+    <string name="send_transaction">Отправить транзакцию</string>
+    <string name="send_export_title">Экспорт транзакции</string>
+    <string name="send_export_unsigned">Неподписанная</string>
+    <string name="send_export_signed">Подписанная</string>
+    <string name="send_export_build_failed">Не удалось построить транзакцию</string>
+    <string name="send_error_wallet_changed">Кошелёк изменился. Проверьте отправку снова.</string>
+    <string name="send_error_signed_tx_changed">Подписанная транзакция изменилась. Проверьте отправку снова.</string>
+    <string name="send_error_requires_external_signing">Эта отправка требует внешней подписи.</string>
+    <string name="send_review_sweeping_label">Перевод:</string>
+    <string name="send_review_network_fee_label">Комиссия сети:</string>
+    <string name="send_review_inputs_show_all">Показать все входы</string>
+    <string name="send_review_inputs_hide">Скрыть входы</string>
+    <string name="liquid_asset_payment_format">платёж в %1$s</string>
+    <string name="liquid_sending_asset_format">Отправка %1$s</string>
+    <string name="liquid_fee_suffix_format">комиссия %1$s</string>
+    <string name="liquid_total_exceeds_format">Итого превышает доступный баланс на %1$s</string>
+    <string name="liquid_wallet_not_ready">Кошелёк Liquid ещё не готов.</string>
+    <string name="liquid_multi_only_liquid">Мультиотправка поддерживает только получателей Liquid</string>
+    <string name="liquid_enter_address_hint">Введите адрес Liquid или URI liquidnetwork</string>
     <string name="spark_enable_info_title">Уровень 2 модульный</string>
     <string name="spark_enable_info_message">Откройте экран управления кошельками, чтобы включить Spark для нужных кошельков.\n\n*Spark доступен только для seed-кошельков BIP39.</string>
     <string name="spark_enable_info_confirm">Понятно</string>
     <string name="spark_exit_open">Аварийный выход</string>
-    <string name="spark_exit_title">Unilateral Exit</string>
+    <string name="spark_exit_title">Односторонний выход</string>
     <string name="spark_exit_intro">Вывод средств Spark ончейн без участия операторов. Оплачивает комиссии майнеров из L1, средства блокируются за таймлоками выхода. Последнее средство, предпочтительнее обычный вывод, когда доступен.</string>
     <string name="spark_exit_destination">Назначение (L1-адрес)</string>
     <string name="spark_exit_get_quote">Запросить квоту</string>
@@ -235,7 +303,7 @@
     <string name="spark_exit_view_balance">К балансу</string>
     <string name="spark_exit_funding_hint">Только нативный SegWit (SegWit или Taproot). Legacy UTXO отклоняются.</string>
     <string name="spark_exit_funding_none">Нет подходящего SegWit UTXO. Сначала пополните L1.</string>
-    <string name="spark_exit_broadcast_hint">Транслируйте каждую пару (tx + CPFP-потомок) вместе через ноду с package-relay (напр. Bitcoin Core submitpackage). Fan-out и sweep платят свою комиссию и идут поодиночке. Ждите подтверждения между шагами; refund ждут свой таймлок.</string>
+    <string name="spark_exit_broadcast_hint">Отправляйте каждую пару (tx + CPFP-дочерняя) вместе через узел с package-relay (напр. Bitcoin Core submitpackage). Кооперативная, fan-out и sweep платят свою комиссию и отправляются отдельно. Ждите подтверждения между шагами; refund ждут свой timelock.</string>
     <string name="spark_exit_check_status">Проверить статус</string>
     <string name="spark_exit_ready">Готово к отправке</string>
     <string name="spark_exit_confirmed">Подтверждено</string>
@@ -243,35 +311,39 @@
     <string name="spark_exit_wait_timelock">Ожидание таймлока</string>
     <string name="spark_exit_wait_timelock_at_format">Доступно с блока %1$d</string>
     <string name="spark_exit_wait_timelock_countdown_format">Доступно в блоке %1$d (текущий %2$d)</string>
-    <string name="spark_exit_unverified">Статус неизвестен — проверьте позже</string>
+    <string name="spark_exit_unverified">Статус неизвестен - проверьте позже</string>
     <string name="spark_exit_sweep_fee">Комиссия sweep</string>
     <string name="spark_exit_you_receive">Вы получите</string>
     <string name="spark_exit_fee_cpfp">Комиссии CPFP</string>
     <string name="spark_exit_fee_fanout">Комиссия fan-out</string>
-    <string name="spark_exit_redo_diverged">Ончейн-состояние разошлось — пересоберите exit, чтобы продолжить. Средства не потеряны.</string>
-    <string name="spark_exit_redo_upgraded">Данные exit обновлены — пересоберите, чтобы продолжить в новом формате.</string>
+    <string name="spark_exit_funding_not_needed">Финансирование L1 не требуется.</string>
+    <string name="spark_exit_fee_cooperative">Кооперативная комиссия</string>
+    <string name="spark_exit_fee_refund">Комиссии refund</string>
+    <string name="spark_exit_skipped_format">Исключено leaf: %1$d (%2$s)</string>
+    <string name="spark_exit_cooperative_failed_format">Кооперативные возвраты без подписи операторов: %1$d. Повторите, когда операторы будут доступны.</string>
+    <string name="spark_recoverable_funds_banner_format">%1$s можно вернуть on-chain</string>
+    <string name="spark_exit_redo_diverged">Ончейн-состояние разошлось - пересоберите exit, чтобы продолжить. Средства не потеряны.</string>
+    <string name="spark_exit_redo_upgraded">Данные exit обновлены - пересоберите, чтобы продолжить в новом формате.</string>
     <string name="spark_exit_start_over">Начать заново</string>
-    <string name="spark_exit_fee_floor_note">Минимум %1$s sat/vB — требование Spark</string>
+    <string name="spark_exit_fee_floor_note">Минимум %1$s sat/vB - требование Spark</string>
     <string name="spark_exit_import">Импортировать данные exit</string>
     <string name="spark_exit_save_copy">Сохранить копию</string>
-    <string name="spark_exit_import_ok_format">Данные exit импортированы: листьев %1$d (пропущено: чужих %2$d, цепочек %3$d, конфликтных %4$d)</string>
-    <string name="spark_exit_done">Выход завершён. Проверьте sweep ончейн.</string>
+    <string name="spark_exit_done">Восстановление завершено. Проверьте финальную транзакцию on-chain.</string>
     <string name="spark_exit_chain_progress_format">Уже в блокчейне: %1$d</string>
     <string name="spark_exit_fee_bump">Повысить комиссию</string>
     <string name="spark_exit_discard">Отменить выход</string>
     <string name="spark_exit_backup">Сохранить данные выхода</string>
     <string name="spark_exit_backup_saved">Данные выхода сохранены. Переэкспортируйте после активности в Spark.</string>
-    <string name="spark_exit_backup_stale">Бэкап выхода устарел — переэкспортируйте.</string>
+    <string name="spark_exit_backup_stale">Бэкап выхода устарел - переэкспортируйте.</string>
     <string name="spark_exit_tx_cpfp_copy">Скопировать CPFP-потомка</string>
     <string name="spark_exit_tx_depends_format">Зависит от %1$d</string>
-    <string name="spark_exit_tx_csv_format">Таймлок +%1$d блоков</string>
     <string name="ln_node_enable_info_title">Lightning Node</string>
     <string name="ln_node_enable_info_message">Подключитесь к удалённой ноде (LND, CLN или NWC) на экране «Настроить ноду». Каждая нода добавляется как отдельный кошелёк.</string>
     <string name="ln_node_enable_info_confirm">Понятно</string>
     <string name="ark_enable_info_title">Уровень 2 модульный</string>
     <string name="ark_enable_info_message">Откройте экран управления кошельками, чтобы включить Ark для нужных кошельков.\n\n*Ark доступен только для seed-кошельков BIP39.</string>
     <string name="ark_enable_info_confirm">Понятно</string>
-    <string name="ark_backup_required_title">Ark DB backup</string>
+    <string name="ark_backup_required_title">Резервная копия БД Ark</string>
     <string name="ark_backup_required_status">Резервная копия не найдена!</string>
     <string name="ark_backup_required_message">BIP39 seed восстановит средства Ark, пока ASP доступен; если ASP станет недоступен, для восстановления нужен бэкап DB Ark.</string>
     <string name="ark_backup_required_ack">Я понимаю, что бэкап DB Ark нужен, если ASP станет недоступен</string>
@@ -290,7 +362,6 @@
     <string name="ln_node_channels_private">Приватный</string>
     <string name="ln_node_channels_scid">SCID</string>
     <string name="ln_node_channels_nwc_unavailable">Список каналов доступен для LND или CLN (не через NWC)</string>
-    <string name="ln_node_channels_count_format">%1$d канал(ов)</string>
     <string name="ln_node_channels_open">Открыть</string>
     <string name="ln_node_channels_peers">Пиры</string>
     <string name="ln_node_channels_close">Закрыть</string>
@@ -304,7 +375,6 @@
     <string name="ln_node_channels_open_title">Открыть канал</string>
     <string name="ln_node_channels_peer_pubkey">Pubkey пира</string>
     <string name="ln_node_channels_peer_host_hint">Хост (host:port, для подключения)</string>
-    <string name="ln_node_channels_known_peers">Пиров: %1$d</string>
     <string name="ln_node_channels_amount_sats">Ёмкость (саты)</string>
     <string name="ln_node_channels_fee_optional">Комиссия (sat/vB, необязательно)</string>
     <string name="ln_node_channels_peers_title">Пиры</string>
@@ -361,22 +431,23 @@
     <string name="ln_node_list_mode_ssl_pin">Режим: SSL pin</string>
     <string name="ln_node_list_pubkey_format">Pubkey: %1$s</string>
     <string name="ln_node_list_address_format">Адрес: %1$s</string>
-    <string name="ln_node_channels_state_pending_open">AWAITING LOCKIN</string>
-    <string name="ln_node_channels_state_pending_open_progress">AWAITING LOCKIN %1$d/%2$d</string>
-    <string name="ln_node_channels_state_pending_close">CLOSING</string>
-    <string name="ln_node_channels_state_force_closing">FORCE CLOSE</string>
-    <string name="ln_node_channels_state_waiting_close">WAIT CLOSE</string>
-    <string name="ln_node_channels_state_opening">OPENING</string>
-    <string name="ln_node_channels_state_onchain">ONCHAIN</string>
+    <string name="ln_node_channels_state_pending_open">ОЖИДАНИЕ LOCKIN</string>
+    <string name="ln_node_channels_state_pending_open_progress">ОЖИДАНИЕ LOCKIN %1$d/%2$d</string>
+    <string name="ln_node_channels_state_pending_close">ЗАКРЫТИЕ</string>
+    <string name="ln_node_channels_state_force_closing">ФОРС-ЗАКРЫТИЕ</string>
+    <string name="ln_node_channels_state_waiting_close">ОЖИДАНИЕ ЗАКРЫТИЯ</string>
+    <string name="ln_node_channels_state_opening">ОТКРЫТИЕ</string>
+    <string name="ln_node_channels_state_onchain">ОНЧЕЙН</string>
     <string name="ln_node_onchain_fee_rate_format">Комиссия: %1$s sat/vB</string>
     <string name="ln_node_onchain_sent_format">Отправлено %1$s…</string>
     <string name="ln_node_onchain_bump_submitted">Повышение комиссии отправлено на ноду</string>
     <string name="ln_node_no_payments">Платежей пока нет</string>
     <string name="ln_node_payment_hash">Payment hash</string>
     <string name="ln_node_memo">Заметка</string>
+    <string name="ln_node_memo_hint">Введите заметку</string>
     <string name="ln_node_detail_invoice">Invoice</string>
     <string name="ln_node_detail_offer">Offer</string>
-    <string name="ln_node_detail_ln_address">Lightning Address</string>
+    <string name="ln_node_detail_ln_address">Lightning-адрес</string>
     <string name="ln_node_copy_invoice">Копировать invoice</string>
     <string name="ln_node_copy_offer">Копировать offer</string>
     <string name="ln_node_copy_recipient">Копировать получателя</string>
@@ -395,12 +466,11 @@
     <string name="ln_node_host">Хост</string>
     <string name="ln_node_qr_scan_cd">Сканировать QR подключения</string>
     <string name="ln_node_qr_import_success">Подключение импортировано</string>
-    <string name="ln_node_qr_import_error">QR не поддерживается — используйте Connection URL clnrest+/lndconnect/NWC (не только TLS-сертификаты)</string>
+    <string name="ln_node_qr_import_error">QR не поддерживается - используйте Connection URL clnrest+/lndconnect/NWC (не только TLS-сертификаты)</string>
     <string name="ln_node_port">Порт</string>
     <string name="ln_node_macaroon">Macaroon</string>
     <string name="ln_node_tls_cert">TLS-сертификат (PEM)</string>
     <string name="ln_node_nwc_uri">URI NWC</string>
-    <string name="ln_node_use_tor">Через Tor</string>
     <string name="ln_node_enable_tls">Включить TLS</string>
     <string name="ln_node_insecure_ack_title">Разрешить незащищённое соединение</string>
     <string name="ln_node_insecure_ack_desc">Отправляет учётные данные без проверки сертификата. Только LAN.</string>
@@ -426,8 +496,8 @@
     <string name="ln_node_test_phase_fetching_balance">Получение баланса…</string>
     <string name="ln_node_save">Сохранить</string>
     <string name="ln_node_receive_tab_invoice">Инвойс</string>
-    <string name="ln_node_receive_tab_address">Lightning Address</string>
-    <string name="ln_node_lightning_address_title">Lightning Address</string>
+    <string name="ln_node_receive_tab_address">Lightning-адрес</string>
+    <string name="ln_node_lightning_address_title">Lightning-адрес</string>
     <string name="ln_node_lightning_address_hint">user\@domain.com</string>
     <string name="ln_node_lightning_address_help">Укажите Lightning Address, уже настроенный на вашей ноде. Сохраняется только для QR и шаринга; оплата приходит на ноду.</string>
     <string name="ln_node_lightning_address_invalid">Неверный Lightning Address</string>
@@ -435,7 +505,6 @@
     <string name="ln_node_lightning_address_save">Сохранить</string>
     <string name="ln_node_lightning_address_clear">Очистить</string>
     <string name="ln_node_lightning_address_edit">Изменить</string>
-    <string name="ln_node_description">Заметка</string>
     <string name="ln_node_copied">Скопировано</string>
     <string name="ln_node_new">Новый</string>
     <string name="ln_node_payment_received">Lightning получен</string>
@@ -450,9 +519,7 @@
     <string name="ln_node_payment_progress_settle_title">Ожидание расчёта</string>
     <string name="ln_node_payment_progress_settle_detail">Нода вернёт итоговый результат платежа.</string>
     <string name="ln_node_max_fee_percent">Максимальная комиссия маршрутизации</string>
-    <string name="ln_node_max_fee_percent_hint">Максимальный процент платежа, разрешённый для маршрутизации.</string>
     <string name="ln_node_max_fee_percent_value_format">%1$s%%</string>
-    <string name="ln_node_max_fee_percent_with_sats_format">%1$s%% · до %2$s</string>
     <string name="ln_node_review_fee_label">Комиссия Lightning:</string>
     <string name="ln_node_review_payment">Проверить платёж</string>
     <string name="ln_node_not_connected">Не подключено</string>
@@ -476,7 +543,7 @@
     <string name="common_show_all_remaining_format">Показать все (осталось %1$d)</string>
     <string name="common_show_less">Показать меньше</string>
     <string name="editable_label_chip_add" formatted="false">+ Метка</string>
-    <string name="spark_search_history_placeholder">Поиск по меткам, ID платежа, способу или дате...</string>
+    <string name="spark_search_history_placeholder">Поиск по меткам, ID платежа, способу или дате…</string>
     <string name="spark_loading_wallet_message">Spark загружается для этого кошелька</string>
     <string name="spark_deposit_title_received_bitcoin">Получен Bitcoin</string>
     <string name="spark_deposit_status_awaiting_confirmations">Ожидает 3 подтверждения</string>
@@ -498,9 +565,9 @@
     <string name="spark_deposit_claim_standard">Обычное получение</string>
     <string name="spark_deposit_claim_available_now">Доступно сейчас</string>
     <string name="spark_token_add">Добавить токен</string>
-    <string name="spark_token_id_hint">ID токена (btkn1…)</string>
+    <string name="spark_token_id_hint" tools:ignore="Typos">ID токена (btkn1…)</string>
     <string name="spark_token_invalid">Неверный ID токена</string>
-    <string name="spark_token_unknown">Токен неизвестен — проверьте ID</string>
+    <string name="spark_token_unknown">Токен неизвестен - проверьте ID</string>
     <string name="spark_token_lookup">Найти</string>
     <string name="spark_token_use">Использовать токен</string>
     <string name="spark_payment_id_title">ID платежа</string>
@@ -509,21 +576,16 @@
     <string name="spark_deposit_address_copy_label">Адрес депозита Spark</string>
     <string name="spark_received_at_copy_label">Адрес получения Spark</string>
     <string name="spark_recipient_copy_label">Получатель Spark</string>
-    <string name="spark_preparing_address">Подготовка адреса...</string>
     <string name="spark_payment_received">Spark получен</string>
     <string name="spark_payment_direction_with_rail_format">%1$s %2$s</string>
     <string name="common_fingerprint_format">Отпечаток: %1$s</string>
     <string name="common_derivation_path_format">Путь деривации: %1$s</string>
-    <string name="common_electrum_seed_format">Сид Electrum %1$s (%2$d слов)</string>
     <string name="common_default_format">По умолчанию: %1$s</string>
     <string name="receive_share_request_title">Поделиться запросом на получение</string>
     <string name="receive_no_share_app">Нет доступного приложения для отправки</string>
     <string name="wallet_all_layers">Все уровни</string>
-    <string name="send_total_recipients_format">Итого (%1$d получателей)</string>
     <string name="send_recipients_title_format">Получатели (%1$d)</string>
     <string name="send_recipient_number_format">#%1$d</string>
-    <string name="send_sending_recipients_format">Отправка (%1$d получателей)</string>
-    <string name="send_sending_to_recipients_format">Кому (%1$d получателей)</string>
     <string name="l1_send_status_title">Отправка Bitcoin</string>
     <string name="l1_send_status_message">Проверка подтверждена. Bitcoin выполняет транзакцию.</string>
     <string name="l1_send_status_step_review_title">Проверка подтверждена</string>
@@ -533,8 +595,6 @@
     <string name="l1_send_status_step_broadcast_title">Трансляция транзакции</string>
     <string name="l1_send_status_step_broadcast_detail">Отправка подписанной транзакции в сеть.</string>
     <string name="send_estimated_vbytes_format">(%1$s vB)</string>
-    <string name="loc_054cdf00" formatted="false">Настройка обмена</string>
-    <string name="loc_0917a3e1" formatted="false">Предупреждение кошелька</string>
     <string name="loc_0dd3b9b2" formatted="false">Детали PSBT</string>
     <string name="loc_10459bad" formatted="false">Использовать PIN</string>
     <string name="loc_bf4a5bdb" formatted="false">Введите PIN для разблокировки</string>
@@ -545,29 +605,23 @@
     <string name="loc_d00009b0" formatted="false">Использовать биометрию</string>
     <string name="loc_3d1100cc" formatted="false">Стереть</string>
     <string name="loc_131fd811" formatted="false">ID транзакции скопирован</string>
-    <string name="loc_1d1e82ec" formatted="false">Отключить автостирание</string>
-    <string name="loc_1dcfbd01" formatted="false">Проверить транзакцию</string>
     <string name="loc_20fccd71" formatted="false">Котировка недоступна</string>
     <string name="loc_42405d7b" formatted="false">995</string>
     <string name="loc_4374aaee" formatted="false">Детали перевода</string>
-    <string name="loc_485306ed">Расход из выбранных UTXO: %1$d</string>
     <string name="loc_541ee340" formatted="false">Корректный Bitcoin-адрес</string>
-    <string name="loc_54bf6d2a" formatted="false">Аварийный ключ восстановления</string>
-    <string name="loc_68504b99" formatted="false">Создание предпросмотра...</string>
+    <string name="loc_68504b99" formatted="false">Создание предпросмотра…</string>
     <string name="loc_6b8bdd37" formatted="false">-&gt;</string>
     <string name="loc_6bf5da9c" formatted="false">Опции</string>
     <string name="loc_70352f41" formatted="false">00000000</string>
     <string name="loc_85f5955f" formatted="false">Spark</string>
-    <string name="loc_87c9f231" formatted="false">Gap limit по умолчанию. Лимит сканирования пустых адресов (1-99999)</string>
+    <string name="loc_87c9f231" formatted="false">Gap limit по умолчанию. Лимит сканирования пустых адресов (1-5000)</string>
     <string name="loc_92b7b061">Сумма превышает доступный баланс на %1$s %2$s</string>
-    <string name="loc_9873e592" formatted="false">Необязательная заметка</string>
+    <string name="loc_9873e592" formatted="false">Введите метку</string>
     <string name="loc_b1b16491" formatted="false">50001</string>
     <string name="loc_c7246a95">Часть %1$d из %2$d</string>
-    <string name="loc_c7ee4baa">Финансирование из выбранных UTXO: %1$d</string>
-    <string name="loc_d90f9485" formatted="false">Транзакция отправлена</string>
-    <string name="loc_d91923f1" formatted="false">Отправка платежа...</string>
+    <string name="loc_d91923f1" formatted="false">Отправка платежа…</string>
     <string name="spark_send_status_title">Отправка платежа</string>
-    <string name="spark_send_status_submitting">Отправка...</string>
+    <string name="spark_send_status_submitting">Отправка…</string>
     <string name="spark_send_status_sent_title">Платёж Spark отправлен</string>
     <string name="spark_send_success">Платёж выполнен в Spark.</string>
     <string name="spark_send_status_failed_title">Платёж Spark не выполнен</string>
@@ -578,26 +632,18 @@
     <string name="spark_send_status_step_submit_detail">Подписание и отправка платежного запроса.</string>
     <string name="spark_send_status_step_settle_title">Ожидание расчетов</string>
     <string name="spark_send_status_step_settle_detail">Spark вернет итоговый результат платежа.</string>
-    <string name="loc_daea11b1" formatted="false">Некоторые hardware wallets не поддерживают подпись PSBT без master fingerprint. Ваш hardware wallet должен предоставить его вместе с xpub/zpub.</string>
-    <string name="loc_ea3c0acf" formatted="false">Bitcoin, Spark, BOLT 11, or LNURL</string>
-    <string name="loc_f9bcfb07">Расход из выбранных UTXO: %1$d</string>
-    <string name="loc_fe79714b">Транзакций отправлено: %1$d</string>
+    <string name="loc_daea11b1" formatted="false">Без master fingerprint аппаратные подписанты могут считать ваши входы и сдачу чужими. Большинство кошельков показывают его рядом с xpub/zpub при экспорте.</string>
+    <string name="loc_ea3c0acf" formatted="false">Bitcoin, Spark, BOLT 11 или LNURL</string>
     <string name="loc_01940fd6" formatted="false">Общие</string>
     <string name="loc_06d539e7" formatted="false">Копировать адрес получателя</string>
     <string name="loc_09d663eb" formatted="false">Копировать ID транзакции</string>
     <string name="loc_0c054d47" formatted="false">Повысить комиссию</string>
-    <string name="loc_0c3d4854" formatted="false">Развернуть расширенные детали Lightning</string>
-    <string name="loc_0f0b54c6" formatted="false">Копировать ID обмена</string>
     <string name="loc_00a426f8" formatted="false">Источник фиатной цены</string>
-    <string name="loc_14b0f0b9" formatted="false">API Boltz</string>
-    <string name="loc_15e084c6" formatted="false">Lightning отправлен</string>
     <string name="loc_1af68597" formatted="false">Отправлено</string>
-    <string name="loc_1bb54c32" formatted="false">Копировать ссылку Lightning</string>
     <string name="loc_1c1151e0" formatted="false">Открыть настройки Liquid Electrum</string>
     <string name="loc_1c33c293" formatted="false">Настройки</string>
     <string name="loc_1e89ceb8" formatted="false">Обозреватель</string>
     <string name="loc_222c0de6" formatted="false">Перевод себе</string>
-    <string name="loc_2254b16b" formatted="false">Свернуть расширенные детали Lightning</string>
     <string name="loc_2282451b" formatted="false">Метки (BIP 329)</string>
     <string name="loc_245027bd" formatted="false">Адрес возврата</string>
     <string name="loc_2a54f889" formatted="false">Открыть настройки Electrum</string>
@@ -605,17 +651,12 @@
     <string name="loc_301a5b91" formatted="false">Получено</string>
     <string name="loc_30261319" formatted="false">Средства будут перенаправлены на этот Bitcoin-адрес.</string>
     <string name="loc_31ab2a4e" formatted="false">Источник комиссии</string>
-    <string name="loc_35e0bd00" formatted="false">Разрешенный платежный ввод</string>
     <string name="loc_36648ad9" formatted="false">Свернуть детали обмена</string>
-    <string name="loc_378dc5c9" formatted="false">Ключ восстановления</string>
     <string name="loc_37a5c459" formatted="false">Адрес депозита Bitcoin</string>
-    <string name="loc_3c19e32e" formatted="false">Копировать адрес</string>
-    <string name="loc_3d1a0df5" formatted="false">Boltz</string>
     <string name="loc_3dae8142" formatted="false">Повысить комиссию (RBF)</string>
     <string name="loc_3e5cd869" formatted="false">ID обмена</string>
     <string name="loc_4126d5db" formatted="false">Получить Bitcoin</string>
     <string name="loc_42ccefb2" formatted="false">Дочерняя транзакция (CPFP):</string>
-    <string name="loc_45f80a27" formatted="false">Расширенные</string>
     <string name="loc_4aade885" formatted="false">Комиссия дочерней транзакции</string>
     <string name="loc_4ab75d7f" formatted="false">Подтверждено</string>
     <string name="loc_51321a45" formatted="false">Повысить комиссию (CPFP)</string>
@@ -625,32 +666,27 @@
     <string name="transaction_history_hide_confirm">Стереть</string>
     <string name="transaction_history_hide_all_content_description">Стереть всю историю транзакций</string>
     <string name="transaction_history_hide_all_title">Стереть всю историю?</string>
-    <string name="transaction_history_hide_all_message">Стереть все транзакции из локальной истории: %1$d. Восстановление возможно только повторным импортом seed-фразы.</string>
     <string name="transaction_history_hide_all_ack">Я понимаю, что это стирает всю историю транзакций</string>
     <string name="transaction_history_hide_all_confirm">Стереть все</string>
     <string name="loc_53204016" formatted="false">Адрес депозита Liquid</string>
     <string name="loc_53ae02a5" formatted="false">Новый</string>
     <string name="loc_534e1eb2" formatted="false">Недостаточно средств</string>
-    <string name="liquid_error_connection_lost" formatted="false">Соединение потеряно. Попробуйте ещё раз.</string>
     <string name="loc_56459d9d" formatted="false">Создать PSBT</string>
     <string name="loc_58267a45" formatted="false">Источник</string>
     <string name="loc_59b2cdc5" formatted="false">Сканировать QR-код</string>
     <string name="loc_5fd82ed8" formatted="false">Инвойс</string>
-    <string name="loc_61bda033" formatted="false">Комиссия обмена Boltz</string>
     <string name="loc_23c9f3ad" formatted="false">Внешние сервисы</string>
-    <string name="settings_rbf_title">RBF by Default</string>
+    <string name="settings_rbf_title">RBF по умолчанию</string>
     <string name="settings_rbf_subtitle">Сигнал replace-by-fee для новых отправок</string>
-    <string name="settings_require_coin_control_title">Require Coin Control</string>
+    <string name="settings_require_coin_control_title">Требовать выбор монет</string>
     <string name="settings_require_coin_control_subtitle">Обязательный выбор UTXO перед отправкой</string>
-    <string name="settings_consolidate_change_title">Consolidate Change</string>
+    <string name="settings_consolidate_change_title">Консолидировать сдачу</string>
     <string name="settings_consolidate_change_subtitle">Сначала тратить UTXO сдачи</string>
     <string name="loc_64f10f32" formatted="false">Внешние сервисы Liquid</string>
     <string name="loc_799c4cd6" formatted="false">API SideSwap</string>
     <string name="loc_7cac602a" formatted="false">Статус</string>
     <string name="loc_7f958245" formatted="false">Отменить транзакцию (RBF)</string>
     <string name="loc_822c6f45" formatted="false">Введите метку</string>
-    <string name="loc_8236c6fa" formatted="false">Публичный ключ возврата</string>
-    <string name="loc_852cf06d" formatted="false">Публичный ключ получения</string>
     <string name="loc_85a12a5f" formatted="false">Обмен</string>
     <string name="loc_85a65da2" formatted="false">Просмотр ключевого материала</string>
     <string name="loc_f08db23b" formatted="false">Полн. синхр.</string>
@@ -671,7 +707,6 @@
     <string name="loc_a397da3c" formatted="false">Быстро получить</string>
     <string name="loc_a39dd5c6" formatted="false">Electrum сервер</string>
     <string name="loc_a688468b" formatted="false">Обозреватель блоков</string>
-    <string name="loc_ac616807" formatted="false">Получено через</string>
     <string name="loc_b27d0727" formatted="false">Метки</string>
     <string name="loc_b47edf23" formatted="false">Получено на</string>
     <string name="loc_bcb6fe62" formatted="false">Управление кошельками</string>
@@ -679,12 +714,9 @@
     <string name="loc_c7185189" formatted="false">Liquid Electrum сервер</string>
     <string name="loc_ca3e4dcf" formatted="false">Замещающая транзакция:</string>
     <string name="loc_cdfc6e09" formatted="false">Назад</string>
-    <string name="loc_ce4ef127" formatted="false">Lightning получен</string>
     <string name="loc_d2c0aec0" formatted="false">Закрыть</string>
     <string name="loc_d515634f" formatted="false">Подтвердить PSBT</string>
-    <string name="loc_da29bafe" formatted="false">Дерево обмена</string>
     <string name="loc_db88d4ce" formatted="false">Навигация свайпом</string>
-    <string name="loc_dd12fe68" formatted="false">Копировать получателя Lightning</string>
     <string name="loc_e287255d" formatted="false">Скопировано в буфер обмена!</string>
     <string name="loc_e5455471" formatted="false">Транзакция перенаправления:</string>
     <string name="loc_eaf579ea" formatted="false">Получатель</string>
@@ -698,12 +730,6 @@
     <string name="loc_f55495e0" formatted="false">Сохранить</string>
     <string name="loc_f72cc482" formatted="false">Комиссия сети</string>
     <string name="loc_fd2abe42" formatted="false">Адрес финансирования Bitcoin</string>
-    <string name="loc_fadd6716" formatted="false">Ключ ослепления</string>
-    <string name="loc_f967d9c8" formatted="false">Адрес блокировки</string>
-    <string name="loc_13505d59" formatted="false">Ключ восстановления Boltz</string>
-    <string name="loc_729dc6f0" formatted="false">Скопировать ключ восстановления Boltz</string>
-    <string name="loc_7666b1a4" formatted="false">Открыть страницу восстановления Boltz</string>
-    <string name="loc_7ea64bdf" formatted="false">Если обмен не удался, откройте ссылку восстановления Boltz и вставьте эту seed-фразу из 12 слов.</string>
     <string name="loc_71c1fcab" formatted="false">Tor Browser необходим для просмотра onion-ссылок. Установите его из Play Store или F-Droid.</string>
     <string name="loc_3a15e5cd" formatted="false">Требуется Tor Browser</string>
     <string name="loc_1b684325" formatted="false">В ожидании</string>
@@ -720,9 +746,6 @@
     <string name="loc_84d585b7" formatted="false">CPFP транзакция успешно отправлена</string>
     <string name="loc_331c24c8" formatted="false">Транзакция перенаправлена в ваш кошелек</string>
     <string name="loc_38a633d4" formatted="false">Liquid транзакция успешно отправлена</string>
-    <string name="loc_4defd854" formatted="false">Получен Lightning-обмен</string>
-    <string name="loc_e3dea6d5" formatted="false">Получена активность кошелька</string>
-    <string name="loc_dc9ca216" formatted="false">Платеж Lightning успешно отправлен</string>
     <string name="loc_932fd4d9" formatted="false">Обмен завершен</string>
     <string name="loc_1b2f100c" formatted="false">Активность кошелька обновлена</string>
     <string name="loc_a11d4b84" formatted="false">Bitcoin получен</string>
@@ -744,28 +767,20 @@
     <string name="liquid_fee_sats_format">Комиссия: %1$s sats</string>
     <string name="liquid_fee_rate_vbytes_format">%1$s sat/vB • %2$s vB</string>
     <string name="liquid_source_chain_swap">Цепной обмен BTC/L-BTC</string>
-    <string name="liquid_source_lightning_receive_swap">Входящий Lightning-обмен через Boltz</string>
-    <string name="liquid_source_lightning_send_swap">Исходящий Lightning-обмен через Boltz</string>
     <string name="liquid_source_native_receive">Нативное получение L-BTC</string>
     <string name="liquid_source_native_send">Нативная отправка L-BTC</string>
-    <string name="liquid_send_status_sending">Отправка...</string>
+    <string name="liquid_send_status_sending">Отправка…</string>
     <string name="liquid_send_status_sending_title">Отправка Liquid</string>
-    <string name="liquid_send_status_sending_lightning_title">Отправка платежа Lightning</string>
     <string name="liquid_send_status_sent_title">Платёж Liquid отправлен</string>
     <string name="liquid_send_status_failed_title">Платёж Liquid не выполнен</string>
     <string name="liquid_send_success">Платёж выполнен в Liquid.</string>
     <string name="liquid_send_success_asset_format">%1$s отправлен в Liquid.</string>
-    <string name="liquid_send_success_lightning">Платёж выполнен в Lightning через Liquid.</string>
-    <string name="loc_pay_bolt12_offer">Оплатить предложение BOLT12?</string>
-    <string name="loc_pay_lightning_invoice">Оплатить счёт Lightning?</string>
-    <string name="loc_pay_lightning_address">Оплатить адрес Lightning?</string>
     <string name="liquid_send_status_message">Проверка подтверждена. Liquid выполняет перевод.</string>
     <string name="liquid_send_status_step_review_title">Проверка подтверждена</string>
     <string name="liquid_send_status_step_review_detail">Сумма, получатель и комиссия подтверждены.</string>
     <string name="liquid_send_status_step_sending_detail">Подписание и отправка платежного запроса.</string>
     <string name="liquid_send_status_step_result_title">Ожидание результата</string>
     <string name="liquid_send_status_step_result_detail_liquid">Liquid вернет итоговый результат транзакции.</string>
-    <string name="liquid_send_status_step_result_detail_lightning">Boltz/Liquid вернет итоговый результат платежа.</string>
     <string name="liquid_send_status_background_detail">Можно закрыть. Платеж продолжится в фоне.</string>
     <string name="loc_dc73d3bf" formatted="false">Electrum серверы</string>
     <string name="loc_3cedb797" formatted="false">Безопасность</string>
@@ -776,7 +791,7 @@
     <string name="loc_ba974c5f" formatted="false">Сумма (sats)</string>
     <string name="loc_399e8a9a" formatted="false">Сумма (BTC)</string>
     <string name="loc_fcc11f52" formatted="false">Несколько</string>
-    <string name="send_multi_sequential_note">Каждый получатель — отдельный платёж (не одна транзакция).</string>
+    <string name="send_multi_sequential_note">Каждый получатель - отдельный платёж (не одна транзакция).</string>
     <string name="send_multi_progress_format">Отправка %1$d из %2$d…</string>
     <string name="send_multi_done_format">Отправлено %1$d из %2$d</string>
     <string name="send_multi_partial_format">Отправлено %1$d из %2$d (%3$d с ошибкой)</string>
@@ -805,7 +820,6 @@
     <string name="security_lock_timing_after_5_min">Через 5 минут</string>
     <string name="wallet_notification_locked_title">Ibis Wallet</string>
     <string name="wallet_notification_locked_body">Откройте приложение, чтобы посмотреть</string>
-    <string name="loc_a0a0bf84" formatted="false">Сначала включите блокировку по PIN-коду</string>
     <string name="loc_b68140bc" formatted="false">Кошелёк принуждения</string>
     <string name="loc_a1d57483" formatted="false">Настройте PIN или биометрию, чтобы включить</string>
     <string name="loc_4e19a59a" formatted="false">Неудачные попытки</string>
@@ -820,7 +834,7 @@
     <string name="loc_6e64c96f" formatted="false">Перемешивать клавиатуру PIN</string>
     <string name="loc_96e7526f" formatted="false">Сначала добавьте кошелек</string>
     <string name="loc_f6649c50" formatted="false">PIN открывает кошелёк-приманку</string>
-    <string name="loc_3bbee4d1" formatted="false">Стереть все данные приложения после неудачной разблокировки</string>
+    <string name="loc_3bbee4d1" formatted="false">Стереть все данные приложения после неудачных попыток ввода PIN</string>
     <string name="loc_72808e02" formatted="false">Значок приложения изменится после перезапуска</string>
     <string name="loc_714c3012" formatted="false">Отключить скриншоты</string>
     <string name="security_clear_clipboard_title">Очищать буфер обмена</string>
@@ -837,16 +851,13 @@
     <string name="loc_2dc29d4d" formatted="false">Позже</string>
     <string name="loc_5e0c0f5b" formatted="false">Включить автостирание?</string>
     <string name="loc_f40ccd04" formatted="false">Включить</string>
-    <string name="loc_f7b9c073" formatted="false">Все данные кошельков будут безвозвратно удалены после повторных неудачных попыток разблокировки. Это действие нельзя отменить.</string>
+    <string name="loc_f7b9c073" formatted="false">Все данные кошельков будут безвозвратно удалены после повторных неудачных попыток ввода PIN. Коды калькулятора не учитываются - для них действует только ограничение частоты. Это действие нельзя отменить.</string>
     <string name="loc_5ed5bb5d" formatted="false">Убедитесь, что у вас есть резервные копии seed-фраз. Без резервной копии средства будут безвозвратно потеряны.</string>
     <string name="loc_c47ba42d" formatted="false">Отключить защиту?</string>
     <string name="loc_38a084fc" formatted="false">Любой, у кого есть доступ к вашему устройству, сможет открыть приложение. Секреты кошелька больше не будут использовать сессионное шифрование и будут защищены только шифрованием устройства.</string>
     <string name="loc_40a878b7" formatted="false">Создать PIN</string>
     <string name="loc_c3d36da0" formatted="false">Подтвердить PIN</string>
     <string name="loc_c3c70203" formatted="false">Введите PIN еще раз для подтверждения</string>
-    <string name="loc_bbc273c5" formatted="false">Установить PIN разблокировки</string>
-    <string name="loc_b02d0f6b" formatted="false">Подтвердить PIN разблокировки</string>
-    <string name="loc_75f1a5fd" formatted="false">Введите этот PIN в приложении калькулятора и нажмите клавишу = для разблокировки.</string>
     <string name="loc_1959e119" formatted="false">Собрать PSBT</string>
     <string name="loc_895ab1d4" formatted="false">Куда отправить</string>
     <string name="loc_b85ab17d" formatted="false">Назначение</string>
@@ -857,25 +868,25 @@
     <string name="coin_control_selected_summary_format">%1$d выбрано • %2$s</string>
     <string name="swap_coin_control_utxo_badge_format">UTXO (%1$d)</string>
     <string name="all_addresses_keychain_index_format">%1$s № %2$d</string>
-    <string name="utxo_list_summary_with_frozen">%1$d UTXO (заморожено: %2$d)</string>
-    <string name="utxo_list_search_matches">%1$d совпадений из %2$d</string>
-    <string name="import_multisig_policy_line">%1$s мультисиг</string>
-    <string name="import_wallet_cosigners_line">Со-подписанты: %1$d</string>
-    <string name="import_multisig_mismatch">Дескриптор сдачи не совпадает с дескриптором получения</string>
+    <string name="import_multisig_wizard_hint">Используйте мастер Multisig для импорта multisig-кошельков</string>
+    <string name="import_multisig_open_wizard">Открыть мастер multisig</string>
     <string name="psbt_change_address_label">Адрес сдачи</string>
-    <string name="psbt_change_not_mine_warning">Сдача не из этого кошелька — не транслируйте</string>
+    <string name="psbt_change_not_mine_warning">Сдача не из этого кошелька - не транслируйте</string>
     <string name="wallet_address_type_legacy_title">Legacy</string>
     <string name="wallet_address_type_segwit_title">SegWit</string>
+    <string name="wallet_address_type_nested_segwit_title">Nested SegWit</string>
+    <string name="wallet_address_type_nested_segwit_short_title">Nested</string>
     <string name="wallet_address_type_taproot_title">Taproot</string>
-    <string name="wallet_address_type_legacy_description">P2PKH — адреса начинаются с 1</string>
-    <string name="wallet_address_type_segwit_description">P2WPKH — нативный SegWit, адреса начинаются с bc1q</string>
-    <string name="wallet_address_type_taproot_description">P2TR — адреса Taproot начинаются с bc1p</string>
+    <string name="wallet_address_type_legacy_description">Адреса начинаются с 1</string>
+    <string name="wallet_address_type_segwit_description">Нативный SegWit, адреса начинаются с bc1q</string>
+    <string name="wallet_address_type_nested_segwit_description">Адреса Nested SegWit начинаются с 3</string>
+    <string name="wallet_address_type_taproot_description">Адреса Taproot начинаются с bc1p</string>
     <string name="wallet_auto_name_watch_format">Watch %1$s</string>
     <string name="wallet_auto_name_key_format">Key %1$s</string>
     <string name="wallet_electrum_seed_variant_standard">Стандарт</string>
     <string name="wallet_electrum_seed_variant_segwit">Сегвит</string>
     <string name="import_seed_invalid_line">%1$s: %2$s%3$s</string>
-    <string name="import_seed_wrong_word_count">%1$d слов — нужно 12, 15, 18, 21 или 24</string>
+    <string name="import_qr_parse_error">Не удалось прочитать QR-код</string>
     <string name="loc_964abaa1" formatted="false">Неверная контрольная сумма</string>
     <string name="loc_6dfe3462" formatted="false">Мультисиг</string>
     <string name="loc_c821b501" formatted="false">Liquid_WatchOnly</string>
@@ -957,8 +968,8 @@
     <string name="loc_03cc7c45" formatted="false">Включить только чтение NFC</string>
     <string name="loc_7e8f0b30" formatted="false">Включить чтение и обмен по NFC</string>
     <string name="loc_892c0ce5" formatted="false">Tor подключен</string>
-    <string name="loc_1a2bbf31" formatted="false">Tor подключается...</string>
-    <string name="loc_a4c47a71" formatted="false">Tor запускается...</string>
+    <string name="loc_1a2bbf31" formatted="false">Tor подключается…</string>
+    <string name="loc_a4c47a71" formatted="false">Tor запускается…</string>
     <string name="loc_27d8399b" formatted="false">Ошибка Tor</string>
     <string name="loc_d6353c61" formatted="false">Tor запустится автоматически</string>
     <string name="loc_22236665" formatted="false">Liquid</string>
@@ -966,13 +977,11 @@
     <string name="loc_eda2a508" formatted="false">Показывать суммы Layer 2 в sats</string>
     <string name="loc_e0230c8c" formatted="false">Показывать суммы Layer 2 в bitcoin</string>
     <string name="loc_7d880cb5" formatted="false">Отключено</string>
-    <string name="loc_64d3e427" formatted="false">Без ссылок на обозреватель Liquid</string>
     <string name="loc_bed05818" formatted="false">Клирнет</string>
-    <string name="loc_e70effb6" formatted="false">mempool.space (Onion)</string>
-    <string name="loc_c49a3480" formatted="false">Onion через Tor Browser</string>
+    <string name="settings_clearnet_or_tor">Клирнет или Tor</string>
     <string name="loc_c032eff3" formatted="false">Пользовательский сервер</string>
     <string name="loc_b3694f7f" formatted="false">Пользовательский URL</string>
-    <string name="loc_1ddabd37" formatted="false">Без жестов свайпа</string>
+    <string name="loc_1ddabd37" formatted="false">Без свайпов навигации</string>
     <string name="loc_59c793f0" formatted="false">Кошельки</string>
     <string name="loc_ff9f65eb" formatted="false">Свайп между кошельками</string>
     <string name="loc_6ea25f47" formatted="false">Отправка / Получение</string>
@@ -980,33 +989,23 @@
     <string name="loc_e124e866" formatted="false">Слои</string>
     <string name="loc_62840d26" formatted="false">Свайп между layer 1 и layer 2</string>
     <string name="loc_ff1867f2" formatted="false">Без получения комиссий</string>
-    <string name="loc_a1b0d97e" formatted="false">Onion через Tor</string>
     <string name="loc_aab4007b" formatted="false">Electrum сервер</string>
     <string name="loc_aeca6ac4" formatted="false">Подключенный сервер</string>
     <string name="loc_060e830f" formatted="false">Без фиатных цен</string>
-    <string name="loc_c519cf9f" formatted="false">Без свопов Boltz и функциональности Lightning</string>
-    <string name="loc_29c377a4" formatted="false">Boltz (Onion)</string>
     <string name="loc_e4e0f733" formatted="false">Без свопов SideSwap</string>
-    <string name="loc_91ea3f60" formatted="false">SideSwap (Tor)</string>
-    <string name="loc_0d01317f" formatted="false">Клирнет через Tor</string>
     <string name="loc_bcc5378e" formatted="false">Без ссылок на обозреватель блоков</string>
-    <string name="loc_1129520d" formatted="false">liquid.network (Onion)</string>
     <string name="settings_spark_subtitle">Statechain с минимальным доверием</string>
     <string name="settings_ark_subtitle">VTXO с минимизированным доверием</string>
     <string name="settings_ark_external_services_title">Внешние сервисы Ark</string>
     <string name="settings_ark_auto_delegated_refresh_title">Авто Refresh</string>
-    <string name="settings_ark_auto_delegated_refresh_subtitle">Планирует refresh до наступления срока выходов.</string>
     <string name="settings_lightning_subtitle">Бестрастовые платёжные каналы</string>
-    <string name="settings_custom_server_placeholder">http://192.168... или http://...onion</string>
+    <string name="settings_custom_server_placeholder">http://192.168… или http://…onion</string>
     <string name="loc_3083a5d1" formatted="false">Адрес назначения</string>
     <string name="loc_4622d13c" formatted="false">Liquid-адрес</string>
     <string name="loc_a509369c" formatted="false">Ставка комиссии Bitcoin</string>
-    <string name="loc_bebd07bb" formatted="false">Атомарный обмен</string>
     <string name="loc_cd053ef4" formatted="false">Провайдер отключен</string>
-    <string name="swap_api_required_title" formatted="false">Выберите API обмена</string>
-    <string name="swap_api_required_message" formatted="false">Включите Boltz или SideSwap в меню уровня 2, чтобы использовать обмены.</string>
-    <string name="liquid_lightning_api_required_title" formatted="false">Включите API Boltz</string>
-    <string name="liquid_lightning_api_required_message" formatted="false">Включите Boltz в меню уровня 2, чтобы получать Lightning.</string>
+    <string name="swap_api_required_title" formatted="false">Провайдер обмена</string>
+    <string name="swap_api_required_message" formatted="false">Включите SideSwap в настройках слоя 2, чтобы использовать обмены.</string>
     <string name="loc_e2c90bcd" formatted="false">Доверенный peg</string>
     <string name="loc_f61cc0f6" formatted="false">Транзакции</string>
     <string name="loc_6f9cca87" formatted="false">Обмен будет отправлен на этот Liquid-адрес.</string>
@@ -1021,7 +1020,6 @@
     <string name="loc_0430ad11" formatted="false">Свернуть адреса</string>
     <string name="loc_afb3fec8" formatted="false">Развернуть адреса</string>
     <string name="spark_transfer_spark_deposit_address">Bitcoin-адрес депозита для Spark</string>
-    <string name="spark_transfer_spark_destination_hint">Обмен будет отправлен на этот Bitcoin-адрес депозита для Spark.</string>
     <string name="spark_transfer_enter_destination_address">Введите Bitcoin-адрес</string>
     <string name="spark_transfer_custom_fee_rate">Пользовательская ставка комиссии</string>
     <string name="spark_transfer_enter_fee_rate">Введите ставку комиссии</string>
@@ -1029,18 +1027,15 @@
     <string name="swap_unable_to_prepare">Не удалось подготовить обмен</string>
     <string name="loc_f02e2a46" formatted="false">Детали обмена</string>
     <string name="loc_511b58c0" formatted="false">Развернуть детали обмена</string>
-    <string name="loc_12c49c0c" formatted="false">ID обмена Boltz</string>
     <string name="loc_1598922a" formatted="false">ID ордера SideSwap</string>
     <string name="loc_d5ff2eb5" formatted="false">Адрес депозита обмена</string>
     <string name="loc_907247e2" formatted="false">Адрес назначения обмена</string>
-    <string name="loc_abbfea89" formatted="false">Комиссия обмена Boltz:</string>
-    <string name="loc_dc3dd7c1" formatted="false">Сервис Lightning-обмена</string>
     <string name="loc_f0100030" formatted="false">Настройка обмена</string>
     <string name="loc_979d5904" formatted="false">Направление обмена</string>
     <string name="loc_0094f526" formatted="false">Провайдер обмена</string>
-    <string name="loc_52f64443" formatted="false">Трансляция обмена...</string>
+    <string name="loc_52f64443" formatted="false">Трансляция обмена…</string>
     <string name="loc_9a0b9f8e" formatted="false">Проверить обмен</string>
-    <string name="loc_9ff7bb31" formatted="false">Подготовка обмена...</string>
+    <string name="loc_9ff7bb31" formatted="false">Подготовка обмена…</string>
     <string name="loc_020518a4" formatted="false">Обмен выполняется</string>
     <string name="loc_d0375699" formatted="false">Обмен завершен</string>
     <string name="loc_f3b88bca" formatted="false">Новый обмен</string>
@@ -1050,13 +1045,11 @@
     <string name="loc_0a0d0a98" formatted="false">Развернуть ожидающие обмены</string>
     <string name="loc_65b11dc2" formatted="false">Свернуть ожидающий обмен</string>
     <string name="loc_02cecfdb" formatted="false">Развернуть ожидающий обмен</string>
-    <string name="loc_4818a44f" formatted="false">Выберите провайдера обмена</string>
     <string name="loc_cfe01156" formatted="false">Выберите конкретные UTXO для этого обмена</string>
     <string name="loc_6ff3adfb" formatted="false">Выбранные UTXO L-BTC будут использованы для этого обмена.</string>
     <string name="loc_cce909f4" formatted="false">Выбранные UTXO Bitcoin будут использованы для этого обмена.</string>
-    <string name="loc_f572fd2a" formatted="false">Обмен без доверия, более высокие комиссии</string>
     <string name="loc_5675a8d7" formatted="false">Кастодиальный обмен, более низкие комиссии</string>
-    <string name="loc_94bea00f" formatted="false">Отправка обмена...</string>
+    <string name="loc_94bea00f" formatted="false">Отправка обмена…</string>
     <string name="loc_7a4eb12d" formatted="false">Подтвердить обмен</string>
     <string name="loc_75935701" formatted="false">Сводка обмена</string>
     <string name="loc_c0b66d5a" formatted="false">Копировать ID обмена</string>
@@ -1065,9 +1058,7 @@
     <string name="loc_c5e0700a" formatted="false">Комиссия финансирования</string>
     <string name="loc_d3b3a18f" formatted="false">Комиссия получения</string>
     <string name="loc_41bcc5c5" formatted="false">Комиссия получения</string>
-    <string name="loc_776ee9d4" formatted="false">Комиссия сервиса Boltz</string>
     <string name="loc_88bc08a6" formatted="false">Комиссия сервиса SideSwap</string>
-    <string name="loc_9283713e" formatted="false">Оценка Boltz</string>
     <string name="loc_5154065c" formatted="false">Оценка SideSwap</string>
     <string name="loc_6203b65d" formatted="false">Комиссии перевода провайдера</string>
     <string name="loc_00a16e52" formatted="false">Комиссии</string>
@@ -1135,17 +1126,6 @@
     <string name="spark_connection_backend_value">Управляемая сессия Spark SDK</string>
     <string name="spark_connection_identity_label">Идентификатор</string>
     <string name="spark_connection_server_name">Breez Spark SDK</string>
-    <string name="pending_lightning_invoices_title" formatted="false">Ожидающие инвойсы</string>
-    <string name="pending_lightning_invoice_delete_title" formatted="false">Удалить ожидающий инвойс?</string>
-    <string name="pending_lightning_invoice_delete_message" formatted="false">Это уберет ожидающий инвойс из списка. Если он уже оплачен, но еще не получен, его все равно может потребоваться получить.</string>
-    <string name="pending_lightning_invoice_boltz_id" formatted="false">ID Boltz</string>
-    <string name="pending_lightning_invoice_last_claim_format">Последняя попытка: %1$s</string>
-    <string name="pending_lightning_refund_txid" formatted="false">Txid возврата</string>
-    <string name="pending_lightning_retry_refund" formatted="false">Повторить возврат</string>
-    <string name="pending_lightning_invoice_last_claim_never" formatted="false">Никогда</string>
-    <string name="pending_lightning_invoice_claiming" formatted="false">Получение...</string>
-    <string name="lightning_invoice_expires_in_format">Истекает через %1$s</string>
-    <string name="lightning_invoice_expired" formatted="false">Истёк</string>
     <string name="loc_ed3bf7b5" formatted="false">Адреса</string>
     <string name="loc_aefc2317" formatted="false">UTXO</string>
     <string name="loc_7378b4ca" formatted="false">Настройте PIN или биометрию для открытия заблокированных кошельков</string>
@@ -1163,11 +1143,10 @@
     <string name="loc_4be4f258" formatted="false">Импорт не удался</string>
     <string name="loc_e440bb19" formatted="false">Сначала настройте PIN или биометрию</string>
     <string name="loc_e95ede4f" formatted="false">Не удалось настроить PIN принуждения</string>
-    <string name="loc_b6df6876" formatted="false">PSET создан</string>
     <string name="loc_pset_title" formatted="false">Собрать PSET</string>
-    <string name="loc_pset_creating" formatted="false">Создание PSET...</string>
-    <string name="loc_pset_combining" formatted="false">Импорт подписей...</string>
-    <string name="loc_pset_broadcasting" formatted="false">Отправка транзакции...</string>
+    <string name="loc_pset_creating" formatted="false">Создание PSET…</string>
+    <string name="loc_pset_combining" formatted="false">Импорт подписей…</string>
+    <string name="loc_pset_broadcasting" formatted="false">Отправка транзакции…</string>
     <string name="loc_pset_export_step" formatted="false">Шаг 1: Экспорт неподписанного PSET</string>
     <string name="loc_pset_export_hint" formatted="false">Отсканируйте или сохраните PSET для подписи на Jade.</string>
     <string name="loc_pset_import_step" formatted="false">Шаг 2: Импорт подписанного PSET</string>
@@ -1183,13 +1162,13 @@
     <string name="loc_pset_copied" formatted="false">PSET скопирован</string>
     <string name="loc_pset_paste_title" formatted="false">Вставить подписанный PSET</string>
     <string name="loc_pset_paste_hint" formatted="false">Вставьте base64 PSET от подписанта.</string>
-    <string name="loc_pset_paste_placeholder" formatted="false">cHNldP8...</string>
+    <string name="loc_pset_paste_placeholder" formatted="false">cHNldP8…</string>
     <string name="loc_pset_review" formatted="false">Просмотр PSET</string>
     <string name="loc_pset_qr_unavailable" formatted="false">Прошивка Jade пока не поддерживает подпись PSET через QR.</string>
     <string name="loc_b2ef417b" formatted="false">Идет полный синк</string>
-    <string name="loc_fe7aca52" formatted="false">Поиск адресов...</string>
-    <string name="loc_a999bfe2" formatted="false">Запуск полного синка...</string>
-    <string name="loc_fb52d8a9" formatted="false">Подготовка QR...</string>
+    <string name="loc_fe7aca52" formatted="false">Поиск адресов…</string>
+    <string name="loc_a999bfe2" formatted="false">Запуск полного синка…</string>
+    <string name="loc_fb52d8a9" formatted="false">Подготовка QR…</string>
     <string name="loc_e1041b50" formatted="false">Нажмите в любом месте, чтобы закрыть</string>
     <string name="loc_df16eb23" formatted="false">Нажмите QR для увеличения</string>
     <string name="loc_ef73e5ab" formatted="false">Увеличенный QR-код</string>
@@ -1230,16 +1209,16 @@
     <string name="loc_ea6a9a53" formatted="false">Фильтр обменов</string>
     <string name="loc_dda0ea3a" formatted="false">Закрыть поиск</string>
     <string name="loc_b35cde91" formatted="false">Поиск</string>
-    <string name="loc_0177e398" formatted="false">Поиск по меткам, адресам, txid или дате...</string>
-    <string name="loc_1ed8a5e9" formatted="false">Загрузка истории транзакций...</string>
-    <string name="loc_1817b4ae" formatted="false">Синк кошелька...</string>
+    <string name="loc_0177e398" formatted="false">Поиск по меткам, адресам, txid или дате…</string>
+    <string name="loc_1ed8a5e9" formatted="false">Загрузка истории транзакций…</string>
+    <string name="loc_1817b4ae" formatted="false">Синк кошелька…</string>
     <string name="loc_c4bda1e4" formatted="false">Баланс готов. Транзакции скоро появятся.</string>
     <string name="loc_6998e348" formatted="false">Недавняя активность появится после завершения синхронизации.</string>
     <string name="loc_167ce23f" formatted="false">Подходящих транзакций нет</string>
     <string name="loc_a317d3d8" formatted="false">Транзакций пока нет</string>
     <string name="loc_9febfd40" formatted="false">Попробуйте другой поисковый запрос</string>
     <string name="loc_2aebf14e" formatted="false">Транзакции появятся здесь после синхронизации</string>
-    <string name="loc_54c6a9a6" formatted="false">Загружаются дополнительные транзакции...</string>
+    <string name="loc_54c6a9a6" formatted="false">Загружаются дополнительные транзакции…</string>
     <string name="loc_c5f386a2" formatted="false">Сначала показывается новая активность, пока догружается более старая история.</string>
     <string name="loc_0ee47e3c" formatted="false">Показать еще</string>
     <string name="loc_ec64ef5e" formatted="false">Требуется Layer 2</string>
@@ -1262,6 +1241,13 @@
     <string name="loc_c89a3806" formatted="false">Tor</string>
     <string name="loc_3cf29f70" formatted="false">Имя:</string>
     <string name="loc_11c5bc85" formatted="false">Не удалось подключиться</string>
+    <string name="server_test_button" formatted="false">Проверить подключение</string>
+    <string name="server_test_testing" formatted="false">Проверка...</string>
+    <string name="server_test_connecting" formatted="false">Подключение...</string>
+    <string name="server_test_connected" formatted="false">Подключено</string>
+    <string name="server_test_certificate_pending" formatted="false">При первом подключении нужно подтвердить сертификат</string>
+    <string name="server_test_certificate_changed" formatted="false">Сертификат изменился - проверьте его перед подключением</string>
+    <string name="server_test_tor_unavailable" formatted="false">Tor не готов - включите Tor и повторите попытку</string>
     <string name="loc_aad3c3b2" formatted="false">Настроить сервер</string>
     <string name="loc_d2f190c7" formatted="false">Управляется автоматически</string>
     <string name="loc_597532ba" formatted="false">Мой сервер</string>
@@ -1271,8 +1257,7 @@
     <string name="loc_d83b7198" formatted="false">Порт должен быть от 1 до 65535</string>
     <string name="loc_a8fc5dd4" formatted="false">Использовать SSL/TLS</string>
     <string name="loc_209e3dd7" formatted="false">Шифровать соединение</string>
-    <string name="loc_e61e3fea" formatted="false">Не удалось прочитать файл</string>
-    <string name="loc_74b37443" formatted="false">Недопустимая пара дескрипторов Liquid. Вставьте один объединенный дескриптор ct(...) или подходящую пару /0/* и /1/*.</string>
+    <string name="loc_74b37443" formatted="false">Недопустимая пара дескрипторов Liquid. Вставьте один объединенный дескриптор ct(…) или подходящую пару /0/* и /1/*.</string>
     <string name="loc_a8d202fe" formatted="false">Недопустимый дескриптор Liquid.</string>
     <string name="loc_aeabc606" formatted="false">Импорт кошелька</string>
     <string name="loc_f986ec47" formatted="false">BIP39 seed, Electrum seed, WIF private key, xpub/zpub, дескриптор или адрес</string>
@@ -1286,59 +1271,35 @@
     <string name="loc_85e5fba3" formatted="false">Расширенный приватный ключ</string>
     <string name="loc_e7f0104f" formatted="false">Корректная BIP39 seed phrase</string>
     <string name="loc_9589b41e" formatted="false">Локальный cosigner</string>
-    <string name="loc_b848af0e" formatted="false">Необязательный подписант для этого multisig-кошелька</string>
-    <string name="loc_7a4499bf" formatted="false">Seed или xprv</string>
-    <string name="loc_796b4a85" formatted="false">BIP39 seed или [fingerprint/path]xprv...</string>
-    <string name="loc_c6354927" formatted="false">Fingerprint должен совпадать с одним cosigner.</string>
-    <string name="loc_cc38eb35" formatted="false">Локальный signer подключен.</string>
-    <string name="loc_711aadc6" formatted="false">Оставьте пустым для watch-only multisig.</string>
     <string name="loc_d271ea89" formatted="false">BIP39 Passphrase (необязательно)</string>
     <string name="loc_a7557fbf" formatted="false">Указать Master Fingerprint</string>
     <string name="loc_161165a5" formatted="false">Должно быть ровно 8 hex-символов</string>
     <string name="loc_894dedef" formatted="false">Пользовательский Gap limit</string>
-    <string name="loc_638eb802" formatted="false">Импорт multisig</string>
     <string name="loc_a016ef65" formatted="false">Импорт Liquid Watch-Only</string>
     <string name="loc_5ab1fed3" formatted="false">Импорт ключа</string>
     <string name="loc_255d09fd" formatted="false">Multisig-кошелек</string>
-    <string name="loc_7999830a" formatted="false">Импортируйте файл конфигурации или введите cosigner-ов вручную</string>
+    <string name="loc_7999830a" formatted="false">Импорт конфигурации или ключей</string>
     <string name="loc_1db77587" formatted="false">или</string>
     <string name="loc_380cec3b" formatted="false">Перевести с приватного ключа</string>
-    <string name="loc_ba4c3466" formatted="false">Ввести WIF-ключ</string>
-    <string name="loc_68a4806d" formatted="false">Ручной мультисиг</string>
-    <string name="loc_698ba835" formatted="false">Порог</string>
-    <string name="loc_ab662431" formatted="false">Путь</string>
-    <string name="loc_9054140b" formatted="false">Со-подписанты</string>
-    <string name="loc_2a428c88" formatted="false">fingerprint: xpub</string>
-    <string name="loc_810fe008" formatted="false">По одному на строку: fingerprint: xpub</string>
-    <string name="loc_4e8c2a91" formatted="false">Не удалось разобрать со-подписанта из QR</string>
-    <string name="loc_7f3b1d54" formatted="false">Со-подписант уже добавлен</string>
-    <string name="loc_9a2e6c08" formatted="false">Сканируйте QR каждого со-подписанта. Нажмите Отмена, когда закончите.</string>
-    <string name="loc_7db8bd23" formatted="false">Локальный со-подписант (необязательно)</string>
-    <string name="loc_d44eca4c" formatted="false">Seed-фраза или [fingerprint/path]xprv...</string>
-    <string name="loc_5237cff5" formatted="false">Используйте BIP39 seed или xprv с origin-префиксом, совпадающий с fingerprint одного со-подписанта.</string>
     <string name="loc_acfc8aab" formatted="false">Использовать</string>
     <string name="loc_1bdca9b7" formatted="false">Фильтр Liquid-транзакций</string>
     <string name="loc_ce31119b" formatted="false">Фильтр Lightning-транзакций</string>
     <string name="loc_2fd2faaa" formatted="false">Liquid загружается для этого кошелька</string>
-    <string name="loc_950671ea" formatted="false">Адрес получения</string>
     <string name="loc_b2a432e9" formatted="false">Высота блока тайм-аута</string>
     <string name="loc_869ffe29" formatted="false">Получить Lightning</string>
-    <string name="loc_da2e3020" formatted="false">Генерация...</string>
+    <string name="loc_da2e3020" formatted="false">Генерация…</string>
     <string name="loc_fb85740c" formatted="false">Нет кошелька</string>
-    <string name="loc_c5ff4e34" formatted="false">напр. Платеж от Alice</string>
+    <string name="loc_c5ff4e34" formatted="false">Введите метку</string>
     <string name="loc_171555e8" formatted="false">Метка сохранена</string>
     <string name="loc_2b196e9d" formatted="false">Включить в QR</string>
-    <string name="loc_de610209" formatted="false">Создание инвойса...</string>
-    <string name="loc_2834b290" formatted="false">Получение Lightning через Boltz</string>
-    <string name="loc_65c049be" formatted="false">QR Lightning-инвойса</string>
-    <string name="loc_36de1312" formatted="false">Инвойс скопирован</string>
+    <string name="loc_de610209" formatted="false">Создание инвойса…</string>
     <string name="loc_739b859d" formatted="false">Платеж получен!</string>
     <string name="loc_777771dd" formatted="false">Новый инвойс</string>
     <string name="loc_91a0293c" formatted="false">Создать инвойс</string>
     <string name="loc_5c96cb11" formatted="false">Все адреса</string>
     <string name="loc_8bc041b3" formatted="false">Все UTXO</string>
     <string name="loc_c5f4423b" formatted="false">Создать инвойс</string>
-    <string name="loc_1c8c54ce" formatted="false">напр. Lightning-продажа</string>
+    <string name="loc_1c8c54ce" formatted="false">Введите метку</string>
     <string name="loc_982772df" formatted="false">Включить в инвойс</string>
     <string name="loc_cddf2d76" formatted="false">Отправить </string>
     <string name="loc_972e5de0" formatted="false">Отправить L-BTC</string>
@@ -1346,8 +1307,8 @@
     <string name="loc_d98e9517" formatted="false">Нажмите, чтобы изменить получателей</string>
     <string name="loc_a53b6469" formatted="false">Макс</string>
     <string name="loc_149818bf" formatted="false">По умолчанию: 0.1 sat/vB</string>
-    <string name="loc_41389778" formatted="false">Оценка комиссии...</string>
-    <string name="loc_b86dbd12" formatted="false">Подготовка предпросмотра транзакции...</string>
+    <string name="loc_41389778" formatted="false">Оценка комиссии…</string>
+    <string name="loc_b86dbd12" formatted="false">Подготовка предпросмотра транзакции…</string>
     <string name="loc_ebed1e21" formatted="false">Адрес возврата</string>
     <string name="loc_d19e8dd8" formatted="false">Отправка:</string>
     <string name="loc_e09d7895" formatted="false">Сдача:</string>
@@ -1357,13 +1318,10 @@
     <string name="loc_a4657728" formatted="false">+ Добавить получателя</string>
     <string name="loc_fea7157d" formatted="false">Прим. комиссия</string>
     <string name="loc_2b1af52a" formatted="false">Осталось</string>
-    <string name="loc_57cf7ca4" formatted="false">Отправка...</string>
-    <string name="loc_00188e69" formatted="false">Оплата Lightning</string>
+    <string name="loc_57cf7ca4" formatted="false">Отправка…</string>
     <string name="loc_30e230be" formatted="false">Платеж Lightning отправлен</string>
     <string name="loc_666a54bd" formatted="false">Платеж Lightning не удался</string>
     <string name="loc_23424238" formatted="false">Ожидающие платежи</string>
-    <string name="loc_bd660b8b" formatted="false">Блокировка</string>
-    <string name="loc_a295bd91" formatted="false">Платеж</string>
     <string name="loc_c52f86d9" formatted="false">ID финансирующей транзакции</string>
     <string name="loc_ae042255" formatted="false">Комиссия</string>
     <string name="loc_35ab2ae5" formatted="false">Сервер Liquid</string>
@@ -1371,7 +1329,7 @@
     <string name="loc_b68a3a98" formatted="false">blockstream.info</string>
     <string name="loc_3dd7ffa7" formatted="false">C</string>
     <string name="loc_80575606" formatted="false">Предупреждение безопасности</string>
-    <string name="loc_f9a99af0" formatted="false">Ваша seed-фраза — ЕДИНСТВЕННЫЙ способ восстановить кошелек. Любой, у кого есть к ней доступ, может украсть ваши средства.</string>
+    <string name="loc_f9a99af0" formatted="false">Ваша seed-фраза - ЕДИНСТВЕННЫЙ способ восстановить кошелек. Любой, у кого есть к ней доступ, может украсть ваши средства.</string>
     <string name="loc_f2415d81" formatted="false">Понимаю</string>
     <string name="loc_b5f801e0" formatted="false">Это заново просканирует все адреса на транзакции. Используйте, если пропали транзакции или после восстановления из резервной копии.</string>
     <string name="loc_7bc49729" formatted="false">Кошелек</string>
@@ -1387,12 +1345,13 @@
     <string name="loc_e109877e" formatted="false">Приватный ключ (WIF)</string>
     <string name="key_material_extended_private_key" formatted="false">Расширенный приватный ключ</string>
     <string name="key_material_extended_private_key_label" formatted="false">расширенный приватный ключ</string>
+    <string name="key_material_local_signing_keys_format">Ключи подписи на этом устройстве (%1$d)</string>
     <string name="loc_c4a5346c" formatted="false">приватный ключ</string>
     <string name="loc_0d4e6f81" formatted="false">адрес</string>
     <string name="loc_ad04894c" formatted="false">Назад</string>
     <string name="loc_795ed2a1" formatted="false">Буфер обмена будет очищен через 30 секунд.</string>
-    <string name="loc_b6d2470a" formatted="false">Создание PSBT...</string>
-    <string name="loc_e44c4bc5" formatted="false">Объединение PSBT...</string>
+    <string name="loc_b6d2470a" formatted="false">Создание PSBT…</string>
+    <string name="loc_e44c4bc5" formatted="false">Объединение PSBT…</string>
     <string name="loc_aa3edbf6" formatted="false">Сохранить файл</string>
     <string name="loc_02e71d7c" formatted="false">Копировать PSBT</string>
     <string name="loc_a413cd58" formatted="false">Шаг 2: импорт подписанного PSBT</string>
@@ -1417,7 +1376,7 @@
     <string name="loc_396e66e1" formatted="false">Укажите master fingerprint для лучшей совместимости PSBT с аппаратными кошельками.</string>
     <string name="loc_2e7d2d6a" formatted="false">Нажмите, чтобы добавить получателей</string>
     <string name="loc_905c0d07" formatted="false">Сначала добавьте кошелек, чтобы отправлять Bitcoin</string>
-    <string name="loc_8ffa41a4" formatted="false">Рассчитываются комиссия, входы и сдача...</string>
+    <string name="loc_8ffa41a4" formatted="false">Рассчитываются комиссия, входы и сдача…</string>
     <string name="loc_a870ad41" formatted="false">Комиссия майнерам Bitcoin:</string>
     <string name="loc_8c7cfb7b" formatted="false">Подтвердить транзакцию</string>
     <string name="loc_c624cde4" formatted="false">Доступно:</string>
@@ -1434,7 +1393,7 @@
     <string name="loc_54da2c24" formatted="false">в (оцен.)</string>
     <string name="loc_f71ec2bd" formatted="false">Подтвердить перевод средств</string>
     <string name="loc_e0f93278" formatted="false">Перевод средств выполнен</string>
-    <string name="loc_3a47abe2" formatted="false">Введите WIF-ключ (K..., L..., 5...)</string>
+    <string name="loc_3a47abe2" formatted="false">Введите WIF-ключ (K…, L…, 5…)</string>
     <string name="loc_b7fdd705" formatted="false">Bitcoin-адрес для получения средств</string>
     <string name="loc_e35ba02b" formatted="false">Проверить баланс</string>
     <string name="loc_085b1404" formatted="false">Средства найдены</string>
@@ -1477,8 +1436,8 @@
     <string name="speed_up_error_rbf_dust">Замена создаст выход ниже dust limit. Попробуйте немного более низкую комиссию.</string>
     <string name="speed_up_error_rbf_build_failed">Не удалось собрать транзакцию замены. Синхронизируйте кошелек и повторите попытку.</string>
     <string name="speed_up_error_rbf_sign_failed">Не удалось подписать транзакцию замены.</string>
-    <string name="speed_up_error_rbf_broadcast_rejected">Сеть отклонила замену. Повысьте комиссию или синхронизируйте — возможно, исходная уже подтверждена.</string>
-    <string name="send_error_stale_inputs">Входы уже потрачены. Синхронизация — попробуйте снова.</string>
+    <string name="speed_up_error_rbf_broadcast_rejected">Сеть отклонила замену. Повысьте комиссию или синхронизируйте - возможно, исходная уже подтверждена.</string>
+    <string name="send_error_stale_inputs">Входы уже потрачены. Синхронизация - попробуйте снова.</string>
     <string name="speed_up_error_rbf_generic">RBF не удался: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">Нет тратимых выходов этой транзакции. Они могли быть уже потрачены (например, другим CPFP) или транзакция подтверждена.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Родительская транзакция не найдена в кошельке. Синхронизируйте и повторите попытку.</string>
@@ -1493,6 +1452,15 @@
     <string name="pin_recovery_prompt">Предыдущее изменение PIN не завершилось. Введите предыдущий PIN, чтобы восстановить кошелёк.</string>
     <string name="security_spend_pin_subtitle">Требовать PIN разблокировки перед отправкой</string>
     <string name="security_spend_pin_prompt">Введите PIN для подтверждения траты</string>
+    <string name="security_biometric_spend_confirm_title">Подтверждение траты</string>
+    <string name="security_biometric_spend_confirm_subtitle">Требовать биометрию перед отправкой</string>
+    <string name="security_biometric_spend_prompt_title">Подтвердите трату</string>
+    <string name="security_biometric_spend_prompt_subtitle">Войдите для подписи и отправки</string>
+    <string name="security_disable_biometric_title">Отключить биометрию?</string>
+    <string name="security_disable_biometric_message">Разблокировка по PIN остаётся. Биометрическая разблокировка будет удалена с этого устройства.</string>
+    <string name="security_disable_pin_title">Отключить PIN?</string>
+    <string name="security_disable_pin_message">Биометрия станет единственным способом разблокировки. Если она перестанет работать или изменится регистрация на устройстве, кошельки можно будет восстановить только из резервной копии.</string>
+    <string name="security_disable_pin_biometric_subtitle">Войдите, чтобы биометрия стала единственным способом разблокировки</string>
     <string name="security_view_key_material_pin_prompt">Введите PIN для просмотра ключевого материала</string>
     <string name="security_view_key_material_biometric_subtitle">Подтвердите личность, чтобы показать ключевой материал</string>
     <string name="security_duress_section_title">Принуждение</string>
@@ -1511,6 +1479,7 @@
     <string name="security_wipe_pin_must_differ_wipe">Должен отличаться от PIN стирания</string>
     <string name="security_wipe_pin_must_differ_cloak">Должен отличаться от PIN калькулятора</string>
     <string name="security_wipe_pin_cloak_hint">В режиме маскировки введите этот PIN в калькуляторе и нажмите = для стирания</string>
+    <string name="security_wipe_pin_requires_pin">Требуется блокировка с помощью PIN</string>
     <string name="security_cloak_setup_title">Задать PIN разблокировки</string>
     <string name="security_cloak_confirm_title">Подтвердите PIN разблокировки</string>
     <string name="security_cloak_setup_unlock_hint">Введите этот PIN в калькуляторе и нажмите = для разблокировки.</string>
@@ -1526,15 +1495,14 @@
     <string name="ark_balance_pending_send_format">Ожидает отправки: %1$s</string>
     <string name="ark_balance_pending_offboard_format">Ожидает вывода: %1$s</string>
     <string name="ark_history_empty">Истории Ark пока нет</string>
-    <string name="ark_send_destination_hint">Bitcoin, Ark, BOLT 11, BOLT 12, or LNURL</string>
-    <string name="ark_available_format">Доступно %1$s</string>
+    <string name="ark_send_destination_hint">Bitcoin, Ark, BOLT 11, BOLT 12 или LNURL</string>
     <string name="ark_send_success">Платёж выполнен в Ark.</string>
     <string name="ark_send_onchain_fee_note">On-chain отправки используют оценку комиссии ASP на экране подтверждения.</string>
     <string name="ark_send_status_title">Отправка платежа</string>
     <string name="ark_send_status_submitting">Отправка…</string>
     <string name="ark_send_status_sent_title">Платёж Ark отправлен</string>
     <string name="ark_send_status_failed_title">Платёж Ark не выполнен</string>
-    <string name="ark_send_input_not_spendable">Платёж не удался: средства больше недоступны. Синхронизировано — повторите.</string>
+    <string name="ark_send_input_not_spendable">Платёж не удался: средства больше недоступны. Синхронизировано - повторите.</string>
     <string name="ark_send_status_message">Подтверждено. Ark выполняет перевод.</string>
     <string name="ark_send_status_step_review_title">Подтверждено</string>
     <string name="ark_send_status_step_review_detail">Сумма, получатель и комиссия одобрены.</string>
@@ -1542,78 +1510,26 @@
     <string name="ark_send_status_step_submit_detail">Подпись и отправка платёжного запроса.</string>
     <string name="ark_send_status_step_settle_title">Ожидание расчёта</string>
     <string name="ark_send_status_step_settle_detail">Ark вернёт итоговый результат платежа.</string>
-    <string name="ark_transfer_setup">Настройка перевода</string>
-    <string name="ark_swap_direction">Направление swap</string>
     <string name="ark_transfer_needs_electrum">Подключите Electrum для переводов Ark на Layer 1</string>
-    <string name="ark_transfer_complete">Перевод завершён</string>
-    <string name="ark_quote_action">Получить котировку</string>
-    <string name="ark_refresh_title">Refresh VTXOs</string>
-    <string name="ark_manage_tab_refresh">Refresh</string>
-    <string name="ark_manage_tab_backup">Backup</string>
-    <string name="ark_manage_tab_exit">Exit</string>
-    <string name="ark_exit_title">Unilateral Exit</string>
-    <string name="ark_exit_history_title">Unilateral exit</string>
+    <string name="ark_manage_tab_refresh">Обновить</string>
+    <string name="ark_manage_tab_backup">Бэкап</string>
+    <string name="ark_manage_tab_exit">Выход</string>
+    <string name="ark_exit_title">Односторонний выход</string>
+    <string name="ark_exit_history_title">Односторонний выход</string>
     <string name="ark_exit_claim_history_title">Claim exit</string>
-    <string name="ark_exit_steps_intro">Три шага: start exit → пушить on-chain txs до claimable → claim на Bitcoin-адрес.</string>
-    <string name="ark_exit_step1_title">1. Start</string>
-    <string name="ark_exit_step2_title">2. Push on-chain</string>
-    <string name="ark_exit_step2_body">Tx exit нуждаются в подтверждениях. Нажмите, чтобы собрать/отправить следующий раунд, пока не станет claimable.</string>
-    <string name="ark_exit_waiting_confirmations">Транзакции exit отправлены. Ожидание подтверждений и timelock.</string>
-    <string name="ark_exit_action_required_body">Для одного или нескольких VTXO нужно отправить следующую транзакцию exit.</string>
-    <string name="ark_exit_continue_action">Отправить следующие tx exit</string>
     <string name="ark_exit_starting">Подготовка и отправка транзакций exit…</string>
-    <string name="ark_exit_destination_title">Куда поступают средства</string>
-    <string name="ark_exit_destination_body">Сначала средства проходят через контролируемые кошельком Bitcoin-скрипты exit, созданные из этого кошелька. Внешний адрес пока не выбирается. После timelock конечный Bitcoin-адрес выбирается на этапе Claim.</string>
-    <string name="ark_exit_timeline_start">Exit зарегистрирован</string>
-    <string name="ark_exit_timeline_broadcast">Отправка цепочки exit</string>
-    <string name="ark_exit_timeline_action">Требуется действие: отправить следующие tx</string>
-    <string name="ark_exit_timeline_waiting">Ожидание подтверждений / timelock</string>
-    <string name="ark_exit_timeline_claim">Claim на ваш Bitcoin-адрес</string>
-    <string name="ark_exit_next_select">Далее: выберите VTXO и начните exit.</string>
-    <string name="ark_exit_next_starting">Выполняется. Exit сохранён и останется видимым после ухода с экрана.</string>
-    <string name="ark_exit_next_push">Далее: нажмите «Отправить следующие tx exit». Для цепочки из нескольких транзакций это может повторяться.</string>
-    <string name="ark_exit_next_wait">Сейчас действий не требуется. Ibis проверяет прогресс, пока Ark открыт.</string>
-    <string name="ark_exit_next_claim">Далее: введите Bitcoin-адрес ниже, проверьте комиссию и отправьте claim.</string>
-    <string name="ark_exit_timeline_eta">Срок: зависит от блоков. Обычно требуется несколько блоков Bitcoin и несколько часов; при перегрузке или низкой комиссии дольше.</string>
-    <string name="ark_exit_step3_title">3. Claim</string>
-    <string name="ark_exit_step3_body">Когда claimable — отправьте средства на Bitcoin-адрес под вашим контролем.</string>
     <string name="ark_exit_started_title">Exit начат · %1$d VTXO</string>
-    <string name="ark_exit_push_action">Пуш exit txs</string>
-    <string name="ark_exit_push_again">Пуш следующих txs</string>
-    <string name="ark_exit_no_pending">Нет exit в процессе</string>
-    <string name="ark_exit_none_claimable">Пока нечего claim</string>
-    <string name="ark_lifecycle_title">Manage VTXOs</string>
-    <string name="ark_refresh_needed_format">%1$d VTXO пора обновить (refresh)</string>
-    <string name="ark_refresh_action">Refresh</string>
+    <string name="ark_lifecycle_title">Управление VTXO</string>
+    <string name="ark_refresh_action">Обновить</string>
     <string name="ark_refresh_quote">Ручной refresh</string>
     <string name="ark_refresh_all">Refresh всех</string>
     <string name="ark_refresh_confirm">Подтвердить refresh</string>
-    <string name="ark_refresh_review_count_format">Выбрано VTXO: %1$d</string>
-    <string name="ark_refresh_scheduled_height_format">Запланировано на блок %1$d</string>
     <string name="ark_ln_receive_fee_format">Комиссия получения %1$s (вычитается при claim)</string>
-    <string name="ark_refresh_empty">Нет VTXO, которым нужен refresh</string>
-    <string name="ark_vtxo_needs_refresh">Пора refresh</string>
-    <string name="ark_refresh_all_vtxos">Все VTXO</string>
     <string name="ark_exit_start">Выход выбранных</string>
     <string name="ark_exit_start_all">Выход всех</string>
-    <string name="ark_exit_confirm_title">Начать unilateral exit?</string>
     <string name="ark_exit_confirm_action">Начать exit</string>
-    <string name="ark_exit_confirm_amount_format">Сумма: %1$s</string>
-    <string name="ark_exit_confirm_irreversible">Необратимо после broadcast exit tx. Claim на проверенный Bitcoin-адрес, когда будет готово.</string>
-    <string name="ark_error_refresh_delegated_failed">Сбой delegated refresh</string>
-    <string name="ark_error_refresh_round_aborted">Round завершился без refresh VTXO</string>
-    <string name="ark_error_refresh_timeout">Таймаут refresh VTXO</string>
-    <string name="ark_refresh_pending_title">Refresh всё ещё ожидается</string>
-    <string name="ark_refresh_pending_body">Bark ожидает round Ark. Заблокированные VTXO недоступны до завершения или сверки round.</string>
-    <string name="ark_refresh_new_title">Refresh</string>
-    <string name="ark_refresh_due_short">%1$d VTXO требуют refresh сейчас</string>
-    <string name="ark_refresh_next_blocks_only_format">Следующий обязательный refresh через %1$d блоков</string>
-    <string name="ark_refresh_next_blocks_format">Следующий обязательный refresh через %1$d блоков (блок %2$d)</string>
-    <string name="ark_refresh_tip_and_required_format">Высота цепи %1$d | требуется к блоку %2$d</string>
-    <string name="ark_refresh_earliest_expiry_format">Ближайший VTXO истекает через %1$d блоков</string>
-    <string name="ark_vtxo_expiry_blocks_short_format">Истекает через %1$d блоков</string>
+    <string name="ark_refresh_new_title">Обновление</string>
     <string name="ark_vtxo_expiry_now_short">Истекает сейчас</string>
-    <string name="ark_refresh_current">Пока ни один VTXO не требует refresh</string>
     <string name="ark_refresh_no_outputs">Нет доступных выходов</string>
     <string name="ark_refresh_auto_short">Автоматически обновляет VTXO примерно за 144 блока до истечения. Работает только при открытом кошельке. Пропускает авто-refresh, если комиссия выше 5000 sats.</string>
     <string name="ark_refresh_review_outputs">Выходы</string>
@@ -1627,21 +1543,17 @@
     <string name="ark_refresh_scheduled_title">Refresh запланирован</string>
     <string name="ark_refresh_scheduled_body">Запланирован на блок %1$d. Ark завершит его автоматически.</string>
     <string name="ark_refresh_submitted_title">Refresh отправлен</string>
-    <string name="ark_refresh_submitted_body">Ожидание следующего раунда Ark.</string>
     <string name="ark_refresh_round_failed">Раунд Ark завершился ошибкой. Проверьте и повторите refresh.</string>
-    <string name="ark_refresh_scheduled_inline">Запланирован на блок %1$d</string>
-    <string name="ark_refresh_pending_inline">Отправлен в следующий раунд</string>
     <string name="ark_vtxo_state_locked">Ожидающий round</string>
+    <string name="ark_vtxo_state_boarding_pending">Ожидает boarding</string>
     <string name="ark_error_send_preview_timeout">Таймаут предпросмотра отправки</string>
-    <string name="ark_exit_progress">Пуш exit txs</string>
-    <string name="ark_exit_claim">Claim</string>
-    <string name="ark_exit_claim_quote">Review claim</string>
-    <string name="ark_exit_claim_confirm">Broadcast claim</string>
-    <string name="ark_exit_pending_format">%1$d exit(s) в процессе · %2$s</string>
+    <string name="ark_exit_claim">Забрать</string>
+    <string name="ark_exit_claim_quote">Проверить claim</string>
+    <string name="ark_exit_claim_confirm">Отправить claim</string>
     <string name="ark_exit_claimable_format">%1$d к claim · %2$s</string>
-    <string name="ark_exit_status_claimable_suffix"> · claimable</string>
     <string name="ark_exit_destination_hint">Bitcoin-адрес для claim</string>
     <string name="ark_exit_claim_fee_rate_hint">Комиссия sat/vB (пусто = авто)</string>
+    <string name="ark_exit_asp_note">Только если ASP исчез.</string>
     <string name="ark_exit_warning">Вернуть средства Ark on-chain, если ASP недоступен. Переводит средства на ваш Bitcoin-адрес, но занимает несколько блоков и оплачивается on-chain-комиссией.</string>
     <string name="ark_exit_active_format">В процессе: %1$d · %2$s</string>
     <string name="ark_exit_ready_to_broadcast">Готово к отправке</string>
@@ -1664,73 +1576,57 @@
     <string name="ark_exit_fee_requirement_note">Комиссии берутся из подтверждённого on-chain-баланса, а не из выходящих VTXO. При нехватке пополните ваш Ark on-chain BTC-адрес и дождитесь подтверждения.</string>
     <string name="ark_exit_backup_ack_warning">Сохраняйте актуальную резервную копию базы данных на протяжении выхода. Одна сид-фраза не восстановит незавершённый выход.</string>
     <string name="ark_exit_backup_ack_check">Я принимаю риск</string>
-    <string name="ark_exit_recovery_required_format">Не восстановлено выходящих VTXO: %1$d. Восстановите резервную копию базы данных, чтобы управлять ими.</string>
     <string name="ark_exit_review_eta">Завершится через</string>
-    <string name="ark_exit_eta_blocks_format">~%1$d блоков</string>
     <string name="ark_exit_review_irreversible">Старт регистрирует exit, его можно отменить до broadcast. После broadcast необратимо.</string>
     <string name="ark_exit_fee_unavailable">Недоступно</string>
     <string name="ark_exit_claim_review_title">Проверка claim</string>
     <string name="ark_exit_no_outputs">Нет доступных выходов</string>
-    <string name="ark_exit_expired_format">%1$d просроченных VTXO (%2$s) — refresh ещё может сработать; exit гарантирован, выполните до свипа сервером.</string>
-    <string name="ark_expired_required_status">Просроченные VTXO — refresh или exit</string>
-    <string name="ark_expired_required_message">%1$d просроченных VTXO (%2$s). Кооперативный refresh ещё может сработать, пока сервер их не свипнул — иначе откройте VTXOs / Exit и запустите unilateral exit до свипа сервером.</string>
+    <string name="ark_expired_required_status">Просроченные VTXO - refresh или exit</string>
     <string name="ark_refresh_expired_note">Просроченные VTXO всё ещё можно отправить на кооперативный refresh, пока сервер их не свипнул. Если раунд отклонит их, используйте Exit.</string>
-    <string name="ark_open_lifecycle">VTXOs / Exit</string>
+    <string name="ark_open_lifecycle">VTXO / выход</string>
     <string name="ark_refresh_exit_button">VTXOs</string>
-    <string name="ark_refresh_required_title">VTXO refresh</string>
+    <string name="ark_refresh_required_title">Обновление VTXO</string>
     <string name="ark_refresh_required_status">Пора refresh</string>
     <string name="ark_refresh_required_status_soon">Refresh рекомендуется</string>
     <string name="ark_refresh_required_message">%1$d VTXO пора обновить (refresh). До истечения ещё около 144 блоков. Обновите сейчас, пока ASP может продлить их.</string>
     <string name="ark_refresh_required_message_soon">%1$d VTXO скоро нужно обновить%2$s. Это необязательное предупреждение (~72 блока). Когда наступит «пора», у вас ещё останется около 144 блоков до истечения.</string>
-    <string name="ark_refresh_required_blocks_suffix"> (~%1$d блоков до «пора»)</string>
     <string name="ark_refresh_required_confirm">Открыть refresh</string>
     <string name="ark_refresh_required_dismiss">Позже</string>
-    <string name="ark_refresh_auto_started">Refresh VTXO начат…</string>
-    <string name="ark_refresh_submitted_snackbar">Refresh отправлен для %1$d выхода(ов). Ожидание следующего раунда Ark.</string>
-    <string name="ark_refresh_submitted_scheduled_snackbar">Refresh отправлен для %1$d выхода(ов), запланирован на блок %2$d.</string>
-    <string name="ark_refresh_pending_banner_round">%1$d выход(ов) с ожидающим refresh — ожидание следующего раунда Ark.</string>
-    <string name="ark_refresh_pending_banner_scheduled">%1$d выход(ов) с ожидающим refresh на блоке %2$d (~%3$d блоков).</string>
-    <string name="ark_refresh_pending_tip_format">Высота цепи %1$d</string>
-    <string name="ark_refresh_vtxo_pending_round">Ожидает refresh — следующий раунд</string>
-    <string name="ark_refresh_vtxo_pending_scheduled">Ожидает refresh — блок %1$d</string>
-    <string name="ark_refresh_pending_dialog_round">%1$d выход(ов) отправлено. Ожидание следующего раунда Ark.</string>
-    <string name="ark_refresh_pending_dialog_scheduled">%1$d выход(ов) запланировано на блок %2$d (~%3$d блоков от вершины).</string>
+    <string name="ark_refresh_vtxo_pending_round">Ожидает refresh - следующий раунд</string>
+    <string name="ark_refresh_vtxo_pending_scheduled">Ожидает refresh - блок %1$d</string>
     <string name="ark_refresh_review_tip">Высота цепи</string>
     <string name="ark_refresh_completed">Refresh VTXO завершён</string>
     <string name="ark_refresh_failed_format">Ошибка refresh VTXO: %1$s</string>
-    <string name="ark_fee_format">Комиссия %1$s</string>
-    <string name="ark_lifecycle_idle">Делайте refresh VTXO до истечения срока или unilateral exit при необходимости.</string>
     <string name="ark_lifecycle_complete">Готово</string>
     <string name="ark_lifecycle_working">Выполняется…</string>
     <string name="ark_refresh_working_body">Отправка в ASP. Ожидание следующего раунда Ark может занять минуту…</string>
     <string name="ark_mailbox_recovery_completed">Mailbox recovery завершён</string>
     <string name="ark_mailbox_recovery_no_report">Mailbox recovery не запускался. Повторите Full Sync.</string>
     <string name="ark_mailbox_recovery_not_applied">Mailbox восстановил VTXO, но они не появились. Повторите Full Sync.</string>
-    <string name="ark_mailbox_recovery_scan_failed">Сканирование recovery завершилось ошибкой — средства могут отсутствовать. Повторите Full Sync.</string>
-    <string name="ark_drift_rescan_notice">Обнаружена активность с другого устройства — повторное сканирование кошелька.</string>
+    <string name="ark_mailbox_recovery_scan_failed">Сканирование recovery завершилось ошибкой - средства могут отсутствовать. Повторите Full Sync.</string>
     <string name="ark_mailbox_rescan_action">Пересканировать Mailbox</string>
     <string name="ark_mailbox_rescan_subtitle">Проверяет mailbox ASP на наличие пропавших средств.</string>
     <string name="ark_mailbox_rescan_result_title">Последнее сканирование mailbox</string>
-    <string name="ark_mailbox_rescan_started">Обнаружены устаревшие данные - пересканирование mailbox.</string>
     <string name="ark_mailbox_rescan_blocked">Rescan недоступен во время активного refresh, exit или board.</string>
+    <string name="ark_rebuild_session_action">Пересоздать сессию</string>
+    <string name="ark_rebuild_session_subtitle">Заново создаёт внесетевую базу из почтового ящика seed. Данные ончейн и история сохраняются.</string>
+    <string name="ark_rebuild_session_confirm_title">Пересоздать сессию Ark?</string>
+    <string name="ark_rebuild_session_confirm_body">Сначала создаётся резервная копия текущей сессии. Незавершённый выход нужно завершить до пересоздания. Восстановление может занять минуту.</string>
     <string name="ark_mailbox_recovery_report_format">VTXO: восстановлено %1$d, пропущено %2$d (потрачены/заменены), с ошибкой %3$d, чужих %4$d, выведено %5$d</string>
-    <string name="ark_onchain_unavailable">On-chain кошелёк Ark недоступен — депозиты BTC не зачисляются. Проверьте Esplora и обновите.</string>
+    <string name="ark_onchain_unavailable">On-chain кошелёк Ark недоступен - депозиты BTC не зачисляются. Проверьте Esplora и обновите.</string>
     <string name="ark_mailbox_recovery_failed_format">Ошибка mailbox recovery: %1$s</string>
-    <string name="ark_db_backup_title">Ark Backup</string>
-    <string name="ark_db_backup_subtitle">Экспорт или импорт локальной БД Bark этого кошелька (VTXO). Шифруется seed кошелька — восстановить может только этот кошелёк. Перед импортом та же seed уже должна быть загружена.</string>
+    <string name="ark_db_backup_title">Резервная копия Ark</string>
     <string name="ark_db_backup_warning">BIP39 seed восстановит средства Ark, пока ASP доступен; если ASP станет недоступен, для восстановления нужен бэкап DB Ark. Внешние копии сохраняются после удаления кошелька и auto-wipe.</string>
     <string name="ark_db_backup_encrypted_note">Копии шифруются ключом, производным от seed этого кошелька.</string>
-    <string name="full_backup_excludes_ark_db">Полная копия не включает базы данных Ark — сохраните их на вкладке Ark Backup.</string>
+    <string name="full_backup_excludes_ark_db">Полная копия не включает базы данных Ark - сохраните их на вкладке Ark Backup.</string>
     <string name="ark_db_auto_backup_title">Автобэкап</string>
     <string name="ark_db_auto_backup_subtitle">Автоснимок зашифрованной DB Ark во внешнюю папку после активности VTXO.</string>
-    <string name="ark_db_auto_backup_last_format">Последний снимок: %1$s</string>
     <string name="ark_db_auto_backup_last_never">Снимков пока нет</string>
     <string name="ark_db_auto_backup_latest_title">Последний Снимок</string>
     <string name="ark_db_auto_backup_detail_when">Когда</string>
-    <string name="ark_db_auto_backup_detail_file">Файл</string>
     <string name="ark_db_auto_backup_detail_size">Размер</string>
     <string name="ark_db_auto_backup_detail_kept">Хранится</string>
-    <string name="ark_db_auto_backup_detail_kept_format">latest + backup</string>
+    <string name="ark_db_auto_backup_detail_kept_format">последняя + копия</string>
     <string name="ark_db_auto_backup_detail_files">Файлы</string>
     <string name="ark_db_auto_backup_detail_files_latest">ibis-ark-db-latest.zip</string>
     <string name="ark_db_auto_backup_detail_location">Место</string>
@@ -1739,8 +1635,6 @@
     <string name="ark_db_auto_backup_folder_unset">Папка не выбрана: автобэкап неактивен</string>
     <string name="ark_db_auto_backup_folder_required">Выберите внешнюю папку, чтобы включить автобэкап</string>
     <string name="ark_db_auto_backup_folder_pick">Выбрать папку</string>
-    <string name="ark_db_auto_backup_folder_clear">Убрать папку</string>
-    <string name="ark_db_auto_backup_restore">Восстановить последний автобэкап</string>
     <string name="ark_db_auto_backup_none">Автобэкап не найден</string>
     <string name="ark_db_auto_backup_failed">Сбой автобэкапа</string>
     <string name="ark_db_auto_backup_failed_format">Сбой автобэкапа: %1$s</string>
@@ -1758,45 +1652,19 @@
     <string name="ark_db_import_empty">Файл DB Ark пуст</string>
     <string name="ark_db_import_wrong_wallet">Эта копия принадлежит другому кошельку</string>
     <string name="ark_db_import_invalid">Недействительная или повреждённая копия Ark</string>
-    <string name="ark_db_import_legacy">Незашифрованная устаревшая копия</string>
     <string name="ark_db_transfer_failed_format">DB Ark: %1$s</string>
-    <string name="ark_select_vtxos">Выбрать VTXOs</string>
-    <string name="ark_vtxo_expiry_blocks_format">Истекает через %1$d блоков (%2$d)</string>
-    <string name="ark_vtxo_expiry_height_format">Истекает на блоке %1$d</string>
-    <string name="ark_vtxo_expiry_now_format">Истекает (%1$d)</string>
-    <string name="ark_exit_status_claimable">Можно claim</string>
     <string name="ark_exit_status_in_progress">Exit в процессе</string>
-    <string name="ark_exit_status_ready">Готово к broadcast</string>
-    <string name="ark_exit_status_action_required">Требуется действие · следующая tx не отправлена</string>
-    <string name="ark_exit_status_confirming">Broadcast · ожидание подтверждений</string>
-    <string name="ark_exit_status_timelock">Подтверждено · ожидание timelock</string>
-    <string name="ark_exit_status_claim_pending">Claim отправлен · ожидание подтверждения</string>
-    <string name="ark_no_vtxos">Нет VTXOs</string>
-    <string name="ark_exit_status_format">%1$s · %2$s</string>
-    <string name="ark_connection_server_label">Server</string>
+    <string name="ark_connection_server_label">ASP</string>
     <string name="ark_connection_esplora_label">Esplora</string>
-    <string name="ark_connection_network_label">Network</string>
-    <string name="ark_connection_network_value">Bitcoin</string>
-    <string name="ark_esplora_picker_title">Esplora</string>
-    <string name="ark_esplora_picker_subtitle">Индекс цепочки Bitcoin для депозитов и выводов.</string>
-    <string name="ark_custom_esplora_placeholder">https://... или http://...onion</string>
     <string name="ark_custom_esplora_invalid">Недопустимый URL Esplora</string>
     <string name="ark_custom_esplora_https_required">Esplora в clearnet должен использовать https://</string>
     <string name="ark_custom_esplora_onion_scheme">Onion Esplora должен использовать http:// или https://</string>
     <string name="ark_custom_esplora_network_mismatch">Esplora и сервер Ark, похоже, находятся в разных сетях</string>
-    <string name="ark_esplora_tor_hint">Tor</string>
-    <string name="ark_esplora_apply">Применить</string>
     <string name="ark_connection_server_name">Ark Service Provider</string>
-    <string name="ark_esplora_dropdown_label">Сервер Esplora</string>
-    <string name="ark_transfer_l1_to_ark_destination_hint">Депозиты всегда пополняют баланс Ark этого кошелька через ASP.</string>
-    <string name="ark_transfer_ark_to_l1_destination_hint">Вывод отправляет on-chain на этот Bitcoin-адрес.</string>
-    <string name="ark_transfer_l1_to_ark_destination_placeholder">Необязательная заметка — депозит привязан к этому кошельку</string>
-    <string name="ark_transfer_custom_fee_unavailable">Комиссию кооперативного вывода задаёт ASP.</string>
-    <string name="ark_transfer_custom_destination_unavailable">Депозиты всегда пополняют баланс Ark этого кошелька.</string>
+    <string name="ark_transfer_l1_to_ark_destination_placeholder">Необязательная заметка - депозит привязан к этому кошельку</string>
     <string name="ark_transfer_deposit_destination">Назначение</string>
     <string name="ark_transfer_ark_deposit_address_label">Адрес депозита Ark</string>
     <string name="ark_transfer_deposit_destination_value">Баланс Ark этого кошелька</string>
-    <string name="ark_transfer_deposit_fee">Комиссия депозита</string>
     <string name="ark_transfer_withdrawal_fee">Комиссия вывода</string>
     <string name="ark_transfer_deposit_fee_note">Комиссия фондирования Layer 1 для депозита Ark</string>
     <string name="ark_transfer_withdrawal_fee_note">Комиссия кооперативного вывода, заданная ASP</string>
@@ -1811,61 +1679,46 @@
     <string name="ark_boarding_recover_dialog_confirm">Подтвердить</string>
     <string name="ark_boarding_recover_dialog_no_address">Сначала создайте Layer 1 адрес</string>
     <string name="ark_boarding_recover_note">Верните все подтверждённые on-chain средства на Layer 1 кошелёк.</string>
-    <string name="ark_manage_tab_boarding">Boarding</string>
+    <string name="ark_manage_tab_boarding">Депозит</string>
     <string name="ark_boarding_title">On-Chain Депозиты</string>
     <string name="ark_boarding_empty">Нет on-chain депозитов</string>
-    <string name="ark_boarding_auto_title">Auto-board</string>
+    <string name="ark_boarding_in_progress">Boarding выполняется</string>
+    <string name="ark_boarding_confs_unavailable">Подтверждения недоступны</string>
+    <string name="ark_boarding_checked_via_format">Проверено через %1$s</string>
+    <string name="ark_boarding_auto_title">Автозачисление</string>
     <string name="ark_boarding_auto_note">Подтверждённые депозиты автоматически зачисляются в Ark при достижении минимума ASP.</string>
     <string name="ark_boarding_disabled_exit">Boarding отключён, пока идёт unilateral exit.</string>
     <string name="ark_board_disabled_exit">Boarding отключён, пока идёт unilateral exit.</string>
     <string name="ark_board_failed_generic">Boarding не удался</string>
     <string name="ark_board_no_fallback_address">Бординг не удался, адрес депозита недоступен</string>
-    <string name="ark_board_broadcast_mismatch">Проверка бродкаста не удалась — повторите</string>
+    <string name="ark_board_broadcast_mismatch">Проверка бродкаста не удалась - повторите</string>
     <string name="ark_board_success_format">Зачислено %1$s</string>
-    <string name="ark_boarding_board">Board</string>
     <string name="ark_boarding_board_all">Зачислить всё</string>
     <string name="ark_boarding_board_selected">Зачислить выбранное</string>
     <string name="ark_boarding_min_format">Минимум ASP: %1$s</string>
     <string name="ark_boarding_below_min_actions_note">Внесите больше BTC на ваш Ark on-chain адрес до достижения минимума или верните подтверждённые средства на кошелёк Layer 1.</string>
-    <string name="ark_boarding_confirmations_format">%1$d подтверждений</string>
-    <string name="ark_boarding_confirmations_one">1 подтверждение</string>
-    <string name="ark_boarding_unconfirmed">Не подтверждено</string>
-    <string name="ark_boarding_confirmed_total_format">Подтверждено %1$s</string>
-    <string name="ark_boarding_badge_ready">Готово</string>
-    <string name="ark_boarding_badge_unconfirmed">Не подтверждено</string>
     <string name="ark_boarding_balance_banner_format">%1$s on-chain не зачислено</string>
-    <string name="ark_boarding_amount_select_note">Bark зачисляет по сумме (не по outpoint).</string>
     <string name="ark_history_badge_recovered_l1">Возвращено на L1</string>
     <string name="ark_history_title_recovered">Возвращено</string>
+    <string name="ark_history_title_boarded">Зачислено</string>
     <string name="ark_history_recovered_to">Возвращено на</string>
     <string name="ark_recover_onchain_nothing">Нет подтверждённого on-chain депозита для возврата</string>
-    <string name="ark_recover_onchain_not_indexed">On-chain кошелёк Ark ещё не проиндексировал этот депозит — попробуйте снова</string>
-    <string name="ark_recover_onchain_fee_too_high">Комиссия не оставляет сумму — снизьте ставку</string>
+    <string name="ark_recover_onchain_not_indexed">On-chain кошелёк Ark ещё не проиндексировал этот депозит - попробуйте снова</string>
+    <string name="ark_recover_onchain_fee_too_high">Комиссия не оставляет сумму - снизьте ставку</string>
     <string name="ark_recover_onchain_success_format">Возвращено на Layer 1 · %1$s</string>
     <string name="ark_recover_onchain_cleared">Депозит ниже минимума снят</string>
     <string name="ark_recover_onchain_failed_format">Ошибка возврата: %1$s</string>
     <string name="ark_recover_onchain_need_l1_address">Сначала создайте адрес Layer 1</string>
     <string name="ark_recover_onchain_timeout">Время возврата истекло</string>
-    <string name="ark_recover_onchain_busy">Ark занят — попробуйте снова</string>
+    <string name="ark_recover_onchain_busy">Ark занят - попробуйте снова</string>
     <string name="ark_boarding_recover_dialog_working">Возврат…</string>
     <string name="ark_search_history_placeholder">Поиск по меткам, статусу или id платежа…</string>
     <string name="ark_loading_wallet_message">Ark загружается для этого кошелька</string>
-    <string name="ark_onchain_deposit_pending_format">Подтверждение депозита · %1$s</string>
-    <string name="ark_pending_deposit_format">Депозит · %1$s</string>
     <string name="ark_movement_lightning">Lightning</string>
-    <string name="ark_movement_refresh">Ark refresh</string>
-    <string name="ark_movement_exit">Exit</string>
-    <string name="ark_movement_id_title">ID операции</string>
-    <string name="ark_movement_id_copy_label">ID операции Ark</string>
+    <string name="ark_movement_refresh">Обновление Ark</string>
     <string name="ark_filter_ark_content_description">Фильтр переводов Ark</string>
     <string name="ark_filter_bitcoin_content_description">Фильтр депозитов и выводов Bitcoin</string>
     <string name="ark_deposit_note_title">Примечание</string>
-    <string name="ark_deposit_note_pending">Ончейн-депозитам Bitcoin может потребоваться до 6 подтверждений, прежде чем ASP зачислит их в Ark.</string>
-    <string name="ark_deposit_note_confirmed">Депозит достиг порога подтверждений. Ark зачислит spendable-баланс после завершения депозита.</string>
-    <string name="ark_deposit_note_pending_format">Ончейн-депозитам Bitcoin может потребоваться до %1$d подтверждений, прежде чем ASP зачислит их в Ark.</string>
-    <string name="ark_deposit_note_confirmed_format">Депозит достиг %1$d подтверждений. Ark зачислит spendable-баланс после завершения депозита.</string>
-    <string name="ark_deposit_note_preboard_format">Средства подтверждены ончейн, бординг ещё не начался. Транзакции бординга требуется %1$d подтверждений, прежде чем Ark зачислит средства.</string>
-    <string name="ark_deposit_status_awaiting_confirmations">Ожидает 3 подтверждения</string>
     <string name="ark_withdrawal_note">Кооперативные выводы завершаются on-chain на адрес назначения.</string>
     <string name="ark_review_fee_bitcoin">Сетевая комиссия Bitcoin:</string>
     <string name="ark_review_fee_lightning">Сетевая комиссия Lightning:</string>
@@ -1873,9 +1726,6 @@
     <string name="ark_refresh_round_txid_copy">txid round Ark</string>
     <string name="ark_review_fee_refresh">Комиссия refresh:</string>
     <string name="ark_review_fee_ark">Сетевая комиссия Ark:</string>
-    <string name="ark_movement_recipient_unknown">Получатель неизвестен</string>
-    <string name="ark_movement_received_at_unknown">Адрес не записан</string>
-    <string name="ark_movement_type_label">Тип</string>
     <string name="ark_receive_tab_onchain">On-chain</string>
     <string name="ark_receive_lightning_qr_cd">QR инвойса Lightning</string>
     <string name="ark_enter_amount">Введите сумму</string>
@@ -1888,15 +1738,11 @@
     <string name="ark_error_silent_payments">Silent payments не поддерживаются</string>
     <string name="ark_error_nothing_prepared">Ничего не подготовлено</string>
     <string name="ark_error_amount_required">Требуется сумма</string>
-    <string name="ark_error_exit_in_progress">Выполняется выход — повторите попытку позже</string>
-    <string name="ark_send_may_have_completed_format">Платёж мог завершиться — проверьте перед повтором. %1$s</string>
-    <string name="ark_send_lightning_timeout">Истекло время ожидания платежа Lightning</string>
+    <string name="ark_error_exit_in_progress">Выполняется выход - повторите попытку позже</string>
     <string name="ark_send_lightning_settled_detail">Платёж завершён</string>
-    <string name="ark_send_lightning_in_progress">Выполняется — скоро завершится</string>
-    <string name="ark_send_lightning_unknown">Результат неизвестен — проверьте историю</string>
-    <string name="ark_send_status_close_hint">Можно закрыть это окно. Проверьте историю, если платёж ещё может завершиться.</string>
-    <string name="ark_send_multi_remainder_format">%1$d получатель(ей) не отправлено — проверьте и повторите</string>
-    <string name="ark_error_claim_preview_stale">Предпросмотр claim изменился — получите новую котировку</string>
+    <string name="ark_send_lightning_in_progress">Выполняется - скоро завершится</string>
+    <string name="ark_send_lightning_unknown">Результат неизвестен - проверьте историю</string>
+    <string name="ark_error_claim_preview_stale">Предпросмотр claim изменился - получите новую котировку</string>
     <string name="ark_error_onchain_wallet_unavailable">On-chain кошелёк недоступен</string>
     <string name="ark_error_passphrase_board_unavailable">Депозит BTC→Ark недоступен для кошельков с BIP39 passphrase</string>
     <string name="ark_esplora_fallback_format">Fallback Esplora Ark: используется %1$s</string>
@@ -1910,13 +1756,12 @@
     <string name="ark_error_exit_cpfp_funding">Для комиссии майнеру за exit нужны подтверждённые on-chain средства.</string>
     <string name="ark_error_exit_cpfp_funding_format">Нужно: %1$s sats. Доступно: %2$s sats. Добавьте %3$s sats на адрес получения Ark On-chain.</string>
     <string name="ark_error_generic">Ошибка Ark</string>
-    <string name="ark_error_esplora_dns">Сбой DNS Esplora — попробуйте другую сеть или укажите доступный URL Esplora</string>
-    <string name="ark_error_chain_source">On-chain источник недоступен — проверьте URL Esplora / сеть</string>
+    <string name="ark_error_esplora_dns">Сбой DNS Esplora - попробуйте другую сеть или укажите доступный URL Esplora</string>
+    <string name="ark_error_chain_source">On-chain источник недоступен - проверьте URL Esplora / сеть</string>
     <string name="ark_error_asp_unreachable">Сервер Ark недоступен</string>
     <string name="ark_error_fee_unavailable">Котировка комиссии недоступна - попробуйте снова</string>
     <string name="ark_error_tor_bootstrap_timeout">Превышено ожидание Tor для onion Esplora</string>
-    <string name="ark_tor_asp_direct_note">Сервер Ark всегда подключается напрямую, даже с Tor. Через Tor только onion Esplora.</string>
-    <string name="ark_error_datadir_locked">Кошелёк Ark завершает предыдущую сессию — попробуйте снова через мгновение</string>
+    <string name="ark_error_datadir_locked">Кошелёк Ark завершает предыдущую сессию - попробуйте снова через мгновение</string>
     <string name="l2_error_silent_payments">Silent payments здесь не поддерживаются</string>
     <string name="l2_error_bitcoin_not_on_liquid">Bitcoin-адреса не поддерживаются при отправке Liquid</string>
     <string name="l2_error_liquid_not_supported">Запросы Liquid здесь не поддерживаются</string>
@@ -1930,8 +1775,8 @@
     <string name="l2_hint_spark">Введите Spark, BOLT 11, LNURL или Bitcoin-адрес</string>
     <string name="l2_hint_ark">Введите Bitcoin, Ark, BOLT 11/12 или LNURL</string>
     <string name="l2_hint_any">Введите Liquid, Spark, Ark, BOLT 11/12 или LN Address</string>
-    <string name="l2_hint_ln_node_cln">Введите BOLT11, BOLT12, LNURL или LN Address</string>
-    <string name="l2_hint_ln_node_default">Введите BOLT11, LNURL или LN Address</string>
+    <string name="l2_hint_ln_node_cln" tools:ignore="Typos">Введите BOLT11, BOLT12, LNURL или LN Address</string>
+    <string name="l2_hint_ln_node_default" tools:ignore="Typos">Введите BOLT11, LNURL или LN Address</string>
     <string name="spark_deposit_address_not_ready">Адрес депозита Spark не готов</string>
     <string name="spark_error_connection">Сбой подключения Spark</string>
     <string name="spark_error_unavailable">Сервис Spark недоступен</string>
@@ -1939,15 +1784,61 @@
     <string name="spark_send_session_expired">Срок действия платежа Spark истёк. Проверьте ещё раз.</string>
     <string name="spark_send_self_payment">Spark не позволяет отправлять на собственный адрес. Чтобы объединить мелкие листья, выведите всё на Layer 1 через обмен и внесите заново одним депозитом.</string>
     <string name="spark_transfer_withdrawal_failed">Вывод Spark не выполнен</string>
+    <string name="spark_review_fee_spark">Комиссия сети Spark:</string>
+    <string name="spark_receive_title_spark">Получить Spark</string>
+    <string name="common_lightning_invoice_qr">QR-код счёта Lightning</string>
+    <string name="spark_transfer_failed">Перевод не выполнен</string>
+    <string name="spark_transfer_funding_prepare_failed">Не удалось подготовить финансирование Layer 1</string>
+    <string name="spark_withdrawal_method_onchain">Выплата On-chain Bitcoin</string>
+    <string name="spark_withdrawal_method_lightning">Выплата Lightning</string>
+    <string name="spark_withdrawal_method_spark">Перевод Spark</string>
+    <string name="spark_withdrawal_method_fallback">Вывод Spark</string>
+    <string name="swap_error_exceeds_btc">Сумма превышает доступный баланс BTC</string>
+    <string name="swap_error_exceeds_lbtc">Сумма превышает доступный баланс L-BTC</string>
+    <string name="swap_error_below_min_format">Ниже минимума для %1$s</string>
+    <string name="swap_error_above_max_format">Выше максимума для %1$s</string>
+    <string name="common_none">Нет</string>
+    <string name="swap_min_format">Мин.: %1$s</string>
+    <string name="swap_max_format">Макс.: %1$s</string>
+    <string name="swap_detail_id_format">ID: %1$s</string>
+    <string name="swap_detail_settlement_tx_format">TX расчёта: %1$s</string>
+    <string name="swap_detail_funding_tx_format">TX финансирования: %1$s</string>
+    <string name="common_hide_details">Скрыть детали</string>
+    <string name="common_show_details">Показать детали</string>
+    <string name="swap_est_receive">Ожид. получение</string>
+    <string name="common_settlement_txid">Txid расчёта</string>
+    <string name="swap_status_exact_prepared_format">Точный ордер %1$s подготовлен. Финансирование ещё не начато.</string>
+    <string name="swap_status_funding_in_flight_format">Финансирование может уже выполняться. Проверяем статус %1$s.</string>
+    <string name="swap_status_funding_broadcast_format">Финансирование отправлено. Ожидаем выплату %1$s…</string>
+    <string name="swap_status_waiting_btc_deposit_format">Ожидание депозита BTC на %1$s</string>
+    <string name="swap_status_waiting_lbtc_deposit_format">Ожидание депозита L-BTC на %1$s</string>
+    <string name="wallet_kind_watch_only">Только просмотр</string>
+    <string name="wallet_kind_private_key">Приватный ключ</string>
+    <string name="common_never_synced">Полная синхронизация не выполнялась</string>
+    <string name="fee_rate_refresh">Обновить комиссии</string>
+    <string name="fee_rate_est_fee_format">Примерная комиссия: %1$s</string>
+    <string name="fee_rate_maximum_format">Максимум: %1$s sat/vB</string>
+    <string name="fee_rate_minimum_format">Минимум: %1$s sat/vB</string>
+    <string name="fee_rate_below_min_format">Ставка комиссии ниже минимума (%1$s sat/vB)</string>
+    <string name="common_liquid_qr">QR Liquid</string>
+    <string name="sign_inputs_label">Входы</string>
+    <string name="wc_qr_enlarged_psbt">Увеличенный PSBT QR</string>
+    <string name="wc_qr_psbt_tap_enlarge">PSBT QR - нажмите для увеличения</string>
+    <string name="wc_qr_tap_enlarge">QR - нажмите для увеличения</string>
+    <string name="fee_speed_fast">Быстрая</string>
+    <string name="fee_speed_medium">Средняя</string>
+    <string name="fee_speed_slow">Медленная</string>
     <string name="layer1_address_not_ready">Адрес Layer 1 не готов</string>
     <string name="ark_error_testnet_address">Testnet-адреса Ark не поддерживаются</string>
     <string name="update_popup_changelog_show_more">Показать ещё</string>
     <string name="update_popup_changelog_show_less">Скрыть</string>
     <string name="wallet_settings_derivation_path">Путь деривации</string>
     <string name="wallet_settings_derivation_path_invalid">Неверный путь деривации</string>
+    <string name="wallet_settings_gap_limit">Gap limit</string>
+    <string name="wallet_settings_bitcoin_gap_limit">Gap limit Bitcoin</string>
     <string name="biometric_enrollment_changed_use_pin" formatted="false">Отпечатки на этом устройстве изменились. Введите PIN для разблокировки.</string>
     <string name="biometric_enrollment_changed_title" formatted="false">Отпечатки изменились</string>
-    <string name="biometric_enrollment_changed_message" formatted="false">Отпечатки на этом устройстве изменились с момента настройки биометрии. Если вы этого не делали, устройство может быть скомпрометировано. Биометрическая разблокировка привязана к текущим отпечаткам — задайте PIN в настройках безопасности как независимый запасной путь.</string>
+    <string name="biometric_enrollment_changed_message" formatted="false">Отпечатки на этом устройстве изменились с момента настройки биометрии. Если вы этого не делали, устройство может быть скомпрометировано. Биометрическая разблокировка привязана к текущим отпечаткам - задайте PIN в настройках безопасности как независимый запасной путь.</string>
     <string name="biometric_enrollment_changed_dismiss" formatted="false">Понятно</string>
     <string name="key_material_unavailable" formatted="false">Ключевой материал недоступен для этого кошелька</string>
     <string name="send_disable_multiple_recipients">Отключить нескольких получателей</string>
@@ -1956,28 +1847,28 @@
     <string name="ark_exit_cancel_title">Отменить выход?</string>
     <string name="ark_exit_cancel_body">Отменяет выход, если его последняя транзакция ещё не отправлена. Bark проверяет это в блокчейне.</string>
     <string name="ark_exit_cancel_none">Нечего отменять</string>
-    <string name="ark_exit_cancel_done_format">Отменено выходов: %1$d</string>
     <string name="ark_exit_cancel_not_exiting">Выход не выполняется</string>
     <string name="ark_exit_cancel_too_late">Слишком поздно отменять</string>
     <string name="ark_exit_cancel_broadcast">Выход уже в эфире</string>
-    <string name="ark_error_session_db">База сессии Ark недоступна — восстановление</string>
+    <string name="ark_error_session_db">База сессии Ark недоступна - восстановление</string>
     <string name="ark_receive_title">Получить Ark</string>
     <string name="ark_receive_no_request">Запрос не создан</string>
     <string name="ark_receive_request_copied">Запрос скопирован</string>
     <string name="ark_receive_hidden">Скрыто</string>
     <string name="ark_receive_generate_request">Создать запрос</string>
-    <string name="ark_receive_generating">Создание...</string>
+    <string name="ark_receive_generating">Создание…</string>
     <string name="ark_receive_label_saved">Метка сохранена</string>
-    <string name="ark_receive_label_with_invoice">Метка будет сохранена с инвойсом</string>
     <string name="ark_receive_qr_cd">QR получения</string>
     <string name="ark_send_multi_retry">Повторить оставшиеся</string>
-    <string name="ark_error_passphrase_exit_unavailable">Запуск и продвижение выхода требуют on-chain кошелёк — недоступно с BIP39 passphrase. Claim существующего выхода по-прежнему работает.</string>
+    <string name="ark_error_passphrase_exit_unavailable">Запуск и продвижение выхода требуют on-chain кошелёк - недоступно с BIP39 passphrase. Claim существующего выхода по-прежнему работает.</string>
     <string name="receive_silent">Silent Payments</string>
+    <string name="receive_mode_standard">Стандарт</string>
+    <string name="receive_mode_silent_short">Silent</string>
     <string name="receive_silent_server_unavailable">Текущий Electrum-сервер не поддерживает сканирование SP, полученные средства не будут обнаружены.</string>
     <string name="sp_scan_start_open_servers">Открыть настройки сервера</string>
-    <string name="receive_silent_disclosure_message">Для включения Silent Payments нужен Electrum-сервер с поддержкой SP (Frigate): он ищет ваши платежи и получает ключ сканирования этого кошелька. Он видит ваши получения и может их связывать, но не может тратить. Для полной приватности используйте собственный Frigate Electrum-сервер. Выключение останавливает новые сканирования; найденные средства можно тратить.</string>
+    <string name="receive_silent_disclosure_message">Для включения Silent Payments нужен Electrum-сервер с поддержкой Silent Payments (Frigate): он ищет ваши платежи и получает ключ сканирования этого кошелька. Он видит ваши получения и может их связывать, но не может тратить. Для полной приватности используйте собственный Frigate Electrum-сервер. Выключение останавливает новые сканирования; найденные средства можно тратить.</string>
     <string name="receive_silent_disclosure_ok">Понятно</string>
-    <string name="sp_scan_start_title">Искать SP-платежи с блока</string>
+    <string name="sp_scan_start_title">Начальный блок Silent Payments</string>
     <string name="sp_scan_start_tip_option">Текущий блок</string>
     <string name="sp_scan_start_tip_format">Текущий блок (%1$d)</string>
     <string name="sp_scan_start_custom_option">Своя высота</string>
@@ -1985,14 +1876,12 @@
     <string name="sp_scan_start_invalid">Введите высоту 709632 или позже</string>
     <string name="sp_scan_start_beyond_tip_format">Текущий блок: %1$d</string>
     <string name="sp_scan_start_manage_hint">Позже это можно изменить в разделе «Управление кошельками» > «Настройки кошелька».</string>
-    <string name="sp_scan_start_current_format">Сейчас сканируется с блока %1$d</string>
+    <string name="sp_scan_start_hint">Высота блока, с которой начинается сканирование.</string>
     <string name="loc_7f2c91aa" formatted="false">Генератор 12/24-го слова</string>
     <string name="loc_3d8b44f1" formatted="false">Введите 11 или 23 слова, чтобы найти верное 12-е или 24-е контрольное слово.</string>
-    <string name="loc_9a1e70c4" formatted="false">Найти контрольное слово</string>
     <string name="loc_51f0b823" formatted="false">Сид из 12 слов</string>
     <string name="loc_62d4e917" formatted="false">Сид из 24 слов</string>
     <string name="loc_c42d17b5" formatted="false">Слова сида</string>
-    <string name="loc_40e6c1b9">Подходящих контрольных слов: %1$d</string>
     <string name="loc_2b7d93e0" formatted="false">Нажмите на слово, чтобы выбрать его</string>
     <string name="loc_6e91a045" formatted="false">Выбрать случайно</string>
     <string name="loc_8d2f5b10" formatted="false">Копировать / QR</string>
@@ -2002,11 +1891,8 @@
     <string name="loc_77b2e4f3" formatted="false">Броски D6, минимум 5 цифр (напр. 63214)</string>
     <string name="loc_f04c98ab" formatted="false">Введите минимум 5 цифр, только 1–6</string>
     <string name="loc_5a83d2c6" formatted="false">Выбранная сид-фраза</string>
-    <string name="loc_b9e614f0" formatted="false">Использовать при импорте</string>
     <string name="loc_93d6a8b2">Неизвестное слово: %1$s</string>
-    <string name="loc_4b7e2c19" formatted="false">Броски кубиков (необязательно)</string>
-    <string name="loc_8f1d6a33">Бросьте 6-гранный кубик минимум %1$d раз и введите каждый результат. Сид выводится только из ваших бросков.</string>
-    <string name="loc_2e9c5f07">Введите минимум %1$d цифр, только 1–6</string>
+    <string name="loc_4b7e2c19" formatted="false">Энтропия бросков кубиков</string>
     <string name="loc_71aa30d4" formatted="false">Введите результаты (напр. 63214)</string>
     <string name="ark_balance_jargon_deposit" formatted="false">Депозит</string>
     <string name="ark_balance_jargon_withdrawal" formatted="false">Вывод</string>
@@ -2018,26 +1904,29 @@
     <string name="ark_balance_jargon_board" formatted="false">внести</string>
     <string name="ark_send_badge_ln_address" formatted="false">LN-адрес</string>
     <string name="ark_transfer_sent_txid_format">Отправлено %1$s</string>
-    <string name="ark_transfer_funded_txid_format">Финансировано %1$s — boarding ожидает</string>
+    <string name="ark_transfer_funded_txid_format">Финансировано %1$s - boarding ожидает</string>
     <string name="ark_transfer_fee_rate_approx_format">≈ %1$s sat/vB</string>
     <string name="tools_title">Инструменты</string>
     <string name="tools_broadcast_desc">Отправка необработанной транзакции в hex или подписанного PSBT.</string>
     <string name="tools_verify_message_title">Проверить сообщение</string>
-    <string name="tools_verify_message_desc">Проверка сообщения, подписанного по BIP-137, для адреса.</string>
+    <string name="tools_verify_message_desc">Проверка сообщения, подписанного по BIP322 или BIP137, для адреса.</string>
     <string name="tools_decoder_title">Декодер</string>
-    <string name="tools_decoder_desc">Декодирование адреса Bitcoin, URI, инвойса BOLT11, оффера BOLT12 или LNURL.</string>
+    <string name="tools_decoder_desc" tools:ignore="Typos">Декодирование адреса Bitcoin, URI, инвойса BOLT11, оффера BOLT12 или LNURL.</string>
     <string name="tools_sweep_desc">Перевод с приватного ключа WIF на адрес или в один из ваших кошельков.</string>
     <string name="sweep_private_key_input">Ввод приватного ключа</string>
     <string name="sweep_wif_valid">Действительный ключ WIF</string>
     <string name="sweep_wif_invalid">Недопустимый ключ WIF</string>
     <string name="sweep_scanning">Сканирование…</string>
+    <string name="sweep_sweeping">Перевод…</string>
+    <string name="sweep_calculating_fee">Расчёт комиссии…</string>
     <string name="sweep_progress_scanning">Сканирование %1$s…</string>
     <string name="sweep_progress_checking">Проверка %1$s…</string>
     <string name="sweep_progress_building">Построение транзакций…</string>
+    <string name="sweep_progress_sweeping">Перевод %1$s (%2$s sats)…</string>
     <string name="tools_field_address">Адрес</string>
     <string name="tools_field_message">Сообщение</string>
     <string name="tools_field_signature">Подпись</string>
-    <string name="tools_field_address_placeholder">Адрес Bitcoin, подписавший сообщение</string>
+    <string name="tools_field_address_placeholder">Адрес подписавшего</string>
     <string name="tools_field_message_placeholder">Текст подписанного сообщения</string>
     <string name="tools_field_signature_placeholder">Подпись (base64)</string>
     <string name="tools_broadcast_field_title">Сырая транзакция</string>
@@ -2045,7 +1934,7 @@
     <string name="tools_verify_button">Проверить</string>
     <string name="tools_result_valid">Подпись действительна</string>
     <string name="tools_result_invalid">Подпись недействительна</string>
-    <string name="tools_decoder_input_hint">Адреса Bitcoin, BIP-21 URI, инвойсы BOLT11/BOLT12, LNURL и Liquid URI.</string>
+    <string name="tools_decoder_input_hint" tools:ignore="Typos">Адреса Bitcoin, BIP-21 URI, инвойсы BOLT11/BOLT12, LNURL и Liquid URI.</string>
     <string name="tools_decode_button">Декодировать</string>
     <string name="tools_error_unrecognized">Нераспознанный ввод</string>
     <string name="tools_result_network">Сеть</string>
@@ -2067,14 +1956,14 @@
     <string name="tools_type_bitcoin_address">Адрес Bitcoin</string>
     <string name="tools_type_liquid_address">Адрес Liquid</string>
     <string name="tools_type_ark_address">Адрес Ark</string>
-    <string name="tools_type_lightning">Lightning</string>
     <string name="tools_type_spark_request">Платёжный запрос Spark</string>
-    <string name="tools_type_bolt11">Инвойс BOLT11</string>
+    <string name="tools_type_bolt11" tools:ignore="Typos">Инвойс BOLT11</string>
     <string name="tools_type_bolt12">Оффер BOLT12</string>
     <string name="tools_type_lnurl">LNURL</string>
     <string name="tools_addr_legacy" formatted="false">Legacy</string>
     <string name="tools_addr_segwit" formatted="false">SegWit</string>
     <string name="tools_addr_taproot" formatted="false">Taproot</string>
+    <string name="tools_addr_nested_segwit" formatted="false">Nested SegWit</string>
     <string name="broadcast_use_original_psbt_note">Используйте исходный поток PSBT, если он доступен.</string>
     <string name="broadcast_format_raw_hex">Обнаружен hex необработанной транзакции</string>
     <string name="broadcast_format_psbt">Обнаружен подписанный PSBT</string>
@@ -2085,7 +1974,7 @@
     <string name="broadcast_output_tag_own" formatted="false">[свой]</string>
     <string name="broadcast_output_tag_external" formatted="false">[внешний]</string>
     <string name="broadcast_output_unparseable" formatted="false">&lt;scriptPubKey не распознан&gt;</string>
-    <string name="broadcast_external_outputs_warning">Как минимум один вывод не принадлежит загруженному кошельку — проверьте получателей перед отправкой.</string>
+    <string name="broadcast_external_outputs_warning">Как минимум один вывод не принадлежит загруженному кошельку - проверьте получателей перед отправкой.</string>
     <string name="broadcast_reviewed_checkbox">Я проверил декодированные выводы</string>
     <string name="broadcast_decode_failed">Не удалось декодировать эти данные. Отправка отключена.</string>
     <string name="ark_error_load_failed">Не удалось загрузить кошелёк Ark</string>
@@ -2100,6 +1989,218 @@
     <string name="ark_claim_discard_title">Удалить сохранённый claim?</string>
     <string name="ark_claim_discard_body">Сохранённый claim не был принят и отсутствует в блокчейне. Удалить его и создать новый? Это действие необратимо.</string>
     <string name="ark_exit_checkpoint_required">Подключите папку резервного копирования перед началом выхода. Сид-фраза не восстановит выход, который уже начался.</string>
+    <string name="ark_exit_remaining_title">Оставшиеся транзакции</string>
+    <string name="ark_exit_remaining_hint">Транзакции выхода ещё не подтверждены. Родительские транзакции должны подтвердиться раньше дочерних.</string>
+    <string name="ark_exit_remaining_reload">Обновить транзакции</string>
+    <string name="ark_exit_remaining_empty">Все транзакции выхода подтверждены.</string>
+    <string name="ark_exit_remaining_error">Не удалось загрузить транзакции выхода.</string>
+    <string name="ark_exit_remaining_vtxo_format">VTXO %1$s</string>
+    <string name="ark_detail_vtxo_id_title">ID VTXO</string>
+    <string name="ark_detail_vtxo_id_copy">Копировать ID VTXO</string>
+    <string name="ark_explorer_title">Обозреватель VTXO</string>
+    <string name="ark_explorer_name">rbitcoin.space</string>
+    <string name="ark_exit_remaining_copy">Копировать транзакцию</string>
+    <string name="ark_exit_remaining_copied">Транзакция скопирована</string>
+    <string name="ark_exit_presign_title">Предподписанный выход</string>
+    <string name="ark_exit_presign_hint">Заранее подписывает CPFP-потомков для exit-цепочки выбранных VTXO (всех, если ничего не выбрано). Ничего не транслируется; план исполняется позже из холодного хранения или третьей стороной.</string>
+    <string name="ark_exit_presign_working">Подпись exit-tx…</string>
+    <string name="ark_exit_presign_retry">Повторить</string>
+    <string name="ark_exit_presign_action">Предподписать план выхода</string>
+    <string name="ark_exit_presign_meta">Подписано %1$s · вершина %2$s · %3$s sat/vB</string>
+    <string name="ark_exit_presign_stale">Вершина ушла или подписанный VTXO пропал. Подпишите заново.</string>
+    <string name="ark_exit_presign_full">Полностью подписано</string>
+    <string name="ark_exit_presign_partial">Подписано до волны %1$d; хвост без средств</string>
+    <string name="ark_exit_presign_unsigned">Без средств</string>
+    <string name="ark_exit_presign_nothing">Нет подтверждённых ончейн-средств на комиссии. Пополните ончейн-кошелёк и подпишите заново.</string>
+    <string name="ark_exit_presign_wave">Волна %1$d</string>
+    <string name="ark_exit_presign_in_mempool">В мемпуле: %1$s</string>
+    <string name="ark_exit_presign_package_format">%1$s · комиссия %2$s</string>
+    <string name="ark_exit_presign_copy_package">Копировать пакет</string>
+    <string name="ark_exit_presign_regenerate">Подписать заново</string>
+    <string name="ark_exit_presign_pending">Предподписать текущие выходы</string>
+    <string name="ark_exit_presign_copy">Копировать план</string>
+    <string name="ark_exit_presign_export">Экспорт плана</string>
+    <string name="ark_exit_presign_clear">Очистить</string>
+    <string name="ark_exit_presign_warning">Транслируйте волну за волной через submitpackage и ждите подтверждения. Последующие ончейн-траты обесценивают непрофинансированных потомков.</string>
+    <string name="ark_exit_presign_failed">Предподпись не удалась. Повторите.</string>
+    <string name="ark_exit_presign_saved">План выхода сохранён</string>
+    <string name="ark_exit_presign_save_failed">Не удалось сохранить план выхода</string>
+    <string name="ark_exit_presign_instructions">Транслируйте волну за волной. Пакет - это exit-tx без комиссии и подписанный CPFP-потомок: оба в hex для bitcoin-cli submitpackage, родитель первым. Дождитесь подтверждения волны. После активности кошелька подпишите заново.</string>
+    <string name="ark_receive_invoice_expires_format">Истекает %1$s</string>
     <string name="ark_send_result_unknown">Результат платежа неизвестен. Синхронизируйтесь перед повторной попыткой.</string>
     <string name="ark_error_claim_sign_failed">Не удалось финализировать подписанный claim.</string>
+    <string name="liquid_receive_title">Получить Liquid</string>
+    <string name="multisig_wizard_title">Новый multisig</string>
+    <string name="multisig_wizard_default_name">Multisig</string>
+    <string name="multisig_wizard_step_wallet">Кошелек</string>
+    <string name="multisig_wizard_step_keys">Ключи</string>
+    <string name="multisig_wizard_step_review">Проверка</string>
+    <string name="multisig_wizard_name_label">Имя кошелька</string>
+    <string name="multisig_wizard_script_type">Тип скрипта</string>
+    <string name="multisig_wizard_script_p2wsh_desc">Нативный SegWit, адреса начинаются с bc1q</string>
+    <string name="multisig_wizard_script_p2sh_desc">Адреса Nested SegWit начинаются с 3</string>
+    <string name="multisig_wizard_script_p2tr_desc">Адреса Taproot начинаются с bc1p</string>
+    <string name="multisig_wizard_taproot_not_musig">Только Tapscript M-of-N - без MuSig и агрегации ключей.</string>
+    <string name="multisig_wizard_total">Соучастники</string>
+    <string name="multisig_wizard_threshold">Требуется подписей</string>
+    <string name="multisig_wizard_duplicate_fingerprint">У двух соучастников одинаковый отпечаток.</string>
+    <string name="multisig_wizard_path_mismatch">Путь соучастника не соответствует этому типу скрипта.</string>
+    <string name="multisig_wizard_preview_failed">Не удалось вывести дескриптор. Проверьте ключи и тип скрипта.</string>
+    <string name="multisig_wizard_quorum_invalid">Проверьте ключи соучастников, порог и дубликаты ключей.</string>
+    <string name="multisig_wizard_local_key_mismatch">Локальный ключ не соответствует этому кворуму.</string>
+    <string name="multisig_wizard_create">Создать кошелек</string>
+    <string name="multisig_wizard_cosigner_format">Соучастник %1$d</string>
+    <string name="multisig_wizard_entry_method">Способ настройки</string>
+    <string name="multisig_wizard_entry_paste">Импорт конфигурации</string>
+    <string name="multisig_wizard_entry_manual">Ручная настройка</string>
+    <string name="multisig_wizard_config_label">Конфигурация кошелька</string>
+    <string name="multisig_wizard_config_hint">Дескриптор, BSMS, Caravan или JSON keystore</string>
+    <string name="multisig_wizard_config_invalid">Это не конфигурация multisig.</string>
+    <string name="multisig_wizard_config_sortedmulti_a">sortedmulti_a не поддерживается. Используйте кворум multi_a.</string>
+    <string name="multisig_wizard_config_lines_detected">Обнаружены ключи соучастников. Переключитесь на ручной режим, чтобы использовать их.</string>
+    <string name="multisig_wizard_scan_config">Сканировать конфигурацию кошелька</string>
+    <string name="multisig_wizard_import_file">Импорт файла конфигурации</string>
+    <string name="multisig_wizard_file_read_failed">Не удалось прочитать файл</string>
+    <string name="multisig_wizard_signing_title">Подпись</string>
+    <string name="multisig_wizard_signing_count_format">Это устройство подписывает: %1$d из %2$d требуемых</string>
+    <string name="multisig_wizard_cosigner_keys_count_format">Ключей соучастников: %1$d из %2$d</string>
+    <string name="multisig_wizard_add_seed">Добавить сид</string>
+    <string name="multisig_wizard_add_wallet">Добавить кошелек устройства</string>
+    <string name="multisig_wizard_signer">Подписант</string>
+    <string name="multisig_wizard_watch_only">Только просмотр</string>
+    <string name="multisig_wizard_no_signing_key">На этом устройстве нет ключа подписи.</string>
+    <string name="multisig_wizard_signing_key_seed">Ключ подписи: сид-фраза</string>
+    <string name="multisig_wizard_signing_key_wallet_format">Ключ подписи: %1$s</string>
+    <string name="multisig_wizard_remove_signing_key">Убрать ключ подписи</string>
+    <string name="multisig_wizard_add_seed_title">Добавить подписывающий сид</string>
+    <string name="multisig_wizard_add_seed_help">Он автоматически сопоставляется со своим соучастником. Сид остается на этом устройстве.</string>
+    <string name="multisig_wizard_add_wallet_title">Добавить кошелек устройства</string>
+    <string name="multisig_wizard_add_wallet_help">Выберите сид-кошелек, чей ключ входит в этот кворум.</string>
+    <string name="multisig_wizard_add_action">Добавить</string>
+    <string name="multisig_wizard_seed_not_in_quorum">Этот сид не относится к этому кошельку.</string>
+    <string name="multisig_wizard_wallet_not_in_quorum">Ключ этого кошелька не входит в этот кворум.</string>
+    <string name="multisig_wizard_signer_already_added">У этого соучастника уже есть ключ подписи.</string>
+    <string name="multisig_wizard_seed_incomplete">Введите полную сид-фразу.</string>
+    <string name="multisig_wizard_seed_invalid">Недопустимая сид-фраза.</string>
+    <string name="multisig_wizard_key_or_seed_hint">[отпечаток/путь]xpub или сид-фраза</string>
+    <string name="multisig_wizard_xpub_origin_required">Укажите отпечаток и путь вместе с xpub.</string>
+    <string name="multisig_wizard_review_no_keys">На этом устройстве нет ключей подписи.</string>
+    <string name="multisig_wizard_review_no_keys_help">Соберите требуемые подписи через обмен PSBT.</string>
+    <string name="multisig_wizard_review_local_keys_format">Ключей на этом устройстве: %1$d</string>
+    <string name="multisig_wizard_review_requirement_format">Требуется: %1$d из %2$d</string>
+    <string name="multisig_wizard_scan_cosigner">Сканировать соучастника</string>
+    <string name="multisig_wizard_scan_error">Ключ соучастника не найден</string>
+    <string name="multisig_wizard_select_wallet">Выбрать кошелек</string>
+    <string name="multisig_wizard_wallet_none">Нет</string>
+    <string name="multisig_wizard_local_signer">Локальный подписант</string>
+    <string name="multisig_wizard_wallet_key_unavailable">Этот кошелек не может предоставить ключ.</string>
+    <string name="multisig_wizard_no_signer_wallets">На этом устройстве нет подходящих сид-кошельков.</string>
+    <string name="multisig_wizard_seed_label">Сид-фраза</string>
+    <string name="multisig_wizard_passphrase_label">BIP39 Passphrase</string>
+    <string name="multisig_wizard_account_index">Аккаунт</string>
+    <string name="multisig_wizard_device_key_format">Соучастник %1$s по пути m/%2$s</string>
+    <string name="multisig_wizard_review_policy">Политика</string>
+    <string name="multisig_wizard_review_cosigners">Соучастники</string>
+    <string name="multisig_wizard_this_device">(Это устройство)</string>
+    <string name="multisig_wizard_review_addresses">Адреса</string>
+    <string name="multisig_wizard_change_address">Сдача 1</string>
+    <string name="multisig_wizard_receive_address_format">Прием %1$d</string>
+    <string name="multisig_wizard_verify_addresses">Проверьте эти адреса на каждом подписывающем устройстве перед пополнением.</string>
+    <string name="multisig_wizard_descriptor">Дескриптор</string>
+    <string name="multisig_wizard_discard_title">Отменить настройку?</string>
+    <string name="multisig_wizard_discard_message">Введенная сид-фраза будет удалена.</string>
+    <string name="multisig_wizard_discard_confirm">Отменить</string>
+    <string name="multisig_wizard_generate_action">Сгенерировать сид</string>
+    <string name="multisig_wizard_regenerate">Сгенерировать заново</string>
+    <string name="multisig_error_wallet_unavailable">Кошелек недоступен</string>
+    <string name="multisig_error_wallet_ineligible">Этот кошелек не может подписывать для multisig-кворума</string>
+    <string name="multisig_error_no_seed">У этого кошелька нет сид-фразы BIP39</string>
+    <string name="multisig_error_derive_failed">Не удалось получить ключ соучастника</string>
+    <string name="multisig_error_descriptor_invalid">Этот дескриптор мультиподписи не поддерживается</string>
+    <string name="multisig_error_duplicate">Этот multisig-кошелек уже существует</string>
+    <string name="multisig_error_use_psbt">Для multisig-кошельков используйте подпись PSBT</string>
+    <string name="multisig_error_no_active_wallet">Нет активного кошелька</string>
+    <string name="multisig_error_session_missing">Сессия подписи не найдена</string>
+    <string name="multisig_error_combine_undecodable">Не удалось проверить объединенный PSBT</string>
+    <string name="multisig_error_no_new_signatures">В этом файле нет новых подписей</string>
+    <string name="multisig_error_import_partial_failed">Не удалось импортировать частичную подпись</string>
+    <string name="multisig_error_partial_mismatch">Этот файл относится к другой транзакции</string>
+    <string name="multisig_wizard_save_bsms">Сохранить BSMS</string>
+    <string name="multisig_wizard_save_caravan">Сохранить Caravan</string>
+    <string name="multisig_wizard_file_saved">Файл сохранен</string>
+    <string name="multisig_wizard_file_save_failed">Не удалось сохранить файл</string>
+    <string name="multisig_wizard_bsms_unavailable">BSMS не поддерживает разные пути у соучастников. Используйте Caravan.</string>
+    <string name="multisig_build_option">Импорт multisig</string>
+    <string name="multisig_generate_entry">Создать multisig</string>
+    <string name="multisig_import_title">Импорт multisig</string>
+    <string name="multisig_wizard_unsorted_note">multi() без сортировки - порядок соучастников сохранен</string>
+    <string name="multisig_wizard_taproot_export_note">Caravan не поддерживает дескрипторы Taproot.</string>
+    <string name="multisig_generate_entry_desc">Создайте новый multisig-кошелек и экспортируйте его конфигурацию</string>
+    <string name="multisig_wizard_backed_up_all">Я сохранил все сид-фразы</string>
+    <string name="seed_qr_content_description">QR-код сид-фразы</string>
+    <string name="descriptor_qr_content_description">QR-код дескриптора</string>
+    <string name="multisig_wizard_caravan_unavailable">Caravan не поддерживает неотсортированный кворум multi().</string>
+    <string name="multisig_wizard_script_legacy_short_desc">Адреса начинаются с 3</string>
+    <string name="tools_sign_message_title">Подписать сообщение</string>
+    <string name="tools_sign_message_desc">Подпишите сообщение по BIP322 или BIP137.</string>
+    <string name="sign_message_wallet">Кошелёк</string>
+    <string name="sign_message_no_wallet">Нет подходящего кошелька</string>
+    <string name="sign_message_address_placeholder">Адрес кошелька</string>
+    <string name="sign_message_action">Подписать</string>
+    <string name="sign_message_result">Подпись</string>
+    <string name="tools_result_valid_bip322_simple">Подпись действительна (BIP322 simple)</string>
+    <string name="tools_result_valid_bip322_full">Подпись действительна (BIP322 full)</string>
+    <string name="tools_result_valid_bip137">Подпись действительна (BIP137)</string>
+    <string name="birthday_title">Высота рождения</string>
+    <string name="birthday_placeholder">Необязательно</string>
+    <string name="birthday_hint">Высота блока до первой транзакции этого кошелька.</string>
+    <string name="birthday_invalid">Укажите высоту больше нуля и не выше верхушки цепи.</string>
+    <string name="ark_receive_address_invalid">Сохранённый адрес получения Ark не принадлежит этому кошельку. Создан новый адрес.</string>
+    <string name="ark_mailbox_rescan_result_at">Сканирование: %1$s</string>
+    <string name="ark_error_session_busy">Ark занят. Подождите немного и повторите попытку.</string>
+    <string name="payjoin_label">Payjoin</string>
+    <string name="settings_payjoin_title">Payjoin (BIP77)</string>
+    <string name="settings_payjoin_subtitle">Асинхронные совместные транзакции через OHTTP</string>
+    <string name="settings_payjoin_tor_title">Маршрутизировать Payjoin через Tor</string>
+    <string name="send_payjoin_detected">Обнаружен адрес Payjoin (BIP77)</string>
+    <string name="send_payjoin_required">Получатель требует Payjoin (req-pj)</string>
+    <string name="send_payjoin_toggle">Отправить через Payjoin</string>
+    <string name="send_payjoin_action">Отправить Payjoin</string>
+    <string name="send_payjoin_review_note">Отправляет подписанный исходный PSBT через OHTTP и ожидает предложение получателя.</string>
+    <string name="payjoin_status_posting">Отправка исходного PSBT...</string>
+    <string name="payjoin_status_waiting_proposal">Ожидание предложения получателя...</string>
+    <string name="payjoin_status_proposal_ready">Предложение получено - подтвердите трансляцию</string>
+    <string name="payjoin_status_signing_proposal">Подписание и трансляция Payjoin...</string>
+    <string name="payjoin_status_waiting_payer">Ожидание плательщика...</string>
+    <string name="payjoin_status_processing_original">Формирование предложения Payjoin...</string>
+    <string name="payjoin_status_proposal_sent">Предложение отправлено - ожидание трансляции</string>
+    <string name="payjoin_status_completed">Payjoin транслирован</string>
+    <string name="payjoin_status_fallback_completed">Резервная транзакция транслирована</string>
+    <string name="payjoin_status_expired">Сессия Payjoin истекла</string>
+    <string name="payjoin_status_failed">Ошибка сессии Payjoin</string>
+    <string name="payjoin_action_send_fallback">Транслировать резервную</string>
+    <string name="payjoin_action_approve_proposal">Подтвердить и транслировать</string>
+    <string name="payjoin_action_cancel_session">Отменить сессию</string>
+    <string name="payjoin_action_dismiss">Закрыть</string>
+    <string name="payjoin_action_confirm_spend">Подтвердить трату</string>
+    <string name="checksum_prefix_word_count">Введите ровно %1$d слов - или вставьте полную фразу из %2$d слов</string>
+    <string name="checksum_qr_failed">Не удалось создать QR - скопируйте фразу вместо этого</string>
+    <string name="duress_invalid_words_format">Недопустимое слово(а) - %1$s</string>
+    <string name="descriptor_with_origin">Выходной дескриптор с происхождением ключа</string>
+    <string name="descriptor_detected">Обнаружен выходной дескриптор</string>
+    <string name="payjoin_review_fee_change">Изменение комиссии</string>
+    <string name="payjoin_keep_open_hint">Держите Ibis разблокированным во время ожидания или транслируйте резервную транзакцию.</string>
+    <string name="receive_payjoin_toggle">Payjoin (BIP77)</string>
+    <string name="receive_payjoin_no_utxo_hint">Требуется хотя бы один доступный UTXO для вклада</string>
+    <string name="receive_payjoin_creating">Создание сессии Payjoin...</string>
+    <string name="receive_payjoin_new_session">Новая сессия</string>
+    <string name="receive_payjoin_session_ended">Сеанс Payjoin завершён - начните новый</string>
+    <string name="receive_payjoin_start_hint">Запустите сессию, чтобы получать через Payjoin</string>
+    <string name="utxo_payjoin_reserved_badge">Payjoin</string>
+    <string name="send_payjoin_sp_address_incompatible">Payjoin недоступен для адресов тихих платежей</string>
+    <string name="send_payjoin_sp_utxo_incompatible">Payjoin не может тратить UTXO тихих платежей</string>
+    <string name="receive_payjoin_sp_conflict_hint">Отключите режим тихих платежей для использования Payjoin</string>
+    <string name="payjoin_receipt_collaborative">Payjoin (BIP77)</string>
+    <string name="payjoin_receipt_fallback">Резервная транзакция</string>
+    <string name="payjoin_receipt_total_tx_fee">Общая комиссия tx</string>
 </resources>

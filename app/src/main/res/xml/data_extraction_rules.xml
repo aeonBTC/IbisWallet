@@ -2,7 +2,7 @@
 <!--
    Exclude ALL app data from cloud backup and device-to-device transfer.
    A Bitcoin wallet must never have its data backed up to cloud services or
-   transferred to another device — seed phrases and security config could leak.
+   transferred to another device: seed phrases and security config could leak.
 -->
 <data-extraction-rules>
     <cloud-backup>

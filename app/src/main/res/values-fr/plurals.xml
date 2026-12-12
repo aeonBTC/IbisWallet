@@ -1,15 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <plurals name="import_backup_electrum_servers">
-        <item quantity="one">%d serveur Electrum</item>
-        <item quantity="many">%d serveurs Electrum</item>
-        <item quantity="other">%d serveurs Electrum</item>
-    </plurals>
-    <plurals name="import_backup_liquid_servers">
-        <item quantity="one">%d serveur Liquid</item>
-        <item quantity="many">%d serveurs Liquid</item>
-        <item quantity="other">%d serveurs Liquid</item>
-    </plurals>
     <plurals name="import_seed_invalid_title">
         <item quantity="one">%d mot invalide</item>
         <item quantity="many">%d mots invalides</item>
@@ -29,5 +19,229 @@
         <item quantity="one">~%d bloc</item>
         <item quantity="many">~%d blocs</item>
         <item quantity="other">~%d blocs</item>
+    </plurals>
+    <plurals name="spark_exit_import_ok_format">
+        <item quantity="one">DonnÃ©es d\'exit importÃ©es : %1$d feuille (%2$d Ã©trangÃ¨res, %3$d chaÃ®nes, %4$d conflictuelles ignorÃ©es)</item>
+        <item quantity="many">DonnÃ©es d\'exit importÃ©es : %1$d feuilles (%2$d Ã©trangÃ¨res, %3$d chaÃ®nes, %4$d conflictuelles ignorÃ©es)</item>
+        <item quantity="other">DonnÃ©es d\'exit importÃ©es : %1$d feuilles (%2$d Ã©trangÃ¨res, %3$d chaÃ®nes, %4$d conflictuelles ignorÃ©es)</item>
+    </plurals>
+    <plurals name="ln_node_channels_count_format">
+        <item quantity="one">%1$d canal</item>
+        <item quantity="many">%1$d canaux</item>
+        <item quantity="other">%1$d canaux</item>
+    </plurals>
+    <plurals name="ark_exit_pending_format">
+        <item quantity="one">%1$d exit en cours Â· %2$s</item>
+        <item quantity="many">%1$d exits en cours Â· %2$s</item>
+        <item quantity="other">%1$d exits en cours Â· %2$s</item>
+    </plurals>
+    <plurals name="ark_exit_cancel_done_format">
+        <item quantity="one">%1$d exit annulÃ©</item>
+        <item quantity="many">%1$d exits annulÃ©s</item>
+        <item quantity="other">%1$d exits annulÃ©s</item>
+    </plurals>
+    <plurals name="ark_exit_recovery_required_format">
+        <item quantity="one">%1$d VTXO sorti non rÃ©cupÃ©rÃ©. Restaure la sauvegarde DB.</item>
+        <item quantity="many">%1$d VTXO sortis non rÃ©cupÃ©rÃ©s. Restaure la sauvegarde DB.</item>
+        <item quantity="other">%1$d VTXO sortis non rÃ©cupÃ©rÃ©s. Restaure la sauvegarde DB.</item>
+    </plurals>
+    <plurals name="ark_exit_presign_unfunded_format">
+        <item quantity="one">%1$d transaction non financée</item>
+        <item quantity="other">%1$d transactions non financées</item>
+    </plurals>
+    <plurals name="ark_exit_expired_format">
+        <item quantity="one">%1$d VTXO expirÃ© (%2$s) - le refresh peut encore fonctionner ; la sortie est garantie, faites-la avant le sweep du serveur.</item>
+        <item quantity="many">%1$d VTXOs expirÃ©s (%2$s) - le refresh peut encore fonctionner ; la sortie est garantie, faites-la avant le sweep du serveur.</item>
+        <item quantity="other">%1$d VTXOs expirÃ©s (%2$s) - le refresh peut encore fonctionner ; la sortie est garantie, faites-la avant le sweep du serveur.</item>
+    </plurals>
+    <plurals name="ark_expired_required_message">
+        <item quantity="one">%1$d VTXO expirÃ© (%2$s). Le refresh coopÃ©ratif peut encore fonctionner tant qu\'il n\'a pas Ã©tÃ© sweepÃ© - sinon, ouvrez VTXOs / Exit et lancez une sortie unilatÃ©rale avant le sweep du serveur.</item>
+        <item quantity="many">%1$d VTXOs expirÃ©s (%2$s). Le refresh coopÃ©ratif peut encore fonctionner tant qu\'ils n\'ont pas Ã©tÃ© sweepÃ©s - sinon, ouvrez VTXOs / Exit et lancez une sortie unilatÃ©rale avant le sweep du serveur.</item>
+        <item quantity="other">%1$d VTXOs expirÃ©s (%2$s). Le refresh coopÃ©ratif peut encore fonctionner tant qu\'ils n\'ont pas Ã©tÃ© sweepÃ©s - sinon, ouvrez VTXOs / Exit et lancez une sortie unilatÃ©rale avant le sweep du serveur.</item>
+    </plurals>
+    <plurals name="ark_send_multi_remainder_format">
+        <item quantity="one">%1$d destinataire non envoyÃ© - relis et rÃ©essaie</item>
+        <item quantity="many">%1$d destinataires non envoyÃ©s - relis et rÃ©essaie</item>
+        <item quantity="other">%1$d destinataires non envoyÃ©s - relis et rÃ©essaie</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_snackbar">
+        <item quantity="one">Refresh soumis pour %1$d sortie. Attente du prochain round Ark.</item>
+        <item quantity="many">Refresh soumis pour %1$d sorties. Attente du prochain round Ark.</item>
+        <item quantity="other">Refresh soumis pour %1$d sorties. Attente du prochain round Ark.</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_scheduled_snackbar">
+        <item quantity="one">Refresh soumis pour %1$d sortie, planifiÃ© au bloc %2$d.</item>
+        <item quantity="many">Refresh soumis pour %1$d sorties, planifiÃ© au bloc %2$d.</item>
+        <item quantity="other">Refresh soumis pour %1$d sorties, planifiÃ© au bloc %2$d.</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_round">
+        <item quantity="one">%1$d sortie soumise. Attente du prochain round Ark.</item>
+        <item quantity="many">%1$d sorties soumises. Attente du prochain round Ark.</item>
+        <item quantity="other">%1$d sorties soumises. Attente du prochain round Ark.</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_scheduled">
+        <item quantity="one">%1$d sortie planifiÃ©e au bloc %2$d (~%3$d blocs du tip).</item>
+        <item quantity="many">%1$d sorties planifiÃ©es au bloc %2$d (~%3$d blocs du tip).</item>
+        <item quantity="other">%1$d sorties planifiÃ©es au bloc %2$d (~%3$d blocs du tip).</item>
+    </plurals>
+    <plurals name="liquid_total_recipients_format">
+        <item quantity="one">Total (%1$d destinataire)</item>
+        <item quantity="many">Total (%1$d destinataires)</item>
+        <item quantity="other">Total (%1$d destinataires)</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_format">
+        <item quantity="one">%1$d destinataire</item>
+        <item quantity="many">%1$d destinataires</item>
+        <item quantity="other">%1$d destinataires</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_liquid_format">
+        <item quantity="one">%1$d destinataire Liquid</item>
+        <item quantity="many">%1$d destinataires Liquid</item>
+        <item quantity="other">%1$d destinataires Liquid</item>
+    </plurals>
+    <plurals name="send_total_recipients_format">
+        <item quantity="one">Total (%1$d destinataire)</item>
+        <item quantity="many">Total (%1$d destinataires)</item>
+        <item quantity="other">Total (%1$d destinataires)</item>
+    </plurals>
+    <plurals name="send_sending_recipients_format">
+        <item quantity="one">Envoi (%1$d destinataire)</item>
+        <item quantity="many">Envoi (%1$d destinataires)</item>
+        <item quantity="other">Envoi (%1$d destinataires)</item>
+    </plurals>
+    <plurals name="send_sending_to_recipients_format">
+        <item quantity="one">Envoi vers (%1$d destinataire)</item>
+        <item quantity="many">Envoi vers (%1$d destinataires)</item>
+        <item quantity="other">Envoi vers (%1$d destinataires)</item>
+    </plurals>
+    <plurals name="common_electrum_seed_format">
+        <item quantity="one">Seed Electrum %1$s (%2$d mot)</item>
+        <item quantity="many">Seed Electrum %1$s (%2$d mots)</item>
+        <item quantity="other">Seed Electrum %1$s (%2$d mots)</item>
+    </plurals>
+    <plurals name="import_seed_wrong_word_count">
+        <item quantity="one">%1$d mot - il faut 12, 15, 18, 21 ou 24</item>
+        <item quantity="many">%1$d mots - il faut 12, 15, 18, 21 ou 24</item>
+        <item quantity="other">%1$d mots - il faut 12, 15, 18, 21 ou 24</item>
+    </plurals>
+    <plurals name="loc_40e6c1b9">
+        <item quantity="one">%1$d mot de checksum valide</item>
+        <item quantity="many">%1$d mots de checksum valides</item>
+        <item quantity="other">%1$d mots de checksum valides</item>
+    </plurals>
+    <plurals name="transaction_history_hide_all_message">
+        <item quantity="one">Efface %1$d transaction de l\'historique local. Restauration via la phrase seed uniquement.</item>
+        <item quantity="many">Efface %1$d transactions de l\'historique local. Restauration via la phrase seed uniquement.</item>
+        <item quantity="other">Efface %1$d transactions de l\'historique local. Restauration via la phrase seed uniquement.</item>
+    </plurals>
+    <plurals name="loc_fe79714b">
+        <item quantity="one">%1$d transaction diffusÃ©e</item>
+        <item quantity="many">%1$d transactions diffusÃ©es</item>
+        <item quantity="other">%1$d transactions diffusÃ©es</item>
+    </plurals>
+    <plurals name="dust_send_warning_format">
+        <item quantity="one">%1$d input sÃ©lectionnÃ© ressemble Ã  du dust. Le dÃ©penser avec vos autres piÃ¨ces le lie on-chain.</item>
+        <item quantity="many">%1$d inputs sÃ©lectionnÃ©s ressemblent Ã  du dust. Les dÃ©penser avec vos autres piÃ¨ces les lie on-chain.</item>
+        <item quantity="other">%1$d inputs sÃ©lectionnÃ©s ressemblent Ã  du dust. Les dÃ©penser avec vos autres piÃ¨ces les lie on-chain.</item>
+    </plurals>
+    <plurals name="spark_exit_tx_csv_format">
+        <item quantity="one">Timelock +%1$d bloc</item>
+        <item quantity="many">Timelock +%1$d blocs</item>
+        <item quantity="other">Timelock +%1$d blocs</item>
+    </plurals>
+    <plurals name="ln_node_channels_known_peers">
+        <item quantity="one">%1$d pair</item>
+        <item quantity="many">%1$d pairs</item>
+        <item quantity="other">%1$d pairs</item>
+    </plurals>
+    <plurals name="utxo_list_summary_with_frozen">
+        <item quantity="one">%1$d UTXO (%2$d gelÃ©)</item>
+        <item quantity="many">%1$d UTXOs (%2$d gelÃ©s)</item>
+        <item quantity="other">%1$d UTXOs (%2$d gelÃ©s)</item>
+    </plurals>
+    <plurals name="utxo_list_search_matches">
+        <item quantity="one">%1$d rÃ©sultat / %2$d au total</item>
+        <item quantity="many">%1$d rÃ©sultats / %2$d au total</item>
+        <item quantity="other">%1$d rÃ©sultats / %2$d au total</item>
+    </plurals>
+    <plurals name="loc_485306ed">
+        <item quantity="one">DÃ©pense depuis %1$d UTXO sÃ©lectionnÃ©</item>
+        <item quantity="many">DÃ©pense depuis %1$d UTXO sÃ©lectionnÃ©s</item>
+        <item quantity="other">DÃ©pense depuis %1$d UTXO sÃ©lectionnÃ©s</item>
+    </plurals>
+    <plurals name="loc_c7ee4baa">
+        <item quantity="one">FinancÃ© par %1$d UTXO sÃ©lectionnÃ©</item>
+        <item quantity="many">FinancÃ© par %1$d UTXO sÃ©lectionnÃ©s</item>
+        <item quantity="other">FinancÃ© par %1$d UTXO sÃ©lectionnÃ©s</item>
+    </plurals>
+    <plurals name="loc_f9bcfb07">
+        <item quantity="one">DÃ©pense depuis %1$d UTXO sÃ©lectionnÃ©</item>
+        <item quantity="many">DÃ©pense depuis %1$d UTXO sÃ©lectionnÃ©s</item>
+        <item quantity="other">DÃ©pense depuis %1$d UTXO sÃ©lectionnÃ©s</item>
+    </plurals>
+    <plurals name="ark_vtxo_expiry_blocks_short_format">
+        <item quantity="one">Expire dans %1$d bloc</item>
+        <item quantity="many">Expire dans %1$d blocs</item>
+        <item quantity="other">Expire dans %1$d blocs</item>
+    </plurals>
+    <plurals name="ark_exit_eta_blocks_format">
+        <item quantity="one">~%1$d bloc</item>
+        <item quantity="many">~%1$d blocs</item>
+        <item quantity="other">~%1$d blocs</item>
+    </plurals>
+    <plurals name="ark_refresh_required_blocks_suffix">
+        <item quantity="one"> (~%1$d bloc avant Ã©chÃ©ance)</item>
+        <item quantity="many"> (~%1$d blocs avant Ã©chÃ©ance)</item>
+        <item quantity="other"> (~%1$d blocs avant Ã©chÃ©ance)</item>
+    </plurals>
+    <plurals name="ark_boarding_confs_format">
+        <item quantity="one">%1$d/%2$d confirmation</item>
+        <item quantity="many">%1$d/%2$d confirmations</item>
+        <item quantity="other">%1$d/%2$d confirmations</item>
+    </plurals>
+    <plurals name="ark_deposit_note_pending_format">
+        <item quantity="one">Les dÃ©pÃ´ts Bitcoin on-chain peuvent exiger jusqu\'Ã  %1$d confirmation avant crÃ©dit ASP sur Ark.</item>
+        <item quantity="many">Les dÃ©pÃ´ts Bitcoin on-chain peuvent exiger jusqu\'Ã  %1$d confirmations avant crÃ©dit ASP sur Ark.</item>
+        <item quantity="other">Les dÃ©pÃ´ts Bitcoin on-chain peuvent exiger jusqu\'Ã  %1$d confirmations avant crÃ©dit ASP sur Ark.</item>
+    </plurals>
+    <plurals name="ark_deposit_note_confirmed_format">
+        <item quantity="one">%1$d confirmation atteinte. Ark crÃ©dite le solde aprÃ¨s finalisation.</item>
+        <item quantity="many">%1$d confirmations atteintes. Ark crÃ©dite le solde aprÃ¨s finalisation.</item>
+        <item quantity="other">%1$d confirmations atteintes. Ark crÃ©dite le solde aprÃ¨s finalisation.</item>
+    </plurals>
+    <plurals name="ark_deposit_note_preboard_format">
+        <item quantity="one">Fonds confirmÃ©s on-chain, boarding pas encore commencÃ©. La transaction de board nÃ©cessite %1$d confirmation avant le crÃ©dit Ark.</item>
+        <item quantity="many">Fonds confirmÃ©s on-chain, boarding pas encore commencÃ©. La transaction de board nÃ©cessite %1$d confirmations avant le crÃ©dit Ark.</item>
+        <item quantity="other">Fonds confirmÃ©s on-chain, boarding pas encore commencÃ©. La transaction de board nÃ©cessite %1$d confirmations avant le crÃ©dit Ark.</item>
+    </plurals>
+    <plurals name="loc_8f1d6a33">
+        <item quantity="one">Lance un dÃ© Ã  6 faces au moins %1$d fois et saisis chaque rÃ©sultat. La graine est dÃ©rivÃ©e uniquement de tes tirages.</item>
+        <item quantity="many">Lance un dÃ© Ã  6 faces au moins %1$d fois et saisis chaque rÃ©sultat. La graine est dÃ©rivÃ©e uniquement de tes tirages.</item>
+        <item quantity="other">Lance un dÃ© Ã  6 faces au moins %1$d fois et saisis chaque rÃ©sultat. La graine est dÃ©rivÃ©e uniquement de tes tirages.</item>
+    </plurals>
+    <plurals name="loc_2e9c5f07">
+        <item quantity="one">Au moins %1$d chiffre, 1-6 uniquement</item>
+        <item quantity="many">Au moins %1$d chiffres, 1-6 uniquement</item>
+        <item quantity="other">Au moins %1$d chiffres, 1-6 uniquement</item>
+    </plurals>
+    <plurals name="multisig_wizard_config_cosigners">
+        <item quantity="one">%1$d cosignataire</item>
+        <item quantity="many">%1$d cosignataires</item>
+        <item quantity="other">%1$d cosignataires</item>
+    </plurals>
+    <plurals name="multisig_wizard_policy_detail">
+        <item quantity="one">%1$d signature sur %2$d requise</item>
+        <item quantity="many">%1$d signatures sur %2$d requises</item>
+        <item quantity="other">%1$d signatures sur %2$d requises</item>
+    </plurals>
+    <plurals name="multisig_wizard_review_local_ready">
+        <item quantity="one">Ce portefeuille dÃ©tient %1$d clÃ© de signature et peut transiger sans autre appareil.</item>
+        <item quantity="many">Ce portefeuille dÃ©tient %1$d clÃ©s de signature et peut transiger sans autre appareil.</item>
+        <item quantity="other">Ce portefeuille dÃ©tient %1$d clÃ©s de signature et peut transiger sans autre appareil.</item>
+    </plurals>
+    <plurals name="send_review_inputs_count">
+        <item quantity="one">%1$d UTXO</item>
+        <item quantity="many">%1$d UTXOs</item>
+        <item quantity="other">%1$d UTXOs</item>
     </plurals>
 </resources>

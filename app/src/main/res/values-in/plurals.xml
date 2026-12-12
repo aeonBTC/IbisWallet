@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="import_seed_invalid_title">
+        <item quantity="other">%d kata tidak valid</item>
+    </plurals>
+    <plurals name="import_seed_invalid_more">
+        <item quantity="other"> +%d lagi</item>
+    </plurals>
+    <plurals name="import_seed_words_entered">
+        <item quantity="other">%d kata dimasukkan</item>
+    </plurals>
+    <plurals name="fee_estimate_approx_blocks">
+        <item quantity="other">~%d blok</item>
+    </plurals>
+    <plurals name="spark_exit_import_ok_format">
+        <item quantity="other">Data exit diimpor: %1$d leaf (%2$d asing, %3$d rantai, %4$d bentrok dilewati)</item>
+    </plurals>
+    <plurals name="ln_node_channels_count_format">
+        <item quantity="other">%1$d kanal</item>
+    </plurals>
+    <plurals name="ark_exit_pending_format">
+        <item quantity="other">%1$d exit sedang berjalan Â· %2$s</item>
+    </plurals>
+    <plurals name="ark_exit_cancel_done_format">
+        <item quantity="other">%1$d exit dibatalkan</item>
+    </plurals>
+    <plurals name="ark_exit_recovery_required_format">
+        <item quantity="other">%1$d VTXO yang sudah exit tidak dipulihkan. Pulihkan cadangan basis data untuk mengelolanya.</item>
+    </plurals>
+    <plurals name="ark_exit_presign_unfunded_format">
+        <item quantity="other">%1$d transaksi tanpa dana</item>
+    </plurals>
+    <plurals name="ark_exit_expired_format">
+        <item quantity="other">%1$d VTXO kedaluwarsa (%2$s) - penyegaran mungkin masih berhasil; exit dijamin, lakukan sebelum server menyapu.</item>
+    </plurals>
+    <plurals name="ark_expired_required_message">
+        <item quantity="other">%1$d VTXO kedaluwarsa (%2$s). Penyegaran kooperatif mungkin masih berhasil selama belum disapu - jika tidak, buka VTXOs / Exit dan mulai exit unilateral sebelum server menyapunya.</item>
+    </plurals>
+    <plurals name="ark_send_multi_remainder_format">
+        <item quantity="other">%1$d penerima tidak terkirim - tinjau dan coba lagi</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_snackbar">
+        <item quantity="other">Penyegaran dikirim untuk %1$d output. Menunggu putaran Ark berikutnya.</item>
+    </plurals>
+    <plurals name="ark_refresh_submitted_scheduled_snackbar">
+        <item quantity="other">Penyegaran dikirim untuk %1$d output, dijadwalkan pada blok %2$d.</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_round">
+        <item quantity="other">%1$d output dikirim. Menunggu putaran Ark berikutnya.</item>
+    </plurals>
+    <plurals name="ark_refresh_pending_dialog_scheduled">
+        <item quantity="other">%1$d output dijadwalkan pada blok %2$d (~%3$d blok dari ujung rantai).</item>
+    </plurals>
+    <plurals name="liquid_total_recipients_format">
+        <item quantity="other">Total (%1$d penerima)</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_format">
+        <item quantity="other">%1$d penerima</item>
+    </plurals>
+    <plurals name="liquid_recipients_count_liquid_format">
+        <item quantity="other">%1$d penerima Liquid</item>
+    </plurals>
+    <plurals name="send_total_recipients_format">
+        <item quantity="other">Total (%1$d penerima)</item>
+    </plurals>
+    <plurals name="send_sending_recipients_format">
+        <item quantity="other">Mengirim (%1$d penerima)</item>
+    </plurals>
+    <plurals name="send_sending_to_recipients_format">
+        <item quantity="other">Mengirim ke (%1$d penerima)</item>
+    </plurals>
+    <plurals name="common_electrum_seed_format">
+        <item quantity="other">Frasa seed Electrum %1$s (%2$d kata)</item>
+    </plurals>
+    <plurals name="import_seed_wrong_word_count">
+        <item quantity="other">%1$d kata - perlu 12, 15, 18, 21, atau 24</item>
+    </plurals>
+    <plurals name="loc_40e6c1b9">
+        <item quantity="other">%1$d kata checksum valid</item>
+    </plurals>
+    <plurals name="transaction_history_hide_all_message">
+        <item quantity="other">Hapus semua %1$d transaksi dari riwayat lokal. Pulihkan hanya dengan mengimpor ulang frasa seed.</item>
+    </plurals>
+    <plurals name="loc_fe79714b">
+        <item quantity="other">%1$d transaksi disiarkan</item>
+    </plurals>
+    <plurals name="dust_send_warning_format">
+        <item quantity="other">%1$d input terpilih tampak seperti debu. Membelanjakannya bersama koin Anda yang lain menautkannya secara on-chain.</item>
+    </plurals>
+    <plurals name="spark_exit_tx_csv_format">
+        <item quantity="other">Timelock +%1$d blok</item>
+    </plurals>
+    <plurals name="ln_node_channels_known_peers">
+        <item quantity="other">%1$d peer</item>
+    </plurals>
+    <plurals name="utxo_list_summary_with_frozen">
+        <item quantity="other">%1$d UTXO (%2$d dibekukan)</item>
+    </plurals>
+    <plurals name="utxo_list_search_matches">
+        <item quantity="other">%1$d cocok / %2$d total</item>
+    </plurals>
+    <plurals name="loc_485306ed">
+        <item quantity="other">Membelanjakan dari %1$d UTXO terpilih</item>
+    </plurals>
+    <plurals name="loc_c7ee4baa">
+        <item quantity="other">Didanai dari %1$d UTXO terpilih</item>
+    </plurals>
+    <plurals name="loc_f9bcfb07">
+        <item quantity="other">Membelanjakan dari %1$d UTXO terpilih</item>
+    </plurals>
+    <plurals name="ark_vtxo_expiry_blocks_short_format">
+        <item quantity="other">Kedaluwarsa dalam %1$d blok</item>
+    </plurals>
+    <plurals name="ark_exit_eta_blocks_format">
+        <item quantity="other">~%1$d blok</item>
+    </plurals>
+    <plurals name="ark_refresh_required_blocks_suffix">
+        <item quantity="other"> (~%1$d blok sampai jatuh tempo)</item>
+    </plurals>
+    <plurals name="ark_boarding_confs_format">
+        <item quantity="other">%1$d/%2$d konfirmasi</item>
+    </plurals>
+    <plurals name="ark_deposit_note_pending_format">
+        <item quantity="other">Setoran Bitcoin on-chain mungkin memerlukan hingga %1$d konfirmasi sebelum ASP mengkreditkannya ke Ark.</item>
+    </plurals>
+    <plurals name="ark_deposit_note_confirmed_format">
+        <item quantity="other">Setoran mencapai %1$d konfirmasi. Ark mengkreditkan saldo yang dapat dibelanjakan setelah setoran selesai.</item>
+    </plurals>
+    <plurals name="ark_deposit_note_preboard_format">
+        <item quantity="other">Pendanaan terkonfirmasi on-chain, boarding belum dimulai. Transaksi board memerlukan %1$d konfirmasi sebelum Ark mengkreditkan dana.</item>
+    </plurals>
+    <plurals name="loc_8f1d6a33">
+        <item quantity="other">Lempar dadu 6 sisi minimal %1$d kali dan ketik setiap hasilnya. Frasa seed hanya diturunkan dari lemparan Anda.</item>
+    </plurals>
+    <plurals name="loc_2e9c5f07">
+        <item quantity="other">Masukkan minimal %1$d digit, hanya 1-6</item>
+    </plurals>
+    <plurals name="multisig_wizard_config_cosigners">
+        <item quantity="other">%1$d cosigner</item>
+    </plurals>
+    <plurals name="multisig_wizard_policy_detail">
+        <item quantity="other">%1$d dari %2$d tanda tangan diperlukan</item>
+    </plurals>
+    <plurals name="multisig_wizard_review_local_ready">
+        <item quantity="other">Dompet ini menyimpan %1$d kunci penandatangan dan dapat bertransaksi tanpa perangkat lain.</item>
+    </plurals>
+    <plurals name="send_review_inputs_count">
+        <item quantity="other">%1$d UTXO</item>
+    </plurals>
+</resources>

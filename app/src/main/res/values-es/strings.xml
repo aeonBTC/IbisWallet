@@ -1,5 +1,14 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">Ibis Wallet</string>
+    <string name="balance_sync_chip_syncing">Sincronizando</string>
+    <string name="balance_no_wallet_hint">Genera o importa una billetera para comenzar.</string>
+    <string name="send_conversion_approx_prefix">≈</string>
+    <string name="send_conversion_approx_format">≈ %1$s %2$s</string>
+    <string name="send_progress_building">Creando transacción</string>
+    <string name="send_progress_computing_fee">Calculando comisión</string>
+    <string name="send_progress_signing">Firmando transacción</string>
+    <string name="send_progress_broadcasting">Transmitiendo a la red</string>
+    <string name="send_success_title">Pago enviado</string>
     <string name="wallet_added">Billetera agregada</string>
     <string name="cloak_calculator_label">Calculadora</string>
     <string name="cloak_calculator_notification_body">En ejecución</string>
@@ -22,13 +31,11 @@
     <string name="update_popup_invalid_signer">El archivo descargado está firmado con una clave distinta a la de la aplicación instalada.</string>
     <string name="update_popup_invalid_version">El archivo descargado no es más reciente que la versión instalada.</string>
     <string name="update_popup_changelog">Changelog</string>
-    <string name="update_popup_changelog_expand">Expandir changelog</string>
-    <string name="update_popup_changelog_collapse">Contraer changelog</string>
     <string name="app_update_opt_in_title">¿Buscar actualizaciones de la app en GitHub?</string>
     <string name="app_update_opt_in_message">Puedes cambiarlo más tarde en Ajustes.</string>
     <string name="app_update_opt_in_enable">Activar</string>
     <string name="app_update_opt_in_not_now">Ahora no</string>
-    <string name="storage_unavailable">El almacenamiento seguro no está disponible temporalmente. No se borró ningún dato — vuelve a abrir la app.</string>
+    <string name="storage_unavailable">El almacenamiento seguro no está disponible temporalmente. No se borró ningún dato - vuelve a abrir la app.</string>
     <string name="common_selected">Seleccionado</string>
     <string name="paste_cd">Pegar del portapapeles</string>
     <string name="paste_clipboard_empty">El portapapeles está vacío</string>
@@ -49,19 +56,19 @@
     <string name="settings_language_japanese_description">Usar japonés</string>
     <string name="settings_language_simplified_chinese">Chino simplificado</string>
     <string name="settings_language_simplified_chinese_description">Usar chino simplificado</string>
+    <string name="settings_language_indonesian">Bahasa Indonesia</string>
+    <string name="settings_language_indonesian_description">Usar indonesio</string>
     <string name="wallet_delete_watch_only_message">¿Quitar "%1$s"? Puedes reimportarla después con el mismo xpub.</string>
     <string name="wallet_delete_irreversible_message">¿Seguro que quieres eliminar "%1$s"? Esta acción no se puede deshacer. Asegúrate de haber respaldado tu frase de recuperación.</string>
     <string name="wallet_delete_confirm_removal_label">Confirmar eliminación</string>
     <string name="wallet_delete_irreversible_ack_label">Entiendo que no se puede deshacer</string>
-    <string name="wallet_delete_ark_pending_exit">Ark tiene un exit unilateral pendiente o reclamable. Termina el claim del exit antes de borrar este monedero: la seed sola no recupera exits en curso.</string>
+    <string name="wallet_delete_ark_pending_exit">Ark tiene un exit unilateral pendiente o reclamable. Termina el claim del exit antes de borrar este monedero - la seed sola no recupera exits en curso.</string>
     <string name="wallet_delete_ark_no_backup">Este monedero tiene actividad de VTXO Ark y no hay copia de la DB Ark. BIP39 seed recuperará los fondos Ark mientras el ASP esté disponible; si el ASP se desconecta se necesita una copia de la DB Ark para recuperar.</string>
     <string name="wallet_delete_ark_has_funds">Este monedero tiene fondos Ark. Borrar elimina la base Bark local. BIP39 seed recuperará los fondos Ark mientras el ASP esté disponible; si el ASP se desconecta se necesita una copia de la DB Ark para recuperar.</string>
-    <string name="wallet_delete_ark_offchain_only">La billetera on-chain de Ark no está disponible — el embarque y el exit unilateral la necesitan. Borrar ahora elimina la base local mientras el exit es imposible.</string>
+    <string name="wallet_delete_ark_offchain_only">La billetera on-chain de Ark no está disponible - el embarque y el exit unilateral la necesitan. Borrar ahora elimina la base local mientras el exit es imposible.</string>
     <string name="wallet_delete_ark_blocked_ack">Resuelve los exits de Ark antes de borrar</string>
     <string name="wallet_view_sensitive_info_message">Vas a ver información sensible de "%1$s".</string>
     <string name="key_material_scan_qr_format">Escanea este QR para importar %1$s</string>
-    <string name="multisig_manual_option">Escribir</string>
-    <string name="multisig_config_file_option">Archivo</string>
     <string name="wallet_last_full_sync_format">Ult. sinc.: %1$s</string>
     <string name="wallet_full_sync_count_format">%1$s / %2$s dir.</string>
     <string name="wallet_full_sync_scanned_format">%1$s dir. revisadas</string>
@@ -75,6 +82,35 @@
     <string name="foreground_connectivity_subtitle">Mantener las conexiones del servidor</string>
     <string name="foreground_connectivity_channel_name">Conectividad en segundo plano</string>
     <string name="foreground_connectivity_channel_description">Conectividad persistente para los servicios configurados</string>
+    <string name="notification_channel_activity_name">Alertas de actividad</string>
+    <string name="notification_channel_activity_description">Avisos de actividad de la aplicación</string>
+    <string name="server_status_dialog_title">Servidores</string>
+    <string name="server_url_err_empty">La URL no puede estar vacía</string>
+    <string name="server_url_err_invalid">La URL no es válida</string>
+    <string name="server_url_err_scheme">La URL debe empezar por http:// o https://</string>
+    <string name="server_url_err_host_port">El host o el puerto de la URL no son válidos</string>
+    <string name="server_url_err_credentials">La URL no puede incluir credenciales</string>
+    <string name="server_url_err_query">La URL no puede incluir parámetros de consulta</string>
+    <string name="server_url_err_fragment">La URL no puede incluir un fragmento</string>
+    <string name="server_url_err_host_required">La URL debe incluir un host</string>
+    <string name="server_url_err_port">El puerto de la URL no es válido</string>
+    <string name="server_url_err_host">El host de la URL no es válido</string>
+    <string name="server_url_err_path">La ruta de la URL no es válida</string>
+    <string name="server_url_err_path_traversal">La ruta de la URL no puede contener segmentos de recorrido</string>
+    <string name="server_host_err_empty">El host no puede estar vacío</string>
+    <string name="server_host_err_port">El puerto no es válido</string>
+    <string name="server_host_err_chars">El host contiene caracteres no válidos</string>
+    <string name="server_host_err_path">El host no puede contener ruta, credenciales ni consulta</string>
+    <string name="server_host_err_invalid">El host no es válido</string>
+    <string name="send_err_invalid_payment_uri">URI de pago no válida</string>
+    <string name="send_err_unsupported_format">Formato de pago no admitido</string>
+    <string name="send_err_invalid_lnurl">LNURL no válida</string>
+    <string name="send_err_unsupported_uri">URI de pago no admitida</string>
+    <string name="send_err_uri_blank_key">La URI de pago tiene una clave de consulta vacía</string>
+    <string name="send_err_uri_duplicate_key_format">La URI de pago contiene el parámetro \'%1$s\' duplicado</string>
+    <string name="send_err_uri_percent_encoding">La URI de pago contiene codificación porcentual no válida</string>
+    <string name="send_placeholder_ln_bolt12" tools:ignore="Typos">BOLT11 / BOLT12 / Dirección LN</string>
+    <string name="send_placeholder_ln_default" tools:ignore="Typos">BOLT11 / Dirección LN</string>
     <string name="foreground_connectivity_notification_title">Conectividad de servidor en segundo plano</string>
     <string name="foreground_connectivity_status_bitcoin">Bitcoin</string>
     <string name="foreground_connectivity_status_liquid">Liquid</string>
@@ -93,9 +129,8 @@
     <string name="dust_banner_single">1 UTXO parece dust</string>
     <string name="dust_banner_format">%1$d UTXO parecen dust</string>
     <string name="dust_send_warning_single">Este input parece dust. Gastarlo con tus otras monedas las vincula on-chain.</string>
-    <string name="dust_send_warning_format">%1$d inputs seleccionados parecen dust. Gastarlos con tus otras monedas las vincula on-chain.</string>
-    <string name="settings_dust_exclude_title">Excluir dust de los gastos</string>
-    <string name="settings_dust_exclude_subtitle">Mantener el dust sospechoso fuera de la selección automática</string>
+    <string name="settings_dust_protection_title">Protección contra dust</string>
+    <string name="settings_dust_protection_subtitle">Detectar, avisar y aislar TXs dust</string>
     <string name="settings_dust_threshold_title">Umbral de dust</string>
     <string name="dust_threshold_option_format">%1$d sats</string>
     <string name="dust_threshold_custom_hint">1-%1$d sats</string>
@@ -105,20 +140,32 @@
     <string name="psbt_nfc_tap_to_send">Toca el monedero físico para enviar el PSBT</string>
     <string name="psbt_nfc_tap_to_receive">Toca el monedero físico para recibir la firma</string>
     <string name="psbt_nfc_receive_confirm_title">PSBT recibido por NFC</string>
-    <string name="psbt_nfc_receive_confirm_message">Llegó un PSBT por NFC. Al aceptarlo se reemplazan los datos actuales de la transacción: acéptalo solo si proviene de tu propio dispositivo de firma.</string>
+    <string name="psbt_nfc_receive_confirm_message">Llegó un PSBT por NFC. Al aceptarlo se reemplazan los datos actuales de la transacción - acéptalo solo si proviene de tu propio dispositivo de firma.</string>
     <string name="psbt_nfc_receive_confirm_accept">Aceptar</string>
     <string name="psbt_nfc_timed_out">La recepción por NFC agotó el tiempo. Vuelve a tocar para recibir.</string>
     <string name="psbt_nfc_cancel">Cancelar</string>
-    <string name="psbt_nfc_too_large">PSBT demasiado grande para NFC — usa QR o archivo</string>
-    <string name="psbt_nfc_write_failed">Error al enviar por NFC — inténtalo de nuevo</string>
-    <string name="psbt_nfc_read_failed">Error al leer NFC — inténtalo de nuevo</string>
+    <string name="psbt_nfc_too_large">PSBT demasiado grande para NFC - usa QR o archivo</string>
+    <string name="psbt_nfc_write_failed">Error al enviar por NFC - inténtalo de nuevo</string>
+    <string name="psbt_nfc_read_failed">Error al leer NFC - inténtalo de nuevo</string>
     <string name="psbt_nfc_empty">No se encontró PSBT en la etiqueta</string>
-    <string name="psbt_nfc_checksum_mismatch">Los datos NFC fallaron la verificación — inténtalo de nuevo</string>
+    <string name="psbt_nfc_checksum_mismatch">Los datos NFC fallaron la verificación - inténtalo de nuevo</string>
     <string name="psbt_nfc_sent">PSBT enviado por NFC</string>
-    <string name="psbt_nfc_unavailable">NFC no disponible — activa NFC en Ajustes</string>
+    <string name="psbt_nfc_unavailable">NFC no disponible - activa NFC en Ajustes</string>
     <string name="psbt_nfc_share">Compartir por NFC</string>
     <string name="psbt_nfc_tap_to_share">Acerca el teléfono receptor a este</string>
     <string name="psbt_nfc_sharing_note">Cualquiera que acerque su teléfono podrá leer el PSBT. La difusión se detiene sola.</string>
+    <string name="psbt_export_unsigned_title">Paso 1: exportar PSBT sin firmar</string>
+    <string name="psbt_export_unsigned_hint">Escanea o guarda el PSBT para firmarlo.</string>
+    <string name="psbt_export_partial_title">Exportar PSBT parcial</string>
+    <string name="psbt_export_partial_hint">Pasa este PSBT al siguiente firmante.</string>
+    <string name="psbt_import_partial">Importar parcial</string>
+    <string name="psbt_load_partial">Cargar parcial</string>
+    <string name="psbt_file_rejected">Archivo ambiguo o no Bitcoin rechazado</string>
+    <string name="psbt_signatures_format">Firmas: %1$d/%2$d</string>
+    <string name="qr_density_label">Densidad del QR</string>
+    <string name="qr_density_low">Baja</string>
+    <string name="qr_density_medium">Media</string>
+    <string name="qr_density_high">Alta</string>
     <string name="sign_transaction_title">Firmar PSBT</string>
     <string name="sign_step1_title">Paso 1: Importar PSBT sin firmar</string>
     <string name="sign_step1_subtitle">Escanea, carga, pega o acerca para importar.</string>
@@ -130,13 +177,13 @@
     <string name="sign_signing">Firmando…</string>
     <string name="sign_decoding">Decodificando PSBT…</string>
     <string name="sign_step3_title">Paso 3: Exportar PSBT firmado</string>
-    <string name="sign_status_ready">Firmado por completo — importa en el teléfono en línea para transmitir.</string>
-    <string name="sign_status_partial">Firma parcial — pasa al siguiente firmante.</string>
+    <string name="sign_status_ready">Firmado por completo - importa en el teléfono en línea para transmitir.</string>
+    <string name="sign_status_partial">Firma parcial - pasa al siguiente firmante.</string>
     <string name="sign_export_hint">En el teléfono en línea, importa esto en el paso 2 del PSBT.</string>
     <string name="sign_start_over">Empezar de nuevo</string>
     <string name="sign_inputs_format">Entradas de esta billetera: %1$d de %2$d</string>
-    <string name="sign_outputs_unowned_warning">Al menos una salida no pertenece a la billetera cargada — verifica antes de firmar.</string>
-    <string name="sign_inputs_foreign_warning">Algunas entradas son desconocidas para la billetera cargada — firma solo PSBT creados por tu propia billetera de solo observación.</string>
+    <string name="sign_outputs_unowned_warning">Al menos una salida no pertenece a la billetera cargada - verifica antes de firmar.</string>
+    <string name="sign_inputs_foreign_warning">Algunas entradas son desconocidas para la billetera cargada - firma solo PSBT creados por tu propia billetera de solo observación.</string>
     <string name="sign_txid_format">Txid: %1$s</string>
     <string name="sign_output_own">[propio]</string>
     <string name="sign_output_external">[externo]</string>
@@ -150,7 +197,6 @@
     <string name="sign_saved_toast">PSBT guardado</string>
     <string name="sign_save_failed_toast">No se pudo guardar el PSBT</string>
     <string name="sign_copied_toast">PSBT copiado</string>
-    <string name="sign_back">Atrás</string>
     <string name="sign_error_empty">Datos de PSBT vacíos</string>
     <string name="sign_error_ambiguous">Datos de transacción ambiguos: válidos como hex y como base64. Vuelve a exportarlos en un solo formato.</string>
     <string name="sign_error_raw_hex">Se esperaba un PSBT sin firmar o parcialmente firmado, no una transacción en bruto. No hay nada que firmar.</string>
@@ -170,16 +216,44 @@
     <string name="sign_error_fee_too_high">Firma rechazada: la comisión del PSBT es anormalmente alta. Verifica la transacción antes de firmar.</string>
     <string name="welcome_logo_content_description">Logotipo de Ibis Wallet</string>
     <string name="welcome_title">Bienvenido a Ibis Wallet</string>
-    <string name="welcome_intro">Ibis es una billetera de autocustodia para usuarios avanzados, centrada en la privacidad y la personalización. Todos los servicios de red y las conexiones externas están desactivados por defecto.</string>
-    <string name="welcome_menu_prompt">Abre el menú de opciones para configurar Ibis a tu gusto.</string>
+    <string name="welcome_intro">Ibis es una billetera de autocustodia creada para usuarios avanzados, con la privacidad y la personalización como pilares. Todos los servicios de red están desactivados por defecto. Abre el menú de opciones y configura Ibis a tu gusto.</string>
     <string name="welcome_continue">Continuar</string>
     <string name="app_update_check_title">Buscar actualizaciones de la app en GitHub</string>
+    <string name="app_update_check_title_short">Buscar actualizaciones</string>
     <string name="settings_update_status_checking">Comprobando…</string>
     <string name="settings_update_status_uptodate">Actualizado</string>
     <string name="settings_update_status_error">Error al comprobar</string>
     <string name="liquid_enable_info_title">Layer 2 es modular</string>
     <string name="liquid_enable_info_message">Abre la pantalla de gestión de billeteras para activar Liquid en las billeteras que quieras.\n\n*Liquid solo se puede activar en billeteras BIP39.</string>
     <string name="liquid_enable_info_confirm">Entendido</string>
+    <string name="liquid_lightning_unavailable_format">Lightning no está disponible para envíos de %1$s</string>
+    <string name="common_amount_ticker_format">Importe (%1$s)</string>
+    <string name="common_send_asset_format">Enviar %1$s</string>
+    <string name="liquid_est_fee_format">Comisión est.: %1$s</string>
+    <string name="liquid_create_pset">Crear PSET sin firmar</string>
+    <string name="liquid_network_fee_label">Comisión de red Liquid:</string>
+    <string name="send_review_sending_label">Enviando:</string>
+    <string name="send_review_sign_transaction">Firmar transacción</string>
+    <string name="send_review_signing">Firmando...</string>
+    <string name="send_transaction">Enviar transacción</string>
+    <string name="send_export_title">Exportar transacción</string>
+    <string name="send_export_unsigned">Sin firmar</string>
+    <string name="send_export_signed">Firmada</string>
+    <string name="send_export_build_failed">No se pudo construir la transacción</string>
+    <string name="send_error_wallet_changed">La billetera cambió. Revisa el envío de nuevo.</string>
+    <string name="send_error_signed_tx_changed">La transacción firmada cambió. Revisa el envío de nuevo.</string>
+    <string name="send_error_requires_external_signing">Este envío requiere firma externa.</string>
+    <string name="send_review_sweeping_label">Barriendo:</string>
+    <string name="send_review_network_fee_label">Comisión de red:</string>
+    <string name="send_review_inputs_show_all">Mostrar todas las entradas</string>
+    <string name="send_review_inputs_hide">Ocultar entradas</string>
+    <string name="liquid_asset_payment_format">pago en %1$s</string>
+    <string name="liquid_sending_asset_format">Enviando %1$s</string>
+    <string name="liquid_fee_suffix_format">%1$s de comisión</string>
+    <string name="liquid_total_exceeds_format">El total supera el saldo disponible en %1$s</string>
+    <string name="liquid_wallet_not_ready">La cartera Liquid aún no está lista.</string>
+    <string name="liquid_multi_only_liquid">El envío múltiple solo admite destinatarios Liquid</string>
+    <string name="liquid_enter_address_hint">Introduce una dirección Liquid o una URI liquidnetwork</string>
     <string name="spark_enable_info_title">Layer 2 es modular</string>
     <string name="spark_enable_info_message">Abre la pantalla de gestión de billeteras para activar Spark en las billeteras que quieras.\n\n*Spark solo se puede activar en billeteras semilla BIP39.</string>
     <string name="spark_enable_info_confirm">Entendido</string>
@@ -201,7 +275,7 @@
     <string name="spark_exit_view_balance">Ver saldo</string>
     <string name="spark_exit_funding_hint">Solo SegWit nativo (SegWit o Taproot). UTXOs legacy rechazados.</string>
     <string name="spark_exit_funding_none">Sin UTXO SegWit adecuado. Fondea L1 primero.</string>
-    <string name="spark_exit_broadcast_hint">Transmite cada par (tx + hija CPFP) junto con un nodo package-relay (p. ej. Bitcoin Core submitpackage). Fan-out y sweep pagan su propia comisión y van solos. Espera confirmación entre pasos; los refunds esperan su timelock.</string>
+    <string name="spark_exit_broadcast_hint">Transmite cada par (tx + hija CPFP) junto con un nodo package-relay (p. ej. Bitcoin Core submitpackage). Cooperativa, fan-out y sweep pagan su propia comisión y van solos. Espera confirmación entre pasos; los refunds esperan su timelock.</string>
     <string name="spark_exit_check_status">Comprobar estado</string>
     <string name="spark_exit_ready">Listo para transmitir</string>
     <string name="spark_exit_confirmed">Confirmado</string>
@@ -209,35 +283,39 @@
     <string name="spark_exit_wait_timelock">Esperando el timelock</string>
     <string name="spark_exit_wait_timelock_at_format">Disponible desde el bloque %1$d</string>
     <string name="spark_exit_wait_timelock_countdown_format">Disponible en el bloque %1$d (actual %2$d)</string>
-    <string name="spark_exit_unverified">Estado desconocido: vuelve a comprobarlo</string>
+    <string name="spark_exit_unverified">Estado desconocido - vuelve a comprobarlo</string>
     <string name="spark_exit_sweep_fee">Comisión del sweep</string>
     <string name="spark_exit_you_receive">Recibes</string>
     <string name="spark_exit_fee_cpfp">Comisiones CPFP</string>
     <string name="spark_exit_fee_fanout">Comisión de fan-out</string>
-    <string name="spark_exit_redo_diverged">El estado en cadena ha divergido: reconstruye el exit para continuar. Los fondos no se han perdido.</string>
-    <string name="spark_exit_redo_upgraded">Datos de exit actualizados: reconstruye para continuar con el nuevo formato.</string>
+    <string name="spark_exit_funding_not_needed">No se necesita fondeo L1.</string>
+    <string name="spark_exit_fee_cooperative">Comisión cooperativa</string>
+    <string name="spark_exit_fee_refund">Comisiones de refund</string>
+    <string name="spark_exit_skipped_format">Leaves excluidas: %1$d (%2$s)</string>
+    <string name="spark_exit_cooperative_failed_format">Recuperaciones cooperativas sin cofirma: %1$d. Reintenta cuando los operadores estén disponibles.</string>
+    <string name="spark_recoverable_funds_banner_format">%1$s recuperables on-chain</string>
+    <string name="spark_exit_redo_diverged">El estado en cadena ha divergido - reconstruye el exit para continuar. Los fondos no se han perdido.</string>
+    <string name="spark_exit_redo_upgraded">Datos de exit actualizados - reconstruye para continuar con el nuevo formato.</string>
     <string name="spark_exit_start_over">Empezar de nuevo</string>
-    <string name="spark_exit_fee_floor_note">Mínimo %1$s sat/vB — exigido por Spark</string>
+    <string name="spark_exit_fee_floor_note">Mínimo %1$s sat/vB - exigido por Spark</string>
     <string name="spark_exit_import">Importar datos de exit</string>
     <string name="spark_exit_save_copy">Guardar copia</string>
-    <string name="spark_exit_import_ok_format">Datos de exit importados: %1$d hojas (%2$d ajenas, %3$d cadenas, %4$d en conflicto omitidas)</string>
-    <string name="spark_exit_done">Salida completa. Verifica el sweep on-chain.</string>
+    <string name="spark_exit_done">Recuperación completa. Verifica la transacción final on-chain.</string>
     <string name="spark_exit_chain_progress_format">Ya en cadena: %1$d</string>
     <string name="spark_exit_fee_bump">Subir comisión</string>
     <string name="spark_exit_discard">Descartar salida</string>
     <string name="spark_exit_backup">Respaldar datos de salida</string>
     <string name="spark_exit_backup_saved">Datos de salida respaldados. Re-exporta tras más actividad en Spark.</string>
-    <string name="spark_exit_backup_stale">Respaldo de salida desactualizado — re-exporta.</string>
+    <string name="spark_exit_backup_stale">Respaldo de salida desactualizado - re-exporta.</string>
     <string name="spark_exit_tx_cpfp_copy">Copiar hija CPFP</string>
     <string name="spark_exit_tx_depends_format">Depende de %1$d</string>
-    <string name="spark_exit_tx_csv_format">Timelock +%1$d bloques</string>
     <string name="ln_node_enable_info_title">Lightning Node</string>
     <string name="ln_node_enable_info_message">Conéctate a un nodo remoto (LND, CLN o NWC) desde la pantalla Configurar nodo. Cada nodo se añade como su propia billetera.</string>
     <string name="ln_node_enable_info_confirm">Entendido</string>
     <string name="ark_enable_info_title">Layer 2 es modular</string>
     <string name="ark_enable_info_message">Abre la pantalla de gestión de billeteras para activar Ark en las billeteras que quieras.\n\n*Ark solo se puede activar en billeteras semilla BIP39.</string>
     <string name="ark_enable_info_confirm">Entendido</string>
-    <string name="ark_backup_required_title">Ark DB backup</string>
+    <string name="ark_backup_required_title">Copia de la DB Ark</string>
     <string name="ark_backup_required_status">¡No se detectó copia!</string>
     <string name="ark_backup_required_message">BIP39 seed recuperará los fondos Ark mientras el ASP esté disponible; si el ASP se desconecta se necesita una copia de la DB Ark para recuperar.</string>
     <string name="ark_backup_required_ack">Entiendo que se necesita una copia de la DB Ark si el ASP se desconecta</string>
@@ -256,7 +334,6 @@
     <string name="ln_node_channels_private">Privado</string>
     <string name="ln_node_channels_scid">SCID</string>
     <string name="ln_node_channels_nwc_unavailable">La lista de canales requiere LND o CLN (no disponible con NWC)</string>
-    <string name="ln_node_channels_count_format">%1$d canal(es)</string>
     <string name="ln_node_channels_open">Abrir</string>
     <string name="ln_node_channels_peers">Pares</string>
     <string name="ln_node_channels_close">Cerrar</string>
@@ -270,7 +347,6 @@
     <string name="ln_node_channels_open_title">Abrir canal</string>
     <string name="ln_node_channels_peer_pubkey">Pubkey del par</string>
     <string name="ln_node_channels_peer_host_hint">Host (host:puerto, para conectar)</string>
-    <string name="ln_node_channels_known_peers">%1$d pares</string>
     <string name="ln_node_channels_amount_sats">Capacidad (sats)</string>
     <string name="ln_node_channels_fee_optional">Comisión (sat/vB, opcional)</string>
     <string name="ln_node_channels_peers_title">Pares</string>
@@ -305,10 +381,10 @@
     <string name="ln_node_wallet_added_format">Se añadió "%1$s". Configura otro nodo si lo deseas.</string>
     <string name="ln_node_onchain_unavailable">Monedero on-chain no disponible</string>
     <string name="ln_node_onchain_no_transactions">Sin transacciones on-chain</string>
-    <string name="ln_node_onchain_connecting_wait">Conectando al nodo...</string>
-    <string name="ln_node_connecting_to_format">Conectando a %1$s...</string>
+    <string name="ln_node_onchain_connecting_wait">Conectando al nodo…</string>
+    <string name="ln_node_connecting_to_format">Conectando a %1$s…</string>
     <string name="ln_node_onchain_waiting_connection">Esperando conexión del nodo</string>
-    <string name="ln_node_onchain_loading_history">Cargando historial on-chain...</string>
+    <string name="ln_node_onchain_loading_history">Cargando historial on-chain…</string>
     <string name="ln_node_onchain_change_unavailable">Las direcciones de cambio no están disponibles en monederos Lightning Node remotos.</string>
     <string name="ln_node_onchain_change_assigned_on_send">Nodo al enviar</string>
     <string name="ln_node_onchain_channel_badge">Canal</string>
@@ -327,19 +403,20 @@
     <string name="ln_node_list_mode_ssl_pin">Modo: SSL pin</string>
     <string name="ln_node_list_pubkey_format">Pubkey: %1$s</string>
     <string name="ln_node_list_address_format">Dirección: %1$s</string>
-    <string name="ln_node_channels_state_pending_open">AWAITING LOCKIN</string>
-    <string name="ln_node_channels_state_pending_open_progress">AWAITING LOCKIN %1$d/%2$d</string>
-    <string name="ln_node_channels_state_pending_close">CLOSING</string>
-    <string name="ln_node_channels_state_force_closing">FORCE CLOSE</string>
-    <string name="ln_node_channels_state_waiting_close">WAIT CLOSE</string>
-    <string name="ln_node_channels_state_opening">OPENING</string>
-    <string name="ln_node_channels_state_onchain">ONCHAIN</string>
+    <string name="ln_node_channels_state_pending_open">ESPERANDO CONFIRMACIONES</string>
+    <string name="ln_node_channels_state_pending_open_progress">ESPERANDO CONFIRMACIONES %1$d/%2$d</string>
+    <string name="ln_node_channels_state_pending_close">CERRANDO</string>
+    <string name="ln_node_channels_state_force_closing">CIERRE FORZADO</string>
+    <string name="ln_node_channels_state_waiting_close">ESPERANDO CIERRE</string>
+    <string name="ln_node_channels_state_opening">ABRIENDO</string>
+    <string name="ln_node_channels_state_onchain">ON-CHAIN</string>
     <string name="ln_node_onchain_fee_rate_format">Tarifa: %1$s sat/vB</string>
-    <string name="ln_node_onchain_sent_format">Enviado %1$s...</string>
+    <string name="ln_node_onchain_sent_format">Enviado %1$s…</string>
     <string name="ln_node_onchain_bump_submitted">Aumento de tarifa enviado al nodo</string>
     <string name="ln_node_no_payments">Aún no hay pagos</string>
     <string name="ln_node_payment_hash">Payment hash</string>
     <string name="ln_node_memo">Nota</string>
+    <string name="ln_node_memo_hint">Ingresar nota</string>
     <string name="ln_node_detail_invoice">Invoice</string>
     <string name="ln_node_detail_offer">Offer</string>
     <string name="ln_node_detail_ln_address">Lightning Address</string>
@@ -350,7 +427,7 @@
     <string name="ln_node_status_failed">Fallido</string>
     <string name="ln_node_failure_reason">Motivo del fallo</string>
     <string name="ln_node_copy_payment_hash">Copiar Payment Hash</string>
-    <string name="ln_node_status_connecting">Conectando...</string>
+    <string name="ln_node_status_connecting">Conectando…</string>
     <string name="ln_node_connection_title">Conexión Lightning Node</string>
     <string name="ln_node_connection_type">Tipo de conexión</string>
     <string name="ln_node_lnd_rest_hint">Conéctate vía LND REST (puerto 8080 por defecto). Escanea un QR lndconnect o pega host, macaroon de admin (hex o base64) y certificado TLS PEM si es necesario.</string>
@@ -366,7 +443,6 @@
     <string name="ln_node_cln_rune">Rune</string>
     <string name="ln_node_tls_cert">Certificado TLS (PEM)</string>
     <string name="ln_node_nwc_uri">URI NWC</string>
-    <string name="ln_node_use_tor">Enrutar por Tor</string>
     <string name="ln_node_enable_tls">Activar TLS</string>
     <string name="ln_node_insecure_ack_title">Permitir transporte inseguro</string>
     <string name="ln_node_insecure_ack_desc">Envía credenciales sin verificar el certificado. Solo LAN.</string>
@@ -385,11 +461,11 @@
     <string name="ln_node_test_success_save_prompt">¿Guardar conexión?</string>
     <string name="ln_node_test_success_save">Guardar</string>
     <string name="ln_node_test_success_later">Después</string>
-    <string name="ln_node_test_phase_preparing">Preparando...</string>
-    <string name="ln_node_test_phase_starting_tor">Iniciando Tor...</string>
-    <string name="ln_node_test_phase_waiting_tor">Esperando Tor...</string>
-    <string name="ln_node_test_phase_connecting">Conectando...</string>
-    <string name="ln_node_test_phase_fetching_balance">Obteniendo saldo...</string>
+    <string name="ln_node_test_phase_preparing">Preparando…</string>
+    <string name="ln_node_test_phase_starting_tor">Iniciando Tor…</string>
+    <string name="ln_node_test_phase_waiting_tor">Esperando Tor…</string>
+    <string name="ln_node_test_phase_connecting">Conectando…</string>
+    <string name="ln_node_test_phase_fetching_balance">Obteniendo saldo…</string>
     <string name="ln_node_save">Guardar</string>
     <string name="ln_node_receive_tab_invoice">Factura</string>
     <string name="ln_node_receive_tab_address">Lightning Address</string>
@@ -401,7 +477,6 @@
     <string name="ln_node_lightning_address_save">Guardar</string>
     <string name="ln_node_lightning_address_clear">Borrar</string>
     <string name="ln_node_lightning_address_edit">Editar</string>
-    <string name="ln_node_description">Nota</string>
     <string name="ln_node_copied">Copiado</string>
     <string name="ln_node_new">Nueva</string>
     <string name="ln_node_payment_received">Lightning recibido</string>
@@ -416,9 +491,7 @@
     <string name="ln_node_payment_progress_settle_title">Esperando liquidación</string>
     <string name="ln_node_payment_progress_settle_detail">Tu nodo devolverá el resultado final del pago.</string>
     <string name="ln_node_max_fee_percent">Comisión máxima de enrutamiento</string>
-    <string name="ln_node_max_fee_percent_hint">Porcentaje máximo del pago permitido para enrutamiento.</string>
     <string name="ln_node_max_fee_percent_value_format">%1$s%%</string>
-    <string name="ln_node_max_fee_percent_with_sats_format">%1$s%% · hasta %2$s</string>
     <string name="ln_node_review_fee_label">Tarifa Lightning:</string>
     <string name="ln_node_review_payment">Revisar pago</string>
     <string name="ln_node_not_connected">No conectado</string>
@@ -426,8 +499,8 @@
     <string name="ln_node_setup_connection">Configurar nodo</string>
     <string name="liquid_not_connected">No conectado</string>
     <string name="liquid_not_connected_hint">Conéctate a un servidor Liquid Electrum para sincronizar tu monedero y enviar transacciones.</string>
-    <string name="liquid_status_connecting">Conectando...</string>
-    <string name="liquid_connecting_hint">Conectando a Liquid Electrum...</string>
+    <string name="liquid_status_connecting">Conectando…</string>
+    <string name="liquid_connecting_hint">Conectando a Liquid Electrum…</string>
     <string name="liquid_connect_server">Conectar</string>
     <string name="electrum_not_connected">Sin conexión</string>
     <string name="electrum_not_connected_hint">Conéctate a un servidor Electrum para sincronizar tu monedero y enviar transacciones.</string>
@@ -442,7 +515,7 @@
     <string name="common_show_all_remaining_format">Mostrar todo (%1$d restantes)</string>
     <string name="common_show_less">Mostrar menos</string>
     <string name="editable_label_chip_add" formatted="false">+ Etiqueta</string>
-    <string name="spark_search_history_placeholder">Buscar etiquetas, ID de pago, método o fecha...</string>
+    <string name="spark_search_history_placeholder">Buscar etiquetas, ID de pago, método o fecha…</string>
     <string name="spark_loading_wallet_message">Spark se está cargando para esta billetera</string>
     <string name="spark_deposit_title_received_bitcoin">Bitcoin recibido</string>
     <string name="spark_deposit_status_awaiting_confirmations">Esperando 3 confirmaciones</string>
@@ -464,9 +537,9 @@
     <string name="spark_deposit_claim_standard">Reclamación estándar</string>
     <string name="spark_deposit_claim_available_now">Disponible ahora</string>
     <string name="spark_token_add">Añadir token</string>
-    <string name="spark_token_id_hint">ID de token (btkn1…)</string>
+    <string name="spark_token_id_hint" tools:ignore="Typos">ID de token (btkn1…)</string>
     <string name="spark_token_invalid">ID de token inválido</string>
-    <string name="spark_token_unknown">Token desconocido — verifica el ID</string>
+    <string name="spark_token_unknown">Token desconocido - verifica el ID</string>
     <string name="spark_token_lookup">Buscar</string>
     <string name="spark_token_use">Usar token</string>
     <string name="spark_payment_id_title">ID de pago</string>
@@ -475,21 +548,16 @@
     <string name="spark_deposit_address_copy_label">Dirección del depósito de Spark</string>
     <string name="spark_received_at_copy_label">Dirección recibida de Spark</string>
     <string name="spark_recipient_copy_label">Destinatario de Spark</string>
-    <string name="spark_preparing_address">Preparando dirección...</string>
     <string name="spark_payment_received">Spark recibido</string>
     <string name="spark_payment_direction_with_rail_format">%1$s %2$s</string>
     <string name="common_fingerprint_format">Huella: %1$s</string>
     <string name="common_derivation_path_format">Ruta de derivación: %1$s</string>
-    <string name="common_electrum_seed_format">Semilla Electrum %1$s (%2$d palabras)</string>
     <string name="common_default_format">Predeterminado: %1$s</string>
     <string name="receive_share_request_title">Compartir solicitud de recepción</string>
     <string name="receive_no_share_app">No hay ninguna app disponible para compartir</string>
     <string name="wallet_all_layers">Todas las capas</string>
-    <string name="send_total_recipients_format">Total (%1$d destinatarios)</string>
     <string name="send_recipients_title_format">Destinatarios (%1$d)</string>
     <string name="send_recipient_number_format">#%1$d</string>
-    <string name="send_sending_recipients_format">Enviando (%1$d destinatarios)</string>
-    <string name="send_sending_to_recipients_format">Enviando a (%1$d destinatarios)</string>
     <string name="l1_send_status_title">Enviando Bitcoin</string>
     <string name="l1_send_status_message">Revisión confirmada. Bitcoin está ejecutando la transacción.</string>
     <string name="l1_send_status_step_review_title">Revisión confirmada</string>
@@ -502,25 +570,25 @@
     <string name="coin_control_selected_summary_format">%1$d seleccionados - %2$s</string>
     <string name="swap_coin_control_utxo_badge_format">UTXOs (%1$d)</string>
     <string name="all_addresses_keychain_index_format">%1$s n.º %2$d</string>
-    <string name="utxo_list_summary_with_frozen">%1$d UTXO (%2$d congelados)</string>
-    <string name="utxo_list_search_matches">%1$d coincidencias / %2$d en total</string>
-    <string name="import_multisig_policy_line">%1$s multifirma</string>
-    <string name="import_wallet_cosigners_line">Cosignadores: %1$d</string>
-    <string name="import_multisig_mismatch">El descriptor de cambio no coincide con el descriptor de recepción</string>
+    <string name="import_multisig_wizard_hint">Usa el asistente Multisig para importar billeteras multisig</string>
+    <string name="import_multisig_open_wizard">Abrir el asistente de multisig</string>
     <string name="psbt_change_address_label">Dirección de cambio</string>
-    <string name="psbt_change_not_mine_warning">El cambio no es de esta billetera — no transmitir</string>
+    <string name="psbt_change_not_mine_warning">El cambio no es de esta billetera - no transmitir</string>
     <string name="wallet_address_type_legacy_title">Legacy</string>
     <string name="wallet_address_type_segwit_title">SegWit</string>
+    <string name="wallet_address_type_nested_segwit_title">Nested SegWit</string>
+    <string name="wallet_address_type_nested_segwit_short_title">Nested</string>
     <string name="wallet_address_type_taproot_title">Taproot</string>
-    <string name="wallet_address_type_legacy_description">P2PKH - direcciones legacy empiezan por 1</string>
-    <string name="wallet_address_type_segwit_description">P2WPKH - SegWit nativo empieza por bc1q</string>
-    <string name="wallet_address_type_taproot_description">P2TR - Taproot empieza por bc1p</string>
+    <string name="wallet_address_type_legacy_description">Direcciones legacy empiezan por 1</string>
+    <string name="wallet_address_type_segwit_description">SegWit nativo empieza por bc1q</string>
+    <string name="wallet_address_type_nested_segwit_description">Las direcciones Nested SegWit empiezan por 3</string>
+    <string name="wallet_address_type_taproot_description">Taproot empieza por bc1p</string>
     <string name="wallet_auto_name_watch_format">Watch %1$s</string>
     <string name="wallet_auto_name_key_format">Key %1$s</string>
     <string name="wallet_electrum_seed_variant_standard">Standard</string>
     <string name="wallet_electrum_seed_variant_segwit">Segwit</string>
     <string name="import_seed_invalid_line">%1$s: %2$s%3$s</string>
-    <string name="import_seed_wrong_word_count">%1$d palabras: se necesitan 12, 15, 18, 21 o 24</string>
+    <string name="import_qr_parse_error">No se pudo leer el código QR</string>
     <!-- Generated UI localization strings. -->
     <string name="loc_ed3bf7b5" formatted="false">Direcciones</string>
     <string name="loc_aefc2317" formatted="false">UTXO</string>
@@ -536,7 +604,6 @@
     <string name="transaction_history_hide_confirm">Borrar</string>
     <string name="transaction_history_hide_all_content_description">Borrar todo el historial de transacciones</string>
     <string name="transaction_history_hide_all_title">Borrar todo el historial?</string>
-    <string name="transaction_history_hide_all_message">Borrar las %1$d transacciones del historial local. Solo se restauran reimportando la frase semilla.</string>
     <string name="transaction_history_hide_all_ack">Entiendo que esto borra todo el historial de transacciones</string>
     <string name="transaction_history_hide_all_confirm">Borrar todo</string>
     <string name="loc_54947bc7" formatted="false">Transaccion enviada correctamente</string>
@@ -547,9 +614,6 @@
     <string name="loc_84d585b7" formatted="false">Transaccion CPFP transmitida correctamente</string>
     <string name="loc_331c24c8" formatted="false">Transaccion redirigida a tu billetera</string>
     <string name="loc_38a633d4" formatted="false">Transaccion Liquid enviada correctamente</string>
-    <string name="loc_4defd854" formatted="false">Intercambio Lightning recibido</string>
-    <string name="loc_e3dea6d5" formatted="false">Actividad de billetera recibida</string>
-    <string name="loc_dc9ca216" formatted="false">Pago Lightning enviado correctamente</string>
     <string name="loc_932fd4d9" formatted="false">Intercambio completado</string>
     <string name="loc_1b2f100c" formatted="false">Actividad de billetera actualizada</string>
     <string name="loc_a11d4b84" formatted="false">Bitcoin recibido</string>
@@ -559,13 +623,6 @@
     <string name="loc_197cebf2" formatted="false">Bitcoin</string>
     <string name="loc_22236665" formatted="false">Liquid</string>
     <string name="loc_d2c0aec0" formatted="false">Cerrar</string>
-    <string name="loc_b137001" formatted="false">Firmar / verificar mensaje</string>
-    <string name="loc_b137002" formatted="false">Firmar</string>
-    <string name="loc_b137003" formatted="false">Verificar</string>
-    <string name="loc_b137005" formatted="false">Mensaje</string>
-    <string name="loc_b137007" formatted="false">Firma Base64</string>
-    <string name="loc_b137008" formatted="false">Firma válida</string>
-    <string name="loc_b137009" formatted="false">Firma inválida</string>
     <string name="loc_9071098c" formatted="false">Bloquear app</string>
     <string name="loc_cdfc6e09" formatted="false">Atras</string>
     <string name="loc_dd3795ad" formatted="false">Menú</string>
@@ -580,11 +637,10 @@
     <string name="loc_e440bb19" formatted="false">Configura PIN o biometria primero</string>
     <string name="loc_e95ede4f" formatted="false">Configuracion de coaccion fallida</string>
     <string name="loc_629b9e5b" formatted="false">Desconocido</string>
-    <string name="loc_b6df6876" formatted="false">PSET creado</string>
     <string name="loc_pset_title" formatted="false">Crear PSET</string>
-    <string name="loc_pset_creating" formatted="false">Creando PSET...</string>
-    <string name="loc_pset_combining" formatted="false">Importando firmas...</string>
-    <string name="loc_pset_broadcasting" formatted="false">Transmitiendo transacción...</string>
+    <string name="loc_pset_creating" formatted="false">Creando PSET…</string>
+    <string name="loc_pset_combining" formatted="false">Importando firmas…</string>
+    <string name="loc_pset_broadcasting" formatted="false">Transmitiendo transacción…</string>
     <string name="loc_pset_export_step" formatted="false">Paso 1: Exportar PSET sin firmar</string>
     <string name="loc_pset_export_hint" formatted="false">Escanea o guarda el PSET para firmar en Jade.</string>
     <string name="loc_pset_import_step" formatted="false">Paso 2: Importar PSET firmado</string>
@@ -600,26 +656,20 @@
     <string name="loc_pset_copied" formatted="false">PSET copiado</string>
     <string name="loc_pset_paste_title" formatted="false">Pegar PSET firmado</string>
     <string name="loc_pset_paste_hint" formatted="false">Pega el PSET en base64 del firmante.</string>
-    <string name="loc_pset_paste_placeholder" formatted="false">cHNldP8...</string>
+    <string name="loc_pset_paste_placeholder" formatted="false">cHNldP8…</string>
     <string name="loc_pset_review" formatted="false">Revisar PSET</string>
     <string name="loc_pset_qr_unavailable" formatted="false">El firmware de Jade aún no admite firma PSET por QR.</string>
-    <string name="loc_b2ef417b" formatted="false">Reescaneando...</string>
-    <string name="loc_fe7aca52" formatted="false">Descubriendo direcciones...</string>
-    <string name="loc_a999bfe2" formatted="false">Iniciando reescaneo...</string>
+    <string name="loc_b2ef417b" formatted="false">Reescaneando…</string>
+    <string name="loc_fe7aca52" formatted="false">Descubriendo direcciones…</string>
+    <string name="loc_a999bfe2" formatted="false">Iniciando reescaneo…</string>
     <string name="loc_890d7574" formatted="false">Importe</string>
     <string name="loc_33b64233" formatted="false">Sats</string>
-    <string name="loc_fb52d8a9" formatted="false">Preparando QR...</string>
+    <string name="loc_fb52d8a9" formatted="false">Preparando QR…</string>
     <string name="loc_e1041b50" formatted="false">Toca en cualquier lugar para cerrar</string>
     <string name="loc_df16eb23" formatted="false">Toca el QR para ampliar</string>
     <string name="loc_ef73e5ab" formatted="false">Codigo QR ampliado</string>
     <string name="loc_416323aa" formatted="false">Codigo QR - toca para ampliar</string>
     <string name="loc_59b2cdc5" formatted="false">Escanear código QR</string>
-    <string name="loc_378dc5c9" formatted="false">Clave de rescate</string>
-    <string name="loc_54bf6d2a" formatted="false">Clave de rescate de emergencia</string>
-    <string name="loc_7ea64bdf" formatted="false">Si el intercambio falla, abre el enlace de rescate de Boltz y pega esta semilla de 12 palabras.</string>
-    <string name="loc_7666b1a4" formatted="false">Abrir página de rescate de Boltz</string>
-    <string name="loc_13505d59" formatted="false">Clave de rescate de Boltz</string>
-    <string name="loc_729dc6f0" formatted="false">Copiar clave de rescate de Boltz</string>
     <string name="loc_e287255d" formatted="false">Copiado al portapapeles</string>
     <string name="loc_a269638f" formatted="false">Rechazar</string>
     <string name="loc_bcb6fe62" formatted="false">Billeteras</string>
@@ -695,7 +745,7 @@
     <string name="loc_794971b5" formatted="false">Ajustes de servidor</string>
     <string name="loc_85611d13" formatted="false">Ajustes de servidores Electrum y Liquid</string>
     <string name="loc_19da05f8" formatted="false">Ajustes generales</string>
-    <string name="loc_97b9282b" formatted="false">Notificaciones, servicios externos, etc...</string>
+    <string name="loc_97b9282b" formatted="false">Notificaciones, servicios externos, etc…</string>
     <string name="loc_f8b82c65" formatted="false">Proteccion</string>
     <string name="loc_f6dc0e2f" formatted="false">Cifrar archivo de copia</string>
     <string name="loc_c4d81c53" formatted="false">Proteger con contrasena</string>
@@ -729,7 +779,7 @@
     <string name="loc_adf2a8dd" formatted="false">Archivo seleccionado</string>
     <string name="loc_2cad992e" formatted="false">Archivo</string>
     <string name="loc_0b03f2c9" formatted="false">Exportado</string>
-    <string name="loc_13027ae4" formatted="false">Leyendo contenido de la copia...</string>
+    <string name="loc_13027ae4" formatted="false">Leyendo contenido de la copia…</string>
     <string name="loc_81d0b469" formatted="false">Copia cifrada</string>
     <string name="loc_0d70bfed" formatted="false">Esta copia está cifrada. Introduce la contraseña para ver su contenido.</string>
     <string name="loc_1cdedba2" formatted="false">Contraseña de la copia</string>
@@ -749,24 +799,22 @@
     <string name="loc_ea6a9a53" formatted="false">Filtrar swaps</string>
     <string name="loc_dda0ea3a" formatted="false">Cerrar búsqueda</string>
     <string name="loc_b35cde91" formatted="false">Buscar</string>
-    <string name="loc_0177e398" formatted="false">Buscar etiquetas, direcciones, txid o fecha...</string>
-    <string name="loc_1ed8a5e9" formatted="false">Cargando historial...</string>
-    <string name="loc_1817b4ae" formatted="false">Sincronizando...</string>
+    <string name="loc_0177e398" formatted="false">Buscar etiquetas, direcciones, txid o fecha…</string>
+    <string name="loc_1ed8a5e9" formatted="false">Cargando historial…</string>
+    <string name="loc_1817b4ae" formatted="false">Sincronizando…</string>
     <string name="loc_c4bda1e4" formatted="false">El saldo está listo. Las transacciones aparecerán pronto.</string>
     <string name="loc_6998e348" formatted="false">La actividad reciente aparecerá cuando termine la sincronización.</string>
     <string name="loc_167ce23f" formatted="false">No hay transacciones coincidentes</string>
     <string name="loc_a317d3d8" formatted="false">Aún no hay transacciones</string>
     <string name="loc_9febfd40" formatted="false">Prueba otro término de búsqueda</string>
     <string name="loc_2aebf14e" formatted="false">Las transacciones aparecerán aquí después de sincronizar</string>
-    <string name="loc_54c6a9a6" formatted="false">Cargando más transacciones...</string>
+    <string name="loc_54c6a9a6" formatted="false">Cargando más transacciones…</string>
     <string name="loc_c5f386a2" formatted="false">Mostrando primero la actividad más reciente mientras termina de cargarse el historial anterior.</string>
     <string name="loc_0ee47e3c" formatted="false">Mostrar más</string>
     <string name="loc_8fd877da" formatted="false">QR de dirección</string>
-    <string name="loc_3c19e32e" formatted="false">Copiar dirección</string>
     <string name="loc_ec64ef5e" formatted="false">Se requiere capa 2</string>
     <string name="loc_7821917a" formatted="false">Activa la capa 2 para ver esta billetera Liquid de solo lectura.</string>
     <string name="loc_a48e1208" formatted="false">Ajustes</string>
-    <string name="loc_3d1a0df5" formatted="false">Boltz</string>
     <string name="loc_c6f76248" formatted="false">SideSwap</string>
     <string name="loc_37a5c459" formatted="false">Dirección de depósito Bitcoin</string>
     <string name="loc_53204016" formatted="false">Dirección de depósito Liquid</string>
@@ -791,7 +839,6 @@
     <string name="loc_f02e2a46" formatted="false">Detalles del intercambio</string>
     <string name="loc_36648ad9" formatted="false">Contraer detalles del intercambio</string>
     <string name="loc_511b58c0" formatted="false">Expandir detalles del intercambio</string>
-    <string name="loc_12c49c0c" formatted="false">ID de intercambio de Boltz</string>
     <string name="loc_1598922a" formatted="false">ID de orden de SideSwap</string>
     <string name="loc_3e5cd869" formatted="false">ID del intercambio</string>
     <string name="loc_d5ff2eb5" formatted="false">Dirección de depósito del intercambio</string>
@@ -813,7 +860,6 @@
     <string name="loc_c5f55bb2" formatted="false">Costo adicional</string>
     <string name="loc_9081b0e6" formatted="false">Consolidará todos los UTXO de la billetera</string>
     <string name="loc_534e1eb2" formatted="false">Fondos insuficientes</string>
-    <string name="liquid_error_connection_lost" formatted="false">Conexión perdida. Inténtalo de nuevo.</string>
     <string name="loc_ee7df965" formatted="false">Dirección de destino personalizada</string>
     <string name="loc_a18fd453" formatted="false">Dirección de Bitcoin</string>
     <string name="loc_30261319" formatted="false">Los fondos se redirigirán a esta dirección de Bitcoin.</string>
@@ -846,6 +892,13 @@
     <string name="loc_9d53bbd5" formatted="false">Software:</string>
     <string name="loc_c641697a" formatted="false">Bloque:</string>
     <string name="loc_11c5bc85" formatted="false">Conexión fallida</string>
+    <string name="server_test_button" formatted="false">Probar conexión</string>
+    <string name="server_test_testing" formatted="false">Probando...</string>
+    <string name="server_test_connecting" formatted="false">Conectando...</string>
+    <string name="server_test_connected" formatted="false">Conectado</string>
+    <string name="server_test_certificate_pending" formatted="false">Hay que aprobar el certificado en la primera conexión</string>
+    <string name="server_test_certificate_changed" formatted="false">El certificado cambió - revísalo antes de conectar</string>
+    <string name="server_test_tor_unavailable" formatted="false">Tor no está listo - activa Tor e inténtalo de nuevo</string>
     <string name="loc_aad3c3b2" formatted="false">Configurar servidor</string>
     <string name="loc_00ad5135" formatted="false">Arrastrar para reordenar</string>
     <string name="loc_4cb2f934" formatted="false">Activo</string>
@@ -882,8 +935,7 @@
     <string name="loc_e81bc2a8" formatted="false">Crear</string>
     <string name="loc_a34ad456" formatted="false">12 palabras</string>
     <string name="loc_4e15e68f" formatted="false">24 palabras</string>
-    <string name="loc_e61e3fea" formatted="false">No se pudo leer el archivo</string>
-    <string name="loc_74b37443" formatted="false">Par de descriptores Liquid inválido. Pega un descriptor ct(...) combinado o un par /0/* y /1/* correspondiente.</string>
+    <string name="loc_74b37443" formatted="false">Par de descriptores Liquid inválido. Pega un descriptor ct(…) combinado o un par /0/* y /1/* correspondiente.</string>
     <string name="loc_a8d202fe" formatted="false">Descriptor Liquid inválido.</string>
     <string name="loc_964abaa1" formatted="false">Checksum inválido</string>
     <string name="loc_6dfe3462" formatted="false">Multisig</string>
@@ -902,98 +954,47 @@
     <string name="loc_85e5fba3" formatted="false">Clave privada extendida</string>
     <string name="loc_e7f0104f" formatted="false">Frase semilla BIP39 válida</string>
     <string name="loc_9589b41e" formatted="false">Cosignatario local</string>
-    <string name="loc_b848af0e" formatted="false">Firmante opcional para esta billetera multisig</string>
-    <string name="loc_7a4499bf" formatted="false">Semilla o xprv</string>
-    <string name="loc_796b4a85" formatted="false">Semilla BIP39 o [huella/ruta]xprv...</string>
-    <string name="loc_c6354927" formatted="false">La huella debe coincidir con un cosignatario.</string>
-    <string name="loc_cc38eb35" formatted="false">Firmante local adjuntado.</string>
-    <string name="loc_711aadc6" formatted="false">Déjalo vacío para multisig de solo lectura.</string>
-    <string name="loc_d271ea89" formatted="false">BIP39 Passphrase (optional)</string>
+    <string name="loc_d271ea89" formatted="false">BIP39 Passphrase (opcional)</string>
     <string name="loc_a7557fbf" formatted="false">Definir huella maestra</string>
     <string name="loc_161165a5" formatted="false">Debe tener exactamente 8 caracteres hexadecimales</string>
     <string name="loc_894dedef" formatted="false">Gap limit personalizado</string>
-    <string name="loc_638eb802" formatted="false">Importar multisig</string>
     <string name="loc_a016ef65" formatted="false">Importar Liquid de solo lectura</string>
     <string name="loc_5ab1fed3" formatted="false">Importar clave</string>
     <string name="loc_255d09fd" formatted="false">Billetera multisig</string>
-    <string name="loc_7999830a" formatted="false">Importa un archivo de configuración o introduce cosignatarios manualmente</string>
+    <string name="loc_7999830a" formatted="false">Importa una configuración o claves</string>
     <string name="loc_1db77587" formatted="false">o</string>
     <string name="loc_380cec3b" formatted="false">Barrer clave privada</string>
-    <string name="loc_ba4c3466" formatted="false">Clave WIF de entrada</string>
-    <string name="loc_68a4806d" formatted="false">Multisig manual</string>
-    <string name="loc_698ba835" formatted="false">Umbral</string>
-    <string name="loc_ab662431" formatted="false">Ruta</string>
-    <string name="loc_9054140b" formatted="false">Cosignatarios</string>
-    <string name="loc_2a428c88" formatted="false">fingerprint: xpub</string>
-    <string name="loc_810fe008" formatted="false">Uno por línea: huella: xpub</string>
-    <string name="loc_4e8c2a91" formatted="false">No se pudo analizar el cosignatario del QR</string>
-    <string name="loc_7f3b1d54" formatted="false">Cosignatario ya añadido</string>
-    <string name="loc_9a2e6c08" formatted="false">Escanee cada QR de cosignatario. Pulse Cancelar al terminar.</string>
-    <string name="loc_7db8bd23" formatted="false">Cosignatario local (opcional)</string>
-    <string name="loc_d44eca4c" formatted="false">Frase semilla o [huella/ruta]xprv...</string>
-    <string name="loc_5237cff5" formatted="false">Usa una semilla BIP39 o un xprv con origen que coincida con la huella de un cosignatario.</string>
-    <string name="loc_acfc8aab" formatted="false">Use</string>
+    <string name="loc_acfc8aab" formatted="false">Usar</string>
     <string name="loc_1bdca9b7" formatted="false">Filtrar transacciones Liquid</string>
     <string name="loc_ce31119b" formatted="false">Filtrar transacciones Lightning</string>
     <string name="loc_2fd2faaa" formatted="false">Liquid se está cargando para esta billetera</string>
-    <string name="loc_ac616807" formatted="false">Recibido vía</string>
     <string name="loc_09d663eb" formatted="false">Copiar ID de transacción</string>
-    <string name="loc_1bb54c32" formatted="false">Copiar referencia Lightning</string>
-    <string name="loc_dd12fe68" formatted="false">Copiar destinatario Lightning</string>
     <string name="loc_06d539e7" formatted="false">Copiar dirección del destinatario</string>
-    <string name="loc_61bda033" formatted="false">Comisión del intercambio de Boltz</string>
-    <string name="loc_0f0b54c6" formatted="false">Copiar ID del intercambio</string>
-    <string name="loc_45f80a27" formatted="false">Avanzado</string>
-    <string name="loc_2254b16b" formatted="false">Contraer detalles avanzados de Lightning</string>
-    <string name="loc_0c3d4854" formatted="false">Expandir detalles avanzados de Lightning</string>
-    <string name="loc_950671ea" formatted="false">Dirección de cobro</string>
-    <string name="loc_f967d9c8" formatted="false">Dirección de bloqueo</string>
     <string name="loc_5fd82ed8" formatted="false">Factura</string>
-    <string name="loc_35e0bd00" formatted="false">Entrada de pago resuelta</string>
-    <string name="loc_8236c6fa" formatted="false">Clave pública de reembolso</string>
-    <string name="loc_852cf06d" formatted="false">Clave pública de cobro</string>
-    <string name="loc_da29bafe" formatted="false">Árbol del intercambio</string>
-    <string name="loc_fadd6716" formatted="false">Clave de cegado</string>
     <string name="loc_58267a45" formatted="false">Origen</string>
     <string name="loc_b2a432e9" formatted="false">Altura de bloque límite</string>
     <string name="loc_fd2abe42" formatted="false">Dirección de financiación Bitcoin</string>
     <string name="loc_948bf4a1" formatted="false">Dirección de depósito del intercambio Liquid</string>
-    <string name="loc_ce4ef127" formatted="false">Lightning recibido</string>
-    <string name="loc_15e084c6" formatted="false">Lightning enviado</string>
     <string name="loc_869ffe29" formatted="false">Recibir LN</string>
-    <string name="loc_da2e3020" formatted="false">Generando...</string>
+    <string name="loc_da2e3020" formatted="false">Generando…</string>
     <string name="loc_fb85740c" formatted="false">Sin billetera</string>
     <string name="loc_53ae02a5" formatted="false">Nuevo</string>
     <string name="loc_2ec7b25e" formatted="false">Compartir</string>
     <string name="loc_ebbd9745" formatted="false">Compartir solicitud de cobro</string>
-    <string name="loc_c5ff4e34" formatted="false">p. ej. pago de Alicia</string>
+    <string name="loc_c5ff4e34" formatted="false">Ingresar etiqueta</string>
     <string name="loc_171555e8" formatted="false">Etiqueta guardada</string>
     <string name="loc_2b196e9d" formatted="false">Incrustar en QR</string>
-    <string name="loc_de610209" formatted="false">Creando factura...</string>
-    <string name="loc_2834b290" formatted="false">Recepción Lightning vía Boltz</string>
-    <string name="loc_65c049be" formatted="false">QR de factura Lightning</string>
+    <string name="loc_de610209" formatted="false">Creando factura…</string>
     <string name="loc_a1329beb" formatted="false">Copiar factura</string>
-    <string name="loc_36de1312" formatted="false">Factura copiada</string>
     <string name="loc_739b859d" formatted="false">Pago recibido</string>
     <string name="loc_777771dd" formatted="false">Nueva factura</string>
     <string name="loc_91a0293c" formatted="false">Generar factura</string>
-    <string name="pending_lightning_invoices_title" formatted="false">Facturas pendientes</string>
-    <string name="pending_lightning_invoice_delete_title" formatted="false">¿Eliminar factura pendiente?</string>
-    <string name="pending_lightning_invoice_delete_message" formatted="false">Esto elimina la factura pendiente de la lista. Si ya fue pagada pero no recibida, aún podrías tener que reclamarla.</string>
-    <string name="pending_lightning_invoice_boltz_id" formatted="false">ID de Boltz</string>
-    <string name="pending_lightning_invoice_last_claim_format">Último reclamo: %1$s</string>
-    <string name="pending_lightning_refund_txid" formatted="false">Txid de reembolso</string>
-    <string name="pending_lightning_retry_refund" formatted="false">Reintentar reembolso</string>
-    <string name="pending_lightning_invoice_last_claim_never" formatted="false">Nunca</string>
-    <string name="pending_lightning_invoice_claiming" formatted="false">Reclamando...</string>
-    <string name="lightning_invoice_expires_in_format">Caduca en %1$s</string>
-    <string name="lightning_invoice_expired" formatted="false">Caducada</string>
     <string name="loc_5c96cb11" formatted="false">Direcciones</string>
     <string name="loc_8bc041b3" formatted="false">Todos UTXO</string>
     <string name="loc_c5f4423b" formatted="false">Crear factura</string>
-    <string name="loc_1c8c54ce" formatted="false">p. ej. venta Lightning</string>
+    <string name="loc_1c8c54ce" formatted="false">Ingresar etiqueta</string>
     <string name="loc_982772df" formatted="false">Incrustar en factura</string>
-    <string name="loc_cddf2d76" formatted="false">Send </string>
+    <string name="loc_cddf2d76" formatted="false">Enviar </string>
     <string name="loc_972e5de0" formatted="false">Enviar L-BTC</string>
     <string name="loc_002b1ce2" formatted="false">Control de monedas</string>
     <string name="loc_fcc11f52" formatted="false">Múltiple</string>
@@ -1015,8 +1016,8 @@
     <string name="loc_642fdbfc" formatted="false">p. ej. pago a Alicia</string>
     <string name="loc_81f5c0cf" formatted="false">Revisar transacción</string>
     <string name="loc_149818bf" formatted="false">Por defecto: 0.1 sat/vB</string>
-    <string name="loc_41389778" formatted="false">Estimando comisión...</string>
-    <string name="loc_b86dbd12" formatted="false">Preparando vista previa...</string>
+    <string name="loc_41389778" formatted="false">Estimando comisión…</string>
+    <string name="loc_b86dbd12" formatted="false">Preparando vista previa…</string>
     <string name="loc_ebed1e21" formatted="false">Dirección de reembolso</string>
     <string name="loc_895ab1d4" formatted="false">Enviando a</string>
     <string name="loc_d19e8dd8" formatted="false">Envío:</string>
@@ -1024,8 +1025,6 @@
     <string name="loc_03eece5a" formatted="false">Total</string>
     <string name="loc_65759a78" formatted="false">Pagando a</string>
     <string name="loc_42429685" formatted="false">Dirección Lightning</string>
-    <string name="loc_abbfea89" formatted="false">Comisión del intercambio de Boltz:</string>
-    <string name="loc_dc3dd7c1" formatted="false">Servicio de intercambio Lightning</string>
     <string name="loc_2944f33c" formatted="false">Selecciona UTXO a gastar</string>
     <string name="loc_27833d8a" formatted="false">Seleccionar todo</string>
     <string name="loc_4340d39b" formatted="false">Limpiar todo</string>
@@ -1038,13 +1037,10 @@
     <string name="loc_a4657728" formatted="false">+ Añadir destinatario</string>
     <string name="loc_fea7157d" formatted="false">Com. est.</string>
     <string name="loc_2b1af52a" formatted="false">Restante</string>
-    <string name="loc_57cf7ca4" formatted="false">Enviando...</string>
-    <string name="loc_00188e69" formatted="false">Pagando Lightning</string>
+    <string name="loc_57cf7ca4" formatted="false">Enviando…</string>
     <string name="loc_30e230be" formatted="false">Pago Lightning enviado</string>
     <string name="loc_666a54bd" formatted="false">Pago Lightning fallido</string>
     <string name="loc_23424238" formatted="false">Pagos pendientes</string>
-    <string name="loc_bd660b8b" formatted="false">Bloqueo</string>
-    <string name="loc_a295bd91" formatted="false">Pago</string>
     <string name="loc_c52f86d9" formatted="false">Txid de financiación</string>
     <string name="loc_ae042255" formatted="false">Comisión</string>
     <string name="loc_35ab2ae5" formatted="false">Servidor Liquid</string>
@@ -1063,7 +1059,7 @@
     <string name="loc_9f4e5e7c" formatted="false">Eliminar billetera</string>
     <string name="loc_4f49447d" formatted="false">Ajustes de la billetera</string>
     <string name="loc_7b07ecad" formatted="false">Huella maestra</string>
-    <string name="loc_aea21c85" formatted="false">e.g. 73c5da0a</string>
+    <string name="loc_aea21c85" formatted="false">p. ej. 73c5da0a</string>
     <string name="loc_39921dc5" formatted="false">Debe tener 8 caracteres hex</string>
     <string name="loc_37540690" formatted="false">8 caracteres hex</string>
     <string name="loc_aeb83a33" formatted="false">Gap limit de Liquid</string>
@@ -1087,14 +1083,15 @@
     <string name="loc_e109877e" formatted="false">Clave privada (WIF)</string>
     <string name="key_material_extended_private_key" formatted="false">Clave privada extendida</string>
     <string name="key_material_extended_private_key_label" formatted="false">clave privada extendida</string>
+    <string name="key_material_local_signing_keys_format">Claves de firma en este dispositivo (%1$d)</string>
     <string name="loc_c4a5346c" formatted="false">clave privada</string>
     <string name="loc_0d4e6f81" formatted="false">dirección</string>
     <string name="loc_ad04894c" formatted="false">Atras</string>
     <string name="loc_795ed2a1" formatted="false">El portapapeles se borrará en 30 segundos.</string>
     <string name="loc_2282451b" formatted="false">Etiquetas (BIP 329)</string>
     <string name="loc_1959e119" formatted="false">Construir PSBT</string>
-    <string name="loc_b6d2470a" formatted="false">Creando PSBT...</string>
-    <string name="loc_e44c4bc5" formatted="false">Combinando PSBT...</string>
+    <string name="loc_b6d2470a" formatted="false">Creando PSBT…</string>
+    <string name="loc_e44c4bc5" formatted="false">Combinando PSBT…</string>
     <string name="loc_aa3edbf6" formatted="false">Guardar archivo</string>
     <string name="loc_02e71d7c" formatted="false">Copiar PSBT</string>
     <string name="loc_4203f666" formatted="false">Hacia</string>
@@ -1124,14 +1121,13 @@
     <string name="wallet_notification_locked_title">Ibis Wallet</string>
     <string name="wallet_notification_locked_body">Abre la app para ver</string>
     <string name="loc_6e64c96f" formatted="false">Aleatorizar teclado PIN</string>
-    <string name="loc_a0a0bf84" formatted="false">Activa primero el bloqueo por PIN</string>
     <string name="loc_b68140bc" formatted="false">Billetera de coacción</string>
     <string name="loc_a1d57483" formatted="false">Configura PIN o biometría para activarlo</string>
     <string name="loc_96e7526f" formatted="false">Añade una billetera primero</string>
     <string name="loc_f6649c50" formatted="false">El PIN abre una billetera señuelo</string>
     <string name="loc_10bf1589" formatted="false">Autoborrado</string>
     <string name="loc_4e19a59a" formatted="false">Intentos fallidos</string>
-    <string name="loc_3bbee4d1" formatted="false">Borrar todos los datos de la app tras fallos de desbloqueo</string>
+    <string name="loc_3bbee4d1" formatted="false">Borrar todos los datos de la app tras intentos de PIN fallidos</string>
     <string name="loc_560ec39d" formatted="false">Configura un PIN para activarlo</string>
     <string name="loc_bd14b437" formatted="false">Modo camuflaje</string>
     <string name="loc_127261f8" formatted="false">Disfrazar como calculadora</string>
@@ -1155,7 +1151,7 @@
     <string name="loc_cd305fb8" formatted="false">La billetera señuelo se eliminará.</string>
     <string name="loc_5e0c0f5b" formatted="false">Activar autoborrado?</string>
     <string name="loc_f40ccd04" formatted="false">Activar</string>
-    <string name="loc_f7b9c073" formatted="false">Todos los datos de la billetera se borrarán de forma permanente tras varios fallos de desbloqueo. No se puede deshacer.</string>
+    <string name="loc_f7b9c073" formatted="false">Todos los datos de la billetera se borrarán de forma permanente tras varios intentos de PIN fallidos. Los códigos de la calculadora no cuentan, solo se limitan. No se puede deshacer.</string>
     <string name="loc_5ed5bb5d" formatted="false">Asegúrate de tener respaldo de tus frases semilla. Sin copia, perderás los fondos permanentemente.</string>
     <string name="loc_c47ba42d" formatted="false">Desactivar seguridad?</string>
     <string name="loc_38a084fc" formatted="false">Cualquiera con acceso a tu dispositivo podrá abrir la app. Los secretos del monedero dejarán de usar el cifrado de sesión y dependerán solo del cifrado del dispositivo.</string>
@@ -1171,15 +1167,12 @@
     <string name="loc_16bd0da2" formatted="false">Semilla BIP39, semilla Electrum, clave WIF, xpub/zpub o dirección</string>
     <string name="loc_396e66e1" formatted="false">Define una huella maestra para mejor compatibilidad PSBT con hardware wallets.</string>
     <string name="loc_189d09c6" formatted="false">Activar billetera de coacción</string>
-    <string name="loc_bbc273c5" formatted="false">Definir PIN de desbloqueo</string>
-    <string name="loc_b02d0f6b" formatted="false">Confirmar PIN de desbloqueo</string>
-    <string name="loc_75f1a5fd" formatted="false">Introduce este PIN en la app calculadora y pulsa la tecla = para desbloquear.</string>
     <string name="loc_a274c658" formatted="false">Enviar Bitcoin</string>
     <string name="loc_2e7d2d6a" formatted="false">Toca para añadir destinatarios</string>
     <string name="loc_905c0d07" formatted="false">Añade una billetera primero para enviar Bitcoin</string>
     <string name="loc_35504dec" formatted="false">Construir PSBT</string>
     <string name="loc_b85ab17d" formatted="false">Destino</string>
-    <string name="loc_8ffa41a4" formatted="false">Calculando comisión, entradas y cambio...</string>
+    <string name="loc_8ffa41a4" formatted="false">Calculando comisión, entradas y cambio…</string>
     <string name="loc_a870ad41" formatted="false">Comisión minera Bitcoin:</string>
     <string name="loc_56459d9d" formatted="false">Crear PSBT</string>
     <string name="loc_d515634f" formatted="false">Confirmar PSBT</string>
@@ -1195,24 +1188,25 @@
     <string name="loc_ccb38171" formatted="false">NFC</string>
     <string name="loc_db88d4ce" formatted="false">Navegacion por gestos</string>
     <string name="loc_23c9f3ad" formatted="false">Servicios externos</string>
-    <string name="settings_rbf_title">RBF by Default</string>
+    <string name="settings_rbf_title">RBF por defecto</string>
     <string name="settings_rbf_subtitle">Señalar replace-by-fee en envíos nuevos</string>
-    <string name="settings_require_coin_control_title">Require Coin Control</string>
+    <string name="settings_require_coin_control_title">Requerir control de monedas</string>
     <string name="settings_require_coin_control_subtitle">Obliga a seleccionar UTXO antes de enviar</string>
-    <string name="settings_consolidate_change_title">Consolidate Change</string>
+    <string name="settings_consolidate_change_title">Consolidar cambio</string>
     <string name="settings_consolidate_change_subtitle">Prefiere gastar UTXO de cambio primero</string>
     <string name="loc_64f10f32" formatted="false">Servicios externos de Liquid</string>
     <string name="loc_31ab2a4e" formatted="false">Fuente de comisiones</string>
     <string name="loc_892c0ce5" formatted="false">Tor conectado</string>
-    <string name="loc_1a2bbf31" formatted="false">Tor conectando...</string>
-    <string name="loc_a4c47a71" formatted="false">Tor iniciando...</string>
+    <string name="loc_1a2bbf31" formatted="false">Tor conectando…</string>
+    <string name="loc_a4c47a71" formatted="false">Tor iniciando…</string>
     <string name="loc_27d8399b" formatted="false">Error de Tor</string>
     <string name="loc_d6353c61" formatted="false">Tor iniciara automaticamente</string>
     <string name="loc_a688468b" formatted="false">Explorador de bloques</string>
     <string name="loc_00a426f8" formatted="false">Fuente de precio fiat</string>
     <string name="historical_tx_fiat_title">Mostrar precios historicos</string>
-    <string name="historical_tx_fiat_subtitle">Mostrar precio fiat en el momento de la transaccion</string>
+    <string name="historical_tx_fiat_subtitle">Mostrar el precio en el momento de la transacción.</string>
     <string name="historical_tx_fiat_yadio_limit_note">Yadio.io: historial limitado a 365 días</string>
+    <string name="price_source_historical_tag">Histórico</string>
     <string name="tx_history_show_current_prices">Mostrar precios actuales</string>
     <string name="tx_history_show_historical_prices">Mostrar precios historicos</string>
     <string name="loc_a39dd5c6" formatted="false">Servidor Electrum</string>
@@ -1221,41 +1215,29 @@
     <string name="loc_f1af1b9c" formatted="false">Sidechain federada confiable</string>
     <string name="loc_eda2a508" formatted="false">Importes de capa 2 en sats</string>
     <string name="loc_e0230c8c" formatted="false">Importes de capa 2 en bitcoin</string>
-    <string name="loc_14b0f0b9" formatted="false">API de Boltz</string>
     <string name="loc_799c4cd6" formatted="false">API de SideSwap</string>
     <string name="loc_c7185189" formatted="false">Servidor Electrum de Liquid</string>
     <string name="loc_1c1151e0" formatted="false">Abrir Electrum Liquid</string>
     <string name="loc_7d880cb5" formatted="false">Desactivado</string>
-    <string name="loc_64d3e427" formatted="false">Sin enlaces de explorador Liquid</string>
     <string name="loc_bed05818" formatted="false">Clearnet</string>
-    <string name="loc_e70effb6" formatted="false">mempool.space (Onion)</string>
-    <string name="loc_c49a3480" formatted="false">Onion vía Tor Browser</string>
+    <string name="settings_clearnet_or_tor">Clearnet o Tor</string>
     <string name="loc_c032eff3" formatted="false">Servidor personalizado</string>
     <string name="loc_b3694f7f" formatted="false">URL personalizada</string>
-    <string name="loc_1ddabd37" formatted="false">Sin gestos de deslizamiento</string>
+    <string name="loc_1ddabd37" formatted="false">Sin gestos de navegación</string>
     <string name="loc_ff9f65eb" formatted="false">Deslizar entre billeteras</string>
     <string name="loc_6ea25f47" formatted="false">Enviar / Recibir</string>
     <string name="loc_6e8be5a6" formatted="false">Deslizar entre saldo, envio y recepcion</string>
     <string name="loc_e124e866" formatted="false">Capas</string>
     <string name="loc_62840d26" formatted="false">Deslizar entre capa 1 y capa 2</string>
     <string name="loc_ff1867f2" formatted="false">Sin obtencion de comisiones</string>
-    <string name="loc_a1b0d97e" formatted="false">Onion vía Tor</string>
     <string name="loc_aeca6ac4" formatted="false">Servidor conectado</string>
     <string name="loc_060e830f" formatted="false">Sin precios fiat</string>
-    <string name="loc_c519cf9f" formatted="false">Sin swaps Boltz ni funcionalidad Lightning</string>
-    <string name="loc_29c377a4" formatted="false">Boltz (Onion)</string>
     <string name="loc_e4e0f733" formatted="false">Sin swaps SideSwap</string>
-    <string name="loc_91ea3f60" formatted="false">SideSwap (Tor)</string>
-    <string name="loc_0d01317f" formatted="false">Clearnet vía Tor</string>
     <string name="loc_bcc5378e" formatted="false">Sin enlaces de explorador</string>
-    <string name="loc_1129520d" formatted="false">liquid.network (Onion)</string>
     <string name="loc_3822fc21" formatted="false">Guardado</string>
-    <string name="loc_bebd07bb" formatted="false">Intercambio atómico</string>
     <string name="loc_cd053ef4" formatted="false">Proveedor desactivado</string>
-    <string name="swap_api_required_title" formatted="false">Elige APIs de swap</string>
-    <string name="swap_api_required_message" formatted="false">Activa Boltz o SideSwap en Capa 2 para usar swaps.</string>
-    <string name="liquid_lightning_api_required_title" formatted="false">Activa la API de Boltz</string>
-    <string name="liquid_lightning_api_required_message" formatted="false">Activa Boltz en Capa 2 para recibir Lightning.</string>
+    <string name="swap_api_required_title" formatted="false">Proveedor de swaps</string>
+    <string name="swap_api_required_message" formatted="false">Activa SideSwap en Capa 2 para usar swaps.</string>
     <string name="loc_e2c90bcd" formatted="false">Peg confiable</string>
     <string name="loc_6f9cca87" formatted="false">El intercambio irá a esta dirección Liquid.</string>
     <string name="loc_955fce50" formatted="false">El intercambio irá a esta dirección Bitcoin.</string>
@@ -1277,9 +1259,9 @@
     <string name="loc_ef217ee7" formatted="false">Reintentar</string>
     <string name="loc_2d4a03c5" formatted="false">Contraer avanzado</string>
     <string name="loc_f5276b4c" formatted="false">Expandir avanzado</string>
-    <string name="loc_52f64443" formatted="false">Transmitiendo intercambio...</string>
+    <string name="loc_52f64443" formatted="false">Transmitiendo intercambio…</string>
     <string name="loc_9a0b9f8e" formatted="false">Revisar intercambio</string>
-    <string name="loc_9ff7bb31" formatted="false">Preparando intercambio...</string>
+    <string name="loc_9ff7bb31" formatted="false">Preparando intercambio…</string>
     <string name="loc_1b4f82ec" formatted="false">Revisar orden real</string>
     <string name="loc_020518a4" formatted="false">Intercambio en curso</string>
     <string name="loc_d0375699" formatted="false">Intercambio completado</string>
@@ -1294,27 +1276,23 @@
     <string name="loc_0a0d0a98" formatted="false">Expandir intercambios pendientes</string>
     <string name="loc_65b11dc2" formatted="false">Contraer intercambio pendiente</string>
     <string name="loc_02cecfdb" formatted="false">Expandir intercambio pendiente</string>
-    <string name="loc_4818a44f" formatted="false">Selecciona proveedor de intercambio</string>
     <string name="loc_cfe01156" formatted="false">Selecciona UTXO concretos para este intercambio</string>
     <string name="loc_6ff3adfb" formatted="false">Los UTXO L-BTC seleccionados financiarán este intercambio.</string>
     <string name="loc_cce909f4" formatted="false">Los UTXO Bitcoin seleccionados financiarán este intercambio.</string>
     <string name="loc_8a098662" formatted="false">Cargando detalles de comisiones</string>
     <string name="loc_e8f8806d" formatted="false">Detalles de comisiones no disponibles</string>
-    <string name="loc_f572fd2a" formatted="false">Intercambio sin custodia, comisiones más altas</string>
     <string name="loc_5675a8d7" formatted="false">Intercambio con custodia, comisiones más bajas</string>
     <string name="loc_85a9e0cb" formatted="false">Comisión de financiación Bitcoin</string>
     <string name="loc_c5e0700a" formatted="false">Comisión de financiación Liquid</string>
     <string name="loc_d3b3a18f" formatted="false">Comisión de cobro Liquid</string>
     <string name="loc_41bcc5c5" formatted="false">Comisión de cobro Bitcoin</string>
-    <string name="loc_776ee9d4" formatted="false">Comisión de servicio Boltz</string>
     <string name="loc_88bc08a6" formatted="false">Comisión de servicio SideSwap</string>
-    <string name="loc_9283713e" formatted="false">Estimado por Boltz</string>
     <string name="loc_5154065c" formatted="false">Estimado por SideSwap</string>
     <string name="loc_6203b65d" formatted="false">Comisiones de transferencia del proveedor</string>
     <string name="loc_00a16e52" formatted="false">Comisiones</string>
     <string name="loc_7d9effcf" formatted="false">Comisiones totales (est.)</string>
     <string name="swap_review_approx_fee_rate">~ %1$s %2$s</string>
-    <string name="loc_94bea00f" formatted="false">Enviando intercambio...</string>
+    <string name="loc_94bea00f" formatted="false">Enviando intercambio…</string>
     <string name="loc_7a4eb12d" formatted="false">Confirmar intercambio</string>
     <string name="loc_75935701" formatted="false">Resumen del intercambio</string>
     <string name="loc_a9af1b38" formatted="false">Intercambiando</string>
@@ -1328,39 +1306,32 @@
     <string name="loc_cd1ee95d" formatted="false">Expandir comisiones</string>
     <string name="loc_f71ec2bd" formatted="false">Confirmar barrido</string>
     <string name="loc_e0f93278" formatted="false">Barrido correcto</string>
-    <string name="loc_3a47abe2" formatted="false">Introduce clave WIF (K..., L..., 5...)</string>
+    <string name="loc_3a47abe2" formatted="false">Introduce clave WIF (K…, L…, 5…)</string>
     <string name="loc_b7fdd705" formatted="false">Dirección de Bitcoin para recibir fondos</string>
     <string name="loc_e35ba02b" formatted="false">Comprobar saldo</string>
     <string name="loc_085b1404" formatted="false">Fondos encontrados</string>
     <string name="loc_b82175c1" formatted="false">Revisar barrido</string>
     <string name="loc_4ce2351d" formatted="false">Conéctate a un servidor Electrum para barrer</string>
-    <string name="loc_054cdf00" formatted="false">Configurar intercambio</string>
-    <string name="loc_0917a3e1" formatted="false">Advertencia de billetera</string>
     <string name="loc_0dd3b9b2" formatted="false">Detalles del PSBT</string>
     <string name="loc_10459bad" formatted="false">Usar PIN</string>
     <string name="loc_131fd811" formatted="false">ID de transacción copiado</string>
-    <string name="loc_1d1e82ec" formatted="false">Desactivar autoborrado</string>
-    <string name="loc_1dcfbd01" formatted="false">Revisar transacción</string>
     <string name="loc_20fccd71" formatted="false">No hay cotización disponible</string>
     <string name="loc_42405d7b" formatted="false">995</string>
     <string name="loc_4374aaee" formatted="false">Detalles de transferencia</string>
-    <string name="loc_485306ed">Gastando desde %1$d UTXO seleccionados</string>
     <string name="loc_541ee340" formatted="false">Dirección Bitcoin válida</string>
-    <string name="loc_68504b99" formatted="false">Creando vista previa...</string>
+    <string name="loc_68504b99" formatted="false">Creando vista previa…</string>
     <string name="loc_6b8bdd37" formatted="false">-&gt;</string>
     <string name="loc_6bf5da9c" formatted="false">Opciones</string>
     <string name="loc_70352f41" formatted="false">00000000</string>
     <string name="loc_85f5955f" formatted="false">Spark</string>
-    <string name="loc_87c9f231" formatted="false">Gap limit predeterminado. Límite para direcciones vacías (1-99999)</string>
+    <string name="loc_87c9f231" formatted="false">Gap limit predeterminado. Límite para direcciones vacías (1-5000)</string>
     <string name="loc_92b7b061">El total supera el saldo disponible por %1$s %2$s</string>
-    <string name="loc_9873e592" formatted="false">Nota opcional</string>
+    <string name="loc_9873e592" formatted="false">Ingresar etiqueta</string>
     <string name="loc_b1b16491" formatted="false">50001</string>
     <string name="loc_c7246a95">Parte %1$d de %2$d</string>
-    <string name="loc_c7ee4baa">Financiando desde %1$d UTXO seleccionados</string>
-    <string name="loc_d90f9485" formatted="false">Transacción enviada</string>
-    <string name="loc_d91923f1" formatted="false">Enviando pago...</string>
+    <string name="loc_d91923f1" formatted="false">Enviando pago…</string>
     <string name="spark_send_status_title">Enviando pago</string>
-    <string name="spark_send_status_submitting">Enviando...</string>
+    <string name="spark_send_status_submitting">Enviando…</string>
     <string name="spark_send_status_sent_title">Pago Spark enviado</string>
     <string name="spark_send_success">Pago completado en Spark.</string>
     <string name="spark_send_status_failed_title">Pago Spark fallido</string>
@@ -1371,10 +1342,8 @@
     <string name="spark_send_status_step_submit_detail">Firmando y enviando la solicitud de pago.</string>
     <string name="spark_send_status_step_settle_title">Esperando liquidación</string>
     <string name="spark_send_status_step_settle_detail">Spark devolverá el resultado final del pago.</string>
-    <string name="loc_daea11b1" formatted="false">Algunas hardware wallets no soportan firmar PSBT sin una huella maestra. Tu hardware wallet debería proporcionar una junto con el xpub/zpub.</string>
-    <string name="loc_ea3c0acf" formatted="false">Bitcoin, Spark, BOLT 11, or LNURL</string>
-    <string name="loc_f9bcfb07">Gastando desde %1$d UTXO seleccionados</string>
-    <string name="loc_fe79714b">%1$d transacción(es) transmitidas</string>
+    <string name="loc_daea11b1" formatted="false">Sin una huella maestra, los firmantes hardware pueden tratar tus propios inputs y el cambio como ajenos. La mayoría de wallets la muestran junto al xpub/zpub en la exportación.</string>
+    <string name="loc_ea3c0acf" formatted="false">Bitcoin, Spark, BOLT 11 o LNURL</string>
     <string name="balance_fee_rate_format">Tasa de comisión: %1$s sat/vB</string>
     <string name="balance_fee_amount_format">Comisión: %1$s %2$s</string>
     <string name="balance_fee_rate_below_minimum_format">La tasa de comisión está por debajo del mínimo (%1$s sat/vB)</string>
@@ -1388,28 +1357,20 @@
     <string name="liquid_fee_sats_format">Comisión: %1$s sats</string>
     <string name="liquid_fee_rate_vbytes_format">%1$s sat/vB • %2$s vB</string>
     <string name="liquid_source_chain_swap">Intercambio en cadena BTC/L-BTC</string>
-    <string name="liquid_source_lightning_receive_swap">Intercambio Lightning entrante de Boltz</string>
-    <string name="liquid_source_lightning_send_swap">Intercambio Lightning saliente de Boltz</string>
     <string name="liquid_source_native_receive">Recepción nativa L-BTC</string>
     <string name="liquid_source_native_send">Envío nativo L-BTC</string>
-    <string name="liquid_send_status_sending">Enviando...</string>
+    <string name="liquid_send_status_sending">Enviando…</string>
     <string name="liquid_send_status_sending_title">Enviando Liquid</string>
-    <string name="liquid_send_status_sending_lightning_title">Enviando pago Lightning</string>
     <string name="liquid_send_status_sent_title">Pago Liquid enviado</string>
     <string name="liquid_send_status_failed_title">Pago Liquid fallido</string>
     <string name="liquid_send_success">Pago completado en Liquid.</string>
     <string name="liquid_send_success_asset_format">%1$s enviado en Liquid.</string>
-    <string name="liquid_send_success_lightning">Pago completado en Lightning vía Liquid.</string>
-    <string name="loc_pay_bolt12_offer">¿Pagar oferta BOLT12?</string>
-    <string name="loc_pay_lightning_invoice">¿Pagar factura Lightning?</string>
-    <string name="loc_pay_lightning_address">¿Pagar dirección Lightning?</string>
     <string name="liquid_send_status_message">Revisión confirmada. Liquid está ejecutando la transferencia.</string>
     <string name="liquid_send_status_step_review_title">Revisión confirmada</string>
     <string name="liquid_send_status_step_review_detail">Importe, destinatario y comisión aprobados.</string>
     <string name="liquid_send_status_step_sending_detail">Firmando y enviando la solicitud de pago.</string>
     <string name="liquid_send_status_step_result_title">Esperando resultado</string>
     <string name="liquid_send_status_step_result_detail_liquid">Liquid devolverá el resultado final de la transacción.</string>
-    <string name="liquid_send_status_step_result_detail_lightning">Boltz/Liquid devolverá el resultado final del pago.</string>
     <string name="liquid_send_status_background_detail">Puedes cerrar esto. El pago continúa en segundo plano.</string>
     <string name="wallet_operation_failed">La operación de la billetera falló</string>
     <string name="liquid_operation_failed">La operación de Liquid falló</string>
@@ -1430,9 +1391,8 @@
     <string name="settings_ark_subtitle">VTXOs con confianza minimizada</string>
     <string name="settings_ark_external_services_title">Servicios externos de Ark</string>
     <string name="settings_ark_auto_delegated_refresh_title">Refresh Automático</string>
-    <string name="settings_ark_auto_delegated_refresh_subtitle">Programa refreshes antes de que las salidas venzan.</string>
     <string name="settings_lightning_subtitle">Canales de pago sin confianza</string>
-    <string name="settings_custom_server_placeholder">http://192.168... o http://...onion</string>
+    <string name="settings_custom_server_placeholder">http://192.168… o http://…onion</string>
     <string name="settings_balance_date_format_title">Formato de fecha</string>
     <string name="settings_balance_date_format_mm_dd_yy">MM/DD/YY</string>
     <string name="settings_balance_date_format_dd_mm_yy">DD/MM/YY</string>
@@ -1454,7 +1414,6 @@
     <string name="settings_general_section_transactions">Transacciones</string>
     <string name="settings_general_section_connectivity">Conectividad</string>
     <string name="spark_transfer_spark_deposit_address">Dirección de depósito Bitcoin para Spark</string>
-    <string name="spark_transfer_spark_destination_hint">El intercambio irá a esta dirección de depósito Bitcoin para Spark.</string>
     <string name="swap_unable_to_prepare">No se pudo preparar el intercambio</string>
     <string name="spark_transfer_enter_destination_address">Introduce una dirección de Bitcoin</string>
     <string name="spark_transfer_custom_fee_rate">Tasa de comisión personalizada</string>
@@ -1476,7 +1435,7 @@
     <string name="speed_up_error_rbf_build_failed">No se pudo crear la transacción de reemplazo. Sincroniza la billetera e inténtalo de nuevo.</string>
     <string name="speed_up_error_rbf_sign_failed">No se pudo firmar la transacción de reemplazo.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">La red rechazó el reemplazo. Prueba una comisión mayor o sincroniza por si la original ya se confirmó.</string>
-    <string name="send_error_stale_inputs">Inputs ya gastados. Sincronizando — inténtalo de nuevo.</string>
+    <string name="send_error_stale_inputs">Inputs ya gastados. Sincronizando - inténtalo de nuevo.</string>
     <string name="speed_up_error_rbf_generic">RBF falló: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">No hay salidas gastables de esta transacción. Puede que ya se hayan gastado (por ejemplo con otro CPFP) o que esté confirmada.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Transacción padre no encontrada en la billetera. Sincroniza e inténtalo de nuevo.</string>
@@ -1491,6 +1450,15 @@
     <string name="pin_recovery_prompt">Un cambio de PIN anterior no terminó. Introduce el PIN anterior para recuperar esta billetera.</string>
     <string name="security_spend_pin_subtitle">Pedir PIN de desbloqueo antes de enviar</string>
     <string name="security_spend_pin_prompt">Introduce el PIN para confirmar el gasto</string>
+    <string name="security_biometric_spend_confirm_title">Confirmación de gasto</string>
+    <string name="security_biometric_spend_confirm_subtitle">Requerir biometría antes de enviar</string>
+    <string name="security_biometric_spend_prompt_title">Confirmar gasto</string>
+    <string name="security_biometric_spend_prompt_subtitle">Autentícate para firmar y transmitir</string>
+    <string name="security_disable_biometric_title">¿Desactivar biometría?</string>
+    <string name="security_disable_biometric_message">El desbloqueo con PIN sigue activo. Se eliminará el desbloqueo biométrico de este dispositivo.</string>
+    <string name="security_disable_pin_title">¿Desactivar código PIN?</string>
+    <string name="security_disable_pin_message">La biometría será el único método de desbloqueo. Si falla o cambia el registro del dispositivo, las carteras solo se podrán restaurar desde una copia de seguridad.</string>
+    <string name="security_disable_pin_biometric_subtitle">Autentícate para que la biometría sea el único método de desbloqueo</string>
     <string name="security_view_key_material_pin_prompt">Introduce el PIN para ver el material de claves</string>
     <string name="security_view_key_material_biometric_subtitle">Autentícate para revelar el material de claves</string>
     <string name="security_duress_section_title">Coacción</string>
@@ -1509,6 +1477,7 @@
     <string name="security_wipe_pin_must_differ_wipe">Debe ser distinto de tu PIN de borrado</string>
     <string name="security_wipe_pin_must_differ_cloak">Debe ser distinto del PIN de desbloqueo de la calculadora</string>
     <string name="security_wipe_pin_cloak_hint">Con modo camuflaje, introduce este PIN en la calculadora y pulsa = para borrar</string>
+    <string name="security_wipe_pin_requires_pin">Requiere un bloqueo con PIN</string>
     <string name="security_cloak_setup_title">Definir PIN de desbloqueo</string>
     <string name="security_cloak_confirm_title">Confirmar PIN de desbloqueo</string>
     <string name="security_cloak_setup_unlock_hint">Introduce este PIN en la calculadora y pulsa = para desbloquear.</string>
@@ -1525,15 +1494,14 @@
     <string name="ark_balance_pending_send_format">Envío pendiente: %1$s</string>
     <string name="ark_balance_pending_offboard_format">Retiro pendiente: %1$s</string>
     <string name="ark_history_empty">Aún no hay historial de Ark</string>
-    <string name="ark_send_destination_hint">Bitcoin, Ark, BOLT 11, BOLT 12, or LNURL</string>
-    <string name="ark_available_format">Disponible %1$s</string>
+    <string name="ark_send_destination_hint">Bitcoin, Ark, BOLT 11, BOLT 12 o LNURL</string>
     <string name="ark_send_success">Pago completado en Ark.</string>
     <string name="ark_send_onchain_fee_note">Los envíos on-chain usan la tarifa estimada del ASP mostrada al revisar.</string>
     <string name="ark_send_status_title">Enviando pago</string>
     <string name="ark_send_status_submitting">Enviando…</string>
     <string name="ark_send_status_sent_title">Pago Ark enviado</string>
     <string name="ark_send_status_failed_title">Pago Ark fallido</string>
-    <string name="ark_send_input_not_spendable">Pago fallido: los fondos ya no están disponibles. Sincronizado — reintenta.</string>
+    <string name="ark_send_input_not_spendable">Pago fallido: los fondos ya no están disponibles. Sincronizado - reintenta.</string>
     <string name="ark_send_status_message">Revisión confirmada. Ark está ejecutando la transferencia.</string>
     <string name="ark_send_status_step_review_title">Revisión confirmada</string>
     <string name="ark_send_status_step_review_detail">Se aprobaron monto, destinatario y tarifa.</string>
@@ -1541,78 +1509,26 @@
     <string name="ark_send_status_step_submit_detail">Firmando y enviando la solicitud de pago.</string>
     <string name="ark_send_status_step_settle_title">Esperando liquidación</string>
     <string name="ark_send_status_step_settle_detail">Ark devolverá el resultado final del pago.</string>
-    <string name="ark_transfer_setup">Configuración de transferencia</string>
-    <string name="ark_swap_direction">Dirección del swap</string>
     <string name="ark_transfer_needs_electrum">Conecta Electrum para transferencias Ark a Layer 1</string>
-    <string name="ark_transfer_complete">Transferencia completa</string>
-    <string name="ark_quote_action">Obtener cotización</string>
-    <string name="ark_refresh_title">Refresh VTXOs</string>
-    <string name="ark_manage_tab_refresh">Refresh</string>
-    <string name="ark_manage_tab_backup">Backup</string>
-    <string name="ark_manage_tab_exit">Exit</string>
-    <string name="ark_exit_title">Unilateral Exit</string>
+    <string name="ark_manage_tab_refresh">Actualizar</string>
+    <string name="ark_manage_tab_backup">Copia</string>
+    <string name="ark_manage_tab_exit">Salida</string>
+    <string name="ark_exit_title">Salida unilateral</string>
     <string name="ark_exit_history_title">Exit unilateral</string>
     <string name="ark_exit_claim_history_title">Claim de exit</string>
-    <string name="ark_exit_steps_intro">Tres pasos: iniciar exit → empujar txs on-chain hasta reclamable → reclamar a una dirección Bitcoin.</string>
-    <string name="ark_exit_step1_title">1. Iniciar</string>
-    <string name="ark_exit_step2_title">2. Empujar on-chain</string>
-    <string name="ark_exit_step2_body">Las txs de exit necesitan confirmaciones. Toca para construir/transmitir la siguiente ronda hasta que sea reclamable.</string>
-    <string name="ark_exit_waiting_confirmations">Las transacciones de exit fueron transmitidas. Esperando confirmaciones y timelock.</string>
-    <string name="ark_exit_action_required_body">Uno o más VTXO necesitan que se transmita la siguiente transacción de exit.</string>
-    <string name="ark_exit_continue_action">Transmitir siguientes txs de exit</string>
     <string name="ark_exit_starting">Preparando y transmitiendo transacciones de exit…</string>
-    <string name="ark_exit_destination_title">Destino de los fondos</string>
-    <string name="ark_exit_destination_body">Primero, los fondos pasan por scripts de exit de Bitcoin controlados por esta billetera y derivados de ella. Aún no se elige un destino externo. Después del timelock, eliges la dirección Bitcoin final en Claim.</string>
-    <string name="ark_exit_timeline_start">Exit registrado</string>
-    <string name="ark_exit_timeline_broadcast">Transmitir cadena de exit</string>
-    <string name="ark_exit_timeline_action">Acción requerida: transmitir siguientes txs</string>
-    <string name="ark_exit_timeline_waiting">Esperando confirmaciones / timelock</string>
-    <string name="ark_exit_timeline_claim">Claim a tu dirección Bitcoin</string>
-    <string name="ark_exit_next_select">Siguiente: selecciona VTXO e inicia el exit.</string>
-    <string name="ark_exit_next_starting">En curso. El exit queda guardado y seguirá visible si sales de esta pantalla.</string>
-    <string name="ark_exit_next_push">Siguiente: toca Transmitir siguientes txs de exit. Puede repetirse en cadenas con varias transacciones.</string>
-    <string name="ark_exit_next_wait">No se requiere ninguna acción ahora. Ibis comprueba el progreso mientras Ark está abierto.</string>
-    <string name="ark_exit_next_claim">Siguiente: introduce una dirección Bitcoin abajo, revisa la comisión y transmite el claim.</string>
-    <string name="ark_exit_timeline_eta">Tiempo: depende de los bloques. Espera varios bloques de Bitcoin, normalmente horas; la congestión o comisiones bajas pueden tardar más.</string>
-    <string name="ark_exit_step3_title">3. Reclamar</string>
-    <string name="ark_exit_step3_body">Cuando sea reclamable, envía los fondos a una dirección Bitcoin que controles.</string>
     <string name="ark_exit_started_title">Exit iniciado · %1$d VTXO(s)</string>
-    <string name="ark_exit_push_action">Empujar txs de exit</string>
-    <string name="ark_exit_push_again">Empujar siguientes txs</string>
-    <string name="ark_exit_no_pending">Ningún exit en curso</string>
-    <string name="ark_exit_none_claimable">Nada reclamable aún</string>
-    <string name="ark_lifecycle_title">Manage VTXOs</string>
-    <string name="ark_refresh_needed_format">%1$d VTXO(s) pendientes de refresh</string>
-    <string name="ark_refresh_action">Refresh</string>
+    <string name="ark_lifecycle_title">Gestionar VTXOs</string>
+    <string name="ark_refresh_action">Actualizar</string>
     <string name="ark_refresh_quote">Refresh manual</string>
     <string name="ark_refresh_all">Refresh todo</string>
     <string name="ark_refresh_confirm">Confirmar refresh</string>
-    <string name="ark_refresh_review_count_format">%1$d VTXO(s) seleccionados</string>
-    <string name="ark_refresh_scheduled_height_format">Programado en el bloque %1$d</string>
     <string name="ark_ln_receive_fee_format">Comisión de recepción %1$s (descontada al reclamar)</string>
-    <string name="ark_refresh_empty">Ningún VTXO necesita refresh</string>
-    <string name="ark_vtxo_needs_refresh">Pendiente de refresh</string>
-    <string name="ark_refresh_all_vtxos">Todos los VTXOs</string>
     <string name="ark_exit_start">Salir selección</string>
     <string name="ark_exit_start_all">Salir todos</string>
-    <string name="ark_exit_confirm_title">¿Iniciar exit unilateral?</string>
     <string name="ark_exit_confirm_action">Iniciar exit</string>
-    <string name="ark_exit_confirm_amount_format">Monto: %1$s</string>
-    <string name="ark_exit_confirm_irreversible">Irreversible cuando se emita la tx de exit. Reclama a una dirección Bitcoin verificada cuando esté lista.</string>
-    <string name="ark_error_refresh_delegated_failed">Falló el refresh delegado</string>
-    <string name="ark_error_refresh_round_aborted">El round terminó sin actualizar los VTXO</string>
-    <string name="ark_error_refresh_timeout">El refresh de VTXO agotó el tiempo</string>
-    <string name="ark_refresh_pending_title">Refresh aún pendiente</string>
-    <string name="ark_refresh_pending_body">Bark está esperando un round de Ark. Los VTXO bloqueados no estarán disponibles hasta que el round termine o se reconcilie.</string>
-    <string name="ark_refresh_new_title">Refresh</string>
-    <string name="ark_refresh_due_short">%1$d VTXO(s) necesitan refresh ahora</string>
-    <string name="ark_refresh_next_blocks_only_format">Próximo refresh requerido en %1$d bloques</string>
-    <string name="ark_refresh_next_blocks_format">Próximo refresh requerido en %1$d bloques (bloque %2$d)</string>
-    <string name="ark_refresh_tip_and_required_format">Punta de cadena %1$d | requerido en el bloque %2$d</string>
-    <string name="ark_refresh_earliest_expiry_format">El VTXO más cercano expira en %1$d bloques</string>
-    <string name="ark_vtxo_expiry_blocks_short_format">Expira en %1$d bloques</string>
+    <string name="ark_refresh_new_title">Actualizar</string>
     <string name="ark_vtxo_expiry_now_short">Expirando ahora</string>
-    <string name="ark_refresh_current">Ningún VTXO necesita refresh aún</string>
     <string name="ark_refresh_no_outputs">No hay salidas gastables</string>
     <string name="ark_refresh_auto_short">Refresca los VTXO(s) automáticamente ~144 bloques antes de que venzan. Solo funciona con la billetera abierta. Omite el refresh automático si la tarifa supera los 5000 sats.</string>
     <string name="ark_refresh_review_outputs">Salidas</string>
@@ -1626,21 +1542,17 @@
     <string name="ark_refresh_scheduled_title">Refresh programado</string>
     <string name="ark_refresh_scheduled_body">Programado para el bloque %1$d. Ark lo completará automáticamente.</string>
     <string name="ark_refresh_submitted_title">Refresh enviado</string>
-    <string name="ark_refresh_submitted_body">Esperando la próxima ronda Ark.</string>
     <string name="ark_refresh_round_failed">Falló la ronda Ark. Revisa y reintenta el refresh.</string>
-    <string name="ark_refresh_scheduled_inline">Programado para el bloque %1$d</string>
-    <string name="ark_refresh_pending_inline">Enviado a la próxima ronda</string>
     <string name="ark_vtxo_state_locked">Round pendiente</string>
+    <string name="ark_vtxo_state_boarding_pending">Boarding pendiente</string>
     <string name="ark_error_send_preview_timeout">La vista previa del envío agotó el tiempo</string>
-    <string name="ark_exit_progress">Empujar txs de exit</string>
     <string name="ark_exit_claim">Reclamar</string>
     <string name="ark_exit_claim_quote">Revisar claim</string>
     <string name="ark_exit_claim_confirm">Transmitir claim</string>
-    <string name="ark_exit_pending_format">%1$d exit(s) en progreso · %2$s</string>
     <string name="ark_exit_claimable_format">%1$d reclamable(s) · %2$s</string>
-    <string name="ark_exit_status_claimable_suffix"> · reclamable</string>
     <string name="ark_exit_destination_hint">Dirección Bitcoin de claim</string>
     <string name="ark_exit_claim_fee_rate_hint">Comisión sat/vB (vacío = auto)</string>
+    <string name="ark_exit_asp_note">Úsalo solo si el ASP ha desaparecido.</string>
     <string name="ark_exit_warning">Recupera fondos Ark on-chain si el ASP desaparece. Mueve los fondos a una dirección Bitcoin bajo tu control, pero tarda varios bloques y cuesta comisiones on-chain.</string>
     <string name="ark_exit_active_format">%1$d pendientes · %2$s</string>
     <string name="ark_exit_ready_to_broadcast">Listo para transmitir</string>
@@ -1663,73 +1575,57 @@
     <string name="ark_exit_fee_requirement_note">Las comisiones salen del saldo confirmado on-chain, no de los VTXO en salida. Si falta, recarga tu dirección BTC on-chain de Ark y espera la confirmación.</string>
     <string name="ark_exit_backup_ack_warning">Mantén una copia actualizada de la base de datos durante la salida. La frase semilla por sí sola no restaura una salida en curso.</string>
     <string name="ark_exit_backup_ack_check">Acepto el riesgo</string>
-    <string name="ark_exit_recovery_required_format">%1$d VTXO(s) en salida no se recuperaron. Restaura la copia de la base de datos para gestionarlos.</string>
     <string name="ark_exit_review_eta">Se completa en</string>
-    <string name="ark_exit_eta_blocks_format">~%1$d bloques</string>
     <string name="ark_exit_review_irreversible">Iniciar registra el exit y aún se puede cancelar antes del broadcast. Después del broadcast es irreversible.</string>
     <string name="ark_exit_fee_unavailable">No disponible</string>
     <string name="ark_exit_claim_review_title">Revisar claim</string>
     <string name="ark_exit_no_outputs">No hay salidas gastables</string>
-    <string name="ark_exit_expired_format">%1$d VTXO(s) expirados (%2$s) — el refresh aún puede funcionar; la salida está garantizada, hazla antes del barrido del servidor.</string>
-    <string name="ark_expired_required_status">VTXOs expirados — refresh o salida</string>
-    <string name="ark_expired_required_message">%1$d VTXO(s) expirados (%2$s). El refresh cooperativo aún puede funcionar mientras no hayan sido barridos — si no, abre VTXOs / Exit e inicia una salida unilateral antes de que el servidor los barra.</string>
+    <string name="ark_expired_required_status">VTXOs expirados - refresh o salida</string>
     <string name="ark_refresh_expired_note">Los VTXOs expirados aún pueden enviarse a un refresh cooperativo mientras no hayan sido barridos. Si la ronda los rechaza, usa Exit.</string>
-    <string name="ark_open_lifecycle">VTXOs / Exit</string>
+    <string name="ark_open_lifecycle">VTXOs / Salida</string>
     <string name="ark_refresh_exit_button">VTXOs</string>
-    <string name="ark_refresh_required_title">VTXO refresh</string>
+    <string name="ark_refresh_required_title">Refresh de VTXO</string>
     <string name="ark_refresh_required_status">Refresh pendiente</string>
     <string name="ark_refresh_required_status_soon">Refresh recomendado</string>
     <string name="ark_refresh_required_message">%1$d VTXO(s) necesitan refresh. Aún quedan unos 144 bloques antes de que caduquen. Haz refresh ahora mientras el ASP puede renovarlos.</string>
     <string name="ark_refresh_required_message_soon">%1$d VTXO(s) deberían refrescarse pronto%2$s. Es el aviso opcional de ~72 bloques. Cuando queden pendientes, aún tendrás unos 144 bloques antes del vencimiento.</string>
-    <string name="ark_refresh_required_blocks_suffix"> (~%1$d bloques hasta pendiente)</string>
     <string name="ark_refresh_required_confirm">Abrir refresh</string>
     <string name="ark_refresh_required_dismiss">Más tarde</string>
-    <string name="ark_refresh_auto_started">Refresh de VTXO iniciado…</string>
-    <string name="ark_refresh_submitted_snackbar">Refresh enviado para %1$d salida(s). Esperando la próxima ronda Ark.</string>
-    <string name="ark_refresh_submitted_scheduled_snackbar">Refresh enviado para %1$d salida(s), programado en el bloque %2$d.</string>
-    <string name="ark_refresh_pending_banner_round">%1$d salida(s) con refresh pendiente — esperando la próxima ronda Ark.</string>
-    <string name="ark_refresh_pending_banner_scheduled">%1$d salida(s) con refresh pendiente en el bloque %2$d (~%3$d bloques).</string>
-    <string name="ark_refresh_pending_tip_format">Punta de cadena %1$d</string>
-    <string name="ark_refresh_vtxo_pending_round">Refresh pendiente — próxima ronda</string>
-    <string name="ark_refresh_vtxo_pending_scheduled">Refresh pendiente — bloque %1$d</string>
-    <string name="ark_refresh_pending_dialog_round">%1$d salida(s) enviadas. Esperando la próxima ronda Ark.</string>
-    <string name="ark_refresh_pending_dialog_scheduled">%1$d salida(s) programadas para el bloque %2$d (~%3$d bloques desde la punta).</string>
+    <string name="ark_refresh_vtxo_pending_round">Refresh pendiente - próxima ronda</string>
+    <string name="ark_refresh_vtxo_pending_scheduled">Refresh pendiente - bloque %1$d</string>
     <string name="ark_refresh_review_tip">Punta de cadena</string>
     <string name="ark_refresh_completed">Refresh de VTXO completado</string>
     <string name="ark_refresh_failed_format">Falló el refresh de VTXO: %1$s</string>
-    <string name="ark_fee_format">Tarifa %1$s</string>
-    <string name="ark_lifecycle_idle">Haz refresh de VTXOs antes del vencimiento, o inicia un unilateral exit si hace falta.</string>
     <string name="ark_lifecycle_complete">Listo</string>
     <string name="ark_lifecycle_working">Trabajando…</string>
     <string name="ark_refresh_working_body">Enviando al ASP. Esperar la próxima ronda Ark puede tardar un minuto…</string>
     <string name="ark_mailbox_recovery_completed">Recovery del mailbox completada</string>
     <string name="ark_mailbox_recovery_no_report">La recovery del mailbox no se ejecutó. Prueba Full Sync de nuevo.</string>
     <string name="ark_mailbox_recovery_not_applied">El mailbox recuperó VTXOs pero no aparecen. Prueba Full Sync de nuevo.</string>
-    <string name="ark_mailbox_recovery_scan_failed">Falló el escaneo de recovery — pueden faltar fondos. Reintenta Full Sync.</string>
-    <string name="ark_drift_rescan_notice">Actividad de otro dispositivo detectada — reescaneando el monedero.</string>
+    <string name="ark_mailbox_recovery_scan_failed">Falló el escaneo de recovery - pueden faltar fondos. Reintenta Full Sync.</string>
     <string name="ark_mailbox_rescan_action">Reescanear Mailbox</string>
     <string name="ark_mailbox_rescan_subtitle">Revisa el mailbox del ASP por fondos perdidos.</string>
     <string name="ark_mailbox_rescan_result_title">Último escaneo del mailbox</string>
-    <string name="ark_mailbox_rescan_started">Datos desactualizados detectados - reescaneando mailbox.</string>
     <string name="ark_mailbox_rescan_blocked">Rescan no disponible mientras un refresh, exit o board esté en curso.</string>
+    <string name="ark_rebuild_session_action">Reconstruir sesión</string>
+    <string name="ark_rebuild_session_subtitle">Recrea la base de datos fuera de cadena desde el buzón de la semilla. Se conservan los datos en cadena y el historial.</string>
+    <string name="ark_rebuild_session_confirm_title">¿Reconstruir la sesión de Ark?</string>
+    <string name="ark_rebuild_session_confirm_body">Primero se hace una copia de la sesión actual. Cualquier salida en curso debe resolverse antes de reconstruir. La recuperación puede tardar un minuto.</string>
     <string name="ark_mailbox_recovery_report_format">VTXOs: recuperados %1$d, omitidos %2$d (gastados/reemplazados), fallidos %3$d, ajenos %4$d, salidos %5$d</string>
-    <string name="ark_onchain_unavailable">Wallet on-chain de Ark no disponible — los depósitos de BTC no se acreditan. Revisa Esplora y actualiza.</string>
+    <string name="ark_onchain_unavailable">Wallet on-chain de Ark no disponible - los depósitos de BTC no se acreditan. Revisa Esplora y actualiza.</string>
     <string name="ark_mailbox_recovery_failed_format">Falló la recovery del mailbox: %1$s</string>
-    <string name="ark_db_backup_title">Ark Backup</string>
-    <string name="ark_db_backup_subtitle">Exporta o importa la base de datos Bark local de este monedero (VTXO). Cifrada con la seed del monedero: solo este monedero puede restaurarla. La misma seed ya debe estar cargada antes de importar.</string>
+    <string name="ark_db_backup_title">Copia de Ark</string>
     <string name="ark_db_backup_warning">BIP39 seed recuperará los fondos Ark mientras el ASP esté disponible; si el ASP se desconecta se necesita una copia de la DB Ark para recuperar. Las copias externas sobreviven al borrar el monedero y al auto-wipe.</string>
     <string name="ark_db_backup_encrypted_note">Las copias se cifran con una clave derivada de la seed de este monedero.</string>
-    <string name="full_backup_excludes_ark_db">La copia completa no incluye las bases de datos Ark — respáldalas desde la pestaña Ark Backup.</string>
+    <string name="full_backup_excludes_ark_db">La copia completa no incluye las bases de datos Ark - respáldalas desde la pestaña Ark Backup.</string>
     <string name="ark_db_auto_backup_title">Copia Automática</string>
     <string name="ark_db_auto_backup_subtitle">Instantánea cifrada automática de la DB Ark en una carpeta externa tras actividad de VTXO.</string>
-    <string name="ark_db_auto_backup_last_format">Última instantánea: %1$s</string>
     <string name="ark_db_auto_backup_last_never">Aún no hay instantánea</string>
     <string name="ark_db_auto_backup_latest_title">Última Instantánea</string>
     <string name="ark_db_auto_backup_detail_when">Cuándo</string>
-    <string name="ark_db_auto_backup_detail_file">Archivo</string>
     <string name="ark_db_auto_backup_detail_size">Tamaño</string>
     <string name="ark_db_auto_backup_detail_kept">Guardadas</string>
-    <string name="ark_db_auto_backup_detail_kept_format">latest + backup</string>
+    <string name="ark_db_auto_backup_detail_kept_format">última + copia</string>
     <string name="ark_db_auto_backup_detail_files">Archivos</string>
     <string name="ark_db_auto_backup_detail_files_latest">ibis-ark-db-latest.zip</string>
     <string name="ark_db_auto_backup_detail_location">Ubicación</string>
@@ -1738,8 +1634,6 @@
     <string name="ark_db_auto_backup_folder_unset">Ninguna carpeta seleccionada: La copia automática está inactiva</string>
     <string name="ark_db_auto_backup_folder_required">Elige una carpeta externa para activar la copia automática</string>
     <string name="ark_db_auto_backup_folder_pick">Elegir carpeta</string>
-    <string name="ark_db_auto_backup_folder_clear">Quitar carpeta</string>
-    <string name="ark_db_auto_backup_restore">Restaurar última copia automática</string>
     <string name="ark_db_auto_backup_none">No hay copia automática</string>
     <string name="ark_db_auto_backup_failed">Falló la copia automática</string>
     <string name="ark_db_auto_backup_failed_format">Copia automática fallida: %1$s</string>
@@ -1757,45 +1651,19 @@
     <string name="ark_db_import_empty">El archivo de DB Ark está vacío</string>
     <string name="ark_db_import_wrong_wallet">Esta copia pertenece a otro monedero</string>
     <string name="ark_db_import_invalid">Copia de Ark inválida o corrupta</string>
-    <string name="ark_db_import_legacy">Copia legada sin cifrar</string>
     <string name="ark_db_transfer_failed_format">DB Ark: %1$s</string>
-    <string name="ark_select_vtxos">Seleccionar VTXOs</string>
-    <string name="ark_vtxo_expiry_blocks_format">Caduca en %1$d bloques (%2$d)</string>
-    <string name="ark_vtxo_expiry_height_format">Caduca en el bloque %1$d</string>
-    <string name="ark_vtxo_expiry_now_format">Por caducar (%1$d)</string>
-    <string name="ark_exit_status_claimable">Reclamable</string>
     <string name="ark_exit_status_in_progress">Exit en curso</string>
-    <string name="ark_exit_status_ready">Listo para transmitir</string>
-    <string name="ark_exit_status_action_required">Acción requerida · siguiente tx sin transmitir</string>
-    <string name="ark_exit_status_confirming">Transmitido · esperando confirmaciones</string>
-    <string name="ark_exit_status_timelock">Confirmado · esperando timelock</string>
-    <string name="ark_exit_status_claim_pending">Claim transmitido · esperando confirmación</string>
-    <string name="ark_no_vtxos">Sin VTXOs</string>
-    <string name="ark_exit_status_format">%1$s · %2$s</string>
-    <string name="ark_connection_server_label">Server</string>
+    <string name="ark_connection_server_label">ASP</string>
     <string name="ark_connection_esplora_label">Esplora</string>
-    <string name="ark_connection_network_label">Network</string>
-    <string name="ark_connection_network_value">Bitcoin</string>
-    <string name="ark_esplora_picker_title">Esplora</string>
-    <string name="ark_esplora_picker_subtitle">Índice de cadena Bitcoin para depósitos y retiros.</string>
-    <string name="ark_custom_esplora_placeholder">https://... o http://...onion</string>
     <string name="ark_custom_esplora_invalid">URL de Esplora no válida</string>
     <string name="ark_custom_esplora_https_required">Esplora en clearnet debe usar https://</string>
     <string name="ark_custom_esplora_onion_scheme">Esplora onion debe usar http:// o https://</string>
     <string name="ark_custom_esplora_network_mismatch">Esplora y el servidor Ark parecen estar en redes diferentes</string>
-    <string name="ark_esplora_tor_hint">Tor</string>
-    <string name="ark_esplora_apply">Aplicar</string>
     <string name="ark_connection_server_name">Ark Service Provider</string>
-    <string name="ark_esplora_dropdown_label">Servidor Esplora</string>
-    <string name="ark_transfer_l1_to_ark_destination_hint">Los depósitos siempre fondean el saldo Ark de esta billetera vía el ASP.</string>
-    <string name="ark_transfer_ark_to_l1_destination_hint">El retiro envía on-chain a esta dirección Bitcoin.</string>
-    <string name="ark_transfer_l1_to_ark_destination_placeholder">Nota opcional — el depósito está fijo a esta billetera</string>
-    <string name="ark_transfer_custom_fee_unavailable">La tarifa de retiro cooperativo la fija el ASP.</string>
-    <string name="ark_transfer_custom_destination_unavailable">Los depósitos siempre fondean el saldo Ark de esta billetera.</string>
+    <string name="ark_transfer_l1_to_ark_destination_placeholder">Nota opcional - el depósito está fijo a esta billetera</string>
     <string name="ark_transfer_deposit_destination">Destino</string>
     <string name="ark_transfer_ark_deposit_address_label">Dirección de depósito Ark</string>
     <string name="ark_transfer_deposit_destination_value">Saldo Ark de esta billetera</string>
-    <string name="ark_transfer_deposit_fee">Tarifa de depósito</string>
     <string name="ark_transfer_withdrawal_fee">Tarifa de retiro</string>
     <string name="ark_transfer_deposit_fee_note">Tarifa de fondeo Layer 1 para depósito Ark</string>
     <string name="ark_transfer_withdrawal_fee_note">Tarifa de retiro cooperativo fijada por el ASP</string>
@@ -1810,61 +1678,46 @@
     <string name="ark_boarding_recover_dialog_confirm">Confirmar</string>
     <string name="ark_boarding_recover_dialog_no_address">Genera primero una dirección Layer 1</string>
     <string name="ark_boarding_recover_note">Envía todos los fondos on-chain confirmados de vuelta a tu monedero Layer 1.</string>
-    <string name="ark_manage_tab_boarding">Boarding</string>
+    <string name="ark_manage_tab_boarding">Depósito</string>
     <string name="ark_boarding_title">Depósitos On-Chain</string>
     <string name="ark_boarding_empty">Sin depósitos on-chain</string>
-    <string name="ark_boarding_auto_title">Auto-board</string>
+    <string name="ark_boarding_in_progress">Boarding en curso</string>
+    <string name="ark_boarding_confs_unavailable">Confirmaciones no disponibles</string>
+    <string name="ark_boarding_checked_via_format">Verificado vía %1$s</string>
+    <string name="ark_boarding_auto_title">Depósito automático</string>
     <string name="ark_boarding_auto_note">Los depósitos confirmados son depositados en Ark automáticamente una vez alcanzado el mínimo del ASP.</string>
     <string name="ark_boarding_disabled_exit">Boarding desactivado mientras hay un exit unilateral en curso.</string>
     <string name="ark_board_disabled_exit">Boarding desactivado mientras hay un exit unilateral en curso.</string>
     <string name="ark_board_failed_generic">Boarding fallido</string>
     <string name="ark_board_no_fallback_address">Board fallido y no hay dirección de depósito disponible</string>
-    <string name="ark_board_broadcast_mismatch">Verificación del broadcast fallida — reintenta</string>
+    <string name="ark_board_broadcast_mismatch">Verificación del broadcast fallida - reintenta</string>
     <string name="ark_board_success_format">Depositado %1$s</string>
-    <string name="ark_boarding_board">Board</string>
     <string name="ark_boarding_board_all">Depositar todo</string>
     <string name="ark_boarding_board_selected">Depositar seleccionados</string>
     <string name="ark_boarding_min_format">Mínimo de boarding ASP: %1$s</string>
     <string name="ark_boarding_below_min_actions_note">Deposita más BTC en tu dirección on-chain de Ark hasta alcanzar el mínimo, o recupera los fondos confirmados a tu monedero Layer 1.</string>
-    <string name="ark_boarding_confirmations_format">%1$d confirmaciones</string>
-    <string name="ark_boarding_confirmations_one">1 confirmación</string>
-    <string name="ark_boarding_unconfirmed">Sin confirmar</string>
-    <string name="ark_boarding_confirmed_total_format">Confirmado %1$s</string>
-    <string name="ark_boarding_badge_ready">Listo</string>
-    <string name="ark_boarding_badge_unconfirmed">Sin confirmar</string>
     <string name="ark_boarding_balance_banner_format">%1$s on-chain sin depositar</string>
-    <string name="ark_boarding_amount_select_note">Bark deposita por importe (no por outpoint).</string>
     <string name="ark_history_badge_recovered_l1">Recuperado a L1</string>
     <string name="ark_history_title_recovered">Recuperado</string>
+    <string name="ark_history_title_boarded">Depositado</string>
     <string name="ark_history_recovered_to">Recuperado a</string>
     <string name="ark_recover_onchain_nothing">No hay depósito on-chain confirmado para recuperar</string>
     <string name="ark_recover_onchain_not_indexed">La cartera on-chain de Ark aún no ha indexado este depósito - inténtalo de nuevo</string>
-    <string name="ark_recover_onchain_fee_too_high">La comisión no deja saldo — baja la tasa</string>
+    <string name="ark_recover_onchain_fee_too_high">La comisión no deja saldo - baja la tasa</string>
     <string name="ark_recover_onchain_success_format">Recuperado a Layer 1 · %1$s</string>
     <string name="ark_recover_onchain_cleared">Depósito bajo el mínimo eliminado</string>
     <string name="ark_recover_onchain_failed_format">Fallo al recuperar: %1$s</string>
     <string name="ark_recover_onchain_need_l1_address">Genera primero una dirección de Layer 1</string>
     <string name="ark_recover_onchain_timeout">Tiempo de recuperación agotado</string>
-    <string name="ark_recover_onchain_busy">Ark está ocupado — inténtalo de nuevo</string>
+    <string name="ark_recover_onchain_busy">Ark está ocupado - inténtalo de nuevo</string>
     <string name="ark_boarding_recover_dialog_working">Recuperando…</string>
     <string name="ark_search_history_placeholder">Buscar etiquetas, estado o id de pago…</string>
     <string name="ark_loading_wallet_message">Ark se está cargando para esta billetera</string>
-    <string name="ark_onchain_deposit_pending_format">Confirmando depósito · %1$s</string>
-    <string name="ark_pending_deposit_format">Depositando · %1$s</string>
     <string name="ark_movement_lightning">Lightning</string>
-    <string name="ark_movement_refresh">Ark refresh</string>
-    <string name="ark_movement_exit">Exit</string>
-    <string name="ark_movement_id_title">ID de movimiento</string>
-    <string name="ark_movement_id_copy_label">ID de movimiento Ark</string>
+    <string name="ark_movement_refresh">Refresh de Ark</string>
     <string name="ark_filter_ark_content_description">Filtrar transferencias Ark</string>
     <string name="ark_filter_bitcoin_content_description">Filtrar depósitos y retiros Bitcoin</string>
     <string name="ark_deposit_note_title">Nota</string>
-    <string name="ark_deposit_note_pending">Los depósitos Bitcoin on-chain pueden necesitar hasta 6 confirmaciones antes de que el ASP los acredite en Ark.</string>
-    <string name="ark_deposit_note_confirmed">El depósito alcanzó el umbral de confirmaciones. Ark acredita el saldo gastable cuando termina el depósito.</string>
-    <string name="ark_deposit_note_pending_format">Los depósitos Bitcoin on-chain pueden necesitar hasta %1$d confirmaciones antes de que el ASP los acredite en Ark.</string>
-    <string name="ark_deposit_note_confirmed_format">El depósito alcanzó %1$d confirmaciones. Ark acredita el saldo gastable cuando termina el depósito.</string>
-    <string name="ark_deposit_note_preboard_format">Fondos confirmados on-chain, el boarding aún no ha empezado. La transacción de board necesita %1$d confirmaciones antes de que Ark acredite los fondos.</string>
-    <string name="ark_deposit_status_awaiting_confirmations">Esperando 3 confirmaciones</string>
     <string name="ark_withdrawal_note">Los retiros cooperativos se liquidan en Bitcoin a la dirección de destino.</string>
     <string name="ark_review_fee_bitcoin">Tarifa de red Bitcoin:</string>
     <string name="ark_review_fee_lightning">Tarifa de red Lightning:</string>
@@ -1872,9 +1725,6 @@
     <string name="ark_refresh_round_txid_copy">Txid del round Ark</string>
     <string name="ark_review_fee_refresh">Comisión de refresh:</string>
     <string name="ark_review_fee_ark">Tarifa de red Ark:</string>
-    <string name="ark_movement_recipient_unknown">Destinatario desconocido</string>
-    <string name="ark_movement_received_at_unknown">Dirección no registrada</string>
-    <string name="ark_movement_type_label">Tipo</string>
     <string name="ark_receive_tab_onchain">On-chain</string>
     <string name="ark_receive_lightning_qr_cd">QR de factura Lightning</string>
     <string name="ark_enter_amount">Introduce un monto</string>
@@ -1887,15 +1737,11 @@
     <string name="ark_error_silent_payments">Silent payments no son compatibles</string>
     <string name="ark_error_nothing_prepared">Nada preparado</string>
     <string name="ark_error_amount_required">Se requiere un monto</string>
-    <string name="ark_error_exit_in_progress">Salida en curso — inténtalo de nuevo enseguida</string>
-    <string name="ark_send_may_have_completed_format">El pago puede haberse completado — verifica antes de reintentar. %1$s</string>
-    <string name="ark_send_lightning_timeout">El pago Lightning agotó el tiempo de espera</string>
+    <string name="ark_error_exit_in_progress">Salida en curso - inténtalo de nuevo enseguida</string>
     <string name="ark_send_lightning_settled_detail">Pago liquidado</string>
-    <string name="ark_send_lightning_in_progress">En curso — se liquidará en breve</string>
-    <string name="ark_send_lightning_unknown">Resultado desconocido — revisa el historial</string>
-    <string name="ark_send_status_close_hint">Puedes cerrar esta ventana. Revisa el historial si el pago aún puede liquidarse.</string>
-    <string name="ark_send_multi_remainder_format">%1$d destinatario(s) sin enviar — revisa y reintenta</string>
-    <string name="ark_error_claim_preview_stale">La vista previa del claim cambió — obtén una nueva cotización</string>
+    <string name="ark_send_lightning_in_progress">En curso - se liquidará en breve</string>
+    <string name="ark_send_lightning_unknown">Resultado desconocido - revisa el historial</string>
+    <string name="ark_error_claim_preview_stale">La vista previa del claim cambió - obtén una nueva cotización</string>
     <string name="ark_error_onchain_wallet_unavailable">Billetera on-chain no disponible</string>
     <string name="ark_error_passphrase_board_unavailable">El depósito BTC→Ark no está disponible para monederos con passphrase BIP39</string>
     <string name="ark_esplora_fallback_format">Fallback de Esplora Ark: usando %1$s</string>
@@ -1909,13 +1755,12 @@
     <string name="ark_error_exit_cpfp_funding">Se necesitan fondos on-chain confirmados para la comisión minera del exit.</string>
     <string name="ark_error_exit_cpfp_funding_format">Necesario: %1$s sats. Disponible: %2$s sats. Añade %3$s sats a la dirección de recepción On-chain de Ark.</string>
     <string name="ark_error_generic">Error de Ark</string>
-    <string name="ark_error_esplora_dns">DNS de Esplora falló — prueba otra red o configura una URL Esplora alcanzable</string>
-    <string name="ark_error_chain_source">Fuente on-chain no disponible — revisa URL Esplora / red</string>
+    <string name="ark_error_esplora_dns">DNS de Esplora falló - prueba otra red o configura una URL Esplora alcanzable</string>
+    <string name="ark_error_chain_source">Fuente on-chain no disponible - revisa URL Esplora / red</string>
     <string name="ark_error_asp_unreachable">Servidor Ark inalcanzable</string>
     <string name="ark_error_fee_unavailable">Cotización de comisión no disponible - inténtalo de nuevo</string>
     <string name="ark_error_tor_bootstrap_timeout">Tiempo de espera de Tor agotado para Esplora onion</string>
-    <string name="ark_tor_asp_direct_note">El servidor Ark siempre conecta directo, aun con Tor. Solo Esplora onion usa Tor.</string>
-    <string name="ark_error_datadir_locked">El monedero Ark está cerrando una sesión anterior — inténtalo de nuevo en un momento</string>
+    <string name="ark_error_datadir_locked">El monedero Ark está cerrando una sesión anterior - inténtalo de nuevo en un momento</string>
     <string name="l2_error_silent_payments">Silent payments no son compatibles aquí</string>
     <string name="l2_error_bitcoin_not_on_liquid">Las direcciones Bitcoin no son compatibles en el envío Liquid</string>
     <string name="l2_error_liquid_not_supported">Las solicitudes Liquid no son compatibles aquí</string>
@@ -1929,8 +1774,8 @@
     <string name="l2_hint_spark">Introduce Spark, BOLT 11, LNURL o dirección Bitcoin</string>
     <string name="l2_hint_ark">Introduce Bitcoin, Ark, BOLT 11/12 o LNURL</string>
     <string name="l2_hint_any">Introduce Liquid, Spark, Ark, BOLT 11/12 o LN Address</string>
-    <string name="l2_hint_ln_node_cln">Introduce BOLT11, BOLT12, LNURL o LN Address</string>
-    <string name="l2_hint_ln_node_default">Introduce BOLT11, LNURL o LN Address</string>
+    <string name="l2_hint_ln_node_cln" tools:ignore="Typos">Introduce BOLT11, BOLT12, LNURL o LN Address</string>
+    <string name="l2_hint_ln_node_default" tools:ignore="Typos">Introduce BOLT11, LNURL o LN Address</string>
     <string name="spark_deposit_address_not_ready">Dirección de depósito Spark no lista</string>
     <string name="spark_error_connection">Fallo de conexión Spark</string>
     <string name="spark_error_unavailable">Servicio Spark no disponible</string>
@@ -1938,15 +1783,61 @@
     <string name="spark_send_session_expired">El pago Spark caducó. Revísalo de nuevo.</string>
     <string name="spark_send_self_payment">Spark no permite enviar a tu propia dirección. Para consolidar hojas pequeñas, lleva todo a Layer 1 con un Intercambio y devuélvelo en un único depósito.</string>
     <string name="spark_transfer_withdrawal_failed">Retiro Spark fallido</string>
+    <string name="spark_review_fee_spark">Comisión de red Spark:</string>
+    <string name="spark_receive_title_spark">Recibir Spark</string>
+    <string name="common_lightning_invoice_qr">QR de factura Lightning</string>
+    <string name="spark_transfer_failed">Transferencia fallida</string>
+    <string name="spark_transfer_funding_prepare_failed">No se pudo preparar el fondeo de Layer 1</string>
+    <string name="spark_withdrawal_method_onchain">Pago On-chain en Bitcoin</string>
+    <string name="spark_withdrawal_method_lightning">Pago Lightning</string>
+    <string name="spark_withdrawal_method_spark">Transferencia Spark</string>
+    <string name="spark_withdrawal_method_fallback">Retiro Spark</string>
+    <string name="swap_error_exceeds_btc">El importe supera el saldo disponible en BTC</string>
+    <string name="swap_error_exceeds_lbtc">El importe supera el saldo disponible en L-BTC</string>
+    <string name="swap_error_below_min_format">Por debajo del mínimo para %1$s</string>
+    <string name="swap_error_above_max_format">Por encima del máximo para %1$s</string>
+    <string name="common_none">Ninguno</string>
+    <string name="swap_min_format">Mín.: %1$s</string>
+    <string name="swap_max_format">Máx.: %1$s</string>
+    <string name="swap_detail_id_format">ID: %1$s</string>
+    <string name="swap_detail_settlement_tx_format">TX de liquidación: %1$s</string>
+    <string name="swap_detail_funding_tx_format">TX de fondeo: %1$s</string>
+    <string name="common_hide_details">Ocultar detalles</string>
+    <string name="common_show_details">Mostrar detalles</string>
+    <string name="swap_est_receive">Recepción est.</string>
+    <string name="common_settlement_txid">Txid de liquidación</string>
+    <string name="swap_status_exact_prepared_format">Orden exacta de %1$s preparada. El fondeo aún no ha comenzado.</string>
+    <string name="swap_status_funding_in_flight_format">El fondeo puede estar en curso. Verificando el estado de %1$s.</string>
+    <string name="swap_status_funding_broadcast_format">Fondeo transmitido. Esperando el pago de %1$s…</string>
+    <string name="swap_status_waiting_btc_deposit_format">Esperando un depósito BTC en %1$s</string>
+    <string name="swap_status_waiting_lbtc_deposit_format">Esperando un depósito L-BTC en %1$s</string>
+    <string name="wallet_kind_watch_only">Solo lectura</string>
+    <string name="wallet_kind_private_key">Clave privada</string>
+    <string name="common_never_synced">Nunca sincronizado por completo</string>
+    <string name="fee_rate_refresh">Actualizar comisiones</string>
+    <string name="fee_rate_est_fee_format">Comisión est.: %1$s</string>
+    <string name="fee_rate_maximum_format">Máximo: %1$s sat/vB</string>
+    <string name="fee_rate_minimum_format">Mínimo: %1$s sat/vB</string>
+    <string name="fee_rate_below_min_format">La comisión está por debajo del mínimo (%1$s sat/vB)</string>
+    <string name="common_liquid_qr">QR de Liquid</string>
+    <string name="sign_inputs_label">Entradas</string>
+    <string name="wc_qr_enlarged_psbt">QR de PSBT ampliado</string>
+    <string name="wc_qr_psbt_tap_enlarge">QR de PSBT - Toca para ampliar</string>
+    <string name="wc_qr_tap_enlarge">QR - Toca para ampliar</string>
+    <string name="fee_speed_fast">Rápida</string>
+    <string name="fee_speed_medium">Media</string>
+    <string name="fee_speed_slow">Lenta</string>
     <string name="layer1_address_not_ready">Dirección Layer 1 no lista</string>
     <string name="ark_error_testnet_address">Las direcciones Ark de testnet no son compatibles</string>
     <string name="update_popup_changelog_show_more">Mostrar más</string>
     <string name="update_popup_changelog_show_less">Mostrar menos</string>
     <string name="wallet_settings_derivation_path">Ruta de derivación</string>
     <string name="wallet_settings_derivation_path_invalid">Ruta de derivación no válida</string>
+    <string name="wallet_settings_gap_limit">Gap limit</string>
+    <string name="wallet_settings_bitcoin_gap_limit">Gap limit de Bitcoin</string>
     <string name="biometric_enrollment_changed_use_pin" formatted="false">Las huellas de este dispositivo cambiaron. Introduce el PIN para desbloquear.</string>
     <string name="biometric_enrollment_changed_title" formatted="false">Huellas cambiadas</string>
-    <string name="biometric_enrollment_changed_message" formatted="false">Las huellas de este dispositivo cambiaron desde que se configuró el desbloqueo biométrico. Si no hiciste este cambio, el dispositivo puede estar comprometido. El desbloqueo biométrico se reaseguró con las huellas actuales — configura un PIN en Seguridad como respaldo independiente.</string>
+    <string name="biometric_enrollment_changed_message" formatted="false">Las huellas de este dispositivo cambiaron desde que se configuró el desbloqueo biométrico. Si no hiciste este cambio, el dispositivo puede estar comprometido. El desbloqueo biométrico se reaseguró con las huellas actuales - configura un PIN en Seguridad como respaldo independiente.</string>
     <string name="biometric_enrollment_changed_dismiss" formatted="false">Entendido</string>
     <string name="key_material_unavailable" formatted="false">El material de claves no está disponible para esta billetera</string>
     <string name="send_disable_multiple_recipients">Desactivar varios destinatarios</string>
@@ -1955,28 +1846,28 @@
     <string name="ark_exit_cancel_title">¿Cancelar salida?</string>
     <string name="ark_exit_cancel_body">Cancela la salida si su transacción final aún no se ha transmitido. Bark lo verifica en la cadena.</string>
     <string name="ark_exit_cancel_none">Nada que cancelar</string>
-    <string name="ark_exit_cancel_done_format">Cancelada(s) %1$d salida(s)</string>
     <string name="ark_exit_cancel_not_exiting">No hay salida en curso</string>
     <string name="ark_exit_cancel_too_late">Demasiado tarde para cancelar</string>
     <string name="ark_exit_cancel_broadcast">La salida ya se transmitió</string>
-    <string name="ark_error_session_db">Base de datos de sesión Ark no disponible — recuperando</string>
+    <string name="ark_error_session_db">Base de datos de sesión Ark no disponible - recuperando</string>
     <string name="ark_receive_title">Recibir Ark</string>
     <string name="ark_receive_no_request">No se generó ninguna solicitud</string>
     <string name="ark_receive_request_copied">Solicitud copiada</string>
     <string name="ark_receive_hidden">Oculto</string>
     <string name="ark_receive_generate_request">Generar solicitud</string>
-    <string name="ark_receive_generating">Generando...</string>
+    <string name="ark_receive_generating">Generando…</string>
     <string name="ark_receive_label_saved">Etiqueta guardada</string>
-    <string name="ark_receive_label_with_invoice">La etiqueta se guardará con la factura</string>
     <string name="ark_receive_qr_cd">QR de recepción</string>
     <string name="ark_send_multi_retry">Reintentar restantes</string>
-    <string name="ark_error_passphrase_exit_unavailable">Iniciar o avanzar una salida necesita la billetera on-chain — no disponible con BIP39 passphrase. Reclamar una salida existente sigue funcionando.</string>
+    <string name="ark_error_passphrase_exit_unavailable">Iniciar o avanzar una salida necesita la billetera on-chain - no disponible con BIP39 passphrase. Reclamar una salida existente sigue funcionando.</string>
     <string name="receive_silent">Silent Payments</string>
-    <string name="receive_silent_server_unavailable">El servidor Electrum actual no admite el escaneo SP, los fondos recibidos no se detectarán.</string>
+    <string name="receive_mode_standard">Estándar</string>
+    <string name="receive_mode_silent_short">Silent</string>
+    <string name="receive_silent_server_unavailable">El servidor Electrum actual no admite el escaneo de SP, los fondos recibidos no se detectarán.</string>
     <string name="sp_scan_start_open_servers">Abrir ajustes del servidor</string>
-    <string name="receive_silent_disclosure_message">Activar los Silent Payments necesita un servidor Electrum compatible con SP (Frigate) para encontrar tus pagos, y comparte con él la clave de rastreo de esta billetera. Puede ver y vincular lo que recibes, pero nunca gastar. Usa tu propio servidor Frigate Electrum para máxima privacidad. Desactivarlos detiene los nuevos rastreos; los fondos encontrados se pueden gastar.</string>
+    <string name="receive_silent_disclosure_message">Activar los Silent Payments necesita un servidor Electrum compatible con Silent Payments (Frigate) para encontrar tus pagos, y comparte con él la clave de rastreo de esta billetera. Puede ver y vincular lo que recibes, pero nunca gastar. Usa tu propio servidor Frigate Electrum para máxima privacidad. Desactivarlos detiene los nuevos rastreos; los fondos encontrados se pueden gastar.</string>
     <string name="receive_silent_disclosure_ok">Entendido</string>
-    <string name="sp_scan_start_title">Buscar pagos SP desde el bloque</string>
+    <string name="sp_scan_start_title">Bloque inicial de Silent Payments</string>
     <string name="sp_scan_start_tip_option">Bloque actual</string>
     <string name="sp_scan_start_tip_format">Bloque actual (%1$d)</string>
     <string name="sp_scan_start_custom_option">Altura personalizada</string>
@@ -1984,14 +1875,12 @@
     <string name="sp_scan_start_invalid">Introduce una altura de 709632 o posterior</string>
     <string name="sp_scan_start_beyond_tip_format">El bloque actual es %1$d</string>
     <string name="sp_scan_start_manage_hint">Puedes cambiarlo más tarde en Billeteras > Ajustes de la billetera.</string>
-    <string name="sp_scan_start_current_format">Escaneando actualmente desde el bloque %1$d</string>
+    <string name="sp_scan_start_hint">Altura de bloque desde la que empieza el escaneo.</string>
     <string name="loc_7f2c91aa" formatted="false">Generador de checksum 12/24</string>
     <string name="loc_3d8b44f1" formatted="false">Introduce 11 o 23 palabras para encontrar la 12.ª o 24.ª palabra checksum válida.</string>
-    <string name="loc_9a1e70c4" formatted="false">Buscar palabra checksum</string>
     <string name="loc_51f0b823" formatted="false">Semilla de 12 palabras</string>
     <string name="loc_62d4e917" formatted="false">Semilla de 24 palabras</string>
     <string name="loc_c42d17b5" formatted="false">Palabras semilla</string>
-    <string name="loc_40e6c1b9">%1$d palabras checksum válidas</string>
     <string name="loc_2b7d93e0" formatted="false">Toca una palabra para elegirla</string>
     <string name="loc_6e91a045" formatted="false">Elegir al azar</string>
     <string name="loc_8d2f5b10" formatted="false">Copiar / QR</string>
@@ -2001,11 +1890,8 @@
     <string name="loc_77b2e4f3" formatted="false">Tiradas de D6, mínimo 5 dígitos (p. ej. 63214)</string>
     <string name="loc_f04c98ab" formatted="false">Introduce al menos 5 dígitos, solo 1-6</string>
     <string name="loc_5a83d2c6" formatted="false">Frase semilla elegida</string>
-    <string name="loc_b9e614f0" formatted="false">Usar en la importación</string>
     <string name="loc_93d6a8b2">Palabra desconocida: %1$s</string>
-    <string name="loc_4b7e2c19" formatted="false">Tiradas de dados (opcional)</string>
-    <string name="loc_8f1d6a33">Tira un dado de 6 caras al menos %1$d veces y escribe cada resultado. La semilla se deriva solo de tus tiradas.</string>
-    <string name="loc_2e9c5f07">Introduce al menos %1$d dígitos, solo 1-6</string>
+    <string name="loc_4b7e2c19" formatted="false">Entropía de tiradas de dados</string>
     <string name="loc_71aa30d4" formatted="false">Escribe los resultados (p. ej. 63214)</string>
     <string name="ark_balance_jargon_deposit" formatted="false">Depósito</string>
     <string name="ark_balance_jargon_withdrawal" formatted="false">Retiro</string>
@@ -2017,26 +1903,29 @@
     <string name="ark_balance_jargon_board" formatted="false">depositar</string>
     <string name="ark_send_badge_ln_address" formatted="false">Dirección LN</string>
     <string name="ark_transfer_sent_txid_format">Enviado %1$s</string>
-    <string name="ark_transfer_funded_txid_format">Fondeado %1$s — boarding pendiente</string>
+    <string name="ark_transfer_funded_txid_format">Fondeado %1$s - boarding pendiente</string>
     <string name="ark_transfer_fee_rate_approx_format">≈ %1$s sat/vB</string>
     <string name="tools_title">Herramientas</string>
     <string name="tools_broadcast_desc">Difunde una transacción en hexadecimal o un PSBT firmado.</string>
     <string name="tools_verify_message_title">Verificar mensaje</string>
-    <string name="tools_verify_message_desc">Verifica un mensaje firmado con BIP-137 contra una dirección.</string>
+    <string name="tools_verify_message_desc">Verifica un mensaje firmado con BIP322 o BIP137 contra una dirección.</string>
     <string name="tools_decoder_title">Decodificador</string>
-    <string name="tools_decoder_desc">Decodifica una dirección de Bitcoin, un URI, una factura BOLT11, una oferta BOLT12 o un LNURL.</string>
+    <string name="tools_decoder_desc" tools:ignore="Typos">Decodifica una dirección de Bitcoin, un URI, una factura BOLT11, una oferta BOLT12 o un LNURL.</string>
     <string name="tools_sweep_desc">Barre una clave privada WIF a una dirección o a una de tus billeteras.</string>
     <string name="sweep_private_key_input">Entrada de clave privada</string>
     <string name="sweep_wif_valid">Clave WIF válida</string>
     <string name="sweep_wif_invalid">Clave WIF no válida</string>
     <string name="sweep_scanning">Analizando…</string>
+    <string name="sweep_sweeping">Barriendo…</string>
+    <string name="sweep_calculating_fee">Calculando comisión…</string>
     <string name="sweep_progress_scanning">Analizando %1$s…</string>
     <string name="sweep_progress_checking">Comprobando %1$s…</string>
     <string name="sweep_progress_building">Construyendo transacciones…</string>
+    <string name="sweep_progress_sweeping">Barriendo %1$s (%2$s sats)…</string>
     <string name="tools_field_address">Dirección</string>
     <string name="tools_field_message">Mensaje</string>
     <string name="tools_field_signature">Firma</string>
-    <string name="tools_field_address_placeholder">Dirección de Bitcoin que firmó el mensaje</string>
+    <string name="tools_field_address_placeholder">Dirección firmante</string>
     <string name="tools_field_message_placeholder">Texto del mensaje firmado</string>
     <string name="tools_field_signature_placeholder">Firma (base64)</string>
     <string name="tools_broadcast_field_title">Transacción en bruto</string>
@@ -2044,7 +1933,7 @@
     <string name="tools_verify_button">Verificar</string>
     <string name="tools_result_valid">Firma válida</string>
     <string name="tools_result_invalid">Firma no válida</string>
-    <string name="tools_decoder_input_hint">Direcciones de Bitcoin, URI BIP-21, facturas BOLT11/BOLT12, LNURL y URI de Liquid.</string>
+    <string name="tools_decoder_input_hint" tools:ignore="Typos">Direcciones de Bitcoin, URI BIP-21, facturas BOLT11/BOLT12, LNURL y URI de Liquid.</string>
     <string name="tools_decode_button">Decodificar</string>
     <string name="tools_error_unrecognized">Entrada no reconocida</string>
     <string name="tools_result_network">Red</string>
@@ -2066,14 +1955,14 @@
     <string name="tools_type_bitcoin_address">Dirección de Bitcoin</string>
     <string name="tools_type_liquid_address">Dirección Liquid</string>
     <string name="tools_type_ark_address">Dirección Ark</string>
-    <string name="tools_type_lightning">Lightning</string>
     <string name="tools_type_spark_request">Solicitud de pago Spark</string>
-    <string name="tools_type_bolt11">Factura BOLT11</string>
+    <string name="tools_type_bolt11" tools:ignore="Typos">Factura BOLT11</string>
     <string name="tools_type_bolt12">Oferta BOLT12</string>
     <string name="tools_type_lnurl">LNURL</string>
     <string name="tools_addr_legacy" formatted="false">Legacy</string>
     <string name="tools_addr_segwit" formatted="false">SegWit</string>
     <string name="tools_addr_taproot" formatted="false">Taproot</string>
+    <string name="tools_addr_nested_segwit" formatted="false">Nested SegWit</string>
     <string name="broadcast_use_original_psbt_note">Usa el flujo de PSBT original cuando esté disponible.</string>
     <string name="broadcast_format_raw_hex">Se detectó hex de transacción en bruto</string>
     <string name="broadcast_format_psbt">Se detectó PSBT firmado</string>
@@ -2084,7 +1973,7 @@
     <string name="broadcast_output_tag_own" formatted="false">[propia]</string>
     <string name="broadcast_output_tag_external" formatted="false">[externa]</string>
     <string name="broadcast_output_unparseable" formatted="false">&lt;scriptPubKey no analizable&gt;</string>
-    <string name="broadcast_external_outputs_warning">Al menos una salida no pertenece a la billetera cargada — verifica los destinos antes de difundir.</string>
+    <string name="broadcast_external_outputs_warning">Al menos una salida no pertenece a la billetera cargada - verifica los destinos antes de difundir.</string>
     <string name="broadcast_reviewed_checkbox">He revisado las salidas decodificadas</string>
     <string name="broadcast_decode_failed">No se pudo decodificar este dato. Difusión deshabilitada.</string>
     <string name="ark_error_load_failed">No se pudo cargar el wallet Ark</string>
@@ -2099,6 +1988,218 @@
     <string name="ark_claim_discard_title">¿Borrar el claim guardado?</string>
     <string name="ark_claim_discard_body">El claim guardado no fue aceptado y no está en la cadena. ¿Borrarlo y crear uno nuevo? Esto no se puede deshacer.</string>
     <string name="ark_exit_checkpoint_required">Vincula una carpeta de copia de seguridad antes de iniciar una salida. La frase semilla no puede restaurar una salida en curso.</string>
+    <string name="ark_exit_remaining_title">Transacciones restantes</string>
+    <string name="ark_exit_remaining_hint">Transacciones de salida aún sin confirmar. Las transacciones padre deben confirmarse antes que las hijas.</string>
+    <string name="ark_exit_remaining_reload">Recargar transacciones</string>
+    <string name="ark_exit_remaining_empty">Todas las transacciones de salida están confirmadas.</string>
+    <string name="ark_exit_remaining_error">No se pudieron cargar las transacciones de salida.</string>
+    <string name="ark_exit_remaining_vtxo_format">VTXO %1$s</string>
+    <string name="ark_detail_vtxo_id_title">ID de VTXO</string>
+    <string name="ark_detail_vtxo_id_copy">Copiar ID de VTXO</string>
+    <string name="ark_explorer_title">Explorador de VTXO</string>
+    <string name="ark_explorer_name">rbitcoin.space</string>
+    <string name="ark_exit_remaining_copy">Copiar transacción</string>
+    <string name="ark_exit_remaining_copied">Transacción copiada</string>
+    <string name="ark_exit_presign_title">Salida prefirmada</string>
+    <string name="ark_exit_presign_hint">Prefirma hijos CPFP para la cadena de salida de los VTXO seleccionados (todos si no hay selección). No se difunde nada; el plan se ejecuta después desde almacenamiento en frío o por un tercero.</string>
+    <string name="ark_exit_presign_working">Firmando txs de salida…</string>
+    <string name="ark_exit_presign_retry">Reintentar</string>
+    <string name="ark_exit_presign_action">Prefirmar plan de salida</string>
+    <string name="ark_exit_presign_meta">Firmado %1$s · punta %2$s · %3$s sat/vB</string>
+    <string name="ark_exit_presign_stale">La punta avanzó o un VTXO firmado ya no está. Firma de nuevo.</string>
+    <string name="ark_exit_presign_full">Firmado por completo</string>
+    <string name="ark_exit_presign_partial">Firmado hasta la onda %1$d; cola sin fondos</string>
+    <string name="ark_exit_presign_unsigned">Sin fondos</string>
+    <string name="ark_exit_presign_nothing">Sin fondos on-chain confirmados para las comisiones. Fondea la wallet on-chain y firma de nuevo.</string>
+    <string name="ark_exit_presign_wave">Onda %1$d</string>
+    <string name="ark_exit_presign_in_mempool">En mempool: %1$s</string>
+    <string name="ark_exit_presign_package_format">%1$s · comisión %2$s</string>
+    <string name="ark_exit_presign_copy_package">Copiar paquete</string>
+    <string name="ark_exit_presign_regenerate">Firmar de nuevo</string>
+    <string name="ark_exit_presign_pending">Prefirmar salidas pendientes</string>
+    <string name="ark_exit_presign_copy">Copiar plan</string>
+    <string name="ark_exit_presign_export">Exportar plan</string>
+    <string name="ark_exit_presign_clear">Borrar</string>
+    <string name="ark_exit_presign_warning">Difunde onda por onda con submitpackage y espera confirmación. Gastos on-chain posteriores invalidan los hijos sin fondos.</string>
+    <string name="ark_exit_presign_failed">La prefirma falló. Reintenta.</string>
+    <string name="ark_exit_presign_saved">Plan de salida guardado</string>
+    <string name="ark_exit_presign_save_failed">No se pudo guardar el plan de salida</string>
+    <string name="ark_exit_presign_instructions">Difunde onda por onda. Cada paquete es su tx de salida sin comisión más el hijo CPFP firmado: pasa ambos como hex a bitcoin-cli submitpackage, padre primero. Espera la confirmación de la onda antes de la siguiente. Firma de nuevo tras cualquier actividad.</string>
+    <string name="ark_receive_invoice_expires_format">Caduca %1$s</string>
     <string name="ark_send_result_unknown">Resultado del pago desconocido. Sincroniza antes de reintentar.</string>
     <string name="ark_error_claim_sign_failed">No se pudo finalizar el claim firmado.</string>
+    <string name="liquid_receive_title">Recibir Liquid</string>
+    <string name="multisig_wizard_title">Nuevo multisig</string>
+    <string name="multisig_wizard_default_name">Multisig</string>
+    <string name="multisig_wizard_step_wallet">Billetera</string>
+    <string name="multisig_wizard_step_keys">Claves</string>
+    <string name="multisig_wizard_step_review">Revisar</string>
+    <string name="multisig_wizard_name_label">Nombre de la billetera</string>
+    <string name="multisig_wizard_script_type">Tipo de script</string>
+    <string name="multisig_wizard_script_p2wsh_desc">SegWit nativo empieza por bc1q</string>
+    <string name="multisig_wizard_script_p2sh_desc">Las direcciones Nested SegWit empiezan por 3</string>
+    <string name="multisig_wizard_script_p2tr_desc">Las direcciones Taproot empiezan por bc1p</string>
+    <string name="multisig_wizard_taproot_not_musig">Solo Tapscript M-of-N - sin MuSig ni agregación de claves.</string>
+    <string name="multisig_wizard_total">Cosignatarios</string>
+    <string name="multisig_wizard_threshold">Firmas requeridas</string>
+    <string name="multisig_wizard_duplicate_fingerprint">Dos cosignatarios comparten una huella.</string>
+    <string name="multisig_wizard_path_mismatch">La ruta de un cosignatario no coincide con este tipo de script.</string>
+    <string name="multisig_wizard_preview_failed">No se pudo derivar el descriptor. Revisa las claves y el tipo de script.</string>
+    <string name="multisig_wizard_quorum_invalid">Revisa las claves de los cosignatarios, el umbral y las claves duplicadas.</string>
+    <string name="multisig_wizard_local_key_mismatch">La clave local no coincide con este quórum.</string>
+    <string name="multisig_wizard_create">Crear billetera</string>
+    <string name="multisig_wizard_cosigner_format">Cosignatario %1$d</string>
+    <string name="multisig_wizard_entry_method">Método de configuración</string>
+    <string name="multisig_wizard_entry_paste">Importar configuración</string>
+    <string name="multisig_wizard_entry_manual">Configuración manual</string>
+    <string name="multisig_wizard_config_label">Configuración de la billetera</string>
+    <string name="multisig_wizard_config_hint">Descriptor, BSMS, Caravan o JSON de keystore</string>
+    <string name="multisig_wizard_config_invalid">No es una configuración multisig.</string>
+    <string name="multisig_wizard_config_sortedmulti_a">sortedmulti_a no es compatible. Usa un quórum multi_a.</string>
+    <string name="multisig_wizard_config_lines_detected">Claves de cosignatario detectadas. Cambia a Manual para usarlas.</string>
+    <string name="multisig_wizard_scan_config">Escanear configuración de la billetera</string>
+    <string name="multisig_wizard_import_file">Importar archivo de configuración</string>
+    <string name="multisig_wizard_file_read_failed">No se pudo leer el archivo</string>
+    <string name="multisig_wizard_signing_title">Firma</string>
+    <string name="multisig_wizard_signing_count_format">Este dispositivo firma: %1$d de %2$d requeridas</string>
+    <string name="multisig_wizard_cosigner_keys_count_format">Claves de cosignatario: %1$d de %2$d</string>
+    <string name="multisig_wizard_add_seed">Añadir semilla</string>
+    <string name="multisig_wizard_add_wallet">Añadir billetera del dispositivo</string>
+    <string name="multisig_wizard_signer">Firmante</string>
+    <string name="multisig_wizard_watch_only">Solo lectura</string>
+    <string name="multisig_wizard_no_signing_key">Sin clave de firma en este dispositivo.</string>
+    <string name="multisig_wizard_signing_key_seed">Clave de firma: frase semilla</string>
+    <string name="multisig_wizard_signing_key_wallet_format">Clave de firma: %1$s</string>
+    <string name="multisig_wizard_remove_signing_key">Quitar clave de firma</string>
+    <string name="multisig_wizard_add_seed_title">Añadir semilla de firma</string>
+    <string name="multisig_wizard_add_seed_help">Se asigna automáticamente a su cosignatario. La semilla permanece en este dispositivo.</string>
+    <string name="multisig_wizard_add_wallet_title">Añadir billetera del dispositivo</string>
+    <string name="multisig_wizard_add_wallet_help">Elige una billetera de semilla cuya clave pertenezca a este quórum.</string>
+    <string name="multisig_wizard_add_action">Añadir</string>
+    <string name="multisig_wizard_seed_not_in_quorum">Esta semilla no forma parte de esta billetera.</string>
+    <string name="multisig_wizard_wallet_not_in_quorum">La clave de esta billetera no pertenece a este quórum.</string>
+    <string name="multisig_wizard_signer_already_added">Este cosignatario ya tiene una clave de firma.</string>
+    <string name="multisig_wizard_seed_incomplete">Introduce una frase semilla completa.</string>
+    <string name="multisig_wizard_seed_invalid">Frase semilla no válida.</string>
+    <string name="multisig_wizard_key_or_seed_hint">[huella/ruta]xpub o frase semilla</string>
+    <string name="multisig_wizard_xpub_origin_required">Incluye la huella y la ruta junto con el xpub.</string>
+    <string name="multisig_wizard_review_no_keys">Sin claves de firma en este dispositivo.</string>
+    <string name="multisig_wizard_review_no_keys_help">Reúne las firmas requeridas mediante intercambio de PSBT.</string>
+    <string name="multisig_wizard_review_local_keys_format">Claves en este dispositivo: %1$d</string>
+    <string name="multisig_wizard_review_requirement_format">Requisito: %1$d de %2$d</string>
+    <string name="multisig_wizard_scan_cosigner">Escanear cosignatario</string>
+    <string name="multisig_wizard_scan_error">No se encontró ninguna clave de cosignatario</string>
+    <string name="multisig_wizard_select_wallet">Seleccionar billetera</string>
+    <string name="multisig_wizard_wallet_none">Ninguna</string>
+    <string name="multisig_wizard_local_signer">Firmante local</string>
+    <string name="multisig_wizard_wallet_key_unavailable">Esta billetera no puede proporcionar una clave.</string>
+    <string name="multisig_wizard_no_signer_wallets">No hay billeteras de semilla válidas en este dispositivo.</string>
+    <string name="multisig_wizard_seed_label">Frase semilla</string>
+    <string name="multisig_wizard_passphrase_label">BIP39 Passphrase</string>
+    <string name="multisig_wizard_account_index">Cuenta</string>
+    <string name="multisig_wizard_device_key_format">Cosignatario %1$s en m/%2$s</string>
+    <string name="multisig_wizard_review_policy">Política</string>
+    <string name="multisig_wizard_review_cosigners">Cosignatarios</string>
+    <string name="multisig_wizard_this_device">(Este dispositivo)</string>
+    <string name="multisig_wizard_review_addresses">Direcciones</string>
+    <string name="multisig_wizard_change_address">Cambio 1</string>
+    <string name="multisig_wizard_receive_address_format">Recepción %1$d</string>
+    <string name="multisig_wizard_verify_addresses">Verifica estas direcciones en cada dispositivo firmante antes de fondear.</string>
+    <string name="multisig_wizard_descriptor">Descriptor</string>
+    <string name="multisig_wizard_discard_title">¿Descartar la configuración?</string>
+    <string name="multisig_wizard_discard_message">Se borrará la semilla que introdujiste.</string>
+    <string name="multisig_wizard_discard_confirm">Descartar</string>
+    <string name="multisig_wizard_generate_action">Generar semilla</string>
+    <string name="multisig_wizard_regenerate">Regenerar</string>
+    <string name="multisig_error_wallet_unavailable">Billetera no disponible</string>
+    <string name="multisig_error_wallet_ineligible">Esta billetera no puede firmar para un quórum multisig</string>
+    <string name="multisig_error_no_seed">Esta billetera no tiene semilla BIP39</string>
+    <string name="multisig_error_derive_failed">No se pudo derivar la clave del cosignatario</string>
+    <string name="multisig_error_descriptor_invalid">Este descriptor multisig no es compatible</string>
+    <string name="multisig_error_duplicate">Esta billetera multisig ya existe</string>
+    <string name="multisig_error_use_psbt">Usa la firma PSBT para billeteras multisig</string>
+    <string name="multisig_error_no_active_wallet">Sin billetera activa</string>
+    <string name="multisig_error_session_missing">Sesión de firma no encontrada</string>
+    <string name="multisig_error_combine_undecodable">No se pudo verificar el PSBT combinado</string>
+    <string name="multisig_error_no_new_signatures">Este archivo no contiene firmas nuevas</string>
+    <string name="multisig_error_import_partial_failed">Error al importar la firma parcial</string>
+    <string name="multisig_error_partial_mismatch">Este archivo es de otra transacción</string>
+    <string name="multisig_wizard_save_bsms">Guardar BSMS</string>
+    <string name="multisig_wizard_save_caravan">Guardar Caravan</string>
+    <string name="multisig_wizard_file_saved">Archivo guardado</string>
+    <string name="multisig_wizard_file_save_failed">Error al guardar el archivo</string>
+    <string name="multisig_wizard_bsms_unavailable">BSMS no admite cosignatarios con rutas distintas. Usa Caravan.</string>
+    <string name="multisig_build_option">Importar multisig</string>
+    <string name="multisig_generate_entry">Generar multisig</string>
+    <string name="multisig_import_title">Importar multisig</string>
+    <string name="multisig_wizard_unsorted_note">multi() sin ordenar - se conserva el orden de los cosignatarios</string>
+    <string name="multisig_wizard_taproot_export_note">Caravan no admite descriptores Taproot.</string>
+    <string name="multisig_generate_entry_desc">Genera una nueva billetera multisig y exporta su configuración</string>
+    <string name="multisig_wizard_backed_up_all">He guardado todas las frases semilla</string>
+    <string name="seed_qr_content_description">Código QR de la frase semilla</string>
+    <string name="descriptor_qr_content_description">Código QR del descriptor</string>
+    <string name="multisig_wizard_caravan_unavailable">Caravan no puede representar un quórum multi() sin ordenar.</string>
+    <string name="multisig_wizard_script_legacy_short_desc">Las direcciones empiezan por 3</string>
+    <string name="tools_sign_message_title">Firmar mensaje</string>
+    <string name="tools_sign_message_desc">Firma un mensaje con BIP322 o BIP137.</string>
+    <string name="sign_message_wallet">Monedero</string>
+    <string name="sign_message_no_wallet">No hay monedero compatible</string>
+    <string name="sign_message_address_placeholder">Dirección del monedero</string>
+    <string name="sign_message_action">Firmar</string>
+    <string name="sign_message_result">Firma</string>
+    <string name="tools_result_valid_bip322_simple">Firma válida (BIP322 simple)</string>
+    <string name="tools_result_valid_bip322_full">Firma válida (BIP322 full)</string>
+    <string name="tools_result_valid_bip137">Firma válida (BIP137)</string>
+    <string name="birthday_title">Altura de nacimiento</string>
+    <string name="birthday_placeholder">Opcional</string>
+    <string name="birthday_hint">Altura de bloque anterior a la primera transacción de este monedero.</string>
+    <string name="birthday_invalid">Introduce una altura mayor que cero y no superior a la punta de la cadena.</string>
+    <string name="ark_receive_address_invalid">La dirección de recepción de Ark guardada no pertenece a este monedero. Se generó una nueva dirección.</string>
+    <string name="ark_mailbox_rescan_result_at">Escaneado: %1$s</string>
+    <string name="ark_error_session_busy">Ark está ocupado. Espera un momento e inténtalo de nuevo.</string>
+    <string name="payjoin_label">Payjoin</string>
+    <string name="settings_payjoin_title">Payjoin (BIP77)</string>
+    <string name="settings_payjoin_subtitle">Transacciones colaborativas asíncronas vía OHTTP</string>
+    <string name="settings_payjoin_tor_title">Enrutar Payjoin por Tor</string>
+    <string name="send_payjoin_detected">Punto de acceso Payjoin (BIP77) detectado</string>
+    <string name="send_payjoin_required">Payjoin requerido por el destinatario (req-pj)</string>
+    <string name="send_payjoin_toggle">Enviar con Payjoin</string>
+    <string name="send_payjoin_action">Enviar Payjoin</string>
+    <string name="send_payjoin_review_note">Envía el PSBT original firmado vía OHTTP y espera la propuesta del destinatario.</string>
+    <string name="payjoin_status_posting">Enviando PSBT original...</string>
+    <string name="payjoin_status_waiting_proposal">Esperando propuesta del destinatario...</string>
+    <string name="payjoin_status_proposal_ready">Propuesta recibida - aprobar para transmitir</string>
+    <string name="payjoin_status_signing_proposal">Firmando y transmitiendo Payjoin...</string>
+    <string name="payjoin_status_waiting_payer">Esperando al pagador...</string>
+    <string name="payjoin_status_processing_original">Construyendo propuesta Payjoin...</string>
+    <string name="payjoin_status_proposal_sent">Propuesta enviada - esperando transmisión</string>
+    <string name="payjoin_status_completed">Payjoin transmitido</string>
+    <string name="payjoin_status_fallback_completed">Transacción de respaldo transmitida</string>
+    <string name="payjoin_status_expired">Sesión Payjoin expirada</string>
+    <string name="payjoin_status_failed">Sesión Payjoin fallida</string>
+    <string name="payjoin_action_send_fallback">Transmitir respaldo</string>
+    <string name="payjoin_action_approve_proposal">Aprobar y transmitir</string>
+    <string name="payjoin_action_cancel_session">Cancelar sesión</string>
+    <string name="payjoin_action_dismiss">Cerrar</string>
+    <string name="payjoin_action_confirm_spend">Confirmar gasto</string>
+    <string name="checksum_prefix_word_count">Ingresa exactamente %1$d palabras - o pega una semilla completa de %2$d palabras</string>
+    <string name="checksum_qr_failed">No se pudo generar el QR - copia la frase en su lugar</string>
+    <string name="duress_invalid_words_format">Palabra(s) no válida(s) - %1$s</string>
+    <string name="descriptor_with_origin">Descriptor de salida con origen de clave</string>
+    <string name="descriptor_detected">Descriptor de salida detectado</string>
+    <string name="payjoin_review_fee_change">Cambio de comisión</string>
+    <string name="payjoin_keep_open_hint">Mantén Ibis desbloqueado mientras esperas o transmite el respaldo en cualquier momento.</string>
+    <string name="receive_payjoin_toggle">Payjoin (BIP77)</string>
+    <string name="receive_payjoin_no_utxo_hint">Requiere al menos un UTXO gastable para aportar</string>
+    <string name="receive_payjoin_creating">Creando sesión Payjoin...</string>
+    <string name="receive_payjoin_new_session">Nueva sesión</string>
+    <string name="receive_payjoin_session_ended">Sesión de Payjoin finalizada - inicia una nueva</string>
+    <string name="receive_payjoin_start_hint">Inicia una sesión para recibir con Payjoin</string>
+    <string name="utxo_payjoin_reserved_badge">Payjoin</string>
+    <string name="send_payjoin_sp_address_incompatible">Payjoin no está disponible para direcciones de pago silencioso</string>
+    <string name="send_payjoin_sp_utxo_incompatible">Payjoin no puede gastar UTXO de pagos silenciosos</string>
+    <string name="receive_payjoin_sp_conflict_hint">Desactiva el modo de pago silencioso para usar Payjoin</string>
+    <string name="payjoin_receipt_collaborative">Payjoin (BIP77)</string>
+    <string name="payjoin_receipt_fallback">Transacción de respaldo</string>
+    <string name="payjoin_receipt_total_tx_fee">Comisión total de tx</string>
 </resources>
