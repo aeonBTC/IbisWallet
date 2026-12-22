@@ -2161,6 +2161,7 @@
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">OHTTP 経由の非同期共同トランザクション</string>
     <string name="settings_payjoin_tor_title">Payjoin を Tor 経由でルーティング</string>
+    <string name="payjoin_tor_unavailable">Tor が利用できないため、Payjoin を Tor 経由で開始できません</string>
     <string name="send_payjoin_detected">Payjoin (BIP77) エンドポイントを検出しました</string>
     <string name="send_payjoin_required">受取人が Payjoin を必須としています (req-pj)</string>
     <string name="send_payjoin_toggle">Payjoin で送金</string>

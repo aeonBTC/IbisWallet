@@ -2163,6 +2163,7 @@ goes offline an Ark DB backup is needed for recovery.</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">Async collaborative transactions via OHTTP</string>
     <string name="settings_payjoin_tor_title">Route Payjoin over Tor</string>
+    <string name="payjoin_tor_unavailable">Tor is unavailable - Payjoin cannot start over Tor</string>
     <string name="send_payjoin_detected">Payjoin (BIP77) endpoint detected</string>
     <string name="send_payjoin_required">Payjoin required by payee (req-pj)</string>
     <string name="send_payjoin_toggle">Send with Payjoin</string>

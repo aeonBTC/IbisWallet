@@ -70,19 +70,27 @@ class PayjoinHttpClient(
     private var cachedTorPort: Int = -1
 
     @Volatile
+    private var cachedTorEpoch: Long = -1L
+
+    @Volatile
     private var cachedTorClient: OkHttpClient? = null
 
     private fun torClient(): OkHttpClient {
         val socksPort = TorManager.socksPort()
+        val epoch = TorManager.transportEpoch()
         val existing = cachedTorClient
-        if (existing != null && cachedTorPort == socksPort) {
+        if (existing != null && cachedTorPort == socksPort && cachedTorEpoch == epoch) {
             return existing
         }
         return synchronized(this) {
             val recheck = cachedTorClient
-            if (recheck != null && cachedTorPort == socksPort) {
+            if (recheck != null && cachedTorPort == socksPort && cachedTorEpoch == epoch) {
                 recheck
             } else {
+                // Tor restarted (or changed SOCKS port): pooled connections point at
+                // the dead daemon. Evict them instead of letting the next request
+                // reuse a stale socket and fail before retryOnConnectionFailure(false).
+                cachedTorClient?.connectionPool?.evictAll()
                 OkHttpClient.Builder()
                     .proxy(Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort)))
                     .dns(SocksProxyHostnameDns)
@@ -96,6 +104,7 @@ class PayjoinHttpClient(
                     .build()
                     .also {
                         cachedTorPort = socksPort
+                        cachedTorEpoch = epoch
                         cachedTorClient = it
                     }
             }

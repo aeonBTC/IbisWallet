@@ -252,7 +252,10 @@ fun ReceiveScreen(
         if (
             receiveMode == L1ReceiveMode.PAYJOIN &&
             payjoinTorRouting &&
-            torStatus == TorStatus.DISCONNECTED
+            (
+                torStatus == TorStatus.DISCONNECTED ||
+                    torStatus == TorStatus.ERROR
+            )
         ) {
             onPayjoinTorEnabledChange(true)
         }
@@ -1174,12 +1177,6 @@ fun ReceiveScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingIcon =
-                                    if (isUsdMode) {
-                                        { Text(fiatCurrency, color = TextSecondary) }
-                                    } else {
-                                        null
-                                    },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 keyboardOptions =

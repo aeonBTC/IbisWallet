@@ -2162,6 +2162,7 @@ Digite seu PIN disfarçado na calculadora e pressione a tecla = para desbloquear
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">Transações colaborativas assíncronas via OHTTP</string>
     <string name="settings_payjoin_tor_title">Rotear Payjoin via Tor</string>
+    <string name="payjoin_tor_unavailable">Tor indisponível - não é possível iniciar o Payjoin via Tor</string>
     <string name="send_payjoin_detected">Endpoint Payjoin (BIP77) detectado</string>
     <string name="send_payjoin_required">Payjoin exigido pelo destinatário (req-pj)</string>
     <string name="send_payjoin_toggle">Enviar com Payjoin</string>

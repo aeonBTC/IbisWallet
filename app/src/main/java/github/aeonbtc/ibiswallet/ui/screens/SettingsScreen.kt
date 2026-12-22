@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -514,6 +515,39 @@ fun SettingsScreen(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
+                        .clickable { onPayjoinEnabledChange(!payjoinEnabled) },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Handshake,
+                        contentDescription = null,
+                        tint = BitcoinOrange,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    ToggleOptionText(
+                        title = stringResource(R.string.settings_payjoin_title),
+                        subtitle = stringResource(R.string.settings_payjoin_subtitle),
+                    )
+                }
+                SquareToggle(
+                    checked = payjoinEnabled,
+                    onCheckedChange = onPayjoinEnabledChange,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable { onDustProtectionEnabledChange(!dustProtectionEnabled) },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
@@ -547,39 +581,6 @@ fun SettingsScreen(
                     currentMaxSats = dustMaxSats,
                     onMaxSatsSelected = onDustMaxSatsChange,
                     modifier = Modifier.padding(start = SUB_SETTING_START_INDENT),
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onPayjoinEnabledChange(!payjoinEnabled) },
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.CallMerge,
-                        contentDescription = null,
-                        tint = BitcoinOrange,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    ToggleOptionText(
-                        title = stringResource(R.string.settings_payjoin_title),
-                        subtitle = stringResource(R.string.settings_payjoin_subtitle),
-                    )
-                }
-                SquareToggle(
-                    checked = payjoinEnabled,
-                    onCheckedChange = onPayjoinEnabledChange,
                 )
             }
         }

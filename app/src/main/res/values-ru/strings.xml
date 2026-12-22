@@ -2162,6 +2162,7 @@
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">Асинхронные совместные транзакции через OHTTP</string>
     <string name="settings_payjoin_tor_title">Маршрутизировать Payjoin через Tor</string>
+    <string name="payjoin_tor_unavailable">Tor недоступен - Payjoin не может запуститься через Tor</string>
     <string name="send_payjoin_detected">Обнаружен адрес Payjoin (BIP77)</string>
     <string name="send_payjoin_required">Получатель требует Payjoin (req-pj)</string>
     <string name="send_payjoin_toggle">Отправить через Payjoin</string>

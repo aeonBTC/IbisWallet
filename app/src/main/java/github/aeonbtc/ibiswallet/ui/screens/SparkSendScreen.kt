@@ -940,12 +940,6 @@ fun SparkSendScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    leadingIcon =
-                        if (isUsdMode) {
-                            { Text(fiatCurrency, color = TextSecondary) }
-                        } else {
-                            null
-                        },
                     suffix =
                         conversionText?.let {
                             {

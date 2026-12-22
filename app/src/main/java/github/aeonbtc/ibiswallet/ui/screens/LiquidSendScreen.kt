@@ -1260,12 +1260,6 @@ fun LiquidSendScreen(
                             )
                         },
                         enabled = true,
-                        leadingIcon =
-                            if (isUsdMode && isUsdAmountModeAvailable) {
-                                { Text(fiatCurrency, color = TextSecondary) }
-                            } else {
-                                null
-                            },
                         suffix =
                             if (conversionText != null) {
                                 {

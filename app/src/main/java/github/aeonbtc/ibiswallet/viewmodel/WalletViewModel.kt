@@ -2897,10 +2897,9 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
         val requestId = ++sendSigningRequestId
 
         viewModelScope.launch {
-            if (isPayjoinTorRequired() && !torManager.isReady()) {
-                torManager.start()
-                if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
-                    _events.emit(WalletEvent.Error("Tor connection timed out"))
+            if (isPayjoinTorEnabled() || isTorEnabled()) {
+                if (!torManager.ensureReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
+                    _events.emit(WalletEvent.Error(appContext.getString(R.string.payjoin_tor_unavailable)))
                     return@launch
                 }
             }
@@ -2978,10 +2977,9 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         viewModelScope.launch {
-            if (isPayjoinTorRequired() && !torManager.isReady()) {
-                torManager.start()
-                if (!torManager.awaitReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
-                    _events.emit(WalletEvent.Error("Tor connection timed out"))
+            if (isPayjoinTorEnabled() || isTorEnabled()) {
+                if (!torManager.ensureReady(TOR_BOOTSTRAP_TIMEOUT_MS)) {
+                    _events.emit(WalletEvent.Error(appContext.getString(R.string.payjoin_tor_unavailable)))
                     return@launch
                 }
             }
@@ -7515,7 +7513,9 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             context = appContext,
             connected = false,
             electrumUsesTor = false,
-            externalTorRequired = isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired(),
+            externalTorRequired =
+                isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired() ||
+                    repository.hasTorBoundPayjoinSessions(),
         )
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { repository.disconnect() }
@@ -7532,7 +7532,9 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
             context = appContext,
             connected = !lightningOnly && _uiState.value.isConnected,
             electrumUsesTor = !lightningOnly && isBitcoinElectrumTorRequired(),
-            externalTorRequired = isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired(),
+            externalTorRequired =
+                isFeeSourceOnion() || isPriceSourceOnion() || isPayjoinTorRequired() ||
+                    repository.hasTorBoundPayjoinSessions(),
         )
     }
 

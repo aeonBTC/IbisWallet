@@ -185,11 +185,8 @@ class PayjoinManager(
         PayjoinHttpClient(
             ensureTorReady = {
                 val tm = TorManager.getInstance(bridge.appContext())
-                if (!tm.isReady()) {
-                    tm.start()
-                    if (!tm.awaitReady(60_000L)) {
-                        throw IOException("Tor connection timed out")
-                    }
+                if (!tm.ensureReady(60_000L)) {
+                    throw IOException("Tor connection timed out")
                 }
             },
         ),
@@ -2810,10 +2807,11 @@ class PayjoinManager(
 
     private fun syncKeepAliveState() {
         val activeJobs = sessionJobs.values.any { it.isActive }
+        val torBound = sessionTransportTor.values.any { it }
         ConnectivityKeepAlivePolicy.updatePayjoinState(
             context = bridge.appContext(),
-            active = activeJobs,
-            usesTor = activeJobs && (sessionTransportTor.values.any { it } || bridge.useTorForPayjoin()),
+            active = activeJobs || sessionTransportTor.isNotEmpty(),
+            usesTor = torBound || (activeJobs && bridge.useTorForPayjoin()),
         )
     }
 

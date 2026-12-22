@@ -2161,6 +2161,7 @@
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">Transactions collaboratives asynchrones via OHTTP</string>
     <string name="settings_payjoin_tor_title">Acheminer Payjoin via Tor</string>
+    <string name="payjoin_tor_unavailable">Tor est indisponible - Payjoin ne peut pas démarrer via Tor</string>
     <string name="send_payjoin_detected">Point d\'accès Payjoin (BIP77) détecté</string>
     <string name="send_payjoin_required">Payjoin exigé par le destinataire (req-pj)</string>
     <string name="send_payjoin_toggle">Envoyer avec Payjoin</string>

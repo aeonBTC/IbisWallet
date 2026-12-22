@@ -2163,6 +2163,7 @@ Menghapus akan menghapus basis data Bark lokal. Frasa seed BIP39 akan memulihkan
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">Transaksi kolaboratif asinkron melalui OHTTP</string>
     <string name="settings_payjoin_tor_title">Arahkan Payjoin melalui Tor</string>
+    <string name="payjoin_tor_unavailable">Tor tidak tersedia - Payjoin tidak dapat dimulai melalui Tor</string>
     <string name="send_payjoin_detected">Endpoint Payjoin (BIP77) terdeteksi</string>
     <string name="send_payjoin_required">Payjoin diwajibkan oleh penerima (req-pj)</string>
     <string name="send_payjoin_toggle">Kirim dengan Payjoin</string>

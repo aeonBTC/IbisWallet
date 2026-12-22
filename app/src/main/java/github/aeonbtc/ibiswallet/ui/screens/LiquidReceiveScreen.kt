@@ -522,12 +522,6 @@ fun LiquidReceiveScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingIcon =
-                                    if (isUsdMode) {
-                                        { Text(fiatCurrency, color = TextSecondary) }
-                                    } else {
-                                        null
-                                    },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 keyboardOptions =

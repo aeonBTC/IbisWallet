@@ -9,14 +9,21 @@ import java.util.Locale
 object PayjoinDefaults {
     val DEFAULT_DIRECTORIES: List<String> =
         listOf(
-            "https://payjo.in",
-            "https://lets.payjo.in",
+            "https://pj.bobspacebkk.com",
+            "https://pj.pow.plan-b.foundation",
+            "https://payjoin.lab.vinteum.org",
+            "https://payjoin.achow101.com",
+            "https://pj.bullbitcoin.com",
         )
 
     val DEFAULT_OHTTP_RELAYS: List<String> =
         listOf(
             "https://pj.benalleng.com",
             "https://pj.bobspacebkk.com",
+            "https://pj.pow.plan-b.foundation",
+            "https://payjoin.lab.vinteum.org",
+            "https://payjoin.achow101.com",
+            "https://pj.bullbitcoin.com",
         )
 
     const val DEFAULT_RECEIVER_EXPIRATION_SECS: ULong = 1800UL

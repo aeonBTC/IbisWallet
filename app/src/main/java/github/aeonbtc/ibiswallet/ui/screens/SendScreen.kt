@@ -1651,12 +1651,6 @@ fun SendScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        leadingIcon =
-                            if (isUsdMode) {
-                                { Text(fiatCurrency, color = TextSecondary) }
-                            } else {
-                                null
-                            },
                         suffix =
                             if (conversionText != null) {
                                 {
@@ -3222,12 +3216,6 @@ internal fun MultiRecipientDialog(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     },
-                                    leadingIcon =
-                                        if (isUsdMode) {
-                                            { Text(fiatCurrency, color = TextSecondary) }
-                                        } else {
-                                            null
-                                        },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                     singleLine = true,
                                     shape = RoundedCornerShape(8.dp),

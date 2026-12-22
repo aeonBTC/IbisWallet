@@ -1013,12 +1013,6 @@ fun ArkReceiveScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingIcon =
-                                    if (isUsdMode) {
-                                        { Text(fiatCurrency, color = TextSecondary) }
-                                    } else {
-                                        null
-                                    },
                                 suffix =
                                     if (conversionText != null) {
                                         {
@@ -1317,12 +1311,6 @@ private fun ArkLightningInvoiceForm(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                leadingIcon =
-                    if (isUsdMode) {
-                        { Text(fiatCurrency, color = TextSecondary) }
-                    } else {
-                        null
-                    },
                 suffix =
                     if (conversionText != null) {
                         {

@@ -1218,12 +1218,6 @@ fun SparkReceiveScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingIcon =
-                                    if (isUsdMode) {
-                                        { Text(fiatCurrency, color = TextSecondary) }
-                                    } else {
-                                        null
-                                    },
                                 suffix =
                                     if (conversionText != null) {
                                         {
@@ -1548,12 +1542,6 @@ private fun SparkLightningInvoiceForm(
                         overflow = TextOverflow.Ellipsis,
                     )
                 },
-                leadingIcon =
-                    if (isUsdMode) {
-                        { Text(fiatCurrency, color = TextSecondary) }
-                    } else {
-                        null
-                    },
                 suffix =
                     if (conversionText != null) {
                         {

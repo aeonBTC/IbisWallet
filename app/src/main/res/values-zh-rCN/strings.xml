@@ -2161,6 +2161,7 @@
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
     <string name="settings_payjoin_subtitle">通过 OHTTP 进行异步协作交易</string>
     <string name="settings_payjoin_tor_title">通过 Tor 路由 Payjoin</string>
+    <string name="payjoin_tor_unavailable">Tor 不可用 - 无法通过 Tor 启动 Payjoin</string>
     <string name="send_payjoin_detected">检测到 Payjoin (BIP77) 端点</string>
     <string name="send_payjoin_required">收款方要求使用 Payjoin (req-pj)</string>
     <string name="send_payjoin_toggle">使用 Payjoin 发送</string>

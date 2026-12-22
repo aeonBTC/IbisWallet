@@ -29,6 +29,7 @@ import net.freehaven.tor.control.TorControlConnection
 import org.torproject.jni.TorService
 import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Manages the Tor service lifecycle and state.
@@ -64,7 +65,20 @@ class TorManager private constructor(context: Context) {
          */
         private val socksPortRef = AtomicInteger(DEFAULT_SOCKS_PORT)
 
+        /**
+         * Bumped whenever the Tor daemon is (re)started or torn down. HTTP clients
+         * that pool SOCKS connections key on this so stale sockets from a dead
+         * daemon are never reused after a rebuild.
+         */
+        private val transportEpochRef = AtomicLong(0L)
+
         fun socksPort(): Int = socksPortRef.get().coerceAtLeast(1)
+
+        fun transportEpoch(): Long = transportEpochRef.get()
+
+        private fun bumpTransportEpoch() {
+            transportEpochRef.incrementAndGet()
+        }
 
         fun getInstance(context: Context): TorManager {
             return instance ?: synchronized(this) {
@@ -78,6 +92,7 @@ class TorManager private constructor(context: Context) {
     private val _torState = MutableStateFlow(TorState())
     val torState: StateFlow<TorState> = _torState.asStateFlow()
 
+    @Volatile
     private var torService: TorService? = null
     private var isBound = false
     private var isReceiverRegistered = false
@@ -118,6 +133,7 @@ class TorManager private constructor(context: Context) {
             override fun onServiceDisconnected(name: ComponentName?) {
                 if (BuildConfig.DEBUG) Log.d(TAG, "Tor service disconnected")
                 torService = null
+                bumpTransportEpoch()
                 if (_torState.value.status == TorStatus.STOPPING) {
                     return
                 }
@@ -140,6 +156,8 @@ class TorManager private constructor(context: Context) {
                         intent.getStringExtra(Intent.EXTRA_TEXT)?.take(100)
                             ?: "Tor error"
                     if (BuildConfig.DEBUG) Log.e(TAG, "Tor error broadcast - $detail")
+                    bumpTransportEpoch()
+                    cancelStuckStartWatchdog()
                     cancelBootstrapProgressWatch()
                     _torState.value =
                         TorState(
@@ -175,6 +193,37 @@ class TorManager private constructor(context: Context) {
                         else -> status.take(100)
                     }
 
+                if (torStatus == TorStatus.STOPPING) {
+                    synchronized(this@TorManager) {
+                        val keepError = _torState.value.status == TorStatus.ERROR
+                        if (!keepError) {
+                            _torState.value =
+                                _torState.value.copy(
+                                    status = TorStatus.STOPPING,
+                                    statusMessage = displayMessage,
+                                )
+                        }
+                        if (stopTransitionJob == null) {
+                            // TorService broadcasts STOPPING on its own teardown
+                            // (error paths call stopSelf()). Without a transition
+                            // job that left the manager wedged in STOPPING forever:
+                            // start() only queued a restart nobody ran, and awaitReady
+                            // waited out its timeout on every request.
+                            val appContext = appContextRef.get()
+                            if (appContext != null) {
+                                recoverUnexpectedStopLocked(appContext, keepErrorState = keepError)
+                            } else if (!keepError) {
+                                _torState.value =
+                                    TorState(
+                                        status = TorStatus.DISCONNECTED,
+                                        statusMessage = "Stopped",
+                                    )
+                            }
+                        }
+                    }
+                    return
+                }
+
                 _torState.value =
                     _torState.value.copy(
                         status = torStatus,
@@ -199,6 +248,14 @@ class TorManager private constructor(context: Context) {
     @Synchronized
     fun start() {
         val appContext = appContextRef.get() ?: return
+        if (_torState.value.status == TorStatus.ERROR) {
+            if (BuildConfig.DEBUG) Log.d(TAG, "Tor is in error state; scheduling restart")
+            if (stopTransitionJob == null) {
+                recoverUnexpectedStopLocked(appContext, keepErrorState = true)
+            }
+            restartAfterStopRequested = true
+            return
+        }
         if (_torState.value.status == TorStatus.CONNECTED) {
             if (BuildConfig.DEBUG) Log.d(TAG, "Tor is already connected")
             return
@@ -215,6 +272,9 @@ class TorManager private constructor(context: Context) {
             forceResetLocked(appContext)
         }
         if (_torState.value.status == TorStatus.STOPPING) {
+            if (stopTransitionJob == null) {
+                recoverUnexpectedStopLocked(appContext, keepErrorState = false)
+            }
             if (BuildConfig.DEBUG) Log.d(TAG, "Tor is stopping; queueing restart")
             restartAfterStopRequested = true
             return
@@ -225,6 +285,7 @@ class TorManager private constructor(context: Context) {
         restartAfterStopRequested = false
         startGeneration += 1
         val generation = startGeneration
+        bumpTransportEpoch()
 
         if (BuildConfig.DEBUG) Log.d(TAG, "Starting Tor service")
         _torState.value =
@@ -271,6 +332,9 @@ class TorManager private constructor(context: Context) {
             // Newest intent is "Tor off": drop any restart queued by an older
             // Tor-server switch so Tor doesn't start after landing on non-Tor.
             restartAfterStopRequested = false
+            if (stopTransitionJob == null && appContext != null) {
+                recoverUnexpectedStopLocked(appContext, keepErrorState = false)
+            }
             if (BuildConfig.DEBUG) Log.d(TAG, "Tor is already stopping")
             return
         }
@@ -280,6 +344,7 @@ class TorManager private constructor(context: Context) {
         cancelBootstrapProgressWatch()
         startGeneration += 1
         restartAfterStopRequested = false
+        bumpTransportEpoch()
 
         _torState.value =
             _torState.value.copy(
@@ -336,6 +401,26 @@ class TorManager private constructor(context: Context) {
     fun isReady(): Boolean = _torState.value.status == TorStatus.CONNECTED
 
     /**
+     * Ensure Tor is running and transport-healthy, then wait up to [timeoutMs]
+     * for a live SOCKS/circuit. A stale CONNECTED (SOCKS died while status stayed
+     * up after a network change) is probed first and forces a restart instead of
+     * being trusted, so callers do not hang on dead proxy sockets.
+     */
+    suspend fun ensureReady(timeoutMs: Long = 60_000L): Boolean {
+        if (isReady()) {
+            if (probeTransportReady(READY_VERIFY_TIMEOUT_MS)) return true
+            if (BuildConfig.DEBUG) {
+                Log.w(TAG, "Tor marked connected but SOCKS/circuit unhealthy; restarting")
+            }
+            stop()
+            start()
+        } else {
+            start()
+        }
+        return awaitReady(timeoutMs)
+    }
+
+    /**
      * Suspend until Tor reaches CONNECTED state, or return false on
      * timeout / ERROR. Uses StateFlow.first() so it reacts immediately
      * to state changes (no polling). After Tor reports CONNECTED, verifies
@@ -375,7 +460,20 @@ class TorManager private constructor(context: Context) {
                     }
                     return false
                 }
-                TorStatus.ERROR -> return false
+                TorStatus.ERROR -> {
+                    val restartQueued =
+                        synchronized(this@TorManager) {
+                            restartAfterStopRequested ||
+                                stopTransitionJob?.isActive == true
+                        }
+                    if (!restartQueued) return false
+                    val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
+                    if (remainingMs == 0L) break
+                    val baseline = _torState.value
+                    withTimeoutOrNull(minOf(CONTROL_POLL_INTERVAL_MS, remainingMs).milliseconds) {
+                        _torState.first { it != baseline }
+                    }
+                }
                 TorStatus.STARTING, TorStatus.CONNECTING -> {
                     // tor-android 0.4.9.6 may never broadcast STATUS_ON (listens CIRC,
                     // expects STATUS_CLIENT). Recover via control port + SOCKS.
@@ -396,8 +494,22 @@ class TorManager private constructor(context: Context) {
                 TorStatus.DISCONNECTED, TorStatus.STOPPING -> {
                     val remainingMs = ((deadline - System.nanoTime()) / 1_000_000L).coerceAtLeast(0L)
                     if (remainingMs == 0L) break
+                    // Tor can die mid-bootstrap without queueing a restart (STOPPING-only
+                    // teardown settles to DISCONNECTED after recovery). Restart it here
+                    // instead of burning the whole timeout asleep - every caller starts
+                    // Tor before awaiting, so a dead daemon with nothing queued is a
+                    // teardown nobody else will revive.
+                    val restartPending =
+                        synchronized(this@TorManager) {
+                            restartAfterStopRequested ||
+                                stopTransitionJob?.isActive == true
+                        }
+                    if (!restartPending && _torState.value.status == TorStatus.DISCONNECTED) {
+                        start()
+                    }
+                    val waitMs = minOf(CONTROL_POLL_INTERVAL_MS, remainingMs)
                     val baseline = _torState.value
-                    withTimeoutOrNull(remainingMs.milliseconds) {
+                    withTimeoutOrNull(waitMs.milliseconds) {
                         _torState.first { it != baseline }
                     }
                 }
@@ -640,6 +752,7 @@ class TorManager private constructor(context: Context) {
     private fun forceResetLocked(appContext: Context) {
         cancelStuckStartWatchdog()
         cancelBootstrapProgressWatch()
+        bumpTransportEpoch()
         try {
             if (isBound) {
                 appContext.unbindService(serviceConnection)
@@ -663,6 +776,60 @@ class TorManager private constructor(context: Context) {
                 status = TorStatus.DISCONNECTED,
                 statusMessage = "Reset",
             )
+    }
+
+    /**
+     * TorService tore itself down (error/stopSelf) without TorManager.stop().
+     * Release the dead binding immediately and settle to DISCONNECTED after the
+     * usual stop delay so a subsequent start() binds a fresh service instance.
+     * When [keepErrorState] is true the ERROR detail stays visible until a
+     * restart is requested.
+     */
+    private fun recoverUnexpectedStopLocked(
+        appContext: Context,
+        keepErrorState: Boolean,
+    ) {
+        cancelStuckStartWatchdog()
+        cancelBootstrapProgressWatch()
+        bumpTransportEpoch()
+        startGeneration += 1
+        restartAfterStopRequested = false
+        try {
+            if (isBound) {
+                appContext.unbindService(serviceConnection)
+            }
+        } catch (_: Exception) {
+        }
+        isBound = false
+        try {
+            if (isReceiverRegistered) {
+                appContext.unregisterReceiver(statusReceiver)
+            }
+        } catch (_: Exception) {
+        }
+        isReceiverRegistered = false
+        torService = null
+        stopTransitionJob?.cancel()
+        stopTransitionJob =
+            managerScope.launch {
+                delay(TOR_STOP_SETTLE_MS.milliseconds)
+                var shouldRestart = false
+                synchronized(this@TorManager) {
+                    shouldRestart = restartAfterStopRequested
+                    restartAfterStopRequested = false
+                    if (!keepErrorState || shouldRestart) {
+                        _torState.value =
+                            TorState(
+                                status = TorStatus.DISCONNECTED,
+                                statusMessage = "Stopped",
+                            )
+                    }
+                    stopTransitionJob = null
+                }
+                if (shouldRestart) {
+                    start()
+                }
+            }
     }
 
     /**

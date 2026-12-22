@@ -11,6 +11,7 @@ import github.aeonbtc.ibiswallet.util.parseSendRecipient
 import github.aeonbtc.ibiswallet.util.resolveSendRoute
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -239,6 +240,20 @@ class PayjoinSupportTest : FunSpec({
                     PayjoinEndpointValidator.isRelayDistinctFromDirectory(relay, dir)
                 } shouldBe true
             }
+        }
+
+        test("default directories are the listed mailrooms and exclude the retiring payjo.in hosts") {
+            PayjoinDefaults.DEFAULT_DIRECTORIES shouldBe
+                listOf(
+                    "https://pj.bobspacebkk.com",
+                    "https://pj.pow.plan-b.foundation",
+                    "https://payjoin.lab.vinteum.org",
+                    "https://payjoin.achow101.com",
+                    "https://pj.bullbitcoin.com",
+                )
+            PayjoinDefaults.DEFAULT_OHTTP_RELAYS shouldContainAll
+                PayjoinDefaults.DEFAULT_DIRECTORIES
+            PayjoinDefaults.DEFAULT_DIRECTORIES.none { it.contains("payjo.in") } shouldBe true
         }
     }
 })

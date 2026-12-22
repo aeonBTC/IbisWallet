@@ -2036,12 +2036,6 @@ fun LightningNodeOnchainReceiveScreen(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 },
-                                leadingIcon =
-                                    if (isUsdMode) {
-                                        { Text(fiatCurrency, color = TextSecondary) }
-                                    } else {
-                                        null
-                                    },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 keyboardOptions =
@@ -2984,12 +2978,6 @@ fun LightningNodeOnchainSendScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
-                    leadingIcon =
-                        if (isUsdMode) {
-                            { Text(fiatCurrency, color = TextSecondary) }
-                        } else {
-                            null
-                        },
                     suffix =
                         if (conversionText != null) {
                             {
