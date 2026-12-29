@@ -401,6 +401,11 @@ object ArkDepositPolicy {
                 if (movementUnionKey(prior) in liveKeys) return@filter false
                 // Synthetic pending deposits are always rebuilt on refresh - never preserve stale.
                 if (isSyntheticPendingOnchainDeposit(prior)) return@filter false
+                // Manual-board deposit rows are likewise rebuilt live from the
+                // persisted pairing - a preserved copy not in live means the
+                // pairing was dropped/invalid, so the row must disappear instead
+                // of painting a phantom duplicate next to the board row.
+                if (isManualBoardFundingRow(prior)) return@filter false
                 // Drop pending-era board placeholders once funding was recovered to L1.
                 if (
                     isBoardDepositMovement(prior) &&
@@ -602,6 +607,30 @@ object ArkDepositPolicy {
         val kind =
             "${movement.subsystemName} ${movement.subsystemKind}".lowercase(Locale.US)
         return kind.contains("board") && !kind.contains("offboard")
+    }
+
+    /**
+     * Synthetic/manual deposit row ("Received" leg of a two-tx board). These rows
+     * are rebuilt from the persisted deposit/board pairing on every refresh, so a
+     * preserved copy whose pairing is gone or invalid must never survive the merge.
+     */
+    fun isManualBoardFundingRow(movement: ArkMovement): Boolean =
+        movement.subsystemKind.trim().lowercase(Locale.US).contains("board-funding")
+
+    /**
+     * True only when [prevoutAddress] is a known Bark on-chain deposit address.
+     * A single-tx (Swap) board tx is the L1 funding tx itself, so its first input
+     * spends a parent L1 UTXO at an L1 wallet address - never a Bark deposit
+     * address. Requiring membership here keeps that parent UTXO from being
+     * misread as an external deposit and painting a duplicate "Received" row.
+     */
+    fun isKnownDepositInput(
+        prevoutAddress: String,
+        knownDepositAddresses: Collection<String>,
+    ): Boolean {
+        val address = prevoutAddress.trim().lowercase(Locale.US)
+        if (address.isEmpty()) return false
+        return knownDepositAddresses.any { it.trim().lowercase(Locale.US) == address }
     }
 
     /**

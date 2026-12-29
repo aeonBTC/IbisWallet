@@ -20,6 +20,9 @@ object ArkSendFailurePolicy {
         val definitive =
             listOf(
                 "insufficient",
+                "insufficient money available",
+                "could not find enough suitable vtxos",
+                "selected inputs don't cover",
                 "invalid address",
                 "invalid invoice",
                 "unsupported destination",
@@ -39,4 +42,30 @@ object ArkSendFailurePolicy {
     }
 
     fun isDefinitive(message: String): Boolean = classify(message) == Kind.DEFINITIVE
+
+    /**
+     * Bark input-selection failure from its pay path ("Insufficient money
+     * available. Needed … but … is available", wrapped in "Could not find
+     * enough suitable VTXOs …"). Thrown before any checkpoint/movement is
+     * created, so the send definitely never dispatched.
+     */
+    fun isInsufficientSelection(message: String): Boolean {
+        val text = message.trim().lowercase()
+        return text.contains("insufficient money available") ||
+            text.contains("could not find enough suitable vtxos") ||
+            text.contains("selected inputs don't cover")
+    }
+
+    /**
+     * Preview affordability for a Bark fee estimate. Bark's send estimates
+     * return an empty `vtxosSpent` when their own input selection failed
+     * (falling back to a worst-case fee), so gross-vs-spendable arithmetic
+     * alone can pass while the pay call cannot select any inputs. Treat an
+     * empty selection as unaffordable, like Spark's prepare-time check.
+     */
+    fun isUnaffordable(
+        grossSats: Long,
+        spendableSats: Long,
+        selectedVtxoCount: Int,
+    ): Boolean = grossSats > spendableSats || selectedVtxoCount <= 0
 }

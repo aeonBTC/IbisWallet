@@ -820,6 +820,13 @@ class ArkViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Mint a fresh board funding address at confirm time (native protocol session).
+     * Null when no live Bark session or the mint failed - caller falls back.
+     */
+    suspend fun mintBoardFundingAddress(): ArkTransferState.BoardFundingInfo? =
+        repository.mintBoardFundingAddress()
+
+    /**
      * Register a signed single-tx board funding PSBT with Bark.
      * Returns the board funding txid, or failure (caller falls back to legacy 2-tx).
      */

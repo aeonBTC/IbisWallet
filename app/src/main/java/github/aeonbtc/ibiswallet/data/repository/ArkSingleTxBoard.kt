@@ -11,7 +11,7 @@ sealed interface SingleTxBoardOutcome {
 
     /**
      * Nothing was registered with Bark - use the legacy fund-then-board path.
-     * [cause] is the build/register error to surface if no fallback is available.
+     * [cause] is the mint/build/register error to surface if no fallback is available.
      */
     data class Fallback(val cause: Throwable?) : SingleTxBoardOutcome
 
@@ -23,7 +23,15 @@ sealed interface SingleTxBoardOutcome {
 }
 
 /**
- * Build + sign the L1 funding tx and register it with Bark (`boardPsbt`).
+ * Mint a fresh board funding address at confirm time, build + sign the L1 funding
+ * tx against it, and register that exact signed tx with Bark (`boardPsbt`).
+ *
+ * The mint runs inside this flow on purpose: the server keeps a board cosign
+ * session only briefly and signs one exit transaction per session, so the
+ * address must be minted immediately before `boardPsbt` - a preview-time mint
+ * can be stale by confirm, and a changed funding transaction needs a new address.
+ * [mint] returning null (no live Bark session/mint failure) is a clean fallback
+ * with nothing built or registered.
  *
  * Ordering matters - Bark must commit to the exact signed txid before anything is
  * broadcast. Cancellation is always rethrown (never turned into a fallback) - a
@@ -31,14 +39,21 @@ sealed interface SingleTxBoardOutcome {
  * would broadcast a second, different funding tx.
  */
 suspend fun planSingleTxBoard(
-    funding: ArkTransferState.BoardFundingInfo?,
-    build: suspend () -> SignedBoardFunding,
+    mint: suspend () -> ArkTransferState.BoardFundingInfo?,
+    build: suspend (recipientAddress: String) -> SignedBoardFunding,
     register: suspend (signedPsbtBase64: String, funding: ArkTransferState.BoardFundingInfo) -> Result<String>,
 ): SingleTxBoardOutcome {
-    if (funding == null) return SingleTxBoardOutcome.Fallback(null)
+    val funding =
+        try {
+            mint()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return SingleTxBoardOutcome.Fallback(e)
+        } ?: return SingleTxBoardOutcome.Fallback(null)
     val signed =
         try {
-            build()
+            build(funding.address)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

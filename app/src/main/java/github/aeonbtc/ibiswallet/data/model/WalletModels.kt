@@ -605,6 +605,8 @@ data class SignedBitcoinSend(
     val unsignedPsbtBase64: String,
     val txid: String,
     val feeSats: Long,
+    /** Ceiled vsize (ceil(weight/4)) of the signed transaction. */
+    val vsize: Double,
     val recipients: List<Recipient>,
     val walletId: String,
 )

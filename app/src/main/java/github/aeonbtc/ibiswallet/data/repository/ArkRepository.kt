@@ -115,6 +115,7 @@ import uniffi.bark.RecoveryReport
 import uniffi.bark.RecoveryStatus
 import uniffi.bark.RemainingExitTransactions
 import uniffi.bark.RoundFlowKind
+import uniffi.bark.RoundStatus
 import uniffi.bark.Vtxo
 import uniffi.bark.VtxoLockHolder
 import uniffi.bark.VtxoState
@@ -510,6 +511,8 @@ class ArkRepository(
     private var lastAutoDbBackupFingerprint: String? = null
     private var preparedDestination: String? = null
     private var preparedAmountSats: Long? = null
+    /** Preview-quoted gross (amount + fee); re-checked against post-sync balance at send. */
+    private var preparedGrossSats: Long? = null
     private var preparedMethod: String? = null
     private var preparedPayKind: ArkPayKind? = null
     private var preparedUseAllFunds: Boolean = false
@@ -3471,6 +3474,7 @@ class ArkRepository(
         if (sendInFlight.get()) return
         preparedDestination = null
         preparedAmountSats = null
+        preparedGrossSats = null
         preparedMethod = null
         preparedPayKind = null
         preparedUseAllFunds = false
@@ -3546,6 +3550,7 @@ class ArkRepository(
                             }
                             preparedDestination = resolved.payTarget
                             preparedAmountSats = quote.payAmount
+                            preparedGrossSats = quote.grossSats
                             preparedMethod = quote.method
                             preparedPayKind = resolved.kind
                             preparedUseAllFunds = useAllFunds
@@ -3589,6 +3594,7 @@ class ArkRepository(
             val previewAmount: Long?,
             val net: Long?,
             val payAmount: Long?,
+            val grossSats: Long,
         ) : SendPreviewQuote()
 
         data class Failure(val message: String) : SendPreviewQuote()
@@ -3631,7 +3637,10 @@ class ArkRepository(
                         // Fee is deducted from spendable; recipient gets net.
                         findArkMaxFeeQuote(
                             maxBudget = spendable,
-                            grossAmountSats = { it.grossAmountSats.toLong() },
+                            grossAmountSats = { estimate ->
+                                if (estimate.vtxosSpent.isEmpty()) Long.MAX_VALUE
+                                else estimate.grossAmountSats.toLong()
+                            },
                             estimate = { candidate ->
                                 w.estimateArkoorPaymentFee(candidate.toULong())
                             },
@@ -3650,7 +3659,7 @@ class ArkRepository(
                 net = estimate.netAmountSats.toLong()
                 payAmount = amount
                 gross = estimate.grossAmountSats.toLong()
-                if (gross > spendable) {
+                if (ArkSendFailurePolicy.isUnaffordable(gross, spendable, estimate.vtxosSpent.size)) {
                     return SendPreviewQuote.Failure(
                         localizedString(
                             R.string.ark_error_insufficient_need_fee_format,
@@ -3664,14 +3673,14 @@ class ArkRepository(
                 if (amount == null || amount <= 0L) {
                     return SendPreviewQuote.Failure(localizedString(R.string.ark_enter_amount))
                 }
-                val fee = w.estimateLightningSendFee(amount.toULong()).feeSats.toLong()
+                val estimate = w.estimateLightningSendFee(amount.toULong())
                 method = "Lightning"
-                feeSats = fee
+                feeSats = estimate.feeSats.toLong()
                 previewAmount = amount
                 net = amount
                 payAmount = amount
-                gross = amount + fee
-                if (gross > spendable) {
+                gross = estimate.grossAmountSats.toLong()
+                if (ArkSendFailurePolicy.isUnaffordable(gross, spendable, estimate.vtxosSpent.size)) {
                     return SendPreviewQuote.Failure(
                         localizedString(
                             R.string.ark_error_insufficient_need_fee_format,
@@ -3691,20 +3700,20 @@ class ArkRepository(
                 if (amount == null || amount <= 0L) {
                     return SendPreviewQuote.Failure(localizedString(R.string.ark_enter_amount))
                 }
-                val fee =
+                val estimate =
                     runCatching {
-                        w.estimateLightningSendFee(amount.toULong()).feeSats.toLong()
+                        w.estimateLightningSendFee(amount.toULong())
                     }.getOrNull()
                         ?: return SendPreviewQuote.Failure(
                             localizedString(R.string.ark_error_generic),
                         )
                 method = "BOLT12"
-                feeSats = fee
+                feeSats = estimate.feeSats.toLong()
                 previewAmount = amount
                 net = amount
                 payAmount = amount
-                gross = amount + fee
-                if (gross > spendable) {
+                gross = estimate.grossAmountSats.toLong()
+                if (ArkSendFailurePolicy.isUnaffordable(gross, spendable, estimate.vtxosSpent.size)) {
                     return SendPreviewQuote.Failure(
                         localizedString(
                             R.string.ark_error_insufficient_need_fee_format,
@@ -3718,7 +3727,10 @@ class ArkRepository(
                     if (useAllFunds) {
                         findArkMaxFeeQuote(
                             maxBudget = spendable,
-                            grossAmountSats = { it.grossAmountSats.toLong() },
+                            grossAmountSats = { estimate ->
+                                if (estimate.vtxosSpent.isEmpty()) Long.MAX_VALUE
+                                else estimate.grossAmountSats.toLong()
+                            },
                             estimate = { candidate ->
                                 w.estimateLightningSendFee(candidate.toULong())
                             },
@@ -3742,7 +3754,7 @@ class ArkRepository(
                 net = estimate.netAmountSats.toLong()
                 payAmount = amount
                 gross = estimate.grossAmountSats.toLong()
-                if (gross > spendable) {
+                if (ArkSendFailurePolicy.isUnaffordable(gross, spendable, estimate.vtxosSpent.size)) {
                     return SendPreviewQuote.Failure(
                         localizedString(
                             R.string.ark_error_insufficient_need_fee_format,
@@ -3761,7 +3773,10 @@ class ArkRepository(
                     if (useAllFunds) {
                         findArkMaxFeeQuote(
                             maxBudget = spendable,
-                            grossAmountSats = { it.grossAmountSats.toLong() },
+                            grossAmountSats = { estimate ->
+                                if (estimate.vtxosSpent.isEmpty()) Long.MAX_VALUE
+                                else estimate.grossAmountSats.toLong()
+                            },
                             estimate = { candidate ->
                                 w.estimateSendOnchainFee(
                                     resolved.payTarget,
@@ -3785,7 +3800,7 @@ class ArkRepository(
                 net = estimate.netAmountSats.toLong()
                 payAmount = amount
                 gross = estimate.grossAmountSats.toLong()
-                if (gross > spendable) {
+                if (ArkSendFailurePolicy.isUnaffordable(gross, spendable, estimate.vtxosSpent.size)) {
                     return SendPreviewQuote.Failure(
                         localizedString(
                             R.string.ark_error_insufficient_need_fee_format,
@@ -3801,6 +3816,7 @@ class ArkRepository(
             previewAmount = previewAmount,
             net = net,
             payAmount = payAmount,
+            grossSats = gross ?: Long.MAX_VALUE,
         )
     }
 
@@ -3872,7 +3888,7 @@ class ArkRepository(
                         val fee = estimate.feeSats.toLong()
                         totalAmount += amount
                         totalFee += fee
-                        if (totalAmount + totalFee > spendable) {
+                        if (totalAmount + totalFee > spendable || estimate.vtxosSpent.isEmpty()) {
                             return@withTimeoutOrNull MultiSendPreviewQuote.Failure(
                                 localizedString(
                                     R.string.ark_error_insufficient_need_fee_format,
@@ -3916,6 +3932,7 @@ class ArkRepository(
                         preparedMultiLabel = label
                         preparedDestination = null
                         preparedAmountSats = null
+                        preparedGrossSats = null
                         preparedPayKind = null
                         preparedUseAllFunds = false
                         preparedLabel = null
@@ -4101,6 +4118,7 @@ class ArkRepository(
                 val dest: String,
                 val kind: ArkPayKind,
                 val amount: Long?,
+                val grossSats: Long?,
                 val comment: String?,
                 val label: String?,
                 val walletId: String?,
@@ -4122,6 +4140,7 @@ class ArkRepository(
                                 dest = dest,
                                 kind = kind,
                                 amount = preparedAmountSats,
+                                grossSats = preparedGrossSats,
                                 comment = preparedLabel,
                                 label = preparedLabel,
                                 walletId = _loadedWalletId.value,
@@ -4189,6 +4208,28 @@ class ArkRepository(
                     throw e
                 } catch (e: Exception) {
                     SecureLog.w(TAG, "Ark pre-send sync failed - ${publicError(e)}")
+                }
+                // Re-check the preview-quoted gross against the post-sync
+                // balance: preview ran against a possibly-stale snapshot
+                // (prepare does not sync) and the sync above may have
+                // discovered spent/expired inputs. Fail fast here instead
+                // of entering Bark's pay wait with unselectable funds.
+                val preparedGrossSats = prepared.grossSats
+                if (preparedGrossSats != null && preparedGrossSats > 0L) {
+                    val freshSpendable =
+                        runCatching { w.balance().spendableSats.toLong() }.getOrDefault(0L)
+                    if (preparedGrossSats > freshSpendable) {
+                        recordFailedArkSend(prepared.walletId, dest, amount, lightningInvoiceHash)
+                        sendInFlight.set(false)
+                        _sendState.value =
+                            ArkSendState.Error(
+                                localizedString(
+                                    R.string.ark_error_insufficient_need_fee_format,
+                                    preparedGrossSats.toString(),
+                                ),
+                            )
+                        return@withContext
+                    }
                 }
                 val payStatus: LightningSendStatus? =
                     when (kind) {
@@ -4326,6 +4367,11 @@ class ArkRepository(
             } catch (e: Exception) {
                 val failure = publicError(e)
                 val definitive = ArkSendFailurePolicy.isDefinitive(failure)
+                // Bark input-selection failure is thrown before any
+                // checkpoint/movement exists: a fast local failure. Skip the
+                // post-failure full sync below for it (bounded only by
+                // ARK_SYNC_TIMEOUT_MS under mutex, all painted as Sending).
+                val insufficientSelection = ArkSendFailurePolicy.isInsufficientSelection(failure)
                 // Only local/validation failures are tombstoned. A server or
                 // transport error can arrive after Bark cosigned the arkoor send
                 // (inputs spent, destination registered) or after Lightning was
@@ -4336,7 +4382,7 @@ class ArkRepository(
                 }
                 mutex.withLock {
                     if (wallet === w) {
-                        runCatching { refreshStateLocked(sync = true) }
+                        runCatching { refreshStateLocked(sync = !insufficientSelection) }
                     }
                 }
                 if (isStaleInputError(failure)) {
@@ -4377,6 +4423,17 @@ class ArkRepository(
                         _sendState.value =
                             ArkSendState.Error(localizedString(R.string.ark_send_result_unknown))
                     }
+                } else if (insufficientSelection) {
+                    val freshSpendable =
+                        runCatching { w.balance().spendableSats.toLong() }
+                            .getOrDefault(_arkState.value.spendableSats)
+                    _sendState.value =
+                        ArkSendState.Error(
+                            localizedString(
+                                R.string.ark_error_insufficient_available_format,
+                                "%,d".format(Locale.US, freshSpendable),
+                            ),
+                        )
                 } else {
                     _sendState.value = ArkSendState.Error(failure)
                 }
@@ -4870,6 +4927,7 @@ class ArkRepository(
         preparedGeneration = -1L
         preparedDestination = null
         preparedAmountSats = null
+        preparedGrossSats = null
         preparedMethod = null
         preparedPayKind = null
         preparedUseAllFunds = false
@@ -4915,37 +4973,21 @@ class ArkRepository(
                     // Bark only needs the PSBT. Passphrase wallets can use this path
                     // because funding comes from L1 (passphrase-capable), not Bark's
                     // bundled on-chain wallet (which stays null for passphrase wallets).
-                    // Bark 0.9.1 FFI bug workaround: BoardFundingInfo carries only
-                    // address/expiry/userPubkey and drops the new board session's
-                    // ephemeral server key/nonce, so boardPsbt rebuilt from those
-                    // scalars expects the LEGACY funding script and refuses a PSBT
-                    // paying the new-protocol address. Mint the legacy address for a
-                    // stored keypair instead; compute expiry from tip + 432 (Bark's
-                    // mainnet board_lifetime default) without calling boardFundingAddress
-                    // (which burns a rate-limited StartCosignSession RPC), falling back
-                    // to boardFundingAddress only when tip or arkInfo is unavailable.
+                    // Native board protocol (0.9.2+ FFI carries the cosign session on
+                    // BoardFundingInfo): mint at preview only to pin the reviewed
+                    // address, fee and amount. At confirm, boardSingleTxFunding re-mints
+                    // a fresh funding address and builds/signs against it, so the server
+                    // cosigns a session that is still live; this preview mint's session
+                    // is never echoed back for cosigning.
                     val funding =
                         runCatching {
-                            val tip = resolveChainTipHeight()
-                            val vtxoLifetime = runCatching { w.arkInfo()?.vtxoLifetime?.toInt() }.getOrNull()
-                            val expiryHeight =
-                                if (tip != null && tip > 0 && vtxoLifetime != null && vtxoLifetime > 0) {
-                                    val lifetime =
-                                        if (vtxoLifetime > 448) {
-                                            432
-                                        } else {
-                                            (vtxoLifetime - 16).coerceAtLeast(1)
-                                        }
-                                    (tip + lifetime).toUInt()
-                                } else {
-                                    w.boardFundingAddress().expiryHeight
-                                }
-                            val legacyIndex = w.newAddressWithIndex().index
-                            val legacy = w.legacyBoardFundingAddress(legacyIndex, expiryHeight)
+                            val minted = w.boardFundingAddress()
                             ArkTransferState.BoardFundingInfo(
-                                address = legacy.address,
-                                userPubkey = legacy.userPubkey,
-                                expiryHeight = legacy.expiryHeight,
+                                address = minted.address,
+                                userPubkey = minted.userPubkey,
+                                expiryHeight = minted.expiryHeight,
+                                sessionEphemeralServerPubkey = minted.session?.ephemeralServerPubkey,
+                                sessionServerPubNonce = minted.session?.serverPubNonce,
                             )
                         }.getOrNull()
                     if (funding != null) {
@@ -5043,12 +5085,40 @@ class ArkRepository(
         }
 
     /**
+     * Mint a fresh new-protocol board funding address at confirm time.
+     *
+     * The server keeps a board cosign session only briefly and signs one exit
+     * transaction per session, so the address used for building/signing must be
+     * minted immediately before [boardPsbt] runs - a preview-time mint can be
+     * stale by the time the user confirms on the L1 screen.
+     */
+    suspend fun mintBoardFundingAddress(): ArkTransferState.BoardFundingInfo? =
+        withArkContext withContext@{
+            mutex.withLock {
+                val w = wallet ?: return@withLock null
+                try {
+                    val minted = w.boardFundingAddress()
+                    ArkTransferState.BoardFundingInfo(
+                        address = minted.address,
+                        userPubkey = minted.userPubkey,
+                        expiryHeight = minted.expiryHeight,
+                        sessionEphemeralServerPubkey = minted.session?.ephemeralServerPubkey,
+                        sessionServerPubNonce = minted.session?.serverPubNonce,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+
+    /**
      * Register a fully-signed single-tx board funding PSBT with Bark (`boardPsbt`).
      * Bark cosigns the board against this exact transaction - the PSBT must already
      * carry final signatures (see `buildSignedBoardFundingTx`), and [funding] must
-     * be the destination minted by [prepareBoard], echoed back unchanged. Since
-     * 0.9.1 that is a legacy-protocol funding address (see [prepareBoard]), so the
-     * cosign rides the legacy board endpoints until the FFI carries board sessions.
+     * be the fresh destination minted by [mintBoardFundingAddress] at confirm time,
+     * echoed back unchanged with its cosign session scalars.
      *
      * Returns the board funding txid. No transfer-state or event side effects:
      * the caller falls back to the legacy 2-tx path on failure, so a Bark
@@ -5073,6 +5143,14 @@ class ArkRepository(
                                     address = funding.address,
                                     expiryHeight = funding.expiryHeight,
                                     userPubkey = funding.userPubkey,
+                                    session = funding.sessionEphemeralServerPubkey?.let { pubkey ->
+                                        funding.sessionServerPubNonce?.let { nonce ->
+                                            uniffi.bark.BoardCosignSession(
+                                                ephemeralServerPubkey = pubkey,
+                                                serverPubNonce = nonce,
+                                            )
+                                        }
+                                    },
                                 ),
                         )
                     runCatching { w.syncPendingBoards() }
@@ -7593,23 +7671,31 @@ class ArkRepository(
                 roundId = round.id,
             )
         }
-        val plain = wallet.refreshVtxos(vtxoIds)
+        // Bark 0.9.2+ returns a typed RoundStatus instead of a debug string.
+        val status = wallet.refreshVtxos(vtxoIds)
             ?: return RefreshSubmission(
                 detail = localizedString(R.string.ark_error_no_vtxos_need_refresh),
                 delegated = false,
                 noWork = true,
             )
-        val status = plain.trim()
-        return when {
-            status.startsWith("Confirmed") ->
-                RefreshSubmission(detail = status.takeIf { it.isNotBlank() } ?: "refresh", delegated = false)
-            status.startsWith("Failed") || status.startsWith("Canceled") ->
-                throw DefinitiveRefreshException(status.ifBlank { "refresh failed" })
+        return when (status) {
+            is RoundStatus.Confirmed ->
+                RefreshSubmission(detail = "Confirmed(${status.fundingTxid})", delegated = false)
+            is RoundStatus.Failed ->
+                throw DefinitiveRefreshException(status.error.ifBlank { "refresh failed" })
+            RoundStatus.Canceled ->
+                throw DefinitiveRefreshException("Canceled")
             // Pending/Unconfirmed - keep a reservation. Do not guess a round id from
             // unrelated pending rounds; round/pending-input reconciliation owns it.
-            else ->
+            is RoundStatus.Unconfirmed ->
                 RefreshSubmission(
-                    detail = status.takeIf { it.isNotBlank() } ?: "refresh",
+                    detail = "Unconfirmed(${status.fundingTxid})",
+                    delegated = true,
+                    roundId = null,
+                )
+            RoundStatus.Pending ->
+                RefreshSubmission(
+                    detail = "Pending",
                     delegated = true,
                     roundId = null,
                 )
@@ -10024,8 +10110,16 @@ class ArkRepository(
                 painted.filterNot { ArkDepositPolicy.isSyntheticPendingOnchainDeposit(it) },
             )
         if (journalable.isEmpty()) return
+        val journalableKeys = journalable.mapTo(HashSet()) { ArkDepositPolicy.movementUnionKey(it) }
         val stored =
             filterFailedSendPhantoms(walletId, secureStorage.getArkMovementJournal(walletId))
+                .filterNot { row ->
+                    // Manual-board deposit rows are rebuilt from pairings every
+                    // refresh - a stored copy the paint no longer emits (pairing
+                    // dropped/invalid) must leave the journal, not resurrect.
+                    ArkDepositPolicy.isManualBoardFundingRow(row) &&
+                        ArkDepositPolicy.movementUnionKey(row) !in journalableKeys
+                }
         val merged =
             ArkDepositPolicy.distinctPaintedMovements(journalable + stored)
                 .take(ArkDepositPolicy.MOVEMENT_JOURNAL_MAX_ROWS)
@@ -10118,6 +10212,7 @@ class ArkRepository(
         _lifecycleState.value = ArkLifecycleState.Idle
         preparedDestination = null
         preparedAmountSats = null
+        preparedGrossSats = null
         preparedMethod = null
         // Keep last-known balance/history offline (cache), same as Spark/L1.
         if (walletId.isNullOrBlank()) {
@@ -10918,8 +11013,17 @@ class ArkRepository(
             // Recover deposit/board pairings for completed manual boards (the
             // pending-board record is gone once it registers). Runs once per board.
             archiveManualBoardFundings(walletId, history, fundingTxids)
+            // Pairings tied to a recorded Swap funding txid are bogus (a
+            // single-tx board's parent UTXO archived as a deposit) - never
+            // annotate/board-title from them, so stored copies self-heal.
+            val recordedFundingSet = fundingTxids.toSet()
             val boardFundingsByBoard =
-                secureStorage.getArkBoardFundings(walletId).associateBy { it.boardTxid }
+                secureStorage
+                    .getArkBoardFundings(walletId)
+                    .filter { funding ->
+                        funding.boardTxid.lowercase(Locale.US) !in recordedFundingSet &&
+                            funding.fundingTxid.lowercase(Locale.US) !in recordedFundingSet
+                    }.associateBy { it.boardTxid }
             reconcilePendingClaimLocked(walletId)
             val claimHistory = secureStorage.getArkExitClaimHistory(walletId)
             val movements =
@@ -11948,6 +12052,11 @@ class ArkRepository(
             bitcoindUser = null,
             bitcoindPass = null,
             vtxoRefreshExpiryThreshold = null,
+            // Null keeps Bark's default scheduled-refresh settings (mainnet
+            // margin 72 / participation delta 144 / grace 24, bark 0.9.2+).
+            vtxoRefreshScheduleMargin = null,
+            vtxoRefreshParticipationDelta = null,
+            vtxoRefreshScheduleGrace = null,
             vtxoExitMargin = null,
             htlcRecvClaimDelta = null,
             fallbackFeeRate = null,
@@ -13566,6 +13675,23 @@ class ArkRepository(
     }
 
     /**
+     * Bark on-chain deposit addresses Ibis has handed out or crawled for this
+     * wallet (lowercase). A genuine manual-board deposit input spends an output
+     * at one of these; a single-tx Swap board's inputs spend parent L1 UTXOs at
+     * L1 wallet addresses, which are never in this set.
+     */
+    private fun knownArkDepositAddresses(
+        walletId: String,
+        extraAddresses: Collection<String> = emptyList(),
+    ): Set<String> =
+        (
+            secureStorage.getArkOnchainDepositAddressHistory(walletId) +
+                listOfNotNull(secureStorage.getArkOnchainDepositAddress(walletId)) +
+                secureStorage.getUsedArkOnchainDepositAddresses(walletId) +
+                extraAddresses
+        ).map { it.trim().lowercase(Locale.US) }.filter { it.isNotEmpty() }.toSet()
+
+    /**
      * Record the deposit/board tx pairing for manual (two-tx) boards. The Swap
      * flow is single-tx (its funding txid is recorded via [recordBoardFundingTxid])
      * and must stay one history row, so anything tied to a recorded funding txid
@@ -13597,8 +13723,11 @@ class ArkRepository(
                         .firstOrNull { it.length == 64 && it !in recorded }
                     ?: continue
             if (boardTxid in recorded || boardTxid in known) continue
-            if (!probedManualBoardTxids.add(boardTxid)) continue
+            if (boardTxid in probedManualBoardTxids) continue
             val boardTx = fetchEsploraTransaction(boardTxid) ?: continue
+            // Only a fetched tx counts as probed - a pre-broadcast lookup miss
+            // must not burn this board's one probe for the process lifetime.
+            probedManualBoardTxids.add(boardTxid)
             val input = boardTx.optJSONArray("vin")?.optJSONObject(0) ?: continue
             val prevout = input.optJSONObject("prevout") ?: continue
             val fundingTxid = input.optString("txid").trim().lowercase(Locale.US)
@@ -13606,6 +13735,19 @@ class ArkRepository(
             val address = prevout.optString("scriptpubkey_address").trim()
             val valueSats = prevout.optLong("value", 0L)
             if (fundingTxid.length != 64 || fundingVout < 0 || valueSats <= 0L) continue
+            // A manual board spends a Bark deposit UTXO. A single-tx Swap board
+            // is the L1 funding tx itself - its first input is a parent L1 UTXO
+            // at an L1 wallet address, and pairing it here paints a phantom
+            // "Received" row next to the real board row. The recorded-txid guard
+            // alone misses boards probed before Ibis records the funding txid
+            // (registration-to-broadcast window), so require a known deposit
+            // address as well.
+            val knownDeposits =
+                knownArkDepositAddresses(
+                    walletId,
+                    history.flatMap { it.receivedOnAddresses },
+                )
+            if (!ArkDepositPolicy.isKnownDepositInput(address, knownDeposits)) continue
             // The board tx spends the deposit. A recorded funding txid means the
             // Swap flow initiated this board - keep it a single history line.
             if (fundingTxid == boardTxid || fundingTxid in recorded) continue
@@ -13652,7 +13794,15 @@ class ArkRepository(
         walletId: String,
         movements: List<ArkMovement>,
     ): List<ArkMovement> {
-        val fundings = secureStorage.getArkBoardFundings(walletId)
+        // Skip pairings tied to a recorded Swap funding txid (single-tx boards
+        // archived by mistake) - their deposit row is a phantom duplicate.
+        val recordedFunding =
+            secureStorage.getArkFundingTxids(walletId).map { it.lowercase(Locale.US) }.toSet()
+        val fundings =
+            secureStorage.getArkBoardFundings(walletId).filter { funding ->
+                funding.boardTxid.lowercase(Locale.US) !in recordedFunding &&
+                    funding.fundingTxid.lowercase(Locale.US) !in recordedFunding
+            }
         if (fundings.isEmpty()) return movements
         val boardTxids = fundings.mapTo(HashSet()) { it.boardTxid }
         val existingDepositTxids =
@@ -13768,7 +13918,13 @@ class ArkRepository(
         if (chainBoard != null && chainBoard.length == 64 &&
             chainFunding != null && chainFunding.length == 64 &&
             chainBoard != chainFunding &&
-            chainBoard !in recordedFundingTxids && chainFunding !in recordedFundingTxids
+            chainBoard !in recordedFundingTxids && chainFunding !in recordedFundingTxids &&
+            // Genuine manual boards spend a Bark deposit output; a single-tx
+            // board's chain details point at a parent L1 UTXO instead.
+            ArkDepositPolicy.isKnownDepositInput(
+                chainDetails.address,
+                knownArkDepositAddresses(walletId, onchainUtxos.map { it.address }),
+            )
         ) {
             secureStorage.saveArkBoardFunding(
                 walletId,
@@ -14066,11 +14222,31 @@ class ArkRepository(
                 .map { it.txid.trim().lowercase() }
                 .filter { it.length == 64 }
                 .distinct()
+        val knownDeposits =
+            knownArkDepositAddresses(walletId, knownUtxos.map { it.address })
+        val recordedFunding =
+            secureStorage.getArkFundingTxids(walletId).map { it.lowercase(Locale.US) }.toSet()
+        // First recorded (single-tx Swap) board seen - its tx is the funding tx,
+        // so there is no separate deposit input to resolve from its vin.
+        var singleTxBoard: ArkDepositChainDetails? = null
         for (boardTxid in liveBoardTxids) {
             fetchEsploraTransaction(boardTxid)?.let { boardTx ->
                 val boardStatus = boardTx.optJSONObject("status")
                 // Store uncapped confs; UI caps only the X/required progress label.
                 val boardConfirmations = esploraConfirmationCount(boardStatus, tipHeight)
+                if (boardTxid in recordedFunding && singleTxBoard == null) {
+                    singleTxBoard =
+                        ArkDepositChainDetails(
+                            fundingTxid = boardTxid,
+                            fundingVout = 0,
+                            address = "",
+                            amountSats = fallbackAmountSats,
+                            fundingConfirmations = boardConfirmations,
+                            boardTxid = boardTxid,
+                            boardConfirmations = boardConfirmations,
+                        )
+                    return@let
+                }
                 val inputs = boardTx.optJSONArray("vin")
                 for (index in 0 until (inputs?.length() ?: 0)) {
                     val input = inputs?.optJSONObject(index) ?: continue
@@ -14085,7 +14261,16 @@ class ArkRepository(
                         fundingTxid.length == 64 &&
                         fundingVout >= 0
                     ) {
-                        secureStorage.rememberArkOnchainDepositAddress(walletId, address)
+                        // Only a known Bark deposit address is remembered as one.
+                        // A single-tx board probed before its funding txid was
+                        // recorded points here at a parent L1 UTXO - remembering
+                        // that L1 address pollutes the deposit crawl, and the
+                        // pairing save downstream requires a known address too.
+                        if (
+                            ArkDepositPolicy.isKnownDepositInput(address, knownDeposits)
+                        ) {
+                            secureStorage.rememberArkOnchainDepositAddress(walletId, address)
+                        }
                         val fundingStatus = fetchEsploraTransaction(fundingTxid)?.optJSONObject("status")
                         return ArkDepositChainDetails(
                             fundingTxid = fundingTxid,
@@ -14100,6 +14285,7 @@ class ArkRepository(
                 }
             }
         }
+        singleTxBoard?.let { return it }
 
         // Reuse UTXOs already listed this refresh - avoid a second address crawl.
         if (knownUtxos.isNotEmpty()) {

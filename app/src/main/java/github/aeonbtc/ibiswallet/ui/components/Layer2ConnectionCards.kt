@@ -336,7 +336,7 @@ fun LightningNodeConnectionStatusCard(
                         state.nodePubkey?.takeIf { it.isNotBlank() }?.let { pubkey ->
                             github.aeonbtc.ibiswallet.ui.screens.ServerDetailRow(
                                 label = stringResource(R.string.ln_node_pubkey_label),
-                                value = pubkey.take(20) + "â€¦",
+                                value = pubkey.take(20) + "…",
                                 monospace = true,
                             )
                         }

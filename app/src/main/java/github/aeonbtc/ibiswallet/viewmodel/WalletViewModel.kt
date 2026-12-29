@@ -2862,13 +2862,18 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
                         sendStatus = null,
                         error = result.message,
                     )
-                    // The review dialog closes on broadcast failure, so the held
-                    // signed transaction can never be reused - drop it.
-                    if (requestId == sendSigningRequestId) {
+                    // Keep the held signed transaction so a transient broadcast
+                    // failure (timeout, lost response, server unreachable) can
+                    // be retried with the exact same bytes - rebroadcasting an
+                    // already-known tx is a no-op server-side. Stale inputs are
+                    // the exception: those inputs may be gone, so the signed tx
+                    // can never confirm and must be discarded and re-signed.
+                    val staleInputs = repository.isStaleInputsSendError(result.message)
+                    if (staleInputs && requestId == sendSigningRequestId) {
                         _sendSigningState.value = SendSigningState()
                     }
                     _events.emit(WalletEvent.Error(result.message))
-                    if (repository.isStaleInputsSendError(result.message)) sync()
+                    if (staleInputs) sync()
                 }
             }
         }
@@ -3618,7 +3623,7 @@ class WalletViewModel(application: Application) : AndroidViewModel(application) 
 
     /**
      * Fetch transaction vsize from Electrum server
-     * Returns the fractional vsize (weight / 4.0) from the network
+     * Returns the ceiled vsize (ceil(weight / 4)) matching mempool.space
      */
     suspend fun fetchTransactionVsize(txid: String): Double? {
         return repository.fetchTransactionVsizeFromElectrum(txid)

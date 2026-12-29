@@ -1,12 +1,15 @@
 package github.aeonbtc.ibiswallet.ui.screens
 
 import github.aeonbtc.ibiswallet.data.local.SecureStorage
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Currency
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import kotlin.math.roundToLong
 
 private const val SATS_PER_BTC = 100_000_000.0
 
@@ -75,6 +78,105 @@ fun formatFiat(
 }
 
 fun formatUsd(amount: Double): String = formatFiat(amount, "USD")
+
+/**
+ * Parse a BTC-denominated text field directly to sats with BigDecimal. The
+ * legacy Double path rounded near the 0.5-sat boundary, which could move a
+ * payment by ±1 sat for some decimal inputs.
+ */
+internal fun parseBtcInputToSats(raw: String): Long? {
+    val text = raw.trim().replace(",", "")
+    if (text.isEmpty() || text.length > 20) return null
+    val btc = text.toBigDecimalOrNull() ?: return null
+    if (btc <= BigDecimal.ZERO || btc > BigDecimal("21000000")) return null
+    return runCatching {
+        btc.setScale(8, RoundingMode.HALF_UP)
+            .movePointRight(8)
+            .longValueExact()
+    }.getOrNull()
+}
+
+/** Result of one step of the BTC -> Sats -> USD amount-mode cycle. */
+internal data class AmountModeCycle(
+    val input: String,
+    val isUsdMode: Boolean,
+    val flipDenomination: Boolean,
+)
+
+/**
+ * Next step of the BTC -> Sats -> USD -> BTC cycle for an amount field: the
+ * converted input text, the new USD-mode flag, and whether the persisted
+ * BTC/sats denomination must flip so the target unit matches. The USD step
+ * is skipped when no usable price is available (fiat off), leaving a plain
+ * BTC <-> Sats cycle; a field already in USD mode then exits to BTC with
+ * its input cleared. Returns null when a
+ * non-empty input cannot be parsed in the current mode - the caller then
+ * leaves the mode untouched rather than misreading the number.
+ */
+internal fun cycleAmountModeInput(
+    amountInput: String,
+    isUsdMode: Boolean,
+    useSats: Boolean,
+    btcPrice: Double?,
+): AmountModeCycle? {
+    val price = btcPrice?.takeIf { it > 0 }
+    val targetUsd: Boolean
+    val targetSats: Boolean
+    val flipDenomination: Boolean
+    when {
+        isUsdMode -> {
+            targetUsd = false
+            targetSats = false
+            flipDenomination = useSats
+        }
+        useSats && price != null -> {
+            targetUsd = true
+            targetSats = useSats
+            flipDenomination = false
+        }
+        useSats -> {
+            targetUsd = false
+            targetSats = false
+            flipDenomination = true
+        }
+        else -> {
+            targetUsd = false
+            targetSats = true
+            flipDenomination = true
+        }
+    }
+    if (amountInput.isBlank()) {
+        return AmountModeCycle(amountInput, targetUsd, flipDenomination)
+    }
+    val sats =
+        when {
+            isUsdMode -> {
+                val usd = amountInput.replace(",", "").toDoubleOrNull() ?: return null
+                // Price vanished while in USD mode (source turned off): exit to
+                // BTC with the input cleared rather than misreading USD text.
+                val usablePrice =
+                    price ?: return AmountModeCycle("", targetUsd, flipDenomination)
+                (usd / usablePrice * 100_000_000.0).roundToLong()
+            }
+
+            useSats -> amountInput.replace(",", "").toLongOrNull() ?: return null
+            else -> parseBtcInputToSats(amountInput) ?: return null
+        }
+    val text =
+        when {
+            targetUsd -> {
+                val usablePrice = price ?: return null
+                String.format(Locale.US, "%.2f", (sats / 100_000_000.0) * usablePrice)
+            }
+
+            targetSats -> sats.toString()
+            else ->
+                String.format(Locale.US, "%.8f", sats / 100_000_000.0)
+                    .trimEnd('0')
+                    .trimEnd('.')
+        }
+    return AmountModeCycle(text, targetUsd, flipDenomination)
+}
 
 enum class BalanceDateFormat(
     val storageValue: String,

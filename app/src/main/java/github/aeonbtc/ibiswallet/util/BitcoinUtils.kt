@@ -753,15 +753,180 @@ object BitcoinUtils {
     // ── Weight Estimation (Fallback) ─────────────────────────────────
 
     /**
-     * Input weight in weight units for each address type.
-     * These are reference values from bitcoinops.org/en/tools/calc-size/
+     * Input weight in weight units for each single-sig address type.
+     * Derived from the serialized forms with a 72-byte signature
+     * (DER + sighash byte), matching bitcoinops.org/en/tools/calc-size/:
+     * P2PKH 148 vB, P2WPKH 272 WU, P2SH-P2WPKH 368 WU (65 non-witness
+     * bytes = 260 WU + the same 108 WU witness as P2WPKH), P2TR 230 WU.
+     * The P2SH-P2WPKH value was previously 364 WU, which is below the
+     * minimum possible serialized weight (367 WU with a 71-byte sig).
      */
     fun inputWeightWU(addressType: AddressType): Long {
         return when (addressType) {
             AddressType.LEGACY -> 592L
             AddressType.SEGWIT -> 272L
-            AddressType.NESTED_SEGWIT -> 364L
+            AddressType.NESTED_SEGWIT -> 368L
             AddressType.TAPROOT -> 230L
+        }
+    }
+
+    /** Serialized length of an OP_CHECKMULTISIG redeem/witness script for an M-of-N quorum. */
+    private fun multisigScriptLength(threshold: Int, totalCosigners: Int): Int {
+        fun opcodeLength(value: Int): Int = if (value in 1..16) 1 else 2
+        return opcodeLength(threshold) + totalCosigners * 34 + opcodeLength(totalCosigners) + 1
+    }
+
+    /** Push-opcode prefix length for pushing [dataLength] bytes (OP_PUSHBYTES / PUSHDATA1/2/4). */
+    private fun pushPrefixLength(dataLength: Int): Int =
+        when {
+            dataLength < 76 -> 1
+            dataLength <= 0xFF -> 2
+            dataLength <= 0xFFFF -> 3
+            else -> 5
+        }
+
+    /**
+     * Serialized input weight in weight units for a multisig spend, using
+     * the same 72-byte signature assumption as [inputWeightWU] (73 WU per
+     * signature item including its length prefix). Per-input weight only -
+     * the transaction-level witness marker/flag is added by the caller.
+     */
+    fun multisigInputWeightWU(
+        scriptType: github.aeonbtc.ibiswallet.data.model.MultisigScriptType,
+        threshold: Int,
+        totalCosigners: Int,
+    ): Long {
+        val n = totalCosigners.coerceAtLeast(1)
+        val m = threshold.coerceIn(1, n)
+        if (scriptType == github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2TR) {
+            return TaprootMultisigPolicy.inputWeightWU(m, n)
+        }
+        val scriptLength = multisigScriptLength(m, n)
+        // Witness stack: item count, empty CHECKMULTISIG placeholder, M signature items, script item.
+        val witnessBytes = 1 + 1 + m * 73 + compactSizeLength(scriptLength) + scriptLength
+        return when (scriptType) {
+            github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2WSH ->
+                // 41 non-witness bytes (36 outpoint + 1 script length + 0 scriptSig + 4 sequence).
+                41L * 4L + witnessBytes
+
+            github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2SH_P2WSH ->
+                // 76 non-witness bytes (41 + 35-byte scriptSig pushing the 34-byte witness program).
+                76L * 4L + witnessBytes
+
+            github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2SH -> {
+                // OP_0, M signature pushes, redeem-script push; all scriptSig bytes weigh 4x.
+                val scriptSigLength = 1 + m * 73 + pushPrefixLength(scriptLength) + scriptLength
+                (36 + compactSizeLength(scriptSigLength) + scriptSigLength + 4) * 4L
+            }
+
+            github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2TR ->
+                error("Unreachable - P2TR multisig handled above")
+        }
+    }
+
+    /**
+     * Parse an OP_CHECKMULTISIG script (`OP_M <keys...> OP_N OP_CHECKMULTISIG`)
+     * into its (threshold, totalCosigners) quorum. Returns null for any other shape.
+     */
+    fun parseMultisigScript(script: ByteArray): Pair<Int, Int>? {
+        fun byteAt(index: Int): Int = script[index].toInt() and 0xFF
+        if (script.size < 4) return null
+        val mByte = byteAt(0)
+        if (mByte !in 0x51..0x60) return null
+        val m = mByte - 0x50
+        var pos = 1
+        var n = 0
+        while (pos < script.size && byteAt(pos) == 0x21) {
+            n++
+            pos += 34
+        }
+        if (n == 0 || pos + 2 > script.size) return null
+        val (nOpcodeBytes, expectedN) =
+            if (n <= 16) {
+                Pair(1, 0x50 + n)
+            } else {
+                if (pos + 2 >= script.size || byteAt(pos) != 0x01) return null
+                Pair(2, byteAt(pos + 1))
+            }
+        if (expectedN != n) return null
+        val checkSigPos = pos + nOpcodeBytes
+        if (checkSigPos >= script.size || byteAt(checkSigPos) != 0xAE) return null
+        if (checkSigPos + 1 != script.size) return null
+        return m to n
+    }
+
+    private fun isWitnessProgram(script: ByteArray): Boolean {
+        if (script.size != 22 && script.size != 34) return false
+        val version = script[0].toInt() and 0xFF
+        return version in 0x00..0x10
+    }
+
+    /** True when the output (or its P2SH redeem program) is a witness program. */
+    fun hasWitnessForScript(scriptPubKey: ByteArray, redeemScript: ByteArray?): Boolean {
+        if (isWitnessProgram(scriptPubKey)) return true
+        val redeem = redeemScript ?: return false
+        return scriptPubKey.size == 23 && isWitnessProgram(redeem)
+    }
+
+    /**
+     * Estimated signed input weight (WU) for one input from its output
+     * scriptPubKey plus any witness/redeem script carried by a PSBT.
+     * Single-sig values match [inputWeightWU]; multisig scripts are parsed
+     * for their quorum. Unknown shapes fall back to the P2WPKH weight.
+     * A P2TR output is priced as a key-path spend (230 WU) - a tapscript
+     * spend weighs more, so its preview rate is a lower bound only.
+     */
+    fun inputWeightWUForScript(
+        scriptPubKey: ByteArray,
+        witnessScript: ByteArray? = null,
+        redeemScript: ByteArray? = null,
+    ): Long {
+        fun byteAt(index: Int): Int = scriptPubKey[index].toInt() and 0xFF
+        return when {
+            scriptPubKey.size == 25 &&
+                byteAt(0) == 0x76 && byteAt(1) == 0xA9 && byteAt(2) == 0x14 &&
+                byteAt(23) == 0x88 && byteAt(24) == 0xAC ->
+                inputWeightWU(AddressType.LEGACY)
+
+            scriptPubKey.size == 22 && byteAt(0) == 0x00 && byteAt(1) == 0x14 ->
+                inputWeightWU(AddressType.SEGWIT)
+
+            scriptPubKey.size == 34 && byteAt(0) == 0x51 && byteAt(1) == 0x20 ->
+                inputWeightWU(AddressType.TAPROOT)
+
+            scriptPubKey.size == 23 && byteAt(0) == 0xA9 && byteAt(1) == 0x14 && byteAt(22) == 0x87 -> {
+                val parsed = redeemScript?.let(::parseMultisigScript)
+                if (parsed != null) {
+                    multisigInputWeightWU(
+                        github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2SH,
+                        parsed.first,
+                        parsed.second,
+                    )
+                } else {
+                    // Nested SegWit single-sig (or unknown P2SH shape) - price as P2SH-P2WPKH.
+                    inputWeightWU(AddressType.NESTED_SEGWIT)
+                }
+            }
+
+            scriptPubKey.size == 34 && byteAt(0) == 0x00 && byteAt(1) == 0x20 -> {
+                val parsed = witnessScript?.let(::parseMultisigScript)
+                when {
+                    parsed != null ->
+                        multisigInputWeightWU(
+                            github.aeonbtc.ibiswallet.data.model.MultisigScriptType.P2WSH,
+                            parsed.first,
+                            parsed.second,
+                        )
+
+                    witnessScript != null ->
+                        // Single-sig(ish) P2WSH: 41 non-wit bytes, count + one sig item + script item.
+                        41L * 4L + 1 + 73 + compactSizeLength(witnessScript.size) + witnessScript.size
+
+                    else -> inputWeightWU(AddressType.SEGWIT)
+                }
+            }
+
+            else -> inputWeightWU(AddressType.SEGWIT)
         }
     }
 
@@ -789,9 +954,21 @@ object BitcoinUtils {
         inputWeightWU: Long,
         outputScriptLengths: List<Int>,
         hasWitness: Boolean,
+    ): Long =
+        estimateWeightFromComponentsMixed(
+            inputWeightsWU = List(numInputs.coerceAtLeast(0)) { inputWeightWU },
+            outputScriptLengths = outputScriptLengths,
+            hasWitness = hasWitness,
+        )
+
+    /** [estimateWeightFromComponents] variant with a per-input weight (mixed input types). */
+    fun estimateWeightFromComponentsMixed(
+        inputWeightsWU: List<Long>,
+        outputScriptLengths: List<Int>,
+        hasWitness: Boolean,
     ): Long {
         val overheadBytes =
-            4 + compactSizeLength(numInputs) + compactSizeLength(outputScriptLengths.size) + 4
+            4 + compactSizeLength(inputWeightsWU.size) + compactSizeLength(outputScriptLengths.size) + 4
         val overheadWU = (overheadBytes * 4L) + if (hasWitness) 2L else 0L
 
         var totalOutputWU = 0L
@@ -799,7 +976,7 @@ object BitcoinUtils {
             totalOutputWU += (8L + compactSizeLength(scriptLen) + scriptLen) * 4L
         }
 
-        return overheadWU + (numInputs.toLong() * inputWeightWU) + totalOutputWU
+        return overheadWU + inputWeightsWU.sum() + totalOutputWU
     }
 
     fun estimateVsizeFromComponents(

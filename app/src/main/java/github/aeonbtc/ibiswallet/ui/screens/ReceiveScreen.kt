@@ -128,7 +128,6 @@ fun ReceiveScreen(
     onSaveLabel: (String, String) -> Unit = { _, _ -> },
     onShowAllAddresses: () -> Unit = {},
     onShowAllUtxos: () -> Unit = {},
-    onToggleDenomination: () -> Unit = {},
     silentReceivePreferred: Boolean = false,
     onSilentReceiveChange: (Boolean) -> Unit = {},
     silentScanDisclosureAcknowledged: Boolean = true,
@@ -156,7 +155,8 @@ fun ReceiveScreen(
     val receiveShareRequestTitle = stringResource(R.string.receive_share_request_title)
     val receiveNoShareAppMessage = stringResource(R.string.receive_no_share_app)
     val labelSavedToast = stringResource(R.string.loc_171555e8)
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     val showSilentToggle = walletState.canReceiveSilentPayments && !walletState.silentPaymentAddress.isNullOrBlank()
     var showSilentScanDisclosure by remember(walletState.activeWallet?.id) { mutableStateOf(false) }
     val canReceivePayjoin =
@@ -1103,40 +1103,40 @@ fun ReceiveScreen(
                                     useSats = useSats,
                                     isUsdMode = isUsdMode,
                                     fiatCurrency = fiatCurrency,
-                                    onToggleDenomination = onToggleDenomination,
                                 )
-                                // USD toggle button (only show if price is available)
-                                if (btcPrice != null && btcPrice > 0) {
-                                    Card(
-                                        modifier =
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable(enabled = !isPayjoinNegotiating) {
-                                                    isUsdMode = !isUsdMode
-                                                    amountText = "" // Clear input when switching modes
+                                // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                                Card(
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(enabled = !isPayjoinNegotiating) {
+                                                cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                                    amountText = cycle.input
+                                                    isUsdMode = cycle.isUsdMode
+                                                    if (cycle.flipDenomination) useSats = !useSats
                                                     cancelWaitingPayjoinForAmountEdit()
-                                                },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors =
-                                            CardDefaults.cardColors(
-                                                containerColor =
-                                                    if (isUsdMode) {
-                                                        BitcoinOrange.copy(
-                                                            alpha = 0.15f,
-                                                        )
-                                                    } else {
-                                                        DarkSurface
-                                                    },
-                                            ),
-                                        border = BorderStroke(1.dp, if (isUsdMode) BitcoinOrange else BorderColor),
-                                    ) {
-                                        Text(
-                                            text = fiatCurrency,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isUsdMode) BitcoinOrange else TextSecondary,
-                                            modifier = Modifier.padding(IbisSpacing.RowCompact),
-                                        )
-                                    }
+                                                }
+                                            },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor = BitcoinOrange.copy(alpha = 0.15f),
+                                        ),
+                                    border = BorderStroke(1.dp, BitcoinOrange),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (isUsdMode) {
+                                                fiatCurrency
+                                            } else if (useSats) {
+                                                "Sats"
+                                            } else {
+                                                "BTC"
+                                            },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BitcoinOrange,
+                                        modifier = Modifier.padding(IbisSpacing.RowCompact),
+                                    )
                                 }
                             }
 

@@ -139,6 +139,7 @@ import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
 import github.aeonbtc.ibiswallet.ui.components.send.SendStepState
 import github.aeonbtc.ibiswallet.ui.components.send.SendSummary
 import github.aeonbtc.ibiswallet.ui.components.send.abbreviateProgressTarget
+import github.aeonbtc.ibiswallet.ui.components.send.reviewUsdSubtext
 import github.aeonbtc.ibiswallet.ui.components.rememberBringIntoViewRequesterOnExpand
 import github.aeonbtc.ibiswallet.ui.theme.AccentGreen
 import github.aeonbtc.ibiswallet.ui.theme.AccentRed
@@ -1597,13 +1598,13 @@ fun LightningNodeOnchainReceiveScreen(
     onGenerateAddress: () -> Unit = {},
     onShowAllAddresses: () -> Unit = {},
     onShowAllUtxos: () -> Unit = {},
-    onToggleDenomination: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val copyReceiveToast = stringResource(R.string.loc_b6b10bfe)
     val receiveShareRequestTitle = stringResource(R.string.receive_share_request_title)
     val receiveNoShareAppMessage = stringResource(R.string.receive_no_share_app)
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     val address = state.currentAddress
 
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -1964,44 +1965,39 @@ fun LightningNodeOnchainReceiveScreen(
                                     useSats = useSats,
                                     isUsdMode = isUsdMode,
                                     fiatCurrency = fiatCurrency,
-                                    onToggleDenomination = onToggleDenomination,
                                 )
-                                if (btcPrice != null && btcPrice > 0) {
-                                    Card(
-                                        modifier =
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    isUsdMode = !isUsdMode
-                                                    amountText = ""
-                                                },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors =
-                                            CardDefaults.cardColors(
-                                                containerColor =
-                                                    if (isUsdMode) {
-                                                        BitcoinOrange.copy(alpha = 0.15f)
-                                                    } else {
-                                                        DarkSurface
-                                                    },
-                                            ),
-                                        border =
-                                            BorderStroke(
-                                                1.dp,
-                                                if (isUsdMode) BitcoinOrange else BorderColor,
-                                            ),
-                                    ) {
-                                        Text(
-                                            text = fiatCurrency,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isUsdMode) BitcoinOrange else TextSecondary,
-                                            modifier =
-                                                Modifier.padding(
-                                                    horizontal = 8.dp,
-                                                    vertical = 6.dp,
-                                                ),
-                                        )
-                                    }
+                                // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                                Card(
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                                    amountText = cycle.input
+                                                    isUsdMode = cycle.isUsdMode
+                                                    if (cycle.flipDenomination) useSats = !useSats
+                                                }
+                                            },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor = BitcoinOrange.copy(alpha = 0.15f),
+                                        ),
+                                    border = BorderStroke(1.dp, BitcoinOrange),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (isUsdMode) {
+                                                fiatCurrency
+                                            } else if (useSats) {
+                                                "Sats"
+                                            } else {
+                                                "BTC"
+                                            },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = BitcoinOrange,
+                                        modifier = Modifier.padding(IbisSpacing.RowCompact),
+                                    )
                                 }
                             }
 
@@ -2158,11 +2154,11 @@ fun LightningNodeOnchainSendScreen(
         selectedOutpoints: List<UtxoInfo>?,
     ) -> Unit = { _, _, _, _ -> },
     onResetSend: () -> Unit = {},
-    onToggleDenomination: () -> Unit = {},
     onPaymentComplete: () -> Unit = {},
 ) {
     val context = LocalContext.current
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     val isSending = sendState is LightningNodeOnchainSendState.Sending
     val sendError = (sendState as? LightningNodeOnchainSendState.Error)?.message
     val sendSuccessTxid = (sendState as? LightningNodeOnchainSendState.Success)?.txid
@@ -2868,63 +2864,40 @@ fun LightningNodeOnchainSendScreen(
                         useSats = useSats,
                         isUsdMode = isUsdMode,
                         fiatCurrency = fiatCurrency,
-                        onToggleDenomination = onToggleDenomination,
                     )
-                    if (btcPrice != null && btcPrice > 0) {
-                        Card(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        if (amountInput.isNotEmpty()) {
-                                            val currentSats =
-                                                when {
-                                                    isUsdMode -> {
-                                                        val usd = amountInput.toDoubleOrNull() ?: 0.0
-                                                        (usd / btcPrice * 100_000_000).roundToLong()
-                                                    }
-                                                    useSats ->
-                                                        amountInput.replace(",", "").toLongOrNull() ?: 0L
-                                                    else -> {
-                                                        val btc = amountInput.toDoubleOrNull() ?: 0.0
-                                                        (btc * 100_000_000).roundToLong()
-                                                    }
-                                                }
-                                            amountInput =
-                                                if (!isUsdMode) {
-                                                    String.format(
-                                                        Locale.US,
-                                                        "%.2f",
-                                                        (currentSats / 100_000_000.0) * btcPrice,
-                                                    )
-                                                } else if (useSats) {
-                                                    currentSats.toString()
-                                                } else {
-                                                    String.format(Locale.US, "%.8f", currentSats / 100_000_000.0)
-                                                }
-                                        }
-                                        isUsdMode = !isUsdMode
+                    // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                    Card(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                        amountInput = cycle.input
+                                        isUsdMode = cycle.isUsdMode
                                         isMaxMode = false
-                                    },
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor =
-                                        if (isUsdMode) {
-                                            BitcoinOrange.copy(alpha = 0.15f)
-                                        } else {
-                                            DarkSurface
-                                        },
-                                ),
-                            border = BorderStroke(1.dp, if (isUsdMode) BitcoinOrange else BorderColor),
-                        ) {
-                            Text(
-                                text = fiatCurrency,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isUsdMode) BitcoinOrange else TextSecondary,
-                                modifier = Modifier.padding(IbisSpacing.RowCompact),
-                            )
-                        }
+                                        if (cycle.flipDenomination) useSats = !useSats
+                                    }
+                                },
+                        shape = RoundedCornerShape(8.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = BitcoinOrange.copy(alpha = 0.15f),
+                            ),
+                        border = BorderStroke(1.dp, BitcoinOrange),
+                    ) {
+                        Text(
+                            text =
+                                if (isUsdMode) {
+                                    fiatCurrency
+                                } else if (useSats) {
+                                    "Sats"
+                                } else {
+                                    "BTC"
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = BitcoinOrange,
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -3296,6 +3269,8 @@ private fun LnOnchainSendConfirmationDialog(
                 amountText = formatAmount(recipientTotalSats.toULong(), useSats, includeUnit = true),
                 accentColor = BitcoinOrange,
                 recipient = recipients.firstOrNull()?.address?.let { abbreviateProgressTarget(it) },
+                amountFiatText =
+                    reviewUsdSubtext(recipientTotalSats, btcPrice, fiatCurrency, privacyMode),
                 lines =
                     buildList {
                         if (successFeeSats > 0) {
@@ -3304,6 +3279,8 @@ private fun LnOnchainSendConfirmationDialog(
                                     label = stringResource(R.string.loc_f72cc482),
                                     value = formatAmount(successFeeSats.toULong(), useSats, includeUnit = true),
                                     valueColor = BitcoinOrange,
+                                    valueSubtext =
+                                        reviewUsdSubtext(successFeeSats, btcPrice, fiatCurrency, privacyMode),
                                 ),
                             )
                         }
@@ -3312,6 +3289,8 @@ private fun LnOnchainSendConfirmationDialog(
                                 label = stringResource(R.string.loc_03eece5a),
                                 value = formatAmount(successTotalSats.toULong(), useSats, includeUnit = true),
                                 emphasize = true,
+                                valueSubtext =
+                                    reviewUsdSubtext(successTotalSats, btcPrice, fiatCurrency, privacyMode),
                             ),
                         )
                     },
@@ -3322,6 +3301,8 @@ private fun LnOnchainSendConfirmationDialog(
         if (isSending) {
             SendSummary(
                 amountText = formatAmount(recipientTotalSats.toULong(), useSats, includeUnit = true),
+                amountSubtext =
+                    reviewUsdSubtext(recipientTotalSats, btcPrice, fiatCurrency, privacyMode),
                 accentColor = BitcoinOrange,
                 destination = recipients.firstOrNull()?.address?.let { abbreviateProgressTarget(it) },
             )

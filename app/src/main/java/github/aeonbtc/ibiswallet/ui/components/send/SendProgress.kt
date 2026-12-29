@@ -319,6 +319,8 @@ data class SendReceiptLine(
     /** Draws a divider above this line and bolds the value. */
     val emphasize: Boolean = false,
     val monospaceValue: Boolean = false,
+    /** Fiat equivalent rendered under the value, mirroring the review rows. */
+    val valueSubtext: String? = null,
 )
 
 /** Receipt captured at send time, so the confirmation survives the form reset. */
@@ -327,6 +329,8 @@ data class SendSuccessInfo(
     val amountText: String,
     val recipient: String? = null,
     val lines: List<SendReceiptLine> = emptyList(),
+    /** Fiat equivalent of the headline amount, shown under it when a price source is on. */
+    val amountFiatText: String? = null,
 )
 
 /**
@@ -343,6 +347,7 @@ fun SendSuccessSection(
     modifier: Modifier = Modifier,
     recipient: String? = null,
     lines: List<SendReceiptLine> = emptyList(),
+    amountFiatText: String? = null,
 ) {
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
@@ -388,6 +393,17 @@ fun SendSuccessSection(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (!amountFiatText.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(IbisSpacing.Xs))
+                Text(
+                    text = amountFiatText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
         if (!recipient.isNullOrBlank() || lines.isNotEmpty()) {
@@ -414,6 +430,7 @@ fun SendSuccessSection(
                         valueColor = line.valueColor,
                         monospaceValue = line.monospaceValue,
                         emphasize = line.emphasize,
+                        valueSubtext = line.valueSubtext,
                     )
                     val next = lines.getOrNull(index + 1)
                     if (next != null && !next.emphasize) {
@@ -432,6 +449,7 @@ private fun SendReceiptRow(
     valueColor: Color? = null,
     monospaceValue: Boolean = false,
     emphasize: Boolean = false,
+    valueSubtext: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -444,21 +462,33 @@ private fun SendReceiptRow(
             color = TextSecondary,
         )
         Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = value,
-            style =
-                if (monospaceValue) {
-                    MaterialTheme.typography.bodySmall
-                } else {
-                    MaterialTheme.typography.titleMedium
-                },
-            fontFamily = if (monospaceValue) FontFamily.Monospace else null,
-            fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Medium,
-            color = valueColor ?: MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.End,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = value,
+                style =
+                    if (monospaceValue) {
+                        MaterialTheme.typography.bodySmall
+                    } else {
+                        MaterialTheme.typography.titleMedium
+                    },
+                fontFamily = if (monospaceValue) FontFamily.Monospace else null,
+                fontWeight = if (emphasize) FontWeight.SemiBold else FontWeight.Medium,
+                color = valueColor ?: MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!valueSubtext.isNullOrBlank()) {
+                Text(
+                    text = valueSubtext,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary.copy(alpha = 0.7f),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 /** Primary accent action used by every send dialog. */

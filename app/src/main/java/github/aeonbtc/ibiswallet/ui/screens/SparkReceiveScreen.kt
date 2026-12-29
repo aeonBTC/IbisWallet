@@ -130,7 +130,6 @@ fun SparkReceiveScreen(
     onReceive: (SparkReceiveKind, Long?, String, Boolean, String?, java.math.BigInteger?) -> Unit,
     onSaveAddressLabel: (String, String) -> Unit = { _, _ -> },
     onResetReceive: () -> Unit,
-    onToggleDenomination: () -> Unit,
     pendingLnInvoice: SparkPendingLnInvoice? = null,
     onPrimeLnInvoice: () -> Unit = {},
     walletId: String? = null,
@@ -145,7 +144,8 @@ fun SparkReceiveScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val focusManager = LocalFocusManager.current
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     // A pending (unpaid) LN invoice keeps the Lightning tab selected across
     // navigation/process death; it clears only when paid or replaced.
     var receiveTab by rememberSaveable { mutableIntStateOf(if (pendingLnInvoice != null) 1 else 0) }
@@ -800,21 +800,11 @@ fun SparkReceiveScreen(
                                 invoiceText = requestText,
                                 onSaveInvoiceLabel = onSaveAddressLabel,
                                 onAmountTextChange = { amountText = it },
-                                onUsdModeChange = {
-                                    amountText =
-                                        convertSparkAmountForUsdToggle(
-                                            currentText = amountText,
-                                            currentAmountSats = amountSats,
-                                            currentlyUsdMode = isUsdMode,
-                                            useSats = useSats,
-                                            btcPrice = btcPrice ?: 0.0,
-                                        )
-                                    isUsdMode = it
-                                },
+                                onUsdModeChange = { isUsdMode = it },
                                 onShowLabelFieldChange = { showLabelField = it },
                                 onLabelTextChange = { descriptionText = it },
                                 onEmbedLabelInInvoiceChange = { embedLabelInQr = it },
-                                onToggleDenomination = onToggleDenomination,
+                                onToggleDenomination = { useSats = !useSats },
                             )
                         }
                     }
@@ -1122,41 +1112,39 @@ fun SparkReceiveScreen(
                                         useSats = useSats,
                                         isUsdMode = isUsdMode,
                                         fiatCurrency = fiatCurrency,
-                                        onToggleDenomination = onToggleDenomination,
                                     )
                                 }
-                                if (!isTokenMode && btcPrice != null && btcPrice > 0) {
+                                if (!isTokenMode) {
+                                    // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
                                     Card(
                                         modifier =
                                             Modifier
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable {
-                                                    amountText =
-                                                        convertSparkAmountForUsdToggle(
-                                                            currentText = amountText,
-                                                            currentAmountSats = amountSats,
-                                                            currentlyUsdMode = isUsdMode,
-                                                            useSats = useSats,
-                                                            btcPrice = btcPrice,
-                                                        )
-                                                    isUsdMode = !isUsdMode
+                                                    cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                                        amountText = cycle.input
+                                                        isUsdMode = cycle.isUsdMode
+                                                        if (cycle.flipDenomination) useSats = !useSats
+                                                    }
                                                 },
                                         shape = RoundedCornerShape(8.dp),
                                         colors =
                                             CardDefaults.cardColors(
-                                                containerColor =
-                                                    if (isUsdMode) {
-                                                        SparkPurple.copy(alpha = 0.15f)
-                                                    } else {
-                                                        DarkSurface
-                                                    },
+                                                containerColor = SparkPurple.copy(alpha = 0.15f),
                                             ),
-                                        border = BorderStroke(1.dp, if (isUsdMode) SparkPurple else BorderColor),
+                                        border = BorderStroke(1.dp, SparkPurple),
                                     ) {
                                         Text(
-                                            text = fiatCurrency,
+                                            text =
+                                                if (isUsdMode) {
+                                                    fiatCurrency
+                                                } else if (useSats) {
+                                                    "Sats"
+                                                } else {
+                                                    "BTC"
+                                                },
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = if (isUsdMode) SparkPurple else TextSecondary,
+                                            color = SparkPurple,
                                             modifier = Modifier.padding(IbisSpacing.RowCompact),
                                         )
                                     }
@@ -1469,27 +1457,38 @@ private fun SparkLightningInvoiceForm(
                     useSats = useSats,
                     isUsdMode = isUsdMode,
                     fiatCurrency = fiatCurrency,
-                    onToggleDenomination = onToggleDenomination,
                 )
-                if (btcPrice != null && btcPrice > 0) {
-                    Card(
-                        modifier =
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onUsdModeChange(!isUsdMode) },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isUsdMode) SparkPurple.copy(alpha = 0.15f) else DarkCard,
-                        ),
-                        border = BorderStroke(1.dp, if (isUsdMode) SparkPurple else BorderColor),
-                    ) {
-                        Text(
-                            text = fiatCurrency,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isUsdMode) SparkPurple else TextSecondary,
-                            modifier = Modifier.padding(IbisSpacing.RowCompact),
-                        )
-                    }
+                // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                Card(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                    onAmountTextChange(cycle.input)
+                                    onUsdModeChange(cycle.isUsdMode)
+                                    if (cycle.flipDenomination) onToggleDenomination()
+                                }
+                            },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = SparkPurple.copy(alpha = 0.15f),
+                    ),
+                    border = BorderStroke(1.dp, SparkPurple),
+                ) {
+                    Text(
+                        text =
+                            if (isUsdMode) {
+                                fiatCurrency
+                            } else if (useSats) {
+                                "Sats"
+                            } else {
+                                "BTC"
+                            },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = SparkPurple,
+                        modifier = Modifier.padding(IbisSpacing.RowCompact),
+                    )
                 }
             }
 
@@ -1651,25 +1650,6 @@ private fun SparkLightningInvoiceForm(
                 }
             }
         }
-    }
-}
-
-private fun convertSparkAmountForUsdToggle(
-    currentText: String,
-    currentAmountSats: Long?,
-    currentlyUsdMode: Boolean,
-    useSats: Boolean,
-    btcPrice: Double,
-): String {
-    if (currentText.isBlank()) return ""
-    val sats = currentAmountSats ?: return ""
-    return if (!currentlyUsdMode) {
-        val usdValue = (sats / 100_000_000.0) * btcPrice
-        String.format(Locale.US, "%.2f", usdValue)
-    } else if (useSats) {
-        sats.toString()
-    } else {
-        String.format(Locale.US, "%.8f", sats / 100_000_000.0)
     }
 }
 

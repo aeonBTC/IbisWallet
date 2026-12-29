@@ -24,8 +24,8 @@
         <item quantity="other">%1$d channels</item>
     </plurals>
     <plurals name="ark_exit_pending_format">
-        <item quantity="one">%1$d exit in progress Â· %2$s</item>
-        <item quantity="other">%1$d exits in progress Â· %2$s</item>
+        <item quantity="one">%1$d exit in progress · %2$s</item>
+        <item quantity="other">%1$d exits in progress · %2$s</item>
     </plurals>
     <plurals name="ark_exit_cancel_done_format">
         <item quantity="one">Canceled %1$d exit</item>

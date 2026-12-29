@@ -563,6 +563,8 @@ fun BalanceScreen(
                             onDismiss = onDismissPayjoinSenderSession,
                             useSats = denomination == SecureStorage.DENOMINATION_SATS,
                             privacyMode = privacyMode,
+                            btcPrice = btcPrice,
+                            fiatCurrency = fiatCurrency,
                         )
                     }
                 }

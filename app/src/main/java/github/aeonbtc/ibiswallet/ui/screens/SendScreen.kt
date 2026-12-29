@@ -229,7 +229,6 @@ fun SendScreen(
     onSendComplete: () -> Unit = {},
     onHandleScannedInput: (String) -> Boolean = { false },
     onHandleRecipientInput: (String) -> Boolean = { false },
-    onToggleDenomination: () -> Unit = {},
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
     payjoinEnabled: Boolean = false,
@@ -418,7 +417,8 @@ fun SendScreen(
         }
     }
 
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
 
     // Save draft whenever relevant state changes
     LaunchedEffect(recipientAddress, amountInput, labelText, feeRate, isMaxMode, selectedUtxos.toList(), payjoinUri, payjoinRequired) {
@@ -718,6 +718,13 @@ fun SendScreen(
     // Keep the dialog open on success so the payment confirmation is actually seen.
     var wasSending by remember { mutableStateOf(false) }
     var sendSuccess by remember { mutableStateOf<SendSuccessInfo?>(null) }
+    // Actual fee of the signed transaction, captured before the ViewModel
+    // clears the signed state on broadcast success, so the success screen
+    // reports the fee that was broadcast rather than the preview estimate.
+    var lastSignedFeeSats by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(sendSigningState.signed) {
+        sendSigningState.signed?.let { lastSignedFeeSats = it.feeSats }
+    }
     val successFeeLabel = stringResource(R.string.loc_f72cc482)
     val successTotalLabel = stringResource(R.string.loc_03eece5a)
     val multiRecipientCountLabel =
@@ -729,7 +736,10 @@ fun SendScreen(
     LaunchedEffect(uiState.isSending, uiState.error, isWatchOnly, dryRunResult) {
         if (wasSending && !uiState.isSending) {
             if (!isWatchOnly && uiState.error == null) {
-                val feeSats = dryRunResult?.feeSats?.coerceAtLeast(0L) ?: 0L
+                val feeSats =
+                    lastSignedFeeSats?.coerceAtLeast(0L)
+                        ?: dryRunResult?.feeSats?.coerceAtLeast(0L)
+                        ?: 0L
                 val sentSats =
                     if (isMultiMode) {
                         multiRecipientList.sumOf { it.amountSats.toLong() }
@@ -758,6 +768,8 @@ fun SendScreen(
                                             label = successFeeLabel,
                                             value = formatAmount(feeSats.toULong(), useSats, includeUnit = true),
                                             valueColor = BitcoinOrange,
+                                            valueSubtext =
+                                                reviewUsdSubtext(feeSats, btcPrice, fiatCurrency, privacyMode),
                                         ),
                                     )
                                 }
@@ -771,14 +783,27 @@ fun SendScreen(
                                                 includeUnit = true,
                                             ),
                                         emphasize = true,
+                                        valueSubtext =
+                                            reviewUsdSubtext(
+                                                sentSats + feeSats,
+                                                btcPrice,
+                                                fiatCurrency,
+                                                privacyMode,
+                                            ),
                                     ),
                                 )
                             },
+                        amountFiatText =
+                            reviewUsdSubtext(sentSats.coerceAtLeast(0L), btcPrice, fiatCurrency, privacyMode),
                     )
+                lastSignedFeeSats = null
                 clearLocalSendForm()
-            } else {
+            } else if (isWatchOnly) {
                 showConfirmDialog = false
             }
+            // Hot-wallet broadcast error: keep the review open (with the
+            // signed transaction retained) so the user can retry the exact
+            // same signed bytes or dismiss to discard them.
         }
         wasSending = uiState.isSending
     }
@@ -810,6 +835,8 @@ fun SendScreen(
                 isSigning = sendSigningState.isSigning,
                 isSigned = sendSigningState.signed != null,
                 signedBase64 = sendSigningState.signed?.signedPsbtBase64,
+                signedFeeSats = sendSigningState.signed?.feeSats,
+                signedVsize = sendSigningState.signed?.vsize,
                 signError = sendSigningState.error,
                 onSign = {
                     onSignSendMulti(
@@ -819,7 +846,10 @@ fun SendScreen(
                         dryRunResult?.feeSats,
                     )
                 },
-                onUnsign = onClearSignedSend,
+                onUnsign = {
+                    lastSignedFeeSats = null
+                    onClearSignedSend()
+                },
                 onLoadUnsigned = {
                     sendSigningState.signed?.unsignedPsbtBase64
                         ?: onExportUnsignedMulti(
@@ -882,6 +912,8 @@ fun SendScreen(
                 isSigning = sendSigningState.isSigning,
                 isSigned = sendSigningState.signed != null,
                 signedBase64 = sendSigningState.signed?.signedPsbtBase64,
+                signedFeeSats = sendSigningState.signed?.feeSats,
+                signedVsize = sendSigningState.signed?.vsize,
                 signError = sendSigningState.error,
                 onSign = {
                     onSignSend(
@@ -898,7 +930,10 @@ fun SendScreen(
                         sendViaPayjoin,
                     )
                 },
-                onUnsign = onClearSignedSend,
+                onUnsign = {
+                    lastSignedFeeSats = null
+                    onClearSignedSend()
+                },
                 onLoadUnsigned = {
                     sendSigningState.signed?.unsignedPsbtBase64
                         ?: onExportUnsigned(
@@ -975,8 +1010,10 @@ fun SendScreen(
                 onBroadcastFallback = { onBroadcastPayjoinFallback(activeSession.sessionId) },
                 onCancelSession = { onCancelPayjoinSession(activeSession.sessionId) },
                 onDismiss = onDismissPayjoinSession,
-                useSats = denomination == SecureStorage.DENOMINATION_SATS,
+                useSats = useSats,
                 privacyMode = privacyMode,
+                btcPrice = btcPrice,
+                fiatCurrency = fiatCurrency,
             )
             Spacer(modifier = Modifier.height(8.dp))
         }
@@ -1520,72 +1557,40 @@ fun SendScreen(
                             useSats = useSats,
                             isUsdMode = isUsdMode,
                             fiatCurrency = fiatCurrency,
-                            onToggleDenomination = onToggleDenomination,
                         )
-                        // USD toggle button (only show if price is available)
-                        if (btcPrice != null && btcPrice > 0) {
-                            Card(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            // Convert current amount when switching modes
-                                            if (amountInput.isNotEmpty()) {
-                                                val currentSats =
-                                                    when {
-                                                        isUsdMode -> {
-                                                            // Converting from USD to BTC/sats
-                                                            val usdAmount = amountInput.toDoubleOrNull() ?: 0.0
-                                                            (usdAmount / btcPrice * 100_000_000).roundToLong()
-                                                        }
-                                                        useSats -> {
-                                                            // Already in sats, keep as is
-                                                            amountInput.replace(",", "").toLongOrNull() ?: 0L
-                                                        }
-                                                        else -> {
-                                                            // Converting from BTC to USD
-                                                            val btcAmount = amountInput.toDoubleOrNull() ?: 0.0
-                                                            (btcAmount * 100_000_000).roundToLong()
-                                                        }
-                                                    }
-                                                amountInput =
-                                                    if (!isUsdMode) {
-                                                        // Switching to USD mode
-                                                        val usdValue = (currentSats / 100_000_000.0) * btcPrice
-                                                        String.format(Locale.US, "%.2f", usdValue)
-                                                    } else {
-                                                        // Switching to BTC/sats mode
-                                                        if (useSats) {
-                                                            currentSats.toString()
-                                                        } else {
-                                                            String.format(Locale.US, "%.8f", currentSats / 100_000_000.0)
-                                                        }
-                                                    }
-                                            }
-                                            isUsdMode = !isUsdMode
+                        // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                        Card(
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                            amountInput = cycle.input
+                                            isUsdMode = cycle.isUsdMode
                                             isMaxMode = false
-                                        },
-                                shape = RoundedCornerShape(8.dp),
-                                colors =
-                                    CardDefaults.cardColors(
-                                        containerColor =
-                                            if (isUsdMode) {
-                                                BitcoinOrange.copy(
-                                                    alpha = 0.15f,
-                                                )
-                                            } else {
-                                                DarkSurface
-                                            },
-                                    ),
-                                border = BorderStroke(1.dp, if (isUsdMode) BitcoinOrange else BorderColor),
-                            ) {
-                                Text(
-                                    text = fiatCurrency,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isUsdMode) BitcoinOrange else TextSecondary,
-                                    modifier = Modifier.padding(IbisSpacing.RowCompact),
-                                )
-                            }
+                                            if (cycle.flipDenomination) useSats = !useSats
+                                        }
+                                    },
+                            shape = RoundedCornerShape(8.dp),
+                            colors =
+                                CardDefaults.cardColors(
+                                    containerColor = BitcoinOrange.copy(alpha = 0.15f),
+                                ),
+                            border = BorderStroke(1.dp, BitcoinOrange),
+                        ) {
+                            Text(
+                                text =
+                                    if (isUsdMode) {
+                                        fiatCurrency
+                                    } else if (useSats) {
+                                        "Sats"
+                                    } else {
+                                        "BTC"
+                                    },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = BitcoinOrange,
+                                modifier = Modifier.padding(IbisSpacing.RowCompact),
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1938,6 +1943,7 @@ private fun l1SendPhase(status: String?): L1SendPhase =
 private fun BitcoinSendProgressContent(
     sendStatus: String?,
     amountText: String? = null,
+    amountSubtext: String? = null,
     destination: String? = null,
 ) {
     val phase = l1SendPhase(sendStatus)
@@ -1946,6 +1952,7 @@ private fun BitcoinSendProgressContent(
     amountText?.let { summaryAmount ->
         SendSummary(
             amountText = summaryAmount,
+            amountSubtext = amountSubtext,
             accentColor = BitcoinOrange,
             destination = destination,
         )
@@ -2219,6 +2226,8 @@ private fun SendConfirmationDialog(
     isSigning: Boolean = false,
     isSigned: Boolean = false,
     signedBase64: String? = null,
+    signedFeeSats: Long? = null,
+    signedVsize: Double? = null,
     signError: String? = null,
     onSign: () -> Unit = {},
     onUnsign: () -> Unit = {},
@@ -2230,12 +2239,17 @@ private fun SendConfirmationDialog(
 ) {
     val isPreviewReady = dryRunResult != null && !dryRunResult.isError
     var showExportDialog by remember { mutableStateOf(false) }
-    val estimatedFeeSats = dryRunResult?.feeSats ?: 0L
-    val actualChangeSats = dryRunResult?.changeSats ?: 0L
+    // Once signed, the signed transaction's actual fee replaces the preview
+    // fee (signing can flip the ceiled vsize by a byte, shifting the fee by
+    // roughly the fee rate). Change absorbs the difference.
+    val previewFeeSats = dryRunResult?.feeSats ?: 0L
+    val estimatedFeeSats = signedFeeSats?.coerceAtLeast(0L) ?: previewFeeSats
+    val actualChangeSats =
+        ((dryRunResult?.changeSats ?: 0L) - (estimatedFeeSats - previewFeeSats)).coerceAtLeast(0L)
     val changeAddress = dryRunResult?.changeAddress
     val hasChange = dryRunResult?.hasChange ?: false
     val totalSats = amountSats.toLong() + estimatedFeeSats
-    val feeRateSubtitle =
+    val previewFeeRateSubtitle =
         dryRunResult
             ?.takeIf { !it.isError && it.effectiveFeeRate > 0.0 }
             ?.let { result ->
@@ -2252,6 +2266,16 @@ private fun SendConfirmationDialog(
                     )
                 }
             }
+    val feeRateSubtitle =
+        if (signedFeeSats != null && signedVsize != null && signedVsize > 0.0) {
+            stringResource(
+                R.string.liquid_fee_rate_vbytes_format,
+                formatFeeRate(signedFeeSats.toDouble() / signedVsize),
+                formatVBytes(signedVsize),
+            )
+        } else {
+            previewFeeRateSubtitle
+        }
 
     ScrollableDialogSurface(
         onDismissRequest = onDismiss,
@@ -2365,6 +2389,7 @@ private fun SendConfirmationDialog(
                         accentColor = BitcoinOrange,
                         recipient = success.recipient,
                         lines = success.lines,
+                        amountFiatText = success.amountFiatText,
                     )
                     return@ScrollableDialogSurface
                 }
@@ -2378,6 +2403,8 @@ private fun SendConfirmationDialog(
                             } else {
                                 formatAmount(amountSats, useSats, includeUnit = true)
                             },
+                        amountSubtext =
+                            reviewUsdSubtext(amountSats.toLong(), btcPrice, fiatCurrency, privacyMode),
                         destination = abbreviateReviewAddress(recipientAddress),
                     )
                     return@ScrollableDialogSurface
@@ -2784,23 +2811,6 @@ private fun parseBip21AmountSats(raw: String): Long? {
 /** Exact BTC display from a sat amount (no binary floating-point formatting). */
 private fun formatBtcFromSats(sats: Long): String =
     BigDecimal.valueOf(sats, 8).stripTrailingZeros().toPlainString()
-
-/**
- * Parse a BTC-denominated text field directly to sats with BigDecimal. The
- * legacy Double path rounded near the 0.5-sat boundary, which could move a
- * payment by ±1 sat for some decimal inputs.
- */
-private fun parseBtcInputToSats(raw: String): Long? {
-    val text = raw.trim().replace(",", "")
-    if (text.isEmpty() || text.length > 20) return null
-    val btc = text.toBigDecimalOrNull() ?: return null
-    if (btc <= BigDecimal.ZERO || btc > BigDecimal("21000000")) return null
-    return runCatching {
-        btc.setScale(8, RoundingMode.HALF_UP)
-            .movePointRight(8)
-            .longValueExact()
-    }.getOrNull()
-}
 
 /**
  * Validate a Bitcoin address checksum
@@ -3413,6 +3423,8 @@ private fun MultiRecipientConfirmationDialog(
     isSigning: Boolean = false,
     isSigned: Boolean = false,
     signedBase64: String? = null,
+    signedFeeSats: Long? = null,
+    signedVsize: Double? = null,
     signError: String? = null,
     onSign: () -> Unit = {},
     onUnsign: () -> Unit = {},
@@ -3424,14 +3436,18 @@ private fun MultiRecipientConfirmationDialog(
 ) {
     val isPreviewReady = dryRunResult != null && !dryRunResult.isError
     var showExportDialog by remember { mutableStateOf(false) }
-    val feeSats = dryRunResult?.feeSats ?: 0L
-    val changeSats = dryRunResult?.changeSats ?: 0L
+    // Once signed, the signed transaction's actual fee replaces the preview
+    // fee (see SendConfirmationDialog); change absorbs the difference.
+    val previewFeeSats = dryRunResult?.feeSats ?: 0L
+    val feeSats = signedFeeSats?.coerceAtLeast(0L) ?: previewFeeSats
+    val changeSats =
+        ((dryRunResult?.changeSats ?: 0L) - (feeSats - previewFeeSats)).coerceAtLeast(0L)
     val changeAddress = dryRunResult?.changeAddress
     val hasChange = dryRunResult?.hasChange ?: false
     val totalRecipientSats = recipients.sumOf { it.amountSats.toLong() }
     val totalSats = totalRecipientSats + feeSats
     val reviewInputs = reviewInputLines(dryRunResult?.inputs, useSats, privacyMode)
-    val feeRateSubtitle =
+    val previewFeeRateSubtitle =
         dryRunResult
             ?.takeIf { !it.isError && it.effectiveFeeRate > 0.0 }
             ?.let { result ->
@@ -3448,6 +3464,16 @@ private fun MultiRecipientConfirmationDialog(
                     )
                 }
             }
+    val feeRateSubtitle =
+        if (signedFeeSats != null && signedVsize != null && signedVsize > 0.0) {
+            stringResource(
+                R.string.liquid_fee_rate_vbytes_format,
+                formatFeeRate(signedFeeSats.toDouble() / signedVsize),
+                formatVBytes(signedVsize),
+            )
+        } else {
+            previewFeeRateSubtitle
+        }
 
     ScrollableDialogSurface(
         onDismissRequest = onDismiss,
@@ -3561,6 +3587,7 @@ private fun MultiRecipientConfirmationDialog(
                         accentColor = BitcoinOrange,
                         recipient = success.recipient,
                         lines = success.lines,
+                        amountFiatText = success.amountFiatText,
                     )
                     return@ScrollableDialogSurface
                 }
@@ -3578,6 +3605,13 @@ private fun MultiRecipientConfirmationDialog(
                                     includeUnit = true,
                                 )
                             },
+                        amountSubtext =
+                            reviewUsdSubtext(
+                                recipients.sumOf { it.amountSats.toLong() },
+                                btcPrice,
+                                fiatCurrency,
+                                privacyMode,
+                            ),
                         destination =
                             pluralStringResource(
                                 R.plurals.send_sending_recipients_format,

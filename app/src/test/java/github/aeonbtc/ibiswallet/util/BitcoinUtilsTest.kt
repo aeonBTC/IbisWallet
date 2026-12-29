@@ -227,7 +227,8 @@ class BitcoinUtilsTest : FunSpec({
         }
 
         test("nested SegWit input weight includes the P2SH scriptSig") {
-            BitcoinUtils.inputWeightWU(AddressType.NESTED_SEGWIT) shouldBe 364L
+            // 65 non-witness bytes (260 WU) + the 108 WU P2WPKH witness = 368 WU.
+            BitcoinUtils.inputWeightWU(AddressType.NESTED_SEGWIT) shouldBe 368L
         }
 
         test("nested SegWit output script length is P2SH-sized") {

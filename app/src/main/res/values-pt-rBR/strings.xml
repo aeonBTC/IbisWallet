@@ -1178,8 +1178,8 @@
     <string name="loc_d515634f" formatted="false">Confirmar PSBT</string>
     <string name="loc_8c7cfb7b" formatted="false">Confirmar transação</string>
     <string name="loc_01940fd6" formatted="false">Em geral</string>
-    <string name="loc_d654b827" formatted="false">Mostrar em sats</string>
-    <string name="loc_781eebac" formatted="false">Mostrar em BTC</string>
+    <string name="loc_d654b827" formatted="false">Mostrar denominações da camada 1 em sats</string>
+    <string name="loc_781eebac" formatted="false">Mostrar denominações da camada 1 em bitcoin</string>
     <string name="loc_e762ab0b" formatted="false">Ative NFC nas configurações do Android</string>
     <string name="loc_03cc7c45" formatted="false">Ativar NFC somente leitura</string>
     <string name="loc_7e8f0b30" formatted="false">Ative a leitura e o compartilhamento via NFC</string>
@@ -1213,8 +1213,8 @@
     <string name="loc_2a54f889" formatted="false">Abrir Electrum</string>
     <string name="loc_56d9acd0" formatted="false">Camada 2</string>
     <string name="loc_f1af1b9c" formatted="false">Sidechain federado confiável</string>
-    <string name="loc_eda2a508" formatted="false">Valores da camada 2 em sats</string>
-    <string name="loc_e0230c8c" formatted="false">Valores da camada 2 em bitcoin</string>
+    <string name="loc_eda2a508" formatted="false">Mostrar denominações da camada 2 em sats</string>
+    <string name="loc_e0230c8c" formatted="false">Mostrar denominações da camada 2 em bitcoin</string>
     <string name="loc_799c4cd6" formatted="false">API SideSwap</string>
     <string name="loc_c7185189" formatted="false">Servidor Electrum Líquido</string>
     <string name="loc_1c1151e0" formatted="false">Abra Electrum Líquido</string>
@@ -1438,6 +1438,7 @@ Digite seu PIN disfarçado na calculadora e pressione a tecla = para desbloquear
     <string name="speed_up_error_rbf_sign_failed">Não foi possível assinar a transação de substituição.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">A rede rejeitou a substituição. Tente uma taxa maior ou sincronize caso a original já tenha confirmado.</string>
     <string name="send_error_stale_inputs">Inputs já gastos. Sincronizando - tente novamente.</string>
+    <string name="send_error_tx_too_large">Transação muito grande. Consolide primeiro as moedas em lotes menores.</string>
     <string name="speed_up_error_rbf_generic">RBF falhou: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">Não há saídas gastáveis desta transação. Elas podem já ter sido gastas (por exemplo por outro CPFP) ou a transação confirmou.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Transação pai não encontrada na carteira. Sincronize e tente novamente.</string>
@@ -2160,7 +2161,7 @@ Digite seu PIN disfarçado na calculadora e pressione a tecla = para desbloquear
     <string name="ark_error_session_busy">Ark está ocupado. Aguarde um momento e tente novamente.</string>
     <string name="payjoin_label">Payjoin</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
-    <string name="settings_payjoin_subtitle">Transações colaborativas assíncronas via OHTTP</string>
+    <string name="settings_payjoin_subtitle">Transações colaborativas assíncronas</string>
     <string name="settings_payjoin_tor_title">Rotear Payjoin via Tor</string>
     <string name="payjoin_tor_unavailable">Tor indisponível - não é possível iniciar o Payjoin via Tor</string>
     <string name="send_payjoin_detected">Endpoint Payjoin (BIP77) detectado</string>

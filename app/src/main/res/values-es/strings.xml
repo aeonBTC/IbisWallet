@@ -1178,8 +1178,8 @@
     <string name="loc_d515634f" formatted="false">Confirmar PSBT</string>
     <string name="loc_8c7cfb7b" formatted="false">Confirmar transacción</string>
     <string name="loc_01940fd6" formatted="false">General</string>
-    <string name="loc_d654b827" formatted="false">Mostrar en sats</string>
-    <string name="loc_781eebac" formatted="false">Mostrar en BTC</string>
+    <string name="loc_d654b827" formatted="false">Mostrar denominaciones de la capa 1 en sats</string>
+    <string name="loc_781eebac" formatted="false">Mostrar denominaciones de la capa 1 en bitcoin</string>
     <string name="loc_e762ab0b" formatted="false">Activa NFC en los ajustes de Android</string>
     <string name="loc_03cc7c45" formatted="false">Activar solo lectura NFC</string>
     <string name="loc_7e8f0b30" formatted="false">Activar lectura y compartir por NFC</string>
@@ -1213,8 +1213,8 @@
     <string name="loc_2a54f889" formatted="false">Abrir Electrum</string>
     <string name="loc_56d9acd0" formatted="false">Capa 2</string>
     <string name="loc_f1af1b9c" formatted="false">Sidechain federada confiable</string>
-    <string name="loc_eda2a508" formatted="false">Importes de capa 2 en sats</string>
-    <string name="loc_e0230c8c" formatted="false">Importes de capa 2 en bitcoin</string>
+    <string name="loc_eda2a508" formatted="false">Mostrar denominaciones de la capa 2 en sats</string>
+    <string name="loc_e0230c8c" formatted="false">Mostrar denominaciones de la capa 2 en bitcoin</string>
     <string name="loc_799c4cd6" formatted="false">API de SideSwap</string>
     <string name="loc_c7185189" formatted="false">Servidor Electrum de Liquid</string>
     <string name="loc_1c1151e0" formatted="false">Abrir Electrum Liquid</string>
@@ -1436,6 +1436,7 @@
     <string name="speed_up_error_rbf_sign_failed">No se pudo firmar la transacción de reemplazo.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">La red rechazó el reemplazo. Prueba una comisión mayor o sincroniza por si la original ya se confirmó.</string>
     <string name="send_error_stale_inputs">Inputs ya gastados. Sincronizando - inténtalo de nuevo.</string>
+    <string name="send_error_tx_too_large">Transacción demasiado grande. Consolida primero las monedas en lotes más pequeños.</string>
     <string name="speed_up_error_rbf_generic">RBF falló: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">No hay salidas gastables de esta transacción. Puede que ya se hayan gastado (por ejemplo con otro CPFP) o que esté confirmada.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Transacción padre no encontrada en la billetera. Sincroniza e inténtalo de nuevo.</string>
@@ -2159,7 +2160,7 @@
     <string name="ark_error_session_busy">Ark está ocupado. Espera un momento e inténtalo de nuevo.</string>
     <string name="payjoin_label">Payjoin</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
-    <string name="settings_payjoin_subtitle">Transacciones colaborativas asíncronas vía OHTTP</string>
+    <string name="settings_payjoin_subtitle">Transacciones colaborativas asíncronas</string>
     <string name="settings_payjoin_tor_title">Enrutar Payjoin por Tor</string>
     <string name="payjoin_tor_unavailable">Tor no está disponible - Payjoin no puede iniciarse por Tor</string>
     <string name="send_payjoin_detected">Punto de acceso Payjoin (BIP77) detectado</string>

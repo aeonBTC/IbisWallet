@@ -153,7 +153,6 @@ fun SwapScreen(
     onCancelPreparedReview: () -> Unit = {},
     onResetSwap: () -> Unit = {},
     onDismissFailedSwap: () -> Unit = {},
-    onToggleDenomination: () -> Unit = {},
     onOpenLayer2Options: () -> Unit = {},
     isLiquidConnected: Boolean = false,
     isLiquidConnecting: Boolean = false,
@@ -163,7 +162,8 @@ fun SwapScreen(
     onOpenLiquidServerSettings: () -> Unit = {},
     onDismissLiquidBanner: () -> Unit = {},
 ) {
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     val unit = if (useSats) "sats" else "BTC"
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -902,55 +902,39 @@ fun SwapScreen(
                         useSats = useSats,
                         isUsdMode = isUsdMode,
                         fiatCurrency = fiatCurrency,
-                        onToggleDenomination = onToggleDenomination,
                     )
-                    if (btcPrice != null && btcPrice > 0) {
-                        Card(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !isSwapLocked) {
-                                    if (amountInput.isNotEmpty()) {
-                                        val currentSats =
-                                            when {
-                                                isUsdMode -> {
-                                                    val usdAmount = amountInput.toDoubleOrNull() ?: 0.0
-                                                    (usdAmount / btcPrice * 100_000_000).roundToLong()
-                                                }
-                                                useSats -> {
-                                                    amountInput.replace(",", "").toLongOrNull() ?: 0L
-                                                }
-                                                else -> {
-                                                    val btcAmount = amountInput.toDoubleOrNull() ?: 0.0
-                                                    (btcAmount * 100_000_000).roundToLong()
-                                                }
-                                            }
-                                        amountInput =
-                                            if (!isUsdMode) {
-                                                val usdValue = (currentSats / 100_000_000.0) * btcPrice
-                                                String.format(Locale.US, "%.2f", usdValue)
-                                            } else if (useSats) {
-                                                currentSats.toString()
-                                            } else {
-                                                String.format(Locale.US, "%.8f", currentSats / 100_000_000.0)
-                                            }
-                                    }
-                                    isUsdMode = !isUsdMode
+                    // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                    Card(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !isSwapLocked) {
+                                cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                    amountInput = cycle.input
+                                    isUsdMode = cycle.isUsdMode
                                     isMaxMode = false
+                                    if (cycle.flipDenomination) useSats = !useSats
                                     onResetSwap()
+                                }
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = LiquidTeal.copy(alpha = 0.15f),
+                        ),
+                        border = BorderStroke(1.dp, LiquidTeal),
+                    ) {
+                        Text(
+                            text =
+                                if (isUsdMode) {
+                                    fiatCurrency
+                                } else if (useSats) {
+                                    "Sats"
+                                } else {
+                                    "BTC"
                                 },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isUsdMode) LiquidTeal.copy(alpha = 0.15f) else DarkSurface,
-                            ),
-                            border = BorderStroke(1.dp, if (isUsdMode) LiquidTeal else BorderColor),
-                        ) {
-                            Text(
-                                text = fiatCurrency,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isUsdMode) LiquidTeal else TextSecondary,
-                                modifier = Modifier.padding(IbisSpacing.RowCompact),
-                            )
-                        }
+                            style = MaterialTheme.typography.labelMedium,
+                            color = LiquidTeal,
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
+                        )
                     }
                 }
 

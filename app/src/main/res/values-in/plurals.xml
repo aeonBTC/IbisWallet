@@ -19,7 +19,7 @@
         <item quantity="other">%1$d kanal</item>
     </plurals>
     <plurals name="ark_exit_pending_format">
-        <item quantity="other">%1$d exit sedang berjalan Â· %2$s</item>
+        <item quantity="other">%1$d exit sedang berjalan · %2$s</item>
     </plurals>
     <plurals name="ark_exit_cancel_done_format">
         <item quantity="other">%1$d exit dibatalkan</item>

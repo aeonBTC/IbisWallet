@@ -505,6 +505,54 @@ class ArkDepositPolicyTest : FunSpec({
                 )
         }
 
+        test("stale manual board funding row is dropped when live omits it") {
+            // Single-tx Swap board whose parent L1 UTXO was archived as a manual
+            // deposit: once the pairing is filtered at paint time, the journaled
+            // "Received" copy must not survive the merge next to the board row.
+            val phantom =
+                movement(
+                    id = ArkDepositPolicy.pendingOnchainOutpointMovementId("a".repeat(64), 0),
+                    subsystemName = "Bitcoin",
+                    subsystemKind = "board-funding",
+                    amount = 511_049L,
+                ).copy(completedAt = "2026-01-01T00:00:00Z")
+            val board =
+                movement(
+                    id = 9,
+                    subsystemName = "bark",
+                    subsystemKind = "board",
+                    amount = 510_999L,
+                )
+            ArkDepositPolicy.mergePreservedMovements(
+                live = listOf(board),
+                previous = listOf(phantom, board),
+            ).map { it.id } shouldContainExactly listOf(9)
+        }
+
+        test("live manual board funding row is kept once") {
+            val fundingRow =
+                movement(
+                    id = ArkDepositPolicy.pendingOnchainOutpointMovementId("b".repeat(64), 1),
+                    subsystemName = "Bitcoin",
+                    subsystemKind = "board-funding",
+                    amount = 50_000L,
+                ).copy(completedAt = "2026-01-01T00:00:00Z")
+            val board =
+                movement(
+                    id = 9,
+                    subsystemName = "bark",
+                    subsystemKind = "board",
+                    amount = 49_950L,
+                )
+            val merged =
+                ArkDepositPolicy.mergePreservedMovements(
+                    live = listOf(board, fundingRow),
+                    previous = listOf(fundingRow.copy(), board),
+                )
+            merged.map { it.id }.toSet() shouldBe setOf(fundingRow.id, 9)
+            merged.size shouldBe 2
+        }
+
         test("pending does not float above newer movements") {
             val olderPending =
                 movement(
@@ -828,6 +876,45 @@ class ArkDepositPolicyTest : FunSpec({
                 utxos = listOf(utxo(a)),
                 selectedOutpoints = listOf("${"b".repeat(64)}:0"),
             ) shouldBe 0L
+        }
+    }
+
+    context("manual board deposit identification") {
+        test("known deposit address matches case-insensitively") {
+            ArkDepositPolicy.isKnownDepositInput(
+                "BC1QDEPOSITADDRESS000000000000000000000",
+                listOf("bc1qdepositaddress000000000000000000000"),
+            ) shouldBe true
+        }
+
+        test("parent L1 address is not a Bark deposit input") {
+            // Single-tx Swap board: vin[0] spends a parent L1 UTXO at an L1
+            // wallet address - archiving it as a deposit paints a duplicate.
+            ArkDepositPolicy.isKnownDepositInput(
+                "bc1qparentl1wallet0000000000000000000000",
+                listOf("bc1qdepositaddress000000000000000000000"),
+            ) shouldBe false
+            ArkDepositPolicy.isKnownDepositInput("", listOf("bc1qdeposit")) shouldBe false
+            ArkDepositPolicy.isKnownDepositInput("bc1qdeposit", emptyList()) shouldBe false
+        }
+
+        test("board-funding rows are manual funding legs only") {
+            val funding =
+                ArkMovement(
+                    id = -5,
+                    status = "completed",
+                    subsystemName = "Bitcoin",
+                    subsystemKind = "board-funding",
+                    intendedBalanceSats = 50_000L,
+                    effectiveBalanceSats = 50_000L,
+                    offchainFeeSats = 0L,
+                    createdAt = "2026-01-01T00:00:00Z",
+                    updatedAt = "2026-01-01T00:00:00Z",
+                )
+            ArkDepositPolicy.isManualBoardFundingRow(funding) shouldBe true
+            ArkDepositPolicy.isManualBoardFundingRow(
+                funding.copy(subsystemKind = "board"),
+            ) shouldBe false
         }
     }
 

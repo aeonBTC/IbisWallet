@@ -81,14 +81,18 @@ object TaprootMultisigPolicy {
     ): Long {
         val m = threshold.coerceIn(1, totalCosigners)
         val n = totalCosigners.coerceAtLeast(1)
-        // KEY(33) OP_CHECKSIG, then KEY(33) OP_CHECKSIGADD per extra key, then the threshold and OP_NUMEQUAL.
-        val scriptLength = 33 + 1 + (n - 1) * 34 + thresholdOpcodeLength(m) + 1
-        // stack count, signatures, empty placeholders, script push, control block push
+        // Per key: OP_PUSHBYTES_33 + 33-byte key (34) + OP_CHECKSIG for the
+        // first key / OP_CHECKSIGADD for the rest (1) = 35 per key, then the
+        // threshold opcode and OP_NUMEQUAL.
+        val scriptLength = n * 35 + thresholdOpcodeLength(m) + 1
+        // Witness stack: item count, M signature items (length prefix + 65-byte
+        // sig), N-M empty placeholders (length prefix only), script item, and
+        // the control block item. The supported shape is a single-leaf tree
+        // (depth 0), so the control block is 1 byte: length prefix + 1.
         val witnessBytes =
-            1 + m * 66 + (n - m) + compactSizeLength(scriptLength) + scriptLength + (1 + 33)
-        val witnessField = compactSizeLength(witnessBytes) + witnessBytes
+            1 + m * 66 + (n - m) + compactSizeLength(scriptLength) + scriptLength + 2
         val nonWitnessBytes = 36 + 1 + 4
-        return nonWitnessBytes * 4L + witnessField.toLong()
+        return nonWitnessBytes * 4L + witnessBytes.toLong()
     }
 
     /** OP_1..OP_16 are one byte; larger thresholds push a number. */

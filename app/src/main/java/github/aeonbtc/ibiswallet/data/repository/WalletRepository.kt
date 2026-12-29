@@ -190,6 +190,16 @@ class WalletRepository(context: Context) {
         private const val FOREIGN_PSBT_MAX_FEE_FLOOR_SATS = 50_000L
         private const val FOREIGN_PSBT_MAX_FEE_RATE = 1_000.0
 
+        // Standardness relay limit for a single transaction (Bitcoin Core
+        // MAX_STANDARD_TX_WEIGHT). Wallet-built sends above it build and sign
+        // locally but nodes refuse to relay them, so sends fail fast instead.
+        private const val MAX_STANDARD_TX_WEIGHT_WU = 400_000L
+        private const val MAX_STANDARD_TX_VBYTES = 100_000.0
+        // Above this input count a transaction is oversized at every script
+        // type (lightest input is a 57.5 vB Taproot key-path spend:
+        // 1739 * 57.5 vB alone exceeds the limit, before overhead/outputs).
+        private const val MAX_STANDARD_TX_GUARANTEED_OVERSIZED_INPUTS = 1_739
+
         private const val SCRIPT_HASH_SAMPLE_SIZE = 5
         private const val NOTIFICATION_DEBOUNCE_MS = 1000L
         // A push-triggered sync must not be dropped because a user-initiated or
@@ -1914,10 +1924,12 @@ class WalletRepository(context: Context) {
             } catch (_: Exception) {
                 null
             } ?: AddressType.SEGWIT
-        // Tapscript inputs are far heavier than a key-path Taproot spend, so a
-        // P2TR multisig needs its own weight rather than the 57.5 vB default.
-        val inputWU = taprootMultisigInputWeightOrNull() ?: BitcoinUtils.inputWeightWU(walletAddrType)
-        val hasWitness = walletAddrType != AddressType.LEGACY
+        // Multisig inputs are far heavier than single-sig spends of the same
+        // script family (a 2-of-3 P2WSH input is ~418 WU, not the 272 WU
+        // single-sig default), so price them from the stored quorum.
+        val multisigWeight = multisigInputWeightOrNull()
+        val inputWU = multisigWeight?.first ?: BitcoinUtils.inputWeightWU(walletAddrType)
+        val hasWitness = multisigWeight?.second ?: (walletAddrType != AddressType.LEGACY)
 
         val numInputs = unsignedTx.input().size
         val outputScriptLengths = unsignedTx.output().map { it.scriptPubkey.toBytes().size }
@@ -1931,20 +1943,22 @@ class WalletRepository(context: Context) {
     }
 
     /**
-     * Tapscript input weight for the active wallet, or null when it is not a
-     * Taproot multisig. Metadata is the fallback, so a missing/!parseable
-     * descriptor still prices the Script-path spend instead of the key-path one.
+     * Multisig input weight (and witness flag) for the active wallet, or null
+     * when it is not a multisig wallet. Metadata is the fallback when no
+     * config is stored, so a missing/!parseable descriptor still prices the
+     * quorum spend instead of the single-sig spend of the same script family.
      */
-    private fun taprootMultisigInputWeightOrNull(): Long? {
+    private fun multisigInputWeightOrNull(): Pair<Long, Boolean>? {
         val walletId = secureStorage.getActiveWalletId() ?: return null
         val metadata = secureStorage.getWalletMetadata(walletId) ?: return null
         if (metadata.policyType != WalletPolicyType.MULTISIG) return null
-        if (metadata.multisigScriptType != MultisigScriptType.P2TR) return null
+        val scriptType = metadata.multisigScriptType ?: return null
         val config = secureStorage.getMultisigWalletConfig(walletId)
-        return TaprootMultisigPolicy.inputWeightWU(
-            threshold = config?.threshold ?: metadata.multisigThreshold ?: 1,
-            totalCosigners = config?.totalCosigners ?: metadata.multisigTotalCosigners ?: 1,
-        )
+        val threshold = config?.threshold ?: metadata.multisigThreshold ?: 1
+        val totalCosigners = config?.totalCosigners ?: metadata.multisigTotalCosigners ?: 1
+        val weight = BitcoinUtils.multisigInputWeightWU(scriptType, threshold, totalCosigners)
+        // Legacy P2SH multisig has no witness; every other multisig shape does.
+        return weight to (scriptType != MultisigScriptType.P2SH)
     }
 
     /**
@@ -1989,6 +2003,25 @@ class WalletRepository(context: Context) {
     )
 
     /**
+     * A wallet-built transaction exceeded the standardness size limit (see
+     * [MAX_STANDARD_TX_WEIGHT_WU]). Carries the localized user message so
+     * catches that swallow exception text can still surface it directly.
+     */
+    private class TransactionTooLargeException(message: String) : Exception(message)
+
+    private fun requireStandardTxSize(tx: Transaction) {
+        if (tx.weight() > MAX_STANDARD_TX_WEIGHT_WU.toULong()) {
+            throw TransactionTooLargeException(localizedString(R.string.send_error_tx_too_large))
+        }
+    }
+
+    private fun requireStandardTxSizeVsize(vsize: Double) {
+        if (vsize > MAX_STANDARD_TX_VBYTES) {
+            throw TransactionTooLargeException(localizedString(R.string.send_error_tx_too_large))
+        }
+    }
+
+    /**
      * Fail-closed pre-broadcast extraction (bdk-android 3.1.0
      * `extractTxWithFeeRateLimit`). Re-extracts the winning candidate at up to
      * 10x the intended package fee so a fee-estimation bug refuses the send
@@ -2006,7 +2039,9 @@ class WalletRepository(context: Context) {
                 ?: throw IllegalStateException("Cannot compute broadcast fee cap")
         val capSats = BitcoinUtils.packageFeeCapSats(intendedFee, feeOffsetSats, result.vsize)
         val capRate = capSats.toDouble() / result.vsize.coerceAtLeast(1.0)
-        return result.signedPsbt.extractTxWithFeeRateLimit(feeRateFromSatPerVb(capRate))
+        val tx = result.signedPsbt.extractTxWithFeeRateLimit(feeRateFromSatPerVb(capRate))
+        requireStandardTxSize(tx)
+        return tx
     }
 
     private data class PreparedPsbtBuild(
@@ -2175,7 +2210,18 @@ class WalletRepository(context: Context) {
     private val _walletState = MutableStateFlow(WalletState())
     val walletState: StateFlow<WalletState> = _walletState.asStateFlow()
     private val preparedBitcoinSendCacheMutex = Mutex()
-    private var preparedBitcoinSendCache: PreparedBitcoinSendCacheEntry? = null
+    private val preparedBitcoinSendCacheLock = Any()
+
+    // Small LRU of recent dry-run results (access-ordered, eldest evicted past
+    // the cap) so toggling fee tiers or amounts does not recompute each time.
+    // Guarded by [preparedBitcoinSendCacheLock]; the mutex above serializes
+    // the suspending cache accessors, the lock also covers invalidate().
+    private val preparedBitcoinSendCache =
+        object : LinkedHashMap<BitcoinSendPreparationCacheKey, PreparedBitcoinSendCacheEntry>(16, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<BitcoinSendPreparationCacheKey, PreparedBitcoinSendCacheEntry>?,
+            ): Boolean = size > 8
+        }
 
     /**
      * Check if any wallet has been initialized
@@ -5756,7 +5802,9 @@ class WalletRepository(context: Context) {
     }
 
     fun invalidatePreparedSendCache() {
-        preparedBitcoinSendCache = null
+        synchronized(preparedBitcoinSendCacheLock) {
+            preparedBitcoinSendCache.clear()
+        }
     }
 
     private fun currentBitcoinSendPreparationState(): BitcoinSendPreparationState {
@@ -5778,14 +5826,18 @@ class WalletRepository(context: Context) {
         requiresPsbtDetails: Boolean,
     ): PreparedBitcoinSendCacheEntry? =
         preparedBitcoinSendCacheMutex.withLock {
-            preparedBitcoinSendCache?.takeIf { cached ->
-                cached.key == key && (!requiresPsbtDetails || cached.psbtDetails != null)
+            synchronized(preparedBitcoinSendCacheLock) {
+                preparedBitcoinSendCache[key]?.takeIf { cached ->
+                    cached.key == key && (!requiresPsbtDetails || cached.psbtDetails != null)
+                }
             }
         }
 
     private suspend fun cachePreparedBitcoinSendEntry(entry: PreparedBitcoinSendCacheEntry) {
         preparedBitcoinSendCacheMutex.withLock {
-            preparedBitcoinSendCache = entry
+            synchronized(preparedBitcoinSendCacheLock) {
+                preparedBitcoinSendCache[entry.key] = entry
+            }
         }
     }
 
@@ -5827,6 +5879,12 @@ class WalletRepository(context: Context) {
                 val outpoint = utxo.outpoint
                 selectedOutpoints.contains("${outpoint.txid}:${outpoint.vout}")
             }
+        // Guaranteed oversized at any script type - fail before any build or
+        // signing pass. Smaller selections are still size-checked exactly on
+        // the built transaction (buildPreparedPsbtOnce / extractForBroadcast).
+        if (selectedWalletUtxos.size > MAX_STANDARD_TX_GUARANTEED_OVERSIZED_INPUTS) {
+            throw TransactionTooLargeException(localizedString(R.string.send_error_tx_too_large))
+        }
 
         return { builder ->
             // Re-check inside the applier - freeze may have landed after the
@@ -6341,6 +6399,8 @@ class WalletRepository(context: Context) {
         val txVBytes =
             measuredVBytes
                 ?: estimateSignedVBytes(referencePsbt, currentWallet, referenceUnsigned)
+        // Fail at review/estimate time, not after signing and broadcast.
+        requireStandardTxSizeVsize(txVBytes)
 
         return PreparedPsbtBuild(
             psbt = psbt,
@@ -9416,8 +9476,8 @@ class WalletRepository(context: Context) {
         val network = currentWallet.network()
         val maxDustSats = secureStorage.getDustMaxSats()
         val dustProtectionEnabled = secureStorage.getDustProtectionEnabled()
-        // Tapscript multisig inputs are far bigger than a key-path spend.
-        val dustInputVSizeVb = taprootMultisigInputWeightOrNull()?.let { it / 4.0 }
+        // Multisig inputs are far bigger than single-sig spends.
+        val dustInputVSizeVb = multisigInputWeightOrNull()?.first?.let { it / 4.0 }
         val feeRate = lastDustFeeRateSatPerVb
 
         return try {
@@ -9584,6 +9644,7 @@ class WalletRepository(context: Context) {
                 val exactFeeResult =
                     computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
                         ?: return true
+                if (exactFeeResult.vsize > MAX_STANDARD_TX_VBYTES) return false
                 configure(
                     TxBuilder().applySendDefaults(preferChangeOnly).feeAbsolute(
                         Amount.fromSat(exactFeeResult.feeSats),
@@ -9595,10 +9656,67 @@ class WalletRepository(context: Context) {
             }
         }
 
-        suspend fun maxUnderPolicy(preferChangeOnly: Boolean?): Long =
-            findMaxExactSendAmount(availableSats) { candidate ->
-                canSendExact(candidate, preferChangeOnly)
+        // Analytical seed for the exact search: drain the spendable set once,
+        // price that exact signed transaction, and subtract its fee from the
+        // drained inputs. The seed is only trusted after canSendExact verifies
+        // it under the same predicate the binary search uses; the search then
+        // covers just [seed, availableSats] (width roughly the drain fee)
+        // instead of the full balance range, which cuts most probe signings.
+        // Any failure (drain build, unknown input value, unverifiable seed)
+        // falls back to the original full-range search.
+        fun analyticalSeedAmount(preferChangeOnly: Boolean?): Long? =
+            try {
+                val drainPsbt =
+                    manualSelection(
+                        TxBuilder()
+                            .applySendDefaults(preferChangeOnly)
+                            .drainWallet()
+                            .drainTo(recipientScript)
+                            .feeRate(feeRate),
+                    ).finish(currentWallet)
+                val drainTx = drainPsbt.extractTx()
+                val exactFee =
+                    computeExactFee(drainPsbt, currentWallet, drainTx, feeRateSatPerVb) ?: return null
+                // Oversized drain: fall back to the full-range search, whose
+                // probes reject oversized candidates and settle on the
+                // largest standard-sized send instead.
+                if (exactFee.vsize > MAX_STANDARD_TX_VBYTES) return null
+                val valueByOutpoint = mutableMapOf<String, Long>()
+                currentWallet.listUnspent().forEach { utxo ->
+                    valueByOutpoint["${utxo.outpoint.txid}:${utxo.outpoint.vout}".lowercase()] =
+                        utxo.txout.value.toSat().toLong()
+                }
+                if (!excludeSilentPaymentUtxos) {
+                    secureStorage.getActiveWalletId()?.let { walletId ->
+                        secureStorage.getSilentPaymentUtxos(walletId).forEach { utxo ->
+                            valueByOutpoint[utxo.outpoint.lowercase()] = utxo.valueSats.toLong()
+                        }
+                    }
+                }
+                var drainedTotalSats = 0L
+                for (input in drainTx.input()) {
+                    val key = "${input.previousOutput.txid}:${input.previousOutput.vout}".lowercase()
+                    drainedTotalSats += valueByOutpoint[key] ?: return null
+                }
+                (drainedTotalSats - exactFee.feeSats.toLong()).takeIf { it > 0L }
+            } catch (_: Exception) {
+                null
             }
+
+        suspend fun maxUnderPolicy(preferChangeOnly: Boolean?): Long {
+            val seed = analyticalSeedAmount(preferChangeOnly)
+            if (seed != null && seed <= availableSats && canSendExact(seed, preferChangeOnly)) {
+                return findMaxExactSendAmount(
+                    upperBoundSats = availableSats,
+                    canSendAmount = { candidate -> canSendExact(candidate, preferChangeOnly) },
+                    lowerBoundSats = seed,
+                )
+            }
+            return findMaxExactSendAmount(
+                upperBoundSats = availableSats,
+                canSendAmount = { candidate -> canSendExact(candidate, preferChangeOnly) },
+            )
+        }
         val maxAmountSats =
             if (secureStorage.getConsolidateChange()) {
                 val changeOnlyMax = maxUnderPolicy(preferChangeOnly = true)
@@ -10316,6 +10434,8 @@ class WalletRepository(context: Context) {
                 val msg = e.message ?: "Transaction build failed"
                 val userMessage =
                     when {
+                        e is TransactionTooLargeException ->
+                            localizedString(R.string.send_error_tx_too_large)
                         e.isTransactionInsufficientFundsError() ->
                             localizedString(R.string.loc_534e1eb2)
                         msg.contains("OutputBelowDustLimit", ignoreCase = true) ||
@@ -10347,6 +10467,8 @@ class WalletRepository(context: Context) {
                 val msg = e.message ?: "Transaction build failed"
                 val userMessage =
                     when {
+                        e is TransactionTooLargeException ->
+                            localizedString(R.string.send_error_tx_too_large)
                         e.isTransactionInsufficientFundsError() ->
                             localizedString(R.string.loc_534e1eb2)
                         msg.contains("OutputBelowDustLimit", ignoreCase = true) ||
@@ -10589,7 +10711,7 @@ class WalletRepository(context: Context) {
                 applyManualSelection(addRecipientScripts(builder, recipientScripts))
 
             // Same build path as sendBitcoin - reuse the dry-run's exact fee via
-            // feeAbsolute, otherwise fall back to the two-pass correction. The
+            // feeAbsolute, otherwise fall back to the fee-rate pass. The
             // resulting PSBT is not pre-signed (unlike buildPreparedPsbt, which
             // measures by signing), so signWithFeeCorrection signs it exactly once.
             val feeRate = feeRateFromSatPerVb(feeRateSatPerVb)
@@ -10603,47 +10725,19 @@ class WalletRepository(context: Context) {
                                         .feeAbsolute(Amount.fromSat(precomputedFeeSats)),
                                 ).finish(currentWallet)
                             } catch (_: Exception) {
-                                val pass1Psbt =
-                                    buildTx(
-                                        TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
-                                    ).finish(currentWallet)
-                                val exactFeeResult =
-                                    computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
-                                if (exactFeeResult != null) {
-                                    try {
-                                        buildTx(
-                                            TxBuilder().applySendDefaults(preferChangeOnly).feeAbsolute(
-                                                Amount.fromSat(exactFeeResult.feeSats),
-                                            ),
-                                        ).finish(currentWallet)
-                                    } catch (_: Exception) {
-                                        pass1Psbt
-                                    }
-                                } else {
-                                    pass1Psbt
-                                }
-                            }
-                        } else {
-                            val pass1Psbt =
+                                // UTXO set changed since the dry run - fall back
+                                // to the fee-rate pass and let
+                                // signWithFeeCorrection measure and rebuild with
+                                // the exact fee itself.
                                 buildTx(
                                     TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
                                 ).finish(currentWallet)
-                            onProgress(SendProgressStatus.COMPUTING_FEE)
-                            val exactFeeResult =
-                                computeExactFee(pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRateSatPerVb)
-                            if (exactFeeResult != null) {
-                                try {
-                                    buildTx(
-                                        TxBuilder().applySendDefaults(preferChangeOnly).feeAbsolute(
-                                            Amount.fromSat(exactFeeResult.feeSats),
-                                        ),
-                                    ).finish(currentWallet)
-                                } catch (_: Exception) {
-                                    pass1Psbt
-                                }
-                            } else {
-                                pass1Psbt
                             }
+                        } else {
+                            onProgress(SendProgressStatus.COMPUTING_FEE)
+                            buildTx(
+                                TxBuilder().applySendDefaults(preferChangeOnly).feeRate(feeRate),
+                            ).finish(currentWallet)
                         }
                     built to preferChangeOnly
                 }
@@ -10706,6 +10800,7 @@ class WalletRepository(context: Context) {
                 unsignedPsbtBase64 = unsignedPsbtBase64,
                 txid = tx.computeTxid().toString(),
                 feeSats = signed.feeSats.toLong(),
+                vsize = signed.vsize,
                 recipients = sendRecipients,
                 walletId = sendWalletId,
             )
@@ -10737,6 +10832,12 @@ class WalletRepository(context: Context) {
                 )
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) Log.e(TAG, "signBitcoinSend failed - ${e.message}", e)
+                if (e is TransactionTooLargeException) {
+                    return@withContext WalletResult.Error(
+                        localizedString(R.string.send_error_tx_too_large),
+                        e,
+                    )
+                }
                 if (isStaleInputsBroadcastFailure(e)) {
                     invalidatePreparedSendCache()
                     runCatching { clearScriptHashCache() }
@@ -10775,6 +10876,12 @@ class WalletRepository(context: Context) {
                 )
             } catch (e: Exception) {
                 if (BuildConfig.DEBUG) Log.e(TAG, "signBitcoinSendMulti failed - ${e.message}", e)
+                if (e is TransactionTooLargeException) {
+                    return@withContext WalletResult.Error(
+                        localizedString(R.string.send_error_tx_too_large),
+                        e,
+                    )
+                }
                 if (isStaleInputsBroadcastFailure(e)) {
                     invalidatePreparedSendCache()
                     runCatching { clearScriptHashCache() }
@@ -10879,6 +10986,7 @@ class WalletRepository(context: Context) {
                 val tx = Psbt(signed.signedPsbtBase64).extractTx()
                 val txid = tx.computeTxid().toString()
                 require(txid == signed.txid) { localizedString(R.string.send_error_signed_tx_changed) }
+                requireStandardTxSize(tx)
 
                 // Journal the SP record BEFORE broadcast (see sendBitcoin).
                 persistSilentPaymentRecipients(signed.walletId, txid, signed.recipients)
@@ -11851,6 +11959,54 @@ class WalletRepository(context: Context) {
     )
 
     /**
+     * Ceiled signed vsize estimate for a PSBT whose global tx may not carry
+     * witnesses yet. Each input is priced from its PSBT script data
+     * (witness/non-witness UTXO scriptPubKey, witness/redeem script);
+     * outputs use their real scriptPubKey lengths. Null when estimation fails.
+     */
+    private fun estimatePsbtSignedVsize(psbt: Psbt, tx: Transaction): Double? =
+        runCatching {
+            val psbtInputs = psbt.input()
+            val txInputs = tx.input()
+            val scripts =
+                txInputs.mapIndexed { index, inp ->
+                    val pIn = psbtInputs.getOrNull(index)
+                    pIn?.witnessUtxo?.scriptPubkey?.toBytes()
+                        ?: pIn?.nonWitnessUtxo?.output()
+                            ?.getOrNull(inp.previousOutput.vout.toInt())
+                            ?.scriptPubkey
+                            ?.toBytes()
+                }
+            val redeemScripts =
+                txInputs.indices.map { psbtInputs.getOrNull(it)?.redeemScript?.toBytes() }
+            val inputWeights =
+                txInputs.indices.map { index ->
+                    val script = scripts[index]
+                    if (script == null) {
+                        BitcoinUtils.inputWeightWU(AddressType.SEGWIT)
+                    } else {
+                        BitcoinUtils.inputWeightWUForScript(
+                            scriptPubKey = script,
+                            witnessScript = psbtInputs.getOrNull(index)?.witnessScript?.toBytes(),
+                            redeemScript = redeemScripts[index],
+                        )
+                    }
+                }
+            val hasWitness =
+                txInputs.indices.any { index ->
+                    psbtInputs.getOrNull(index)?.finalScriptWitness != null ||
+                        scripts[index]?.let { BitcoinUtils.hasWitnessForScript(it, redeemScripts[index]) } == true
+                }
+            val weight =
+                BitcoinUtils.estimateWeightFromComponentsMixed(
+                    inputWeightsWU = inputWeights,
+                    outputScriptLengths = tx.output().map { it.scriptPubkey.toBytes().size },
+                    hasWitness = hasWitness,
+                )
+            kotlin.math.ceil(weight.toDouble() / 4.0)
+        }.getOrNull()
+
+    /**
      * Decode an imported PSBT for signer review. Rejects anything that is not
      * a Bitcoin PSBT (raw hex, Liquid PSET, ambiguous or unrecognized input)
      * before attempting a BDK parse. Payload bytes are never logged.
@@ -11899,13 +12055,11 @@ class WalletRepository(context: Context) {
             } catch (_: Exception) {
                 null
             }
-        // Fractional vBytes matching mempool.space (weight/4, not ceiled).
-        val vbytes =
-            try {
-                tx.weight().toDouble() / 4.0
-            } catch (_: Exception) {
-                null
-            }
+        // Ceiled vsize (ceil(weight/4)) matching mempool.space. The PSBT global
+        // tx carries empty witnesses for unsigned inputs, so the signed weight
+        // is estimated per input from the PSBT's script data instead of the
+        // raw global-tx weight (which understates segwit inputs by ~27 vB each).
+        val vbytes = estimatePsbtSignedVsize(psbt, tx)
         val feeRate = if (feeSats != null && vbytes != null && vbytes > 0) feeSats / vbytes else null
 
         val inputs = tx.input()
@@ -12000,7 +12154,7 @@ class WalletRepository(context: Context) {
             // review into a near-total fee. Then a rate cap for normal PSBTs.
             val maxAbsoluteFee = maxOf(FOREIGN_PSBT_MAX_FEE_FLOOR_SATS, totalInputSats / 10L)
             if (feeSats > maxAbsoluteFee) return R.string.sign_error_fee_too_high
-            val vsize = runCatching { unsignedTx.weight().toDouble() / 4.0 }.getOrNull()
+            val vsize = estimatePsbtSignedVsize(psbt, unsignedTx)
             if (vsize != null && vsize > 0.0 && feeSats / vsize > FOREIGN_PSBT_MAX_FEE_RATE) {
                 return R.string.sign_error_fee_too_high
             }
@@ -12963,9 +13117,31 @@ class WalletRepository(context: Context) {
                 }
 
                 val pass1Psbt = buildRedirectTx(TxBuilder().feeRate(bdkFeeRate), redirectScript).finish(currentWallet)
+                // BIP125: a replacement must pay strictly more than the original
+                // fee plus the incremental relay fee for its own vsize. The
+                // redirect usually has fewer outputs than the original, so a
+                // rate only slightly above the original rate can still produce
+                // an absolute fee at or below the original - unrelayable. Clamp
+                // every candidate (initial and correction rebuilds) to that floor.
+                val originalFeeSats =
+                    runCatching {
+                        currentWallet.calculateFee(originalCanonicalTx.transaction).toSat().toLong()
+                    }.getOrDefault(0L)
+                val pass1Vsize =
+                    estimateSignedVBytes(pass1Psbt, currentWallet, pass1Psbt.extractTx())
+                val minReplacementFeeSats =
+                    originalFeeSats + kotlin.math.ceil(1.0 * pass1Vsize).toLong() + 1L
+                val minReplacementFee = minReplacementFeeSats.coerceAtLeast(0L).toULong()
+                val pass1Fee = runCatching { pass1Psbt.fee() }.getOrDefault(0UL)
                 val psbtForSigning =
                     if (isSilentPaymentRedirect) {
-                        rebuildRedirectPsbtWithFee(pass1Psbt.fee(), pass1Psbt)
+                        rebuildRedirectPsbtWithFee(maxOf(pass1Fee, minReplacementFee), pass1Psbt)
+                    } else if (pass1Fee < minReplacementFee) {
+                        try {
+                            rebuildRedirectPsbtWithFee(minReplacementFee, pass1Psbt)
+                        } catch (_: Exception) {
+                            pass1Psbt
+                        }
                     } else {
                         pass1Psbt
                     }
@@ -12976,7 +13152,7 @@ class WalletRepository(context: Context) {
                     targetSatPerVb = newFeeRate,
                     rebuildWithFee = { fee ->
                         try {
-                            rebuildRedirectPsbtWithFee(fee, pass1Psbt)
+                            rebuildRedirectPsbtWithFee(fee.coerceAtLeast(minReplacementFee), pass1Psbt)
                         } catch (_: Exception) { null }
                     },
                     spWalletId = sendWalletId,
@@ -13156,6 +13332,51 @@ class WalletRepository(context: Context) {
         }
 
     /**
+     * Parent fee (sats) and ceiled vsize for CPFP package accounting.
+     *
+     * BDK's calculateFee needs every prevout in the wallet tx graph, which is
+     * usually absent for externally-funded parents (sync does not fetch
+     * grandparents) - falling back to a fee of 0 there makes the child pay
+     * the full package rate on its own and overpay by the parent's fee. So:
+     * try calculateFee first, then compute the fee directly from fetched
+     * prevouts (inputs minus outputs), and fetch the parent tx itself when
+     * the wallet graph does not have it (silent-payment parents). Any
+     * remaining failure returns the conservative (0, ceiledVsize-or-0) pair.
+     */
+    private fun parentFeeAndCeiledVsize(
+        currentWallet: Wallet,
+        parentTxid: String,
+        client: ElectrumClient?,
+    ): Pair<Long, Double> {
+        val parsedTxid = runCatching { Txid.fromString(parentTxid) }.getOrNull() ?: return 0L to 0.0
+        val parentTx =
+            runCatching { currentWallet.getTx(parsedTxid)?.transaction }.getOrNull()
+                ?: client?.let { runCatching { it.fetchTx(parsedTxid) }.getOrNull() }
+                ?: return 0L to 0.0
+        val ceiledVsize = kotlin.math.ceil(parentTx.weight().toDouble() / 4.0)
+        val graphFee =
+            runCatching { currentWallet.calculateFee(parentTx).toSat().toLong() }.getOrNull()
+        if (graphFee != null) return graphFee to ceiledVsize
+        if (client == null) return 0L to ceiledVsize
+        val fee =
+            runCatching {
+                val prevTxCache = mutableMapOf<String, Transaction>()
+                var inputTotalSats = 0L
+                for (input in parentTx.input()) {
+                    val prevTxid = input.previousOutput.txid
+                    val prevTx =
+                        prevTxCache.getOrPut(prevTxid.toString()) { client.fetchTx(prevTxid) }
+                    val prevOut = prevTx.output().getOrNull(input.previousOutput.vout.toInt())
+                        ?: return@runCatching null
+                    inputTotalSats += prevOut.value.toSat().toLong()
+                }
+                val outputTotalSats = parentTx.output().sumOf { it.value.toSat().toLong() }
+                if (inputTotalSats >= outputTotalSats) inputTotalSats - outputTotalSats else null
+            }.getOrNull()
+        return (fee ?: 0L) to ceiledVsize
+    }
+
+    /**
      * Speed up an incoming unconfirmed transaction using CPFP (Child-Pays-For-Parent)
      * Creates a new transaction spending an output from the parent with a high fee
      * @param parentTxid The parent transaction ID to speed up
@@ -13220,15 +13441,11 @@ class WalletRepository(context: Context) {
                 // Package-aware fee accounting - miners evaluate parent+child TOGETHER,
                 // so the child must pay targetRate * (parentVsize + childVsize) minus
                 // whatever the parent already pays - not just targetRate * childVsize.
-                // For silent-payment parents the BDK graph has no fee data, so the
-                // parent contribution is approximated as zero (safe direction - the
-                // child alone still meets the target rate on its own vsize).
-                val parentTx =
-                    currentWallet.getTx(Txid.fromString(parentTxid))?.transaction
-                val parentFeeSats =
-                    parentTx?.let { runCatching { currentWallet.calculateFee(it).toSat().toLong() }.getOrDefault(0L) }
-                        ?: 0L
-                val parentVsize = parentTx?.let { it.weight().toDouble() / 4.0 } ?: 0.0
+                // Parent fee/vsize come from the fetched-prevout helper (BDK graph
+                // fee data is usually absent for externally-funded parents, and
+                // silent-payment parents are not in the BDK graph at all).
+                val (parentFeeSats, parentVsize) =
+                    parentFeeAndCeiledVsize(currentWallet, parentTxid, client)
                 val feeOffsetSats = kotlin.math.round(feeRate * parentVsize).toLong() - parentFeeSats
 
                 // Build transaction spending the parent's UTXOs
@@ -13286,28 +13503,12 @@ class WalletRepository(context: Context) {
                     return b
                 }
 
-                // Two-pass fee correction - pass-1 with feeRate for coin selection,
-                // then sign to measure actual vsize, rebuild with feeAbsolute.
-                // The fee offset makes both passes package-aware (parent + child).
-                val pass1Psbt = buildCpfpTx(TxBuilder().feeRate(bdkFeeRate)).finish(currentWallet)
-                val exactFeeResult = computeExactFee(
-                    pass1Psbt, currentWallet, pass1Psbt.extractTx(), feeRate,
-                )
-                val psbt = if (exactFeeResult != null) {
-                    try {
-                        val packageAwareFee =
-                            (exactFeeResult.feeSats.toLong() + feeOffsetSats)
-                                .coerceAtLeast(kotlin.math.ceil(exactFeeResult.vsize).toLong())
-                                .toULong()
-                        buildCpfpTx(
-                            TxBuilder().feeAbsolute(Amount.fromSat(packageAwareFee)),
-                        ).finish(currentWallet)
-                    } catch (_: Exception) {
-                        pass1Psbt
-                    }
-                } else {
-                    pass1Psbt
-                }
+                // Pass-1 with feeRate for coin selection. signWithFeeCorrection
+                // below signs it, measures the actual child vsize, and rebuilds
+                // with the package-aware fee (parent + child, via the offset),
+                // so a separate measure-and-rebuild pass here would only add a
+                // redundant signing.
+                val psbt = buildCpfpTx(TxBuilder().feeRate(bdkFeeRate)).finish(currentWallet)
 
                 // Post-sign fee correction for ECDSA signature non-determinism
                 val result = signWithFeeCorrection(
@@ -13385,18 +13586,37 @@ class WalletRepository(context: Context) {
 
                 val changeAddress = currentWallet.revealNextAddress(KeychainKind.INTERNAL)
                 val totalValue = parentUtxos.sumOf { it.txout.value.toSat().toLong() }.toULong()
-                val estimatedVsize = 150L + (parentUtxos.size - 1) * 68L
+                // Size the child from the actual parent scripts - this fee is
+                // baked into the exported PSBT, so a fixed guess would overpay
+                // (the old flat 150 vB vs ~110 vB for a 1-in-1-out child).
+                val multisigWeight = multisigInputWeightOrNull()
+                val firstParentScript = parentUtxos.firstOrNull()?.txout?.scriptPubkey?.toBytes()
+                val childInputWU =
+                    multisigWeight?.first
+                        ?: firstParentScript?.let { BitcoinUtils.inputWeightWUForScript(it) }
+                        ?: BitcoinUtils.inputWeightWU(AddressType.SEGWIT)
+                val childHasWitness =
+                    multisigWeight?.second
+                        ?: firstParentScript?.let { BitcoinUtils.hasWitnessForScript(it, null) }
+                        ?: true
+                val estimatedVsize =
+                    kotlin.math.ceil(
+                        BitcoinUtils.estimateWeightFromComponents(
+                            numInputs = parentUtxos.size.coerceAtLeast(1),
+                            inputWeightWU = childInputWU,
+                            outputScriptLengths =
+                                listOf(changeAddress.address.scriptPubkey().toBytes().size),
+                            hasWitness = childHasWitness,
+                        ).toDouble() / 4.0,
+                    )
 
                 // Package-aware - child must pay targetRate * (parent + child vsize)
                 // minus the parent's existing fee (see cpfp()).
-                val parentTx = currentWallet.getTx(Txid.fromString(parentTxid))?.transaction
-                val parentFeeSats =
-                    parentTx?.let { runCatching { currentWallet.calculateFee(it).toSat().toLong() }.getOrDefault(0L) }
-                        ?: 0L
-                val parentVsize = parentTx?.let { it.weight().toDouble() / 4.0 } ?: 0.0
+                val (parentFeeSats, parentVsize) =
+                    parentFeeAndCeiledVsize(currentWallet, parentTxid, electrumClient)
                 val estimatedFee =
                     (kotlin.math.ceil(feeRate * (parentVsize + estimatedVsize)).toLong() - parentFeeSats)
-                        .coerceAtLeast(estimatedVsize)
+                        .coerceAtLeast(kotlin.math.ceil(estimatedVsize).toLong())
                         .toULong()
                 val canCoverFeeWithDust = totalValue > estimatedFee + 546UL
 
@@ -16575,7 +16795,9 @@ class WalletRepository(context: Context) {
                                 org.payjoindevkit.InputPair(
                                     txin,
                                     psbtIn,
-                                    org.payjoindevkit.Weight(weightUnits = 364UL),
+                                    org.payjoindevkit.Weight(
+                                        weightUnits = BitcoinUtils.inputWeightWU(AddressType.NESTED_SEGWIT).toULong(),
+                                    ),
                                 )
                             }
                         }

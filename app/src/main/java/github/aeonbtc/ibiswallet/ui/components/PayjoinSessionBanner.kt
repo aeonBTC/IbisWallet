@@ -28,10 +28,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import github.aeonbtc.ibiswallet.R
+import github.aeonbtc.ibiswallet.data.local.SecureStorage
 import github.aeonbtc.ibiswallet.data.payjoin.PayjoinReceiverSessionSummary
 import github.aeonbtc.ibiswallet.data.payjoin.PayjoinSenderSessionSummary
 import github.aeonbtc.ibiswallet.data.payjoin.PayjoinSessionStatus
@@ -39,6 +41,7 @@ import github.aeonbtc.ibiswallet.ui.components.send.SendPrimaryButton
 import github.aeonbtc.ibiswallet.ui.components.send.SendReceiptLine
 import github.aeonbtc.ibiswallet.ui.components.send.SendSuccessSection
 import github.aeonbtc.ibiswallet.ui.components.send.abbreviateReviewAddress
+import github.aeonbtc.ibiswallet.ui.components.send.reviewUsdSubtext
 import github.aeonbtc.ibiswallet.ui.screens.formatAmount
 import github.aeonbtc.ibiswallet.ui.theme.BitcoinOrange
 import github.aeonbtc.ibiswallet.ui.theme.BorderColor
@@ -61,6 +64,8 @@ fun PayjoinSenderSessionCard(
     modifier: Modifier = Modifier,
     useSats: Boolean = false,
     privacyMode: Boolean = false,
+    btcPrice: Double? = null,
+    fiatCurrency: String = SecureStorage.DEFAULT_PRICE_CURRENCY,
 ) {
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(session.sessionId, session.status) {
@@ -177,6 +182,8 @@ fun PayjoinSenderSessionCard(
                     label = stringResource(R.string.loc_890d7574),
                     value = payjoinAmountText(session.amountSats, useSats, privacyMode),
                     privacyMode = privacyMode,
+                    valueSubtext =
+                        reviewUsdSubtext(session.amountSats.toLong(), btcPrice, fiatCurrency, privacyMode),
                 )
                 val proposedFeeSats = session.proposedFeeSats
                 if (proposedFeeSats != null) {
@@ -184,6 +191,8 @@ fun PayjoinSenderSessionCard(
                         label = stringResource(R.string.loc_f72cc482),
                         value = payjoinAmountText(proposedFeeSats.toULong(), useSats, privacyMode),
                         privacyMode = privacyMode,
+                        valueSubtext =
+                            reviewUsdSubtext(proposedFeeSats, btcPrice, fiatCurrency, privacyMode),
                     )
                 }
                 val totalFeeSats = proposedFeeSats ?: session.originalFeeSats
@@ -512,6 +521,7 @@ private fun PayjoinReviewRow(
     value: String,
     privacyMode: Boolean,
     monospace: Boolean = false,
+    valueSubtext: String? = null,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -525,14 +535,26 @@ private fun PayjoinReviewRow(
             modifier = Modifier.weight(1f),
         )
         Spacer(modifier = Modifier.width(IbisSpacing.Md))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
-            color = if (privacyMode) TextSecondary else TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+                color = if (privacyMode) TextSecondary else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!valueSubtext.isNullOrBlank()) {
+                Text(
+                    text = valueSubtext,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary.copy(alpha = 0.7f),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -582,6 +604,8 @@ fun PayjoinSendSuccessDialog(
     usedFallback: Boolean,
     useSats: Boolean,
     privacyMode: Boolean,
+    btcPrice: Double? = null,
+    fiatCurrency: String = SecureStorage.DEFAULT_PRICE_CURRENCY,
     onDismiss: () -> Unit,
 ) {
     val safeSenderFee = senderFeeSats.coerceAtLeast(0L)
@@ -630,6 +654,8 @@ fun PayjoinSendSuccessDialog(
                                 formatAmount(safeSenderFee.toULong(), useSats, includeUnit = true)
                             },
                         valueColor = BitcoinOrange,
+                        valueSubtext =
+                            reviewUsdSubtext(safeSenderFee, btcPrice, fiatCurrency, privacyMode),
                     ),
                 )
             }
@@ -643,6 +669,8 @@ fun PayjoinSendSuccessDialog(
                             } else {
                                 formatAmount(totalTxFeeSats.toULong(), useSats, includeUnit = true)
                             },
+                        valueSubtext =
+                            reviewUsdSubtext(totalTxFeeSats, btcPrice, fiatCurrency, privacyMode),
                     ),
                 )
             }
@@ -660,6 +688,13 @@ fun PayjoinSendSuccessDialog(
                             )
                         },
                     emphasize = true,
+                    valueSubtext =
+                        reviewUsdSubtext(
+                            amountSats.toLong() + safeSenderFee,
+                            btcPrice,
+                            fiatCurrency,
+                            privacyMode,
+                        ),
                 ),
             )
         }
@@ -702,6 +737,8 @@ fun PayjoinSendSuccessDialog(
             accentColor = BitcoinOrange,
             recipient = recipientDisplay,
             lines = receiptLines,
+            amountFiatText =
+                reviewUsdSubtext(amountSats.toLong(), btcPrice, fiatCurrency, privacyMode),
         )
     }
 }

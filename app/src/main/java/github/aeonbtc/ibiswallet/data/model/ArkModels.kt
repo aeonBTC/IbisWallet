@@ -724,6 +724,10 @@ sealed interface ArkTransferState {
         val address: String,
         val userPubkey: String,
         val expiryHeight: UInt,
+        // New-protocol board cosign session (bark 0.9.2+ FFI carries it on
+        // BoardFundingInfo); null for legacy funding addresses.
+        val sessionEphemeralServerPubkey: String? = null,
+        val sessionServerPubNonce: String? = null,
     )
 
     data class BoardPreview(

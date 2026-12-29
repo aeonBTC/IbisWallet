@@ -5902,7 +5902,7 @@ class SecureStorage private constructor(private val context: Context) {
     // ==================== Screenshot Prevention ====================
 
     fun getDisableScreenshots(): Boolean {
-        return securePrefs.getBoolean(KEY_DISABLE_SCREENSHOTS, true)
+        return securePrefs.getBoolean(KEY_DISABLE_SCREENSHOTS, false)
     }
 
     fun setDisableScreenshots(disabled: Boolean) {

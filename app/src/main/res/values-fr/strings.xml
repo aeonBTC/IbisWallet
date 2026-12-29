@@ -1178,8 +1178,8 @@
     <string name="loc_d515634f" formatted="false">Confirmer le PSBT</string>
     <string name="loc_8c7cfb7b" formatted="false">Confirmer la transaction</string>
     <string name="loc_01940fd6" formatted="false">Général</string>
-    <string name="loc_d654b827" formatted="false">Montants en sats</string>
-    <string name="loc_781eebac" formatted="false">Montants en bitcoin</string>
+    <string name="loc_d654b827" formatted="false">Afficher les dénominations de la couche 1 en sats</string>
+    <string name="loc_781eebac" formatted="false">Afficher les dénominations de la couche 1 en bitcoin</string>
     <string name="loc_e762ab0b" formatted="false">Active NFC dans les paramètres Android</string>
     <string name="loc_03cc7c45" formatted="false">Lecture NFC seule</string>
     <string name="loc_7e8f0b30" formatted="false">Lecture + partage NFC</string>
@@ -1213,8 +1213,8 @@
     <string name="loc_2a54f889" formatted="false">Ouvrir Electrum</string>
     <string name="loc_56d9acd0" formatted="false">Options couche 2</string>
     <string name="loc_f1af1b9c" formatted="false">Sidechain fédérée de confiance</string>
-    <string name="loc_eda2a508" formatted="false">Montants couche 2 en sats</string>
-    <string name="loc_e0230c8c" formatted="false">Montants couche 2 en bitcoin</string>
+    <string name="loc_eda2a508" formatted="false">Afficher les dénominations de la couche 2 en sats</string>
+    <string name="loc_e0230c8c" formatted="false">Afficher les dénominations de la couche 2 en bitcoin</string>
     <string name="loc_799c4cd6" formatted="false">API SideSwap</string>
     <string name="loc_c7185189" formatted="false">Serveur Electrum Liquid</string>
     <string name="loc_1c1151e0" formatted="false">Ouvrir Electrum Liquid</string>
@@ -1432,6 +1432,7 @@
     <string name="speed_up_error_rbf_sign_failed">Signature du remplacement impossible.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">Réseau a rejeté le remplacement. Monte le taux ou sync (l\'originale a peut-être confirmé).</string>
     <string name="send_error_stale_inputs">Inputs déjà dépensés. Synchronisation - réessayez.</string>
+    <string name="send_error_tx_too_large">Transaction trop volumineuse. Consolidez d\'abord les pièces en petits lots.</string>
     <string name="speed_up_error_rbf_generic">RBF échoué : %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">Aucune sortie dépensable (déjà dépensée ou confirmée).</string>
     <string name="speed_up_error_cpfp_parent_not_found">Transaction parente introuvable. Sync et réessaie.</string>
@@ -2159,7 +2160,7 @@
     <string name="ark_error_session_busy">Ark est occupé. Patientez un instant et réessayez.</string>
     <string name="payjoin_label">Payjoin</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
-    <string name="settings_payjoin_subtitle">Transactions collaboratives asynchrones via OHTTP</string>
+    <string name="settings_payjoin_subtitle">Transactions collaboratives asynchrones</string>
     <string name="settings_payjoin_tor_title">Acheminer Payjoin via Tor</string>
     <string name="payjoin_tor_unavailable">Tor est indisponible - Payjoin ne peut pas démarrer via Tor</string>
     <string name="send_payjoin_detected">Point d\'accès Payjoin (BIP77) détecté</string>

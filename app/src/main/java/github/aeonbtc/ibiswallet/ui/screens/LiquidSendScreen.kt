@@ -210,7 +210,6 @@ fun LiquidSendScreen(
     onClearPreSelectedUtxo: () -> Unit = {},
     onClearDraft: () -> Unit = {},
     onResetSend: () -> Unit = {},
-    onToggleDenomination: () -> Unit = {},
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
     onPaymentComplete: () -> Unit = {},
@@ -278,7 +277,8 @@ fun LiquidSendScreen(
         labelText = ""
     }
 
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     val sendAsset: LiquidAsset? = selectedSendAsset
     val isAssetMode = sendAsset != null
     val parsedRecipient = remember(recipientAddress, context) { parseSendRecipient(recipientAddress, context) }
@@ -1165,49 +1165,39 @@ fun LiquidSendScreen(
                                 useSats = useSats,
                                 isUsdMode = isUsdMode,
                                 fiatCurrency = fiatCurrency,
-                                showDenomination = true,
-                                onToggleDenomination = onToggleDenomination,
                             )
-                            if (btcPrice != null && btcPrice > 0) {
-                                Card(
-                                    modifier =
-                                        Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable(enabled = isUsdAmountModeAvailable) {
-                                                amountInput = formatLiquidInputAmount(amountSats, useSats, !isUsdMode, btcPrice)
-                                                isUsdMode = !isUsdMode
+                            // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                            Card(
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = isUsdAmountModeAvailable) {
+                                            cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                                amountInput = cycle.input
+                                                isUsdMode = cycle.isUsdMode
                                                 isMaxMode = false
-                                            },
-                                    shape = RoundedCornerShape(8.dp),
-                                    colors = CardDefaults.cardColors(
-                                        containerColor =
-                                            when {
-                                                isUsdMode -> LiquidTeal.copy(alpha = 0.15f)
-                                                isUsdAmountModeAvailable -> DarkSurface
-                                                else -> DarkSurface.copy(alpha = 0.6f)
-                                            },
-                                    ),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        when {
-                                            isUsdMode -> LiquidTeal
-                                            isUsdAmountModeAvailable -> BorderColor
-                                            else -> BorderColor.copy(alpha = 0.5f)
+                                                if (cycle.flipDenomination) useSats = !useSats
+                                            }
                                         },
-                                    ),
-                                ) {
-                                    Text(
-                                        text = fiatCurrency,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color =
-                                            when {
-                                                isUsdMode -> LiquidTeal
-                                                isUsdAmountModeAvailable -> TextSecondary
-                                                else -> TextSecondary.copy(alpha = 0.5f)
-                                            },
-                                        modifier = Modifier.padding(IbisSpacing.RowCompact),
-                                    )
-                                }
+                                shape = RoundedCornerShape(8.dp),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = LiquidTeal.copy(alpha = 0.15f),
+                                ),
+                                border = BorderStroke(1.dp, LiquidTeal),
+                            ) {
+                                Text(
+                                    text =
+                                        if (isUsdMode) {
+                                            fiatCurrency
+                                        } else if (useSats) {
+                                            "Sats"
+                                        } else {
+                                            "BTC"
+                                        },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = LiquidTeal,
+                                    modifier = Modifier.padding(IbisSpacing.RowCompact),
+                                )
                             }
                         }
                     }
@@ -1897,6 +1887,8 @@ private fun LiquidSendConfirmationDialog(
                         LiquidSendProgressContent(
                             sendState = sendState,
                             useSats = useSats,
+                            btcPrice = btcPrice,
+                            fiatCurrency = fiatCurrency,
                             privacyMode = privacyMode,
                         )
 
@@ -1936,6 +1928,8 @@ private fun LiquidSendConfirmationDialog(
                                                 label = stringResource(R.string.loc_f72cc482),
                                                 value = "-${formatLiquidAmount(feeSats, useSats)}",
                                                 valueColor = LiquidTeal,
+                                                valueSubtext =
+                                                    liquidReviewUsdSubtext(feeSats, btcPrice, fiatCurrency, privacyMode),
                                             ),
                                         )
                                     }
@@ -1944,6 +1938,8 @@ private fun LiquidSendConfirmationDialog(
                                             label = stringResource(R.string.loc_03eece5a),
                                             value = "-${formatLiquidAmount(totalSats, useSats)}",
                                             emphasize = true,
+                                            valueSubtext =
+                                                liquidReviewUsdSubtext(totalSats, btcPrice, fiatCurrency, privacyMode),
                                         ),
                                     )
                                 }
@@ -1953,6 +1949,17 @@ private fun LiquidSendConfirmationDialog(
                             accentColor = LiquidTeal,
                             recipient = successPreview.recipientDisplay,
                             lines = amountLines,
+                            amountFiatText =
+                                if (successPreview.kind == LiquidSendKind.LIQUID_ASSET) {
+                                    null
+                                } else {
+                                    liquidReviewUsdSubtext(
+                                        successPreview.totalRecipientSats ?: 0L,
+                                        btcPrice,
+                                        fiatCurrency,
+                                        privacyMode,
+                                    )
+                                },
                         )
                     }
 
@@ -3063,6 +3070,8 @@ private fun liquidSendDialogTitle(
 private fun LiquidSendProgressContent(
     sendState: LiquidSendState.Sending,
     useSats: Boolean,
+    btcPrice: Double?,
+    fiatCurrency: String,
     privacyMode: Boolean,
 ) {
     val preview = sendState.preview
@@ -3091,6 +3100,17 @@ private fun LiquidSendProgressContent(
 
     SendSummary(
         amountText = amountText,
+        amountSubtext =
+            if (preview.kind == LiquidSendKind.LIQUID_ASSET) {
+                null
+            } else {
+                liquidReviewUsdSubtext(
+                    preview.totalRecipientSats ?: 0L,
+                    btcPrice,
+                    fiatCurrency,
+                    privacyMode,
+                )
+            },
         accentColor = LiquidTeal,
         destination = destination,
     )

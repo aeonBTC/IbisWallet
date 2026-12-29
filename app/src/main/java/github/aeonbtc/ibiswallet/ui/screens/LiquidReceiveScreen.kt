@@ -107,14 +107,14 @@ fun LiquidReceiveScreen(
     onSaveLiquidAddressLabel: (String, String) -> Unit = { _, _ -> },
     onShowAllAddresses: () -> Unit = {},
     onShowAllUtxos: () -> Unit = {},
-    onToggleDenomination: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val receiveShareRequestTitle = stringResource(R.string.receive_share_request_title)
     val receiveNoShareAppMessage = stringResource(R.string.receive_no_share_app)
     val addressCopiedMessage = stringResource(R.string.loc_b6b10bfe)
     val labelSavedMessage = stringResource(R.string.loc_171555e8)
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
 
     var amountText by remember { mutableStateOf("") }
     var isUsdMode by remember { mutableStateOf(false) }
@@ -460,34 +460,37 @@ fun LiquidReceiveScreen(
                                     useSats = useSats,
                                     isUsdMode = isUsdMode,
                                     fiatCurrency = fiatCurrency,
-                                    onToggleDenomination = onToggleDenomination,
                                 )
-                                if (btcPrice != null && btcPrice > 0) {
-                                    Card(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                isUsdMode = !isUsdMode
-                                                amountText = ""
+                                // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                                Card(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                                amountText = cycle.input
+                                                isUsdMode = cycle.isUsdMode
+                                                if (cycle.flipDenomination) useSats = !useSats
+                                            }
+                                        },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = LiquidTeal.copy(alpha = 0.15f),
+                                    ),
+                                    border = BorderStroke(1.dp, LiquidTeal),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (isUsdMode) {
+                                                fiatCurrency
+                                            } else if (useSats) {
+                                                "Sats"
+                                            } else {
+                                                "BTC"
                                             },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = CardDefaults.cardColors(
-                                            containerColor =
-                                                if (isUsdMode) {
-                                                    LiquidTeal.copy(alpha = 0.15f)
-                                                } else {
-                                                    DarkSurface
-                                                },
-                                        ),
-                                        border = BorderStroke(1.dp, if (isUsdMode) LiquidTeal else BorderColor),
-                                    ) {
-                                        Text(
-                                            text = fiatCurrency,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isUsdMode) LiquidTeal else TextSecondary,
-                                            modifier = Modifier.padding(IbisSpacing.RowCompact),
-                                        )
-                                    }
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = LiquidTeal,
+                                        modifier = Modifier.padding(IbisSpacing.RowCompact),
+                                    )
                                 }
                             }
 

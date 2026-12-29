@@ -3708,7 +3708,9 @@ class LiquidRepository(
                 ?: _liquidState.value.balanceSats.coerceAtLeast(0L)
         if (balance <= 0L) return@withContext 0L
 
-        findMaxExactSendAmount(balance) { candidate ->
+        findMaxExactSendAmount(
+            upperBoundSats = balance,
+            canSendAmount = { candidate ->
             try {
                 buildLbtcSendPset(
                     wollet = wollet,
@@ -3725,7 +3727,8 @@ class LiquidRepository(
                     throw e
                 }
             }
-        }
+            },
+        )
     }
 
     fun buildLbtcSendPset(

@@ -129,14 +129,14 @@ fun ArkReceiveScreen(
     onReceive: (ArkReceiveKind, Long?, String, Boolean) -> Unit,
     onSaveAddressLabel: (String, String) -> Unit = { _, _ -> },
     onResetReceive: () -> Unit,
-    onToggleDenomination: () -> Unit,
     /** False for BIP39-passphrase wallets - on-chain deposit can never board. */
     isOnchainDepositAvailable: Boolean = true,
     dateFormat: String = SecureStorage.DATE_FORMAT_MM_DD_YY,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     var receiveTab by remember(initialKind) {
         mutableIntStateOf(
             when (initialKind) {
@@ -579,21 +579,11 @@ fun ArkReceiveScreen(
                                 invoiceText = requestText,
                                 onSaveInvoiceLabel = onSaveAddressLabel,
                                 onAmountTextChange = { amountText = it },
-                                onUsdModeChange = {
-                                    amountText =
-                                        convertArkAmountForUsdToggle(
-                                            currentText = amountText,
-                                            currentAmountSats = amountSats,
-                                            currentlyUsdMode = isUsdMode,
-                                            useSats = useSats,
-                                            btcPrice = btcPrice ?: 0.0,
-                                        )
-                                    isUsdMode = it
-                                },
+                                onUsdModeChange = { isUsdMode = it },
                                 onShowLabelFieldChange = { showLabelField = it },
                                 onLabelTextChange = { descriptionText = it },
                                 onEmbedLabelInInvoiceChange = { embedLabelInQr = it },
-                                onToggleDenomination = onToggleDenomination,
+                                onToggleDenomination = { useSats = !useSats },
                             )
                         }
                     }
@@ -922,43 +912,39 @@ fun ArkReceiveScreen(
                                     useSats = useSats,
                                     isUsdMode = isUsdMode,
                                     fiatCurrency = fiatCurrency,
-                                    onToggleDenomination = onToggleDenomination,
                                 )
-                                if (btcPrice != null && btcPrice > 0) {
-                                    Card(
-                                        modifier =
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable {
-                                                    amountText =
-                                                        convertArkAmountForUsdToggle(
-                                                            currentText = amountText,
-                                                            currentAmountSats = amountSats,
-                                                            currentlyUsdMode = isUsdMode,
-                                                            useSats = useSats,
-                                                            btcPrice = btcPrice,
-                                                        )
-                                                    isUsdMode = !isUsdMode
-                                                },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors =
-                                            CardDefaults.cardColors(
-                                                containerColor =
-                                                    if (isUsdMode) {
-                                                        ArkRust.copy(alpha = 0.15f)
-                                                    } else {
-                                                        DarkSurface
-                                                    },
-                                            ),
-                                        border = BorderStroke(1.dp, if (isUsdMode) ArkRust else BorderColor),
-                                    ) {
-                                        Text(
-                                            text = fiatCurrency,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isUsdMode) ArkRust else TextSecondary,
-                                            modifier = Modifier.padding(IbisSpacing.RowCompact),
-                                        )
-                                    }
+                                // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                                Card(
+                                    modifier =
+                                        Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                                    amountText = cycle.input
+                                                    isUsdMode = cycle.isUsdMode
+                                                    if (cycle.flipDenomination) useSats = !useSats
+                                                }
+                                            },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor = ArkRust.copy(alpha = 0.15f),
+                                        ),
+                                    border = BorderStroke(1.dp, ArkRust),
+                                ) {
+                                    Text(
+                                        text =
+                                            if (isUsdMode) {
+                                                fiatCurrency
+                                            } else if (useSats) {
+                                                "Sats"
+                                            } else {
+                                                "BTC"
+                                            },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ArkRust,
+                                        modifier = Modifier.padding(IbisSpacing.RowCompact),
+                                    )
                                 }
                             }
 
@@ -971,12 +957,12 @@ fun ArkReceiveScreen(
                                     btcPrice > 0
                                 ) {
                                     if (privacyMode) {
-                                        "â‰ˆ ****"
+                                        "≈ ****"
                                     } else if (isUsdMode) {
-                                        "â‰ˆ ${formatArkAmountForReceive(amountSats, useSats)} ${arkDisplayUnit(useSats)}"
+                                        "≈ ${formatArkAmountForReceive(amountSats, useSats)} ${arkDisplayUnit(useSats)}"
                                     } else {
                                         val usdValue = (amountSats / 100_000_000.0) * btcPrice
-                                        "â‰ˆ ${formatArkFiat(usdValue, fiatCurrency)}"
+                                        "≈ ${formatArkFiat(usdValue, fiatCurrency)}"
                                     }
                                 } else {
                                     null
@@ -1242,39 +1228,50 @@ private fun ArkLightningInvoiceForm(
                     useSats = useSats,
                     isUsdMode = isUsdMode,
                     fiatCurrency = fiatCurrency,
-                    onToggleDenomination = onToggleDenomination,
                 )
-                if (btcPrice != null && btcPrice > 0) {
-                    Card(
-                        modifier =
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onUsdModeChange(!isUsdMode) },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (isUsdMode) ArkRust.copy(alpha = 0.15f) else DarkCard,
-                        ),
-                        border = BorderStroke(1.dp, if (isUsdMode) ArkRust else BorderColor),
-                    ) {
-                        Text(
-                            text = fiatCurrency,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (isUsdMode) ArkRust else TextSecondary,
-                            modifier = Modifier.padding(IbisSpacing.RowCompact),
-                        )
-                    }
+                // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                Card(
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                cycleAmountModeInput(amountText, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                    onAmountTextChange(cycle.input)
+                                    onUsdModeChange(cycle.isUsdMode)
+                                    if (cycle.flipDenomination) onToggleDenomination()
+                                }
+                            },
+                    shape = RoundedCornerShape(8.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = ArkRust.copy(alpha = 0.15f),
+                    ),
+                    border = BorderStroke(1.dp, ArkRust),
+                ) {
+                    Text(
+                        text =
+                            if (isUsdMode) {
+                                fiatCurrency
+                            } else if (useSats) {
+                                "Sats"
+                            } else {
+                                "BTC"
+                            },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ArkRust,
+                        modifier = Modifier.padding(IbisSpacing.RowCompact),
+                    )
                 }
             }
 
             val conversionText =
                 if (amountText.isNotEmpty() && amountInSats != null && amountInSats > 0 && btcPrice != null && btcPrice > 0) {
                     if (privacyMode) {
-                        "â‰ˆ ****"
+                        "≈ ****"
                     } else if (isUsdMode) {
-                        "â‰ˆ ${formatArkAmountForReceive(amountInSats, useSats)} ${arkDisplayUnit(useSats)}"
+                        "≈ ${formatArkAmountForReceive(amountInSats, useSats)} ${arkDisplayUnit(useSats)}"
                     } else {
                         val usdValue = (amountInSats / 100_000_000.0) * btcPrice
-                        "â‰ˆ ${formatArkFiat(usdValue, fiatCurrency)}"
+                        "≈ ${formatArkFiat(usdValue, fiatCurrency)}"
                     }
                 } else {
                     null
@@ -1416,25 +1413,6 @@ private fun ArkLightningInvoiceForm(
                 }
             }
         }
-    }
-}
-
-private fun convertArkAmountForUsdToggle(
-    currentText: String,
-    currentAmountSats: Long?,
-    currentlyUsdMode: Boolean,
-    useSats: Boolean,
-    btcPrice: Double,
-): String {
-    if (currentText.isBlank()) return ""
-    val sats = currentAmountSats ?: return ""
-    return if (!currentlyUsdMode) {
-        val usdValue = (sats / 100_000_000.0) * btcPrice
-        String.format(Locale.US, "%.2f", usdValue)
-    } else if (useSats) {
-        sats.toString()
-    } else {
-        String.format(Locale.US, "%.8f", sats / 100_000_000.0)
     }
 }
 

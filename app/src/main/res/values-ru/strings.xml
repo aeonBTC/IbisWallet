@@ -962,8 +962,8 @@
     <string name="loc_0708218f" formatted="false">Тратить неподтвержденные</string>
     <string name="loc_35cb0c66" formatted="false">Разрешить тратить неподтвержденные UTXO</string>
     <string name="loc_ccb38171" formatted="false">NFC</string>
-    <string name="loc_d654b827" formatted="false">Показывать суммы кошелька в sats</string>
-    <string name="loc_781eebac" formatted="false">Показывать суммы кошелька в bitcoin</string>
+    <string name="loc_d654b827" formatted="false">Показывать номиналы Layer 1 в sats</string>
+    <string name="loc_781eebac" formatted="false">Показывать номиналы Layer 1 в bitcoin</string>
     <string name="loc_e762ab0b" formatted="false">Включите NFC в настройках Android</string>
     <string name="loc_03cc7c45" formatted="false">Включить только чтение NFC</string>
     <string name="loc_7e8f0b30" formatted="false">Включить чтение и обмен по NFC</string>
@@ -974,8 +974,8 @@
     <string name="loc_d6353c61" formatted="false">Tor запустится автоматически</string>
     <string name="loc_22236665" formatted="false">Liquid</string>
     <string name="loc_f1af1b9c" formatted="false">Федеративный сайдчейн</string>
-    <string name="loc_eda2a508" formatted="false">Показывать суммы Layer 2 в sats</string>
-    <string name="loc_e0230c8c" formatted="false">Показывать суммы Layer 2 в bitcoin</string>
+    <string name="loc_eda2a508" formatted="false">Показывать номиналы Layer 2 в sats</string>
+    <string name="loc_e0230c8c" formatted="false">Показывать номиналы Layer 2 в bitcoin</string>
     <string name="loc_7d880cb5" formatted="false">Отключено</string>
     <string name="loc_bed05818" formatted="false">Клирнет</string>
     <string name="settings_clearnet_or_tor">Клирнет или Tor</string>
@@ -1438,6 +1438,7 @@
     <string name="speed_up_error_rbf_sign_failed">Не удалось подписать транзакцию замены.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">Сеть отклонила замену. Повысьте комиссию или синхронизируйте - возможно, исходная уже подтверждена.</string>
     <string name="send_error_stale_inputs">Входы уже потрачены. Синхронизация - попробуйте снова.</string>
+    <string name="send_error_tx_too_large">Транзакция слишком большая. Сначала объедините монеты небольшими пакетами.</string>
     <string name="speed_up_error_rbf_generic">RBF не удался: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">Нет тратимых выходов этой транзакции. Они могли быть уже потрачены (например, другим CPFP) или транзакция подтверждена.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Родительская транзакция не найдена в кошельке. Синхронизируйте и повторите попытку.</string>
@@ -2160,7 +2161,7 @@
     <string name="ark_error_session_busy">Ark занят. Подождите немного и повторите попытку.</string>
     <string name="payjoin_label">Payjoin</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
-    <string name="settings_payjoin_subtitle">Асинхронные совместные транзакции через OHTTP</string>
+    <string name="settings_payjoin_subtitle">Асинхронные совместные транзакции</string>
     <string name="settings_payjoin_tor_title">Маршрутизировать Payjoin через Tor</string>
     <string name="payjoin_tor_unavailable">Tor недоступен - Payjoin не может запуститься через Tor</string>
     <string name="send_payjoin_detected">Обнаружен адрес Payjoin (BIP77)</string>

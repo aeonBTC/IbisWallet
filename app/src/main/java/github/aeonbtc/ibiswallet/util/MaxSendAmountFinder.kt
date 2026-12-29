@@ -6,14 +6,23 @@ import kotlinx.coroutines.ensureActive
 /**
  * Finds the largest exact recipient amount that still fits within the wallet's
  * spendable budget once fees are paid on top.
+ *
+ * [lowerBoundSats] lets callers that already verified a feasible amount
+ * (for example an analytically derived drain amount) search only the
+ * remaining range above it instead of the full balance range. Callers must
+ * only pass a lower bound they have verified with [canSendAmount]; the
+ * predicate is otherwise assumed monotonic (feasible amounts stay feasible
+ * when reduced), as before.
  */
 suspend fun findMaxExactSendAmount(
     upperBoundSats: Long,
+    lowerBoundSats: Long = 1L,
     canSendAmount: suspend (Long) -> Boolean,
 ): Long {
     if (upperBoundSats <= 0L) return 0L
 
-    var low = 1L
+    var low = lowerBoundSats.coerceAtLeast(1L)
+    if (low > upperBoundSats) return 0L
     var high = upperBoundSats
     var best = 0L
 

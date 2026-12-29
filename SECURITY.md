@@ -63,7 +63,7 @@ When the program is active, lower-severity issues that do not lead to fund loss 
 | Privacy UI | Cloak Mode (calculator disguise); amount privacy toggle |
 | Network | No auto-connect until the user selects services; optional built-in Tor; Electrum SSL TOFU |
 | OS backup | Disabled; cloud and device-transfer extraction excluded |
-| Screen | `FLAG_SECURE` by default; tapjacking filter |
+| Screen | `FLAG_SECURE` opt-in (off by default); tapjacking filter |
 | Logs | Prefer `SecureLog`; release ProGuard strips verbose/debug/info `Log` calls |
 | Release | R8 minify + resource shrink; native UniFFI/JNA bindings kept |
 
@@ -320,7 +320,7 @@ Cloak Mode is **UI/OS surface** deniability, not cryptographic hiding of the APK
 
 | Control | Default / notes |
 |---------|-----------------|
-| `FLAG_SECURE` | On by default (blocks screenshots / screen record / non-secure displays); togglable in Security |
+| `FLAG_SECURE` | Off by default; when enabled in Security, blocks screenshots / screen record / non-secure displays |
 | Tapjacking | `window.decorView.filterTouchesWhenObscured = true` |
 | `android:allowBackup` | `false` |
 | `fullBackupContent` / `data_extraction_rules` | Exclude **all** domains (root, sharedpref, database, file) from auto-backup, cloud backup, and device transfer |

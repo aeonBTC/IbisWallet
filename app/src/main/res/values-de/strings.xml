@@ -1178,8 +1178,8 @@
     <string name="loc_d515634f" formatted="false">PSBT bestätigen</string>
     <string name="loc_8c7cfb7b" formatted="false">Transaktion bestätigen</string>
     <string name="loc_01940fd6" formatted="false">Allgemein</string>
-    <string name="loc_d654b827" formatted="false">Wallet-Beträge in sats</string>
-    <string name="loc_781eebac" formatted="false">Wallet-Beträge in Bitcoin</string>
+    <string name="loc_d654b827" formatted="false">Layer-1-Denominationen in sats anzeigen</string>
+    <string name="loc_781eebac" formatted="false">Layer-1-Denominationen in Bitcoin anzeigen</string>
     <string name="loc_e762ab0b" formatted="false">NFC in Android-Einstellungen aktivieren</string>
     <string name="loc_03cc7c45" formatted="false">Nur NFC-Lesen aktivieren</string>
     <string name="loc_7e8f0b30" formatted="false">NFC-Lesen + Teilen aktivieren</string>
@@ -1213,8 +1213,8 @@
     <string name="loc_2a54f889" formatted="false">Electrum-Einstellungen öffnen</string>
     <string name="loc_56d9acd0" formatted="false">Layer-2-Optionen</string>
     <string name="loc_f1af1b9c" formatted="false">Vertrauenswürdige Föderations-Sidechain</string>
-    <string name="loc_eda2a508" formatted="false">Layer-2-Beträge in sats</string>
-    <string name="loc_e0230c8c" formatted="false">Layer-2-Beträge in Bitcoin</string>
+    <string name="loc_eda2a508" formatted="false">Layer-2-Denominationen in sats anzeigen</string>
+    <string name="loc_e0230c8c" formatted="false">Layer-2-Denominationen in Bitcoin anzeigen</string>
     <string name="loc_799c4cd6" formatted="false">SideSwap-API</string>
     <string name="loc_c7185189" formatted="false">Liquid-Electrum-Server</string>
     <string name="loc_1c1151e0" formatted="false">Liquid-Electrum-Einstellungen öffnen</string>
@@ -1432,6 +1432,7 @@
     <string name="speed_up_error_rbf_sign_failed">Ersatztransaktion nicht signierbar.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">Netzwerk hat Ersatz abgelehnt. Höhere Gebühr versuchen oder syncen, falls Original bereits bestätigt.</string>
     <string name="send_error_stale_inputs">Inputs bereits ausgegeben. Synchronisiere - versuch es erneut.</string>
+    <string name="send_error_tx_too_large">Transaktion zu groß. Konsolidieren Sie die Coins zuerst in kleineren Chargen.</string>
     <string name="speed_up_error_rbf_generic">RBF fehlgeschlagen: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">Keine spendbaren Outputs dieser Transaktion. Evtl. bereits spent (z. B. anderes CPFP) oder bestätigt.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Parent-Transaktion nicht im Wallet. Syncen und erneut versuchen.</string>
@@ -2159,7 +2160,7 @@
     <string name="ark_error_session_busy">Ark ist beschäftigt. Warte einen Moment und versuche es erneut.</string>
     <string name="payjoin_label">Payjoin</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
-    <string name="settings_payjoin_subtitle">Asynchrone gemeinschaftliche Transaktionen über OHTTP</string>
+    <string name="settings_payjoin_subtitle">Asynchrone gemeinschaftliche Transaktionen</string>
     <string name="settings_payjoin_tor_title">Payjoin über Tor leiten</string>
     <string name="payjoin_tor_unavailable">Tor ist nicht verfügbar - Payjoin kann nicht über Tor gestartet werden</string>
     <string name="send_payjoin_detected">Payjoin-(BIP77)-Endpunkt erkannt</string>

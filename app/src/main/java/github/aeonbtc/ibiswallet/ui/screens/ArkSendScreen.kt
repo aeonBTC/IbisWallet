@@ -123,14 +123,14 @@ fun ArkSendScreen(
     onSendPreparedMany: () -> Unit = {},
     onResetSend: () -> Unit,
     onCancelPrepare: () -> Unit = {},
-    onToggleDenomination: () -> Unit,
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
     onPaymentComplete: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val mainActivity = context as? MainActivity
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     var paymentRequest by remember { mutableStateOf(draft.recipientAddress) }
     var amountInput by remember { mutableStateOf(draft.amountInput) }
     var isUsdMode by remember { mutableStateOf(false) }
@@ -471,6 +471,18 @@ fun ArkSendScreen(
                 amountSats?.let { amount ->
                     val fee = capturedFeeSats ?: 0L
                     formatAmount((amount + fee).coerceAtLeast(0L).toULong(), useSats, includeUnit = true)
+                },
+            summaryAmountFiatText =
+                amountSats
+                    ?.takeIf { it > 0 }
+                    ?.let { arkReviewUsdSubtext(it, btcPrice, fiatCurrency) },
+            summaryFeeFiatText =
+                capturedFeeSats
+                    ?.takeIf { it > 0 }
+                    ?.let { arkReviewUsdSubtext(it, btcPrice, fiatCurrency) },
+            summaryTotalFiatText =
+                amountSats?.let { amount ->
+                    arkReviewUsdSubtext(amount + (capturedFeeSats ?: 0L), btcPrice, fiatCurrency)
                 },
             // Confirm dialog always shows real amounts (privacy mode is ambient-only).
             // The user must verify exact values before authorizing - same as Transfer.
@@ -814,34 +826,40 @@ fun ArkSendScreen(
                         useSats = useSats,
                         isUsdMode = isUsdMode,
                         fiatCurrency = fiatCurrency,
-                        onToggleDenomination = onToggleDenomination,
                     )
-                    if (btcPrice != null && btcPrice > 0) {
-                        Card(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !amountLockedByInvoice) {
-                                        amountInput =
-                                            convertArkAmountInput(amountSats, useSats, !isUsdMode, btcPrice)
-                                        isUsdMode = !isUsdMode
+                    // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                    Card(
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !amountLockedByInvoice) {
+                                    cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                        amountInput = cycle.input
+                                        isUsdMode = cycle.isUsdMode
                                         isMaxMode = false
-                                    },
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                CardDefaults.cardColors(
-                                    containerColor =
-                                        if (isUsdMode) ArkRust.copy(alpha = 0.15f) else DarkSurface,
-                                ),
-                            border = BorderStroke(1.dp, if (isUsdMode) ArkRust else BorderColor),
-                        ) {
-                            Text(
-                                text = fiatCurrency,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isUsdMode) ArkRust else TextSecondary,
-                                modifier = Modifier.padding(IbisSpacing.RowCompact),
-                            )
-                        }
+                                        if (cycle.flipDenomination) useSats = !useSats
+                                    }
+                                },
+                        shape = RoundedCornerShape(8.dp),
+                        colors =
+                            CardDefaults.cardColors(
+                                containerColor = ArkRust.copy(alpha = 0.15f),
+                            ),
+                        border = BorderStroke(1.dp, ArkRust),
+                    ) {
+                        Text(
+                            text =
+                                if (isUsdMode) {
+                                    fiatCurrency
+                                } else if (useSats) {
+                                    "Sats"
+                                } else {
+                                    "BTC"
+                                },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ArkRust,
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
@@ -1123,6 +1141,9 @@ private fun ArkSendConfirmationDialog(
     summaryDestination: String? = null,
     summaryFeeText: String? = null,
     summaryTotalText: String? = null,
+    summaryAmountFiatText: String? = null,
+    summaryFeeFiatText: String? = null,
+    summaryTotalFiatText: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -1377,6 +1398,7 @@ private fun ArkSendConfirmationDialog(
             ArkSendState.Sending ->
                 ArkSendProgressContent(
                     amountText = summaryAmountText,
+                    amountSubtext = summaryAmountFiatText,
                     destination = summaryDestination,
                 )
             is ArkSendState.MultiSending -> {
@@ -1402,6 +1424,7 @@ private fun ArkSendConfirmationDialog(
                     amountText = summaryAmountText,
                     accentColor = ArkRust,
                     recipient = summaryDestination,
+                    amountFiatText = summaryAmountFiatText,
                     lines =
                         buildList {
                             summaryFeeText?.let {
@@ -1410,6 +1433,7 @@ private fun ArkSendConfirmationDialog(
                                         label = stringResource(R.string.loc_f72cc482),
                                         value = it,
                                         valueColor = ArkRust,
+                                        valueSubtext = summaryFeeFiatText,
                                     ),
                                 )
                             }
@@ -1419,6 +1443,7 @@ private fun ArkSendConfirmationDialog(
                                         label = stringResource(R.string.loc_03eece5a),
                                         value = it,
                                         emphasize = true,
+                                        valueSubtext = summaryTotalFiatText,
                                     ),
                                 )
                             }
@@ -1483,12 +1508,14 @@ private fun ArkSendConfirmationDialog(
 @Composable
 private fun ArkSendProgressContent(
     amountText: String?,
+    amountSubtext: String? = null,
     destination: String?,
 ) {
     amountText?.let {
         // Keep the amount and destination visible while the payment is in flight.
         SendSummary(
             amountText = it,
+            amountSubtext = amountSubtext,
             accentColor = ArkRust,
             destination = destination,
         )
@@ -1698,24 +1725,6 @@ private fun parseArkSendAmount(
             if (!sats.isFinite() || sats <= 0.0 || sats > Long.MAX_VALUE.toDouble()) return null
             sats.roundToLong().takeIf { it > 0 }
         }
-    }
-}
-
-private fun convertArkAmountInput(
-    amountSats: Long?,
-    useSats: Boolean,
-    toUsdMode: Boolean,
-    btcPrice: Double,
-): String {
-    val sats = amountSats ?: return ""
-    return if (toUsdMode) {
-        String.format(Locale.US, "%.2f", (sats / 100_000_000.0) * btcPrice)
-    } else if (useSats) {
-        sats.toString()
-    } else {
-        String.format(Locale.US, "%.8f", sats / 100_000_000.0)
-            .trimEnd('0')
-            .trimEnd('.')
     }
 }
 

@@ -4,7 +4,7 @@ Ibis 是一款自托管的模块化比特币钱包，注重直观设计、隐私
 
 专为经验丰富的用户设计--没有手把手指导，没有辅助轮。
 
-<img width="1000" height="417" alt="5" src="https://github.com/user-attachments/assets/45dcfdaa-71c4-4698-a284-5eef054f1e25" />
+<img width="4800" height="1680" alt="README-hero" src="https://github.com/user-attachments/assets/e0b0d056-e5d2-4bba-9f33-b2e6de6ffb88" />
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="从 GitHub 获取 APK" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 

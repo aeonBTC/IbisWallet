@@ -2179,6 +2179,8 @@ fun IbisWalletApp(
             usedFallback = settled.usedFallback,
             useSats = layer1Denomination == SecureStorage.DENOMINATION_SATS,
             privacyMode = privacyMode,
+            btcPrice = btcPrice,
+            fiatCurrency = priceCurrency,
             onDismiss = {
                 payjoinSuccessPopup = null
                 viewModel.dismissPayjoinSession(PayjoinRole.SENDER)
@@ -4288,7 +4290,6 @@ fun IbisWalletApp(
                                                         ),
                                                     )
                                                 },
-                                                onToggleDenomination = toggleLayer2Denomination,
                                             )
                                         } else if (isSparkAvailable) {
                                             var knownSparkTokens by remember(activeWalletId) {
@@ -4320,7 +4321,6 @@ fun IbisWalletApp(
                                                     }
                                                 },
                                                 onResetReceive = { sparkViewModel.resetReceiveState() },
-                                                onToggleDenomination = toggleLayer2Denomination,
                                                 pendingLnInvoice = sparkPendingLnInvoice,
                                                 onPrimeLnInvoice = { sparkViewModel.primeLnInvoiceFromCache() },
                                                 walletId = activeWalletId,
@@ -4363,7 +4363,6 @@ fun IbisWalletApp(
                                                     arkReceiveInitialKind = ArkReceiveKind.ARK_ADDRESS
                                                     arkViewModel.resetReceiveState()
                                                 },
-                                                onToggleDenomination = toggleLayer2Denomination,
                                                 isOnchainDepositAvailable =
                                                     !arkViewModel.hasBip39Passphrase(activeWalletId),
                                                 dateFormat = balanceDateFormat,
@@ -4386,8 +4385,6 @@ fun IbisWalletApp(
                                                 },
                                                 onShowAllAddresses = { navController.navigate(Screen.AllAddresses.route) },
                                                 onShowAllUtxos = { navController.navigate(Screen.AllUtxos.route) },
-                                                onToggleDenomination = toggleLayer2Denomination,
-
                                             )
                                         }
                                     } else if (isLightningAvailable) {
@@ -4408,7 +4405,6 @@ fun IbisWalletApp(
                                             onShowAllUtxos = {
                                                 navController.navigate(Screen.AllUtxos.route)
                                             },
-                                            onToggleDenomination = toggleLayer1Denomination,
                                         )
                                     } else {
                                         ReceiveScreen(
@@ -4421,7 +4417,6 @@ fun IbisWalletApp(
                                             onSaveLabel = { address, label -> viewModel.saveAddressLabel(address, label) },
                                             onShowAllAddresses = { navController.navigate(Screen.AllAddresses.route) },
                                             onShowAllUtxos = { navController.navigate(Screen.AllUtxos.route) },
-                                            onToggleDenomination = toggleLayer1Denomination,
                                             silentReceivePreferred = viewModel.getSilentPaymentReceiveMode(),
                                             onSilentReceiveChange = { viewModel.setSilentPaymentReceiveMode(it) },
                                             silentScanDisclosureAcknowledged = viewModel.hasAcknowledgedSilentPaymentScanDisclosure(),
@@ -4463,7 +4458,6 @@ fun IbisWalletApp(
                                     onSaveLabel = { address, label -> viewModel.saveAddressLabel(address, label) },
                                     onShowAllAddresses = { navController.navigate(Screen.AllAddresses.route) },
                                     onShowAllUtxos = { navController.navigate(Screen.AllUtxos.route) },
-                                    onToggleDenomination = toggleLayer1Denomination,
                                     silentReceivePreferred = viewModel.getSilentPaymentReceiveMode(),
                                     onSilentReceiveChange = { viewModel.setSilentPaymentReceiveMode(it) },
                                     silentScanDisclosureAcknowledged = viewModel.hasAcknowledgedSilentPaymentScanDisclosure(),
@@ -5253,7 +5247,6 @@ fun IbisWalletApp(
                                                         lightningNodeViewModel.updatePreparedMaxFeePercent(percent)
                                                     },
                                                     onResetSend = { lightningNodeViewModel.resetSendState() },
-                                                    onToggleDenomination = toggleLayer2Denomination,
                                                     onOpenConnectionSettings = {
                                                         navController.navigate(
                                                             Screen.LightningNodeConnection.createRoute(
@@ -5295,7 +5288,6 @@ fun IbisWalletApp(
                                                         requireSpendAuth { sparkViewModel.sendPreparedMany() }
                                                     },
                                                     onResetSend = { sparkViewModel.resetSendState() },
-                                                    onToggleDenomination = toggleLayer2Denomination,
                                                     tokenBalances = visibleSparkState.tokenBalances,
                                                     onPrepareTokenSend = { paymentRequest, tokenIdentifier, tokenAmount, useAllFunds, label ->
                                                         sparkViewModel.prepareSend(
@@ -5344,7 +5336,6 @@ fun IbisWalletApp(
                                                     },
                                                     onResetSend = { arkViewModel.resetSendState() },
                                                      onCancelPrepare = { arkViewModel.cancelPrepareSend() },
-                                                    onToggleDenomination = toggleLayer2Denomination,
                                                     externalOriginOrigin = sendExternalOriginNotice,
                                                     onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
                                                     onPaymentComplete = {
@@ -5431,7 +5422,6 @@ fun IbisWalletApp(
                                                 onClearPreSelectedUtxo = { liquidViewModel.clearPreSelectedLiquidUtxo() },
                                                 onClearDraft = { liquidViewModel.clearSendDraft() },
                                                 onResetSend = { liquidViewModel.resetSendState() },
-                                                onToggleDenomination = toggleLayer2Denomination,
                                                 externalOriginOrigin = sendExternalOriginNotice,
                                                 onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
                                                 onPaymentComplete = {
@@ -5504,7 +5494,6 @@ fun IbisWalletApp(
                                                 onResetSend = {
                                                     lightningNodeViewModel.resetOnchainSendState()
                                                 },
-                                                onToggleDenomination = toggleLayer1Denomination,
                                                 onPaymentComplete = {
                                                     navigateToBalanceAfterPayment { lightningNodeViewModel.refresh() }
                                                 },
@@ -5627,7 +5616,6 @@ fun IbisWalletApp(
                                             onSendComplete = {
                                                 navigateToBalanceAfterPayment { }
                                             },
-                                            onToggleDenomination = toggleLayer1Denomination,
                                             externalOriginOrigin = sendExternalOriginNotice,
                                             onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
                                             payjoinEnabled = viewModel.isPayjoinEnabled(),
@@ -5781,7 +5769,6 @@ fun IbisWalletApp(
                                     onSendComplete = {
                                         navigateToBalanceAfterPayment { }
                                     },
-                                    onToggleDenomination = toggleLayer1Denomination,
                                     externalOriginOrigin = sendExternalOriginNotice,
                                     onClearExternalOriginNotice = { viewModel.setSendExternalOriginNotice(null) },
                                     payjoinEnabled = viewModel.isPayjoinEnabled(),
@@ -8026,7 +8013,6 @@ fun IbisWalletApp(
                                             },
                                             onResetSwap = { liquidViewModel.resetSwapState() },
                                             onDismissFailedSwap = { liquidViewModel.dismissFailedSwap() },
-                                            onToggleDenomination = toggleLayer2Denomination,
                                             onOpenLayer2Options = {
                                                 navController.navigate(Screen.Layer2Options.route) {
                                                     launchSingleTop = true
@@ -8234,7 +8220,6 @@ fun IbisWalletApp(
                                             onResetSparkSend = {
                                                 sparkViewModel.resetSendState()
                                             },
-                                            onToggleDenomination = toggleLayer2Denomination,
                                             isElectrumConnected = uiState.isConnected,
                                             isElectrumConnecting = uiState.isConnecting,
                                             electrumBannerDismissed = uiState.electrumBannerDismissed,
@@ -8340,28 +8325,41 @@ fun IbisWalletApp(
                                                               // markBoardFundingInProgress flips transferState, so any
                                                               // later read would miss the BoardPreview.
                                                                val preview = reviewedPreview
-                                                              val funding =
-                                                                  preview.boardFunding?.takeIf { it.address == address }
+                                                              // Only a single-tx (funding-address) preview can take the
+                                                              // native path; a 2-tx preview (boardFunding == null) goes
+                                                              // straight to the deposit fallback below.
+                                                              val singleTxPreview =
+                                                                  preview?.boardFunding?.takeIf { it.address == address }
                                                               arkViewModel.markBoardFundingInProgress()
-                                                              // Phase 1+2 (safe to fall back) - build+sign, then register
-                                                              // with Bark. Nothing is registered until boardPsbt succeeds.
+                                                              // Phase 1+2 (safe to fall back) - mint a FRESH funding
+                                                              // address at confirm time (the server cosign session is
+                                                              // short-lived and single-use), build+sign against it, then
+                                                              // register with Bark. Nothing is registered until
+                                                              // boardPsbt succeeds. The reviewed preview address only
+                                                              // pinned the dry-run; the signed tx pays the fresh one.
                                                                val outcome =
-                                                                   planSingleTxBoard(
-                                                                       funding = funding,
-                                                                       build = {
-                                                                           viewModel.buildBoardFundingTx(
-                                                                               recipientAddress = address,
-                                                                               amountSats = amount,
-                                                                               feeRate = feeRate,
-                                                                               selectedUtxos = selectedUtxos,
-                                                                               isMaxSend = isMaxSend,
-                                                                               precomputedFeeSats = precomputedFeeSats,
-                                                                           )
-                                                                       },
-                                                                       register = { psbt, boardFunding ->
-                                                                           arkViewModel.boardSingleTxFunding(psbt, boardFunding)
-                                                                       },
-                                                                   )
+                                                                   if (singleTxPreview == null) {
+                                                                       SingleTxBoardOutcome.Fallback(null)
+                                                                   } else {
+                                                                       planSingleTxBoard(
+                                                                           mint = {
+                                                                               arkViewModel.mintBoardFundingAddress()
+                                                                           },
+                                                                           build = { fundingAddress ->
+                                                                               viewModel.buildBoardFundingTx(
+                                                                                   recipientAddress = fundingAddress,
+                                                                                   amountSats = amount,
+                                                                                   feeRate = feeRate,
+                                                                                   selectedUtxos = selectedUtxos,
+                                                                                   isMaxSend = isMaxSend,
+                                                                                   precomputedFeeSats = precomputedFeeSats,
+                                                                               )
+                                                                           },
+                                                                           register = { psbt, boardFunding ->
+                                                                               arkViewModel.boardSingleTxFunding(psbt, boardFunding)
+                                                                           },
+                                                                       )
+                                                                   }
                                                                // Bark registered a board for a txid we did not sign:
                                                                // a second funding tx would be unregistered, so stop.
                                                                if (outcome is SingleTxBoardOutcome.TxidMismatch) {
@@ -8380,7 +8378,7 @@ fun IbisWalletApp(
                                                                   // on-chain wallet does not watch.
                                                                   val fallbackAddress =
                                                                       arkViewModel.legacyDepositAddressForFallback()
-                                                                          ?: address.takeIf { funding == null }
+                                                                          ?: address.takeIf { singleTxPreview == null }
                                                                    if (fallbackAddress.isNullOrBlank()) {
                                                                        // Surface the real build/register error when there
                                                                        // is no legacy path (e.g. passphrase wallets).
@@ -8450,7 +8448,6 @@ fun IbisWalletApp(
                                               },
                                               onReset = { arkViewModel.resetTransferState() },
                                               onGenerateLayer1Address = { viewModel.getNewAddress() },
-                                               onToggleDenomination = toggleLayer2Denomination,
                                            ) }
                                      }
                                  }

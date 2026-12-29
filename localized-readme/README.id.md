@@ -4,7 +4,7 @@ Ibis adalah dompet Bitcoin modular self-custody dengan fokus pada desain yang in
 
 Dirancang untuk pengguna berpengalaman - tanpa panduan langkah demi langkah, tanpa roda bantu.
 
-<img width="1000" height="417" alt="5" src="https://github.com/user-attachments/assets/45dcfdaa-71c4-4698-a284-5eef054f1e25" />
+<img width="4800" height="1680" alt="README-hero" src="https://github.com/user-attachments/assets/e0b0d056-e5d2-4bba-9f33-b2e6de6ffb88" />
 
 [<img src="https://user-images.githubusercontent.com/663460/26973090-f8fdc986-4d14-11e7-995a-e7c5e79ed925.png" alt="Dapatkan APK dari GitHub" height="80">](https://github.com/aeonBTC/ibiswallet/releases)
 

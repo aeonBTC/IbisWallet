@@ -128,14 +128,14 @@ fun SparkSendScreen(
     onSendPrepared: () -> Unit,
     onSendPreparedMany: () -> Unit = {},
     onResetSend: () -> Unit,
-    onToggleDenomination: () -> Unit,
     tokenBalances: List<SparkTokenBalance> = emptyList(),
     onPrepareTokenSend: ((String, String, java.math.BigInteger, Boolean, String?) -> Unit)? = null,
     externalOriginOrigin: WalletViewModel.PendingSendOrigin? = null,
     onClearExternalOriginNotice: () -> Unit = {},
     onPaymentComplete: () -> Unit = {},
 ) {
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     var paymentRequest by remember { mutableStateOf(draft.recipientAddress) }
     var amountInput by remember { mutableStateOf(draft.amountInput) }
     var isUsdMode by remember { mutableStateOf(false) }
@@ -494,6 +494,35 @@ fun SparkSendScreen(
                 amountSats?.let { amount ->
                     val fee = capturedFeeSats ?: 0L
                     formatAmount((amount + fee).coerceAtLeast(0L).toULong(), useSats, includeUnit = true)
+                },
+            summaryAmountFiatText =
+                if (isTokenMode) {
+                    null
+                } else {
+                    amountSats?.takeIf { it > 0 }?.let {
+                        sparkReviewUsdSubtext(it, btcPrice, fiatCurrency, privacyMode)
+                    }
+                },
+            summaryFeeFiatText =
+                if (isTokenMode) {
+                    null
+                } else {
+                    capturedFeeSats?.takeIf { it > 0 }?.let {
+                        sparkReviewUsdSubtext(it, btcPrice, fiatCurrency, privacyMode)
+                    }
+                },
+            summaryTotalFiatText =
+                if (isTokenMode) {
+                    null
+                } else {
+                    amountSats?.let { amount ->
+                        sparkReviewUsdSubtext(
+                            amount + (capturedFeeSats ?: 0L),
+                            btcPrice,
+                            fiatCurrency,
+                            privacyMode,
+                        )
+                    }
                 },
             onConfirm = {
                 capturedFeeSats =
@@ -875,28 +904,38 @@ fun SparkSendScreen(
                             useSats = useSats,
                             isUsdMode = isUsdMode,
                             fiatCurrency = fiatCurrency,
-                            onToggleDenomination = onToggleDenomination,
                         )
                     }
-                    if (!isTokenMode && btcPrice != null && btcPrice > 0) {
+                    if (!isTokenMode) {
+                        // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
                         Card(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable {
-                                    amountInput = convertSparkAmountInput(amountSats, useSats, !isUsdMode, btcPrice)
-                                    isUsdMode = !isUsdMode
-                                    isMaxMode = false
+                                    cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                        amountInput = cycle.input
+                                        isUsdMode = cycle.isUsdMode
+                                        isMaxMode = false
+                                        if (cycle.flipDenomination) useSats = !useSats
+                                    }
                                 },
                             shape = RoundedCornerShape(8.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isUsdMode) SparkPurple.copy(alpha = 0.15f) else DarkSurface,
+                                containerColor = SparkPurple.copy(alpha = 0.15f),
                             ),
-                            border = BorderStroke(1.dp, if (isUsdMode) SparkPurple else BorderColor),
+                            border = BorderStroke(1.dp, SparkPurple),
                         ) {
                             Text(
-                                text = fiatCurrency,
+                                text =
+                                    if (isUsdMode) {
+                                        fiatCurrency
+                                    } else if (useSats) {
+                                        "Sats"
+                                    } else {
+                                        "BTC"
+                                    },
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (isUsdMode) SparkPurple else TextSecondary,
+                                color = SparkPurple,
                                 modifier = Modifier.padding(IbisSpacing.RowCompact),
                             )
                         }
@@ -1330,6 +1369,9 @@ private fun SparkSendConfirmationDialog(
     summaryDestination: String? = null,
     summaryFeeText: String? = null,
     summaryTotalText: String? = null,
+    summaryAmountFiatText: String? = null,
+    summaryFeeFiatText: String? = null,
+    summaryTotalFiatText: String? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     onDone: () -> Unit,
@@ -1573,6 +1615,7 @@ private fun SparkSendConfirmationDialog(
             SparkSendState.Sending ->
                 SparkSendProgressContent(
                     amountText = summaryAmountText,
+                    amountSubtext = summaryAmountFiatText,
                     destination = summaryDestination,
                 )
             is SparkSendState.MultiSending -> {
@@ -1598,6 +1641,7 @@ private fun SparkSendConfirmationDialog(
                     amountText = summaryAmountText,
                     accentColor = SparkPurple,
                     recipient = summaryDestination,
+                    amountFiatText = summaryAmountFiatText,
                     lines =
                         buildList {
                             summaryFeeText?.let {
@@ -1606,6 +1650,7 @@ private fun SparkSendConfirmationDialog(
                                         label = stringResource(R.string.loc_f72cc482),
                                         value = it,
                                         valueColor = SparkPurple,
+                                        valueSubtext = summaryFeeFiatText,
                                     ),
                                 )
                             }
@@ -1615,6 +1660,7 @@ private fun SparkSendConfirmationDialog(
                                         label = stringResource(R.string.loc_03eece5a),
                                         value = it,
                                         emphasize = true,
+                                        valueSubtext = summaryTotalFiatText,
                                     ),
                                 )
                             }
@@ -1671,12 +1717,14 @@ private fun SparkSendConfirmationDialog(
 @Composable
 private fun SparkSendProgressContent(
     amountText: String?,
+    amountSubtext: String? = null,
     destination: String?,
 ) {
     amountText?.let {
         // Keep the amount and destination visible while the payment is in flight.
         SendSummary(
             amountText = it,
+            amountSubtext = amountSubtext,
             accentColor = SparkPurple,
             destination = destination,
         )
@@ -1940,24 +1988,6 @@ private fun parseSparkSendAmount(
         useSats -> trimmed.toLongOrNull()
         else -> trimmed.toDoubleOrNull()?.let { (it * 100_000_000).roundToLong() }
     }?.takeIf { it > 0 }
-}
-
-private fun convertSparkAmountInput(
-    amountSats: Long?,
-    useSats: Boolean,
-    toUsdMode: Boolean,
-    btcPrice: Double,
-): String {
-    val sats = amountSats ?: return ""
-    return if (toUsdMode) {
-        String.format(Locale.US, "%.2f", (sats / 100_000_000.0) * btcPrice)
-    } else if (useSats) {
-        sats.toString()
-    } else {
-        String.format(Locale.US, "%.8f", sats / 100_000_000.0)
-            .trimEnd('0')
-            .trimEnd('.')
-    }
 }
 
 private fun formatSparkSendAmountInput(

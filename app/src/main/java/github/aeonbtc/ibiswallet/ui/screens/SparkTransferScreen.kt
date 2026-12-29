@@ -163,7 +163,6 @@ fun SparkTransferScreen(
     onLoadSparkWithdrawalFeeQuotes: suspend (String, Long, Boolean) -> List<SparkOnchainFeeQuote>,
     onExecuteSparkToLayer1: suspend (String, Long?, SparkOnchainFeeSpeed, Boolean, String?) -> Unit,
     onResetSparkSend: () -> Unit,
-    onToggleDenomination: () -> Unit,
     isElectrumConnected: Boolean = false,
     isElectrumConnecting: Boolean = false,
     electrumBannerDismissed: Boolean = false,
@@ -175,7 +174,8 @@ fun SparkTransferScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
-    val useSats = denomination == SecureStorage.DENOMINATION_SATS
+    // Seeded from the global denomination; amount-mode cycling stays local to this screen.
+    var useSats by remember { mutableStateOf(denomination == SecureStorage.DENOMINATION_SATS) }
     var selectedDirection by rememberSaveable { mutableIntStateOf(0) }
     var amountInput by rememberSaveable { mutableStateOf("") }
     var isUsdMode by rememberSaveable { mutableStateOf(false) }
@@ -688,39 +688,38 @@ fun SparkTransferScreen(
                         useSats = useSats,
                         isUsdMode = isUsdMode,
                         fiatCurrency = fiatCurrency,
-                        onToggleDenomination = onToggleDenomination,
                     )
-                    if (btcPrice != null && btcPrice > 0) {
-                        Card(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    if (amountInput.isNotEmpty() && amountSats != null) {
-                                        amountInput = if (!isUsdMode) {
-                                            val usdValue = (amountSats / 100_000_000.0) * btcPrice
-                                            String.format(Locale.US, "%.2f", usdValue)
-                                        } else if (useSats) {
-                                            amountSats.toString()
-                                        } else {
-                                            formatBtcInput(amountSats)
-                                        }
-                                    }
-                                    isUsdMode = !isUsdMode
+                    // Amount-mode cycle button: BTC -> Sats -> USD -> BTC
+                    Card(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                cycleAmountModeInput(amountInput, isUsdMode, useSats, btcPrice)?.let { cycle ->
+                                    amountInput = cycle.input
+                                    isUsdMode = cycle.isUsdMode
                                     isMaxMode = false
+                                    if (cycle.flipDenomination) useSats = !useSats
+                                }
+                            },
+                        shape = RoundedCornerShape(8.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = SparkPurple.copy(alpha = 0.15f),
+                        ),
+                        border = BorderStroke(1.dp, SparkPurple),
+                    ) {
+                        Text(
+                            text =
+                                if (isUsdMode) {
+                                    fiatCurrency
+                                } else if (useSats) {
+                                    "Sats"
+                                } else {
+                                    "BTC"
                                 },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isUsdMode) SparkPurple.copy(alpha = 0.15f) else DarkSurface,
-                            ),
-                            border = BorderStroke(1.dp, if (isUsdMode) SparkPurple else BorderColor),
-                        ) {
-                            Text(
-                                text = fiatCurrency,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (isUsdMode) SparkPurple else TextSecondary,
-                                modifier = Modifier.padding(IbisSpacing.RowCompact),
-                            )
-                        }
+                            style = MaterialTheme.typography.labelMedium,
+                            color = SparkPurple,
+                            modifier = Modifier.padding(IbisSpacing.RowCompact),
+                        )
                     }
                 }
 

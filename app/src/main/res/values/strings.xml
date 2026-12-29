@@ -1180,8 +1180,8 @@ goes offline an Ark DB backup is needed for recovery.</string>
     <string name="loc_d515634f" formatted="false">Confirm PSBT</string>
     <string name="loc_8c7cfb7b" formatted="false">Confirm Transaction</string>
     <string name="loc_01940fd6" formatted="false">General</string>
-    <string name="loc_d654b827" formatted="false">Wallet amounts shown in sats</string>
-    <string name="loc_781eebac" formatted="false">Wallet amounts shown in bitcoin</string>
+    <string name="loc_d654b827" formatted="false">Show Layer 1 denominations in sats</string>
+    <string name="loc_781eebac" formatted="false">Show Layer 1 denominations in bitcoin</string>
     <string name="loc_e762ab0b" formatted="false">Turn on NFC in Android settings</string>
     <string name="loc_03cc7c45" formatted="false">Enable NFC read only</string>
     <string name="loc_7e8f0b30" formatted="false">Enable NFC read + share</string>
@@ -1215,8 +1215,8 @@ goes offline an Ark DB backup is needed for recovery.</string>
     <string name="loc_2a54f889" formatted="false">Open Electrum settings</string>
     <string name="loc_56d9acd0" formatted="false">Layer 2 Options</string>
     <string name="loc_f1af1b9c" formatted="false">Trusted federation sidechain</string>
-    <string name="loc_eda2a508" formatted="false">Layer 2 amounts shown in sats</string>
-    <string name="loc_e0230c8c" formatted="false">Layer 2 amounts shown in bitcoin</string>
+    <string name="loc_eda2a508" formatted="false">Show Layer 2 denominations in sats</string>
+    <string name="loc_e0230c8c" formatted="false">Show Layer 2 denominations in bitcoin</string>
     <string name="loc_799c4cd6" formatted="false">SideSwap API</string>
     <string name="loc_c7185189" formatted="false">Liquid Electrum Server</string>
     <string name="loc_1c1151e0" formatted="false">Open Liquid Electrum settings</string>
@@ -1434,6 +1434,7 @@ goes offline an Ark DB backup is needed for recovery.</string>
     <string name="speed_up_error_rbf_sign_failed">Could not sign the replacement transaction.</string>
     <string name="speed_up_error_rbf_broadcast_rejected">The network rejected the replacement. Try a higher fee rate, or sync in case the original already confirmed.</string>
     <string name="send_error_stale_inputs">Inputs already spent. Syncing - try again.</string>
+    <string name="send_error_tx_too_large">Transaction too large. Consolidate coins in smaller batches first.</string>
     <string name="speed_up_error_rbf_generic">RBF failed: %1$s</string>
     <string name="speed_up_error_cpfp_no_outputs">No spendable outputs from this transaction. It may already have been spent (for example by another CPFP) or confirmed.</string>
     <string name="speed_up_error_cpfp_parent_not_found">Parent transaction not found in wallet. Sync and try again.</string>
@@ -2161,7 +2162,7 @@ goes offline an Ark DB backup is needed for recovery.</string>
     <string name="ark_error_session_busy">Ark is busy. Please wait a moment and try again.</string>
     <string name="payjoin_label">Payjoin</string>
     <string name="settings_payjoin_title">Payjoin (BIP77)</string>
-    <string name="settings_payjoin_subtitle">Async collaborative transactions via OHTTP</string>
+    <string name="settings_payjoin_subtitle">Async collaborative transactions</string>
     <string name="settings_payjoin_tor_title">Route Payjoin over Tor</string>
     <string name="payjoin_tor_unavailable">Tor is unavailable - Payjoin cannot start over Tor</string>
     <string name="send_payjoin_detected">Payjoin (BIP77) endpoint detected</string>

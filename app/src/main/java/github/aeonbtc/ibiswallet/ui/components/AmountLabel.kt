@@ -31,48 +31,29 @@ import github.aeonbtc.ibiswallet.ui.theme.DarkSurface
 import github.aeonbtc.ibiswallet.ui.theme.IbisSpacing
 import github.aeonbtc.ibiswallet.ui.theme.TextSecondary
 
+/**
+ * "Amount" label carrying the field unit - `Amount (BTC)`, `Amount (sats)`,
+ * or `Amount (USD)` - so the input mode is obvious at a glance. Cycling
+ * between units lives on the button at the row's trailing edge.
+ */
 @Composable
 fun AmountLabel(
     useSats: Boolean,
     isUsdMode: Boolean = false,
     fiatCurrency: String = "",
-    showDenomination: Boolean = true,
-    onToggleDenomination: () -> Unit = {},
     style: TextStyle = MaterialTheme.typography.labelLarge,
     color: Color = TextSecondary,
 ) {
-    if (isUsdMode || !showDenomination) {
-        Text(
-            text =
-                if (isUsdMode) {
-                    "${stringResource(R.string.loc_890d7574)} ($fiatCurrency)"
-                } else {
-                    stringResource(R.string.loc_890d7574)
-                },
-            style = style,
-            color = color,
-        )
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = stringResource(R.string.loc_890d7574), style = style, color = color)
-            Spacer(modifier = Modifier.width(4.dp))
-            Card(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onToggleDenomination),
-                shape = RoundedCornerShape(8.dp),
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                border = BorderStroke(1.dp, BorderColor),
-            ) {
-                Text(
-                    text = if (useSats) "Sats" else "BTC",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                )
-            }
-        }
-    }
+    Text(
+        text =
+            when {
+                isUsdMode -> "${stringResource(R.string.loc_890d7574)} ($fiatCurrency)"
+                useSats -> stringResource(R.string.loc_ba974c5f)
+                else -> stringResource(R.string.loc_399e8a9a)
+            },
+        style = style,
+        color = color,
+    )
 }
 
 @Composable
